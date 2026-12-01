@@ -22,9 +22,12 @@ internal static class CommercialIpsecRuntime
     internal static void Map(WebApplication app, string root, Func<string> actor, Func<string?, bool> organizationExists,
         Func<string, string, string, Activation?> activation, Func<byte[], CancellationToken, Task<byte[]>> authority, bool standalone)
     {
-        var windows = new WindowsLocalIpsecRuntime(root, authority);
+        bool packaged = !standalone && OperatingSystem.IsWindows() && WindowsPackagedSiteDaemon.IsPackaged &&
+            !ConfigurationStore.IsHaManaged(root) && WindowsHaStorage.Settings(root) is null && WindowsHaStorage.Ownership(root, null) is null;
+        var windows = new WindowsLocalIpsecRuntime(root, authority, packaged);
         if (windows.OwnedByConsole(standalone))
             app.Lifetime.ApplicationStarted.Register(() => _ = windows.RestoreAsync(app.Lifetime.ApplicationStopping));
+        if (packaged) app.Lifetime.ApplicationStopping.Register(windows.StopPackaged);
         app.MapGet("/api/v1/site-to-site/runtime", async (string organizationId, HttpContext context) =>
         {
             if (!organizationExists(organizationId)) return Results.NotFound();

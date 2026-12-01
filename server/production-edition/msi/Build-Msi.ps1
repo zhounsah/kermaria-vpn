@@ -2,6 +2,8 @@
 param([Parameter(Mandatory)][string]$Bundle,[Parameter(Mandatory)][string]$ExpectedBundleSha256,
  [Parameter(Mandatory)][string]$ExpectedPayloadCommit,[Parameter(Mandatory)][string]$CertificatePath,
  [Parameter(Mandatory)][string]$WireGuardSdkDirectory,
+ [Parameter(Mandatory)][string]$SiteIpsecRuntimeDirectory,
+ [Parameter(Mandatory)][hashtable]$SiteIpsecRuntimeSha256,
  [Parameter(Mandatory)][string]$WorkDirectory,[Parameter(Mandatory)][string]$WixExe,[string]$CargoCacheDirectory,
  [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$ExpectedBundleSignerCertificateSha256,
  [string[]]$ForbiddenReleaseMarker=@(),[string]$TimestampServer,
@@ -39,6 +41,29 @@ function Test-ReleaseNeutrality([string]$Path){
  & python -B (Join-Path $PSScriptRoot 'verify_neutrality.py') $Path @scanArgs
  if($LASTEXITCODE){throw 'MSI commercial neutrality audit failed'}
 }
+$siteIpsecNames=@('Kermaria.SiteIpsec.exe','swanctl.exe','libcrypto-4-x64.dll','COPYING-strongSwan','LICENSE-OpenSSL')
+if($SiteIpsecRuntimeSha256.Count -ne $siteIpsecNames.Count){throw 'Site IPsec SHA-256 pins must contain exactly the five required filenames'}
+foreach($key in $SiteIpsecRuntimeSha256.Keys){
+ if($key -isnot [string] -or $siteIpsecNames -cnotcontains $key -or
+    $SiteIpsecRuntimeSha256[$key] -isnot [string] -or $SiteIpsecRuntimeSha256[$key] -notmatch '^[a-fA-F0-9]{64}$'){
+  throw 'Invalid Site IPsec filename or SHA-256 pin'
+ }
+}
+if(-not [IO.Path]::IsPathFullyQualified($SiteIpsecRuntimeDirectory) -or $SiteIpsecRuntimeDirectory.StartsWith('\\')){
+ throw 'Site IPsec input must be an absolute local directory'
+}
+$siteIpsecRoot=[IO.Path]::GetFullPath($SiteIpsecRuntimeDirectory)
+$siteItem=Get-Item -LiteralPath $siteIpsecRoot -Force
+if(-not $siteItem.PSIsContainer){throw 'Site IPsec input directory is required'}
+for($current=$siteItem;$null -ne $current;$current=$current.Parent){
+ if(($current.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){throw 'Site IPsec input path contains a reparse point'}
+}
+foreach($name in $siteIpsecNames){
+ $item=Get-Item -LiteralPath (Join-Path $siteIpsecRoot $name) -Force
+ if($item.PSIsContainer -or $item.Name -cne $name -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0){
+  throw "Invalid Site IPsec input file: $name"
+ }
+}
 $wireGuardSdk=(Resolve-Path -LiteralPath $WireGuardSdkDirectory).Path
 $wireGuardDll=Join-Path $wireGuardSdk 'bin/amd64/wireguard.dll'
 $wireGuardLicense=Join-Path $wireGuardSdk 'LICENSE.txt'
@@ -64,12 +89,29 @@ $payload=Join-Path $work 'payload';New-Item -ItemType Directory $payload|Out-Nul
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive=[IO.Compression.ZipFile]::OpenRead($Bundle)
 try{foreach($entry in $archive.Entries){
- if($entry.FullName.EndsWith('/') -or $entry.FullName -in @('manifest.json','manifest.p7s') -or $entry.FullName.StartsWith('install/') -or $entry.FullName.StartsWith('api/wwwroot/') -or $entry.FullName.StartsWith('admin/',[StringComparison]::OrdinalIgnoreCase) -or $entry.FullName.StartsWith('native-gateway/',[StringComparison]::OrdinalIgnoreCase)){continue}
+ if($entry.FullName.EndsWith('/') -or $entry.FullName -in @('manifest.json','manifest.p7s') -or $entry.FullName.StartsWith('install/') -or $entry.FullName.StartsWith('api/wwwroot/') -or $entry.FullName.StartsWith('admin/',[StringComparison]::OrdinalIgnoreCase) -or $entry.FullName.StartsWith('native-gateway/',[StringComparison]::OrdinalIgnoreCase) -or $entry.FullName.StartsWith('site-to-site/',[StringComparison]::OrdinalIgnoreCase)){continue}
  $target=[IO.Path]::GetFullPath((Join-Path $payload $entry.FullName))
  if(-not $target.StartsWith($payload+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Archive path escapes payload'}
  New-Item -ItemType Directory -Force ([IO.Path]::GetDirectoryName($target))|Out-Null
  $from=$entry.Open();try{$to=[IO.File]::Open($target,'CreateNew','Write','None');try{$from.CopyTo($to)}finally{$to.Dispose()}}finally{$from.Dispose()}
 }}finally{$archive.Dispose()}
+$siteIpsecPayload=Join-Path $payload 'site-to-site'
+New-Item -ItemType Directory $siteIpsecPayload|Out-Null
+foreach($name in $siteIpsecNames){
+ $source=Join-Path $siteIpsecRoot $name
+ $destination=Join-Path $siteIpsecPayload $name
+ $inputFile=[IO.File]::Open($source,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+ try{
+  $inputHash=(Get-FileHash -InputStream $inputFile -Algorithm SHA256).Hash
+  if($inputHash -ine $SiteIpsecRuntimeSha256[$name]){throw "Site IPsec input hash mismatch: $name"}
+  $inputFile.Position=0
+  $outputFile=[IO.File]::Open($destination,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+  try{$inputFile.CopyTo($outputFile)}finally{$outputFile.Dispose()}
+ }finally{$inputFile.Dispose()}
+ if((Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash -ine $SiteIpsecRuntimeSha256[$name]){
+  throw "Site IPsec staged hash mismatch: $name"
+ }
+}
 $env:CARGO_TARGET_DIR=Join-Path $root '.codex/builds/cargo-commercial-server'
 if($CargoCacheDirectory){
  $cache=[IO.Path]::GetFullPath($CargoCacheDirectory)
@@ -128,6 +170,7 @@ try{
 Copy-Item -LiteralPath $web -Destination (Join-Path $payload 'api/wwwroot') -Recurse
 $owned=@(Get-ChildItem (Join-Path $payload 'api'),(Join-Path $payload 'setup'),(Join-Path $payload 'admin'),(Join-Path $payload 'host'),$nativeGateway -Recurse -File |
  Where-Object {$_.Name -match '^Kermaria\..*\.(dll|exe)$' -or $_.Name -in @('Transport.NativeProbe.exe','Transport.NativeProbe.dll','kvp-ipsec.exe')})
+$siteIpsecBinaries=@('Kermaria.SiteIpsec.exe','swanctl.exe','libcrypto-4-x64.dll' | ForEach-Object {Join-Path $siteIpsecPayload $_})
 $resign=@()
 if($basePublisher -ine $publisher){
  # The validated ZIP contributes CRL and guard assets that survive the rebuild.
@@ -143,7 +186,7 @@ if($basePublisher -ine $publisher){
   }
  }
 }
-& (Join-Path $signingTools 'Sign-Artifacts.ps1') -CertificatePath $CertificatePath -ArtifactPath @($owned.FullName + $resign) -TimestampServer $TimestampServer|Out-Null
+& (Join-Path $signingTools 'Sign-Artifacts.ps1') -CertificatePath $CertificatePath -ArtifactPath @($owned.FullName + $resign + $siteIpsecBinaries) -TimestampServer $TimestampServer|Out-Null
 & git -C $root diff --quiet $sourceCommit -- $sourcePaths
 if($LASTEXITCODE -ne 0 -or @(& git -C $root status --porcelain -- $sourcePaths).Count){
  throw 'Server release sources changed during the build'
@@ -160,7 +203,9 @@ $nativeGatewayManifest=[ordered]@{
  requiresManagedNativeBroker=$true
  wireGuardNtSha256=$wireGuardHash
 }
-$manifest=[ordered]@{schema='kermaria-server-production-candidate-v1';scope='PRODUCTION_TARGET_CANDIDATE';version='1.0.0';productVersion=$ProductVersion;sourceCommit=$sourceCommit;baseCrlAndGuardPayloadCommit=$ExpectedPayloadCommit;rebuiltHost=$true;configurationState='EMPTY';dataAdmissionDefault='DENY';defaultNetworkObjectsCreated=$false;nativeGateway=$nativeGatewayManifest;nativeRuntimeReady=$false;deployment='NO_GO';files=$files}
+$siteIpsecManifest=[ordered]@{directory='site-to-site';activation='MANUAL';inputSha256=[ordered]@{}}
+foreach($name in $siteIpsecNames){$siteIpsecManifest.inputSha256[$name]=$SiteIpsecRuntimeSha256[$name].ToLowerInvariant()}
+$manifest=[ordered]@{schema='kermaria-server-production-candidate-v1';scope='PRODUCTION_TARGET_CANDIDATE';version='1.0.0';productVersion=$ProductVersion;sourceCommit=$sourceCommit;baseCrlAndGuardPayloadCommit=$ExpectedPayloadCommit;rebuiltHost=$true;configurationState='EMPTY';dataAdmissionDefault='DENY';defaultNetworkObjectsCreated=$false;nativeGateway=$nativeGatewayManifest;siteToSiteRuntime=$siteIpsecManifest;nativeRuntimeReady=$false;deployment='NO_GO';files=$files}
 $manifestPath=Join-Path $payload 'manifest.json'
 [IO.File]::WriteAllText($manifestPath,($manifest|ConvertTo-Json -Depth 8),[Text.UTF8Encoding]::new($false))
 Add-Type -AssemblyName System.Security.Cryptography.Pkcs
@@ -202,7 +247,7 @@ Test-ReleaseNeutrality $out
  bundleSha256=$ExpectedBundleSha256;installationMode='EMPTY_WITH_LOCAL_ADMIN_WIZARD'
  receiptRequired=$false;domainRequired=$false;serviceStarts='AfterExplicitWizardConfiguration'
  managementStartup='AutomaticAtWindowsBoot';engineStartupAtWindowsBoot='DisabledUntilAuthorized'
- passwordOnCommandLine=$false;nativeGateway=$nativeGatewayManifest;nativeTestsPerformed=$false
+ passwordOnCommandLine=$false;nativeGateway=$nativeGatewayManifest;siteToSiteRuntime=$siteIpsecManifest;nativeTestsPerformed=$false
 }|ConvertTo-Json -Depth 5|Set-Content (Join-Path $work 'provenance.json')
 if($Publish){
  $release=Join-Path $root "Releases/Serveur/$ProductVersion";New-Item -ItemType Directory -Force $release|Out-Null

@@ -14,30 +14,35 @@ using Kermaria.Configuration;
 
 [assembly: InternalsVisibleTo("CommercialPolicyAuthoring.Tests")]
 
-internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], CancellationToken, Task<byte[]>> authority)
+internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], CancellationToken, Task<byte[]>> authority, bool packaged = false)
 {
     internal sealed class Refusal(string code) : IOException(code) { public string Code { get; } = code; }
     private sealed record Registration(string OrganizationId, string AuthorityId, string OwnerNode, string SwanctlSha256,
         bool InitiateOnNatPort, string? EnrollmentKey = null, bool StandaloneConsole = false);
     private sealed record Enrollment(string OrganizationId, string OwnerNode, string TunnelId, string ConfigurationSha256, string Signature);
-    internal sealed record Intent(string TunnelId, string ConfigurationSha256, string ConfigurationJson, string? Secret, bool Enabled);
+    internal sealed record Intent(string TunnelId, string ConfigurationSha256, string ConfigurationJson, string? Secret, bool Enabled,
+        string? OrganizationId = null);
     internal sealed record Profile(string Name, string Child, string Connections, string LocalId, string RemoteId,
-        string LocalSelector, string RemoteSelector, string InterfaceName, IPAddress ServiceAddress, bool RequiresForwarding);
+        string LocalSelector, string RemoteSelector, string InterfaceName, IPAddress ServiceAddress, bool RequiresForwarding,
+        string RemoteEndpoint = "");
     private sealed record Command(int Code, string Output);
     private readonly SemaphoreSlim gate = new(1, 1);
     private string? loadedHash;
     private DateTimeOffset retryAfter;
+    private readonly WindowsPackagedSiteDaemon? daemon = packaged ? new WindowsPackagedSiteDaemon(root) : null;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         RespectRequiredConstructorParameters = true
     };
-    private string Folder => Path.Combine(root, "ipsec-local");
+    private string Folder => packaged ? Path.Combine(root, "site-to-site-packaged") : Path.Combine(root, "ipsec-local");
     private string RegistrationPath => Path.Combine(root, "site-to-site-windows.json");
     private string IntentPath => Path.Combine(Folder, "intent.json");
     internal bool Registered => OperatingSystem.IsWindows() && File.Exists(RegistrationPath);
-    internal bool OwnedByConsole(bool standalone) => Registered && ReadRegistration().StandaloneConsole == standalone;
-    internal bool Handles(string organization) => Registered && ReadRegistration().OrganizationId == organization;
+    internal bool OwnedByConsole(bool standalone) => packaged ? !standalone : Registered && ReadRegistration().StandaloneConsole == standalone;
+    internal bool Handles(string organization) => packaged ? EngineProvisionApi.InstalledCatalogAuthority(root, organization) is not null :
+        Registered && ReadRegistration().OrganizationId == organization;
+    internal void StopPackaged() { daemon?.Stop(); loadedHash = null; }
 
     internal async Task<object> StatusAsync(string organization, CancellationToken stop)
     {
@@ -46,7 +51,18 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
         {
             var settings = For(organization);
             var intent = Read<Intent>(IntentPath, 65536);
+            if (packaged && intent is not null && intent.OrganizationId != organization) intent = null;
+            if (packaged && daemon?.Running != true)
+                return new { available = true, ownerNode = settings.OwnerNode, engineState = "stopped", tunnels = intent is null ? Array.Empty<object>() :
+                    new object[] { new { tunnelId = intent.TunnelId, configurationSha256 = intent.ConfigurationSha256, state = intent.Enabled ? "unavailable" : "inactive" } } };
             var sas = await Checked(settings, stop, "--list-sas");
+            if (packaged)
+            {
+                if (intent is null) return new { available = true, ownerNode = settings.OwnerNode, engineState = "running", tunnels = Array.Empty<object>() };
+                var activeProfile = Parse(intent, settings.InitiateOnNatPort);
+                return new { available = true, ownerNode = settings.OwnerNode, engineState = "running", tunnels = new[] { new {
+                    tunnelId = intent.TunnelId, configurationSha256 = intent.ConfigurationSha256, state = Observe(sas, activeProfile, intent.Enabled) } } };
+            }
             if (intent is null) return new { available = true, ownerNode = settings.OwnerNode, tunnels = Array.Empty<object>() };
             var profile = Parse(intent);
             string state = Observe(sas, profile, intent.Enabled);
@@ -61,30 +77,38 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
         await gate.WaitAsync(stop);
+        bool intentChanged = false;
         try
         {
             var settings = For(organization);
             var current = Read<Intent>(IntentPath, 65536);
+            if (packaged && current is not null && current.OrganizationId != organization && (current.Enabled || action == "deactivate"))
+                throw new Refusal("deactivate_old_revision_first");
             if (action == "deactivate")
             {
                 if (current is null || current.TunnelId != tunnelId || current.ConfigurationSha256 != hash)
                     throw new Refusal("configuration_hash_mismatch");
                 var disabled = current with { Enabled = false, Secret = null };
                 Save(disabled);
+                intentChanged = true;
                 await Reconcile(settings, disabled, stop);
                 return;
             }
             if (input?.Psk is null) throw new Refusal("windows_ipsec_profile_unsupported");
             if (current is { Enabled: true } && (current.TunnelId != tunnelId || current.ConfigurationSha256 != hash))
                 throw new Refusal("deactivate_old_revision_first");
-            var next = new Intent(tunnelId, hash, input.ConfigurationJson, null, true);
+            var next = new Intent(tunnelId, hash, input.ConfigurationJson, null, true, packaged ? organization : null);
             var profile = Parse(next, settings.InitiateOnNatPort);
             if (!await Authorized(settings, next, stop)) throw new Refusal("tunnel_not_authorized");
             RequireInterface(profile);
+            if (packaged) await RequireRouteAsync(profile, stop);
             next = next with { Secret = CommercialSiteToSiteApi.Protect(input.Psk) };
+            if (packaged) StorageSecurity.EnsurePrivateDirectory(Folder);
             Save(next);
+            intentChanged = true;
             await Reconcile(settings, next, stop, authorized: true);
         }
+        catch { if (packaged && intentChanged) StopPackaged(); throw; }
         finally { gate.Release(); }
     }
 
@@ -102,11 +126,14 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
                 await gate.WaitAsync(stop);
                 try
                 {
-                    var settings = ReadRegistration();
                     if (Read<Intent>(IntentPath, 65536) is { } intent)
+                    {
+                        var settings = packaged ? For(intent.OrganizationId ?? throw new InvalidDataException("Missing IPsec organization")) : ReadRegistration();
                         await Reconcile(settings, intent, bounded);
+                    }
+                    else if (packaged) StopPackaged();
                 }
-                catch (Exception error) when (Known(error)) { }
+                catch (Exception error) when (Known(error)) { if (packaged) StopPackaged(); }
                 finally { gate.Release(); }
             } while (await interval.WaitForNextTickAsync(stop));
         }
@@ -132,6 +159,12 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
 
     private async Task Reconcile(Registration settings, Intent intent, CancellationToken stop, bool authorized = false)
     {
+        try { await ReconcileCore(settings, intent, stop, authorized); }
+        catch { if (packaged) StopPackaged(); throw; }
+    }
+
+    private async Task ReconcileCore(Registration settings, Intent intent, CancellationToken stop, bool authorized)
+    {
         var profile = Parse(intent, settings.InitiateOnNatPort);
         if (intent.Enabled && !authorized)
         {
@@ -140,6 +173,7 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
         }
         if (!intent.Enabled || !authorized)
         {
+            if (packaged) { StopPackaged(); return; }
             if (loadedHash == "") return;
             await WithConfiguration(settings, "connections {}\nsecrets {}\n", stop);
             await Swan(settings, stop, "--terminate", "--ike", profile.Name, "--timeout", "4", "--force");
@@ -150,6 +184,16 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
         }
         RequireInterface(profile);
         if (intent.Secret is null) throw new InvalidDataException("Pre-shared key missing");
+        if (packaged)
+        {
+            await RequireRouteAsync(profile, stop);
+            if (daemon?.Running != true)
+            {
+                await daemon!.StartAsync(profile.ServiceAddress, profile.RemoteEndpoint, stop);
+                if (!daemon.Running) throw new IOException("Local IPsec daemon not running");
+                loadedHash = null;
+            }
+        }
         var connections = await Checked(settings, stop, "--list-conns", "--ike", profile.Name);
         if (loadedHash != intent.ConfigurationSha256 || !connections.Split('\n').Any(line => line.StartsWith(profile.Name + ":", StringComparison.Ordinal)))
         {
@@ -167,12 +211,13 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
             Observe(await Checked(settings, stop, "--list-sas"), profile, false) != "established")
         {
             retryAfter = DateTimeOffset.UtcNow.AddSeconds(30);
-            await Swan(settings, stop, "--initiate", "--child", profile.Child, "--timeout", "5");
+            var result = await Swan(settings, stop, "--initiate", "--child", profile.Child, "--timeout", "5");
+            if (packaged && result.Code != 0) throw new IOException("Local IPsec initiation failed");
         }
     }
 
     private Task<bool> Authorized(Registration settings, Intent intent, CancellationToken stop) =>
-        Enrolled(settings, intent) ? Task.FromResult(true) : CommercialPolicyAuthoringApi.AuthorizesLocalIpsec(Path.Combine(root, "policy-authority"),
+        !packaged && Enrolled(settings, intent) ? Task.FromResult(true) : CommercialPolicyAuthoringApi.AuthorizesLocalIpsec(Path.Combine(root, "policy-authority"),
             settings.OrganizationId, settings.AuthorityId, intent.TunnelId, intent.ConfigurationSha256, authority, stop);
 
     // A machine administrator may adopt one already deployed tunnel. Its separate
@@ -193,18 +238,24 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
         return verifier.VerifyData(payload, Convert.FromBase64String(enrollment.Signature), HashAlgorithmName.SHA256);
     }
 
-    private Registration ReadRegistration()
+    private Registration ReadRegistration(bool requireLegacyFolder = true)
     {
         var entry = Read<Registration>(RegistrationPath, 4096) ?? throw new InvalidDataException("Local IPsec registration missing");
         if (!ProductConfiguration.Id(entry.OrganizationId) || !ProductConfiguration.Id(entry.AuthorityId) ||
             !ProductConfiguration.Id(entry.OwnerNode) || !Digest(entry.SwanctlSha256))
             throw new InvalidDataException("Invalid local IPsec registration");
-        StorageSecurity.Verify(Folder, true);
+        if (requireLegacyFolder) StorageSecurity.Verify(Path.Combine(root, "ipsec-local"), true);
         return entry;
     }
 
     private Registration For(string organization)
     {
+        if (packaged)
+        {
+            string authorityId = EngineProvisionApi.InstalledCatalogAuthority(root, organization) ?? throw new Refusal("tunnel_not_authorized");
+            bool nat = Registered && ReadRegistration(requireLegacyFolder: false) is { } prior && prior.OrganizationId == organization && prior.InitiateOnNatPort;
+            return new(organization, authorityId, Environment.MachineName, "", nat);
+        }
         var entry = ReadRegistration();
         if (entry.OrganizationId != organization) throw new InvalidDataException("Local IPsec organization mismatch");
         return entry;
@@ -240,7 +291,7 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
     private async Task WithConfiguration(Registration settings, string configuration, CancellationToken stop)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
-        var path = Path.Combine(Folder, $"{Guid.NewGuid():N}.conf");
+        var path = Path.Combine(packaged ? daemon!.StateDirectory : Folder, $"{Guid.NewGuid():N}.conf");
         try
         {
             using (var file = PrivateFile(path))
@@ -264,6 +315,12 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
 
     private async Task<Command> Swan(Registration settings, CancellationToken stop, params string[] arguments)
     {
+        if (packaged)
+        {
+            if (daemon?.Running != true) throw new IOException("Local IPsec daemon not running");
+            var result = await daemon.RunAsync(stop, arguments);
+            return new(result.ExitCode, result.StandardOutput);
+        }
         string executable = Path.Combine(Folder, "swanctl.exe"), config = Path.Combine(Folder, "strongswan.conf");
         StorageSecurity.Verify(executable, true);
         StorageSecurity.Verify(config, true);
@@ -387,7 +444,24 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
               }
             }
             """) + "\n";
-        return new(name, child, rendered, localId, remoteId, localNetwork.ToString(), remoteNetwork.ToString(), bind, addr, forwarding);
+        return new(name, child, rendered, localId, remoteId, localNetwork.ToString(), remoteNetwork.ToString(), bind, addr, forwarding, remote);
+    }
+
+    private static async Task RequireRouteAsync(Profile profile, CancellationToken stop)
+    {
+        var addresses = IPAddress.TryParse(profile.RemoteEndpoint, out var address) ? [address] :
+            await Dns.GetHostAddressesAsync(profile.RemoteEndpoint, AddressFamily.InterNetwork, stop);
+        foreach (var remote in addresses.Where(a => a.AddressFamily == AddressFamily.InterNetwork))
+        {
+            using var probe = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            try
+            {
+                probe.Connect(new IPEndPoint(remote, 500));
+                if (probe.LocalEndPoint is IPEndPoint local && local.Address.Equals(profile.ServiceAddress)) return;
+            }
+            catch (SocketException) { }
+        }
+        throw new Refusal("windows_ipsec_route_unavailable");
     }
 
     private static IPNetwork Selector(JsonElement selectors)

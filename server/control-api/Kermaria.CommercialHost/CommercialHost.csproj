@@ -2,6 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Kermaria.ControlApi</AssemblyName><Product>Kermaria VPN</Product><DefineConstants>$(DefineConstants);COMMERCIAL_HOST</DefineConstants>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Kermaria.ControlApi/CommercialPolicyAuthoringApi.cs" Link="CommercialPolicyAuthoringApi.cs" />
@@ -34,6 +35,10 @@
     <Compile Include="../Kermaria.ControlApi/CommercialSiteToSiteApi.cs" Link="CommercialSiteToSiteApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialIpsecRuntime.cs" Link="CommercialIpsecRuntime.cs" />
     <Compile Include="../Kermaria.ControlApi/WindowsLocalIpsecRuntime.cs" Link="WindowsLocalIpsecRuntime.cs" />
+    <Compile Include="../Kermaria.ControlApi/WindowsPackagedSiteDaemon.cs" Link="WindowsPackagedSiteDaemon.cs" />
+    <Compile Include="../Kermaria.ControlApi/WindowsIkeIngressFence.cs" Link="WindowsIkeIngressFence.cs" />
+    <Compile Include="../../ssl-tls-service-host/Job.cs" Link="Job.cs" />
+    <Compile Include="../../../windows/server/Kermaria.NativeGateway.Policy/WfpNative.cs" Link="WfpNative.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialAuditReason.cs" Link="CommercialAuditReason.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialDirectoryPipeService.cs" Link="CommercialDirectoryPipeService.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialDirectoryAuthenticationApi.cs" Link="CommercialDirectoryAuthenticationApi.cs" />

@@ -60,7 +60,7 @@ export type RuntimeTunnel = {
   tunnelId: string; configurationSha256?: string | null; state: RuntimeState;
   uptimeSeconds?: number | null; bytesIn?: string | null; bytesOut?: string | null;
 };
-export type RuntimeSnapshot = { available: boolean; error?: string; ownerNode?: string | null; tunnels: RuntimeTunnel[] };
+export type RuntimeSnapshot = { available: boolean; error?: string; ownerNode?: string | null; engineState?: "stopped" | "running"; tunnels: RuntimeTunnel[] };
 
 export async function readTunnelRuntime(token: string, organizationId: string, signal?: AbortSignal): Promise<RuntimeSnapshot> {
   const query = new URLSearchParams({ organizationId });

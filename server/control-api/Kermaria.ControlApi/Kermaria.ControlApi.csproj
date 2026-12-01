@@ -4,6 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(KvpGroupRollback)' == 'true'">
@@ -22,6 +23,8 @@
     <Compile Include="../../production-edition/Host/HaLocalAccountMigration.cs" Link="HaLocalAccountMigration.cs" />
     <Compile Include="../../production-edition/Host/HaIngressVip.cs" Link="HaIngressVip.cs" />
     <Compile Include="../../production-edition/Host/IngressVipAdmission.cs" Link="IngressVipAdmission.cs" />
+    <Compile Include="../../ssl-tls-service-host/Job.cs" Link="Job.cs" />
+    <Compile Include="../../../windows/server/Kermaria.NativeGateway.Policy/WfpNative.cs" Link="WfpNative.cs" />
     <ProjectReference Include="../../../shared/Kermaria.NetworkAccess/Kermaria.NetworkAccess.csproj" />
     <ProjectReference Include="../../../shared/Kermaria.ManagedAdapters/Kermaria.ManagedAdapters.csproj" />
     <PackageReference Include="System.DirectoryServices" Version="10.0.14" />
