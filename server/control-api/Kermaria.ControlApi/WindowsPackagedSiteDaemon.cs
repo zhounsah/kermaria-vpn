@@ -142,6 +142,7 @@ internal sealed class WindowsPackagedSiteDaemon(string dataRoot) : IDisposable
                 CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
             };
             start.Environment["STRONGSWAN_CONF"] = value.Configuration;
+            start.Environment["SWANCTL_DIR"] = StateDirectory;
             foreach (string argument in arguments) start.ArgumentList.Add(argument);
             start.ArgumentList.Add("--uri");
             start.ArgumentList.Add("unix://" + value.Socket.Replace('\\', '/'));
