@@ -48,5 +48,22 @@ internal static class SiteToSiteAuthorizationDiagnosticsTests
         var recovery = resolve.Invoke(null, [State(chain: true), "fixture-org", "fixture-authority", true]);
         if (recovery is not Dictionary<string, string> files || files["trustAnchorSha256"] != hash)
             throw new InvalidOperationException("verified expired recovery selection changed");
+
+        var observed = new CommercialSessionsApi.EngineLocalPolicy(1, "COMMERCIAL", "engine", "fixture-org", null, "3", hash, []);
+        bool Match(CommercialSessionsApi.EngineLocalPolicy? policy) =>
+            CommercialPolicyAuthoringApi.MatchesObservedIpsecPolicy("fixture-org", 3, hash, policy);
+        if (!Match(observed) || Match(null) || Match(observed with { PolicyRevision = "2" }) ||
+            Match(observed with { PolicySha256 = new string('b', 64) }) ||
+            Match(observed with { Organization = "other-org" }) || Match(observed with { Mode = "LAB_ONLY" }) ||
+            Match(observed with { Source = "configuration" }) || Match(observed with { Hub = "fixture-hub" }))
+            throw new InvalidOperationException("IPsec authorization accepted an unobserved or different engine policy");
+        audited = false;
+        var unconfirmed = CommercialIpsecRuntime.UnconfirmedPolicyRefusal(() => audited = true);
+        if (!audited || unconfirmed is not IStatusCodeHttpResult { StatusCode: 409 } ||
+            unconfirmed is not IValueHttpResult unconfirmedValue ||
+            System.Text.Json.JsonSerializer.Serialize(unconfirmedValue.Value) != "{\"error\":\"site_ipsec_policy_not_applied\"}")
+            throw new InvalidOperationException("unconfirmed engine policy was not audited as a bounded refusal");
+        try { _ = CommercialIpsecRuntime.UnconfirmedPolicyRefusal(() => throw new IOException("fixture audit unavailable")); throw new InvalidOperationException("failed audit accepted"); }
+        catch (IOException error) when (error.Message == "fixture audit unavailable") { }
     }
 }

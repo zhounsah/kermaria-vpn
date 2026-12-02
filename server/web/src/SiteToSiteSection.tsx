@@ -153,6 +153,7 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
       const message = error instanceof SiteToSiteError ? ({
         tunnel_not_authorized: t("Cette révision du tunnel requiert une autorisation signée.", "This tunnel revision requires a signed authorization."),
         site_ipsec_policy_expired: t("La politique signée est expirée. Effectuez la reprise autorisée de la politique, puis vérifiez son application au moteur.", "The signed policy has expired. Perform the authorized policy recovery, then verify its application to the engine."),
+        site_ipsec_policy_not_applied: t("La politique autorisant ce tunnel n'est pas confirmée sur le moteur. Vérifiez son application avant de réessayer.", "The policy authorizing this tunnel is not confirmed on the engine. Verify its application before retrying."),
         deactivate_old_revision_first: t("Désactivez la révision actuellement chargée avant d’activer ce brouillon.", "Deactivate the loaded revision before activating this draft."),
         windows_ipsec_forwarding_required: t("Activez le transfert IPv4 sur l’interface Windows choisie pour acheminer le trafic d’autres hôtes.", "Enable IPv4 forwarding on the selected Windows interface to route other hosts' traffic."),
         linux_ipsec_local_ports_unsupported: t("Le moteur Linux ne prend pas en charge les ports IKE locaux configurés. Laissez les deux champs vides pour utiliser 500 et 4500.", "The Linux engine does not support configured local IKE ports. Leave both fields empty to use 500 and 4500."),

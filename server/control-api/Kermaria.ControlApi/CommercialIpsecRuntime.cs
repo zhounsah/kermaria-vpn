@@ -104,6 +104,11 @@ internal static class CommercialIpsecRuntime
                 const string code = "site_ipsec_policy_expired";
                 return ExpiredPolicyRefusal(() => Audit(root, operationId, "refused", actor(), reason, request, tunnelId, action, code));
             }
+            catch (CommercialPolicyAuthoringApi.LocalIpsecPolicyUnconfirmedException)
+            {
+                const string code = "site_ipsec_policy_not_applied";
+                return UnconfirmedPolicyRefusal(() => Audit(root, operationId, "refused", actor(), reason, request, tunnelId, action, code));
+            }
             catch (Exception error) when (Known(error, context.RequestAborted))
             {
                 // The request audit remains durable if SSH went away before a receipt.
@@ -116,6 +121,12 @@ internal static class CommercialIpsecRuntime
     {
         audit();
         return Results.Conflict(new { error = "site_ipsec_policy_expired" });
+    }
+
+    internal static IResult UnconfirmedPolicyRefusal(Action audit)
+    {
+        audit();
+        return Results.Conflict(new { error = "site_ipsec_policy_not_applied" });
     }
 
     private static Connection? Find(string root, string organization)
