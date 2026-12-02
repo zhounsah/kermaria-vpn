@@ -8,7 +8,7 @@ public static partial class EngineProvisionApi
     private sealed record ConfirmedRightsApplication(
         string Schema, string OrganizationId, string AuthorityId, string Actor, string Reason, string Scope,
         IndexedCheckpoint Before, string PreviousPolicySha256, ulong Revision, string PolicySha256, string TrustSha256,
-        string? CustodianPin, ulong SigningApprovalExpires, string? Outcome = null, bool StartWhenStopped = false,
+        ulong SigningApprovalExpires, string? CustodianPin = null, string? Outcome = null, bool StartWhenStopped = false,
         AutomaticRenewalSettings? Renewal = null, DateTimeOffset? RenewalPreparedAt = null,
         CommercialPolicyAuthoringApi.DirectoryGroupRefresh? DirectoryRefresh = null)
     {
@@ -101,8 +101,8 @@ public static partial class EngineProvisionApi
             var application = new ConfirmedRightsApplication("kermaria-confirmed-rights-application-v1",
                 approval.OrganizationId, approval.AuthorityId, actor, reason,
                 AdmissionScope(owner.OperationId, owner.EngineConfigSha256, approval.OrganizationId),
-                before, previousPolicySha256, revision, approval.PolicySha256, trustSha256, custody?.ServerCertificateSha256,
-                approval.ExpiresAt, StartWhenStopped: local is not null && startWhenStopped,
+                before, previousPolicySha256, revision, approval.PolicySha256, trustSha256, approval.ExpiresAt,
+                CustodianPin: custody?.ServerCertificateSha256, StartWhenStopped: local is not null && startWhenStopped,
                 Renewal: renewal, RenewalPreparedAt: renewal is null ? null : DateTimeOffset.UtcNow, DirectoryRefresh: directoryRefresh);
             if (!application.Valid || application.SigningApprovalExpires <= (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds())
                 throw new Refusal("confirmed_rights_application_invalid");

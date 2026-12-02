@@ -1,6 +1,12 @@
 using System.Text;
 using System.Text.Json;
 
+if (args.Contains("--confirmed-rights-receipt", StringComparer.Ordinal))
+{
+    ConfirmedRightsReceiptTests.Run();
+    return;
+}
+
 // Pure component fixtures: no SCM, installed service, real policy or network.
 const string Organization="fixture-org";
 string trust=new('a',64),profile=new('b',64);
