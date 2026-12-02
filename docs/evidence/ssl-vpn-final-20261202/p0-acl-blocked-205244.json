@@ -1,0 +1,11 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T20:52:44.6722119Z",
+  "sha256": "8325C4CAFCA98DB15FFCF44C4E359170600FF69655957C677D5D1EB644D564F7",
+  "authenticode": "Valid",
+  "aclMatchesReceipt": false,
+  "tunnel": "Stopped",
+  "transport": "Up",
+  "tap": "Disconnected",
+  "method": "Invoke-P0Guest.ps1; Get-FileHash, Get-AuthenticodeSignature, Get-Acl, Get-Service, Get-NetAdapter"
+}
