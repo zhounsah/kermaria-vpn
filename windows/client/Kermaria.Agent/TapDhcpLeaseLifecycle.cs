@@ -34,8 +34,12 @@ internal interface ITapDhcpJournal : IDisposable
 internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJournal journal, TimeProvider? clock = null) : IDisposable
 {
     private static readonly TimeSpan AcquisitionTimeout = TimeSpan.FromSeconds(30);
+    // Windows may publish DHCP DNS after the address and routes. This is a
+    // bounded quiet period, not proof that DNS cannot change afterwards.
+    private static readonly TimeSpan EmptyDnsQuietPeriod = TimeSpan.FromSeconds(2);
     private readonly TimeProvider time = clock ?? TimeProvider.System;
-    private long acquisitionStarted;
+    private long? acquisitionStarted, mediaWaitStarted, emptyDnsSince;
+    private TapDhcpSnapshot? emptyDnsCandidate;
     private TapDhcpJournal? state;
 
     private async Task<TapDhcpSnapshot> CaptureAsync(TapWindows6Binding binding, int index, CancellationToken stop)
@@ -57,7 +61,6 @@ internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJou
         binding.Validate();
         if (admittedSession.Length != 16 || admittedSession.Span.IndexOfAnyExcept((byte)0) < 0) throw new InvalidDataException("tap_dhcp_session_invalid");
         if (index <= 0 || state is not null || journal.Read() is not null) throw new InvalidDataException("tap_dhcp_previous_journal_unresolved");
-        var started = time.GetTimestamp();
         var baseline = await CaptureAsync(binding, index, stop).ConfigureAwait(false);
         stop.ThrowIfCancellationRequested();
         RequireIdentity(baseline, binding, index);
@@ -65,7 +68,6 @@ internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJou
             throw new InvalidDataException("tap_dhcp_existing_configuration");
         state = new(Guid.NewGuid(), Convert.ToHexString(admittedSession.Span), binding, index, now.ToUnixTimeSeconds(), "prepared", baseline, null);
         journal.Save(state);
-        acquisitionStarted = started;
     }
 
     internal async Task ObserveAsync(DateTimeOffset now, CancellationToken stop)
@@ -78,20 +80,41 @@ internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJou
         var observedAt = time.GetUtcNow();
         stop.ThrowIfCancellationRequested();
         RequireIdentity(observed, current.Binding, current.Index);
-        RequireAcquisitionTime();
-        if (!observed.MediaUp) return;
+        if (!observed.MediaUp)
+        {
+            if (acquisitionStarted is not null) throw new InvalidDataException("tap_dhcp_media_not_ready");
+            mediaWaitStarted ??= time.GetTimestamp();
+            RequireAcquisitionTime(mediaWaitStarted.Value);
+            return;
+        }
+        acquisitionStarted ??= time.GetTimestamp();
+        RequireAcquisitionTime(acquisitionStarted.Value);
         if (CleanAddressing(observed))
         {
+            if (emptyDnsCandidate is not null) throw new InvalidDataException("tap_dhcp_lease_changed");
             if (!OnlySafeBaselineRoutes(observed)) throw new InvalidDataException("tap_dhcp_existing_configuration");
             return;
         }
         if (IncompleteLease(observed))
         {
+            if (emptyDnsCandidate is not null) throw new InvalidDataException("tap_dhcp_lease_changed");
             if (observed.Address == "" ? !OnlySafeBaselineRoutes(observed) : observed.Routes.Any(route => !SafeRoute(route, observed)))
                 throw new InvalidDataException("tap_dhcp_existing_configuration");
             return;
         }
         RequireLease(observed, current.Started, observedAt.ToUnixTimeSeconds());
+        if (emptyDnsCandidate is not null && !SameLease(emptyDnsCandidate, observed with { Dns = emptyDnsCandidate.Dns }))
+            throw new InvalidDataException("tap_dhcp_lease_changed");
+        if (EffectiveIpv4Dns(observed.Dns).Length == 0)
+        {
+            if (emptyDnsCandidate is null)
+            {
+                emptyDnsCandidate = observed;
+                emptyDnsSince = time.GetTimestamp();
+                return;
+            }
+            if (time.GetElapsedTime(emptyDnsSince!.Value, time.GetTimestamp()) < EmptyDnsQuietPeriod) return;
+        }
         state = current with { Phase = "owned", Lease = observed };
         journal.Save(state);
     }
@@ -161,9 +184,9 @@ internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJou
     }
 
     public void Dispose() => journal.Dispose();
-    private void RequireAcquisitionTime()
+    private void RequireAcquisitionTime(long started)
     {
-        if (time.GetElapsedTime(acquisitionStarted, time.GetTimestamp()) >= AcquisitionTimeout)
+        if (time.GetElapsedTime(started, time.GetTimestamp()) >= AcquisitionTimeout)
             throw new TimeoutException("tap_dhcp_acquisition_timeout");
     }
     private static bool IncompleteLease(TapDhcpSnapshot value)

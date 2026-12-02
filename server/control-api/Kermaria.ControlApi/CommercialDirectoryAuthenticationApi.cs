@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.DirectoryServices.Protocols;
 using System.Net;
@@ -12,11 +11,69 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kermaria.Configuration;
 
+// Account and global reservations are decided together under a single gate.
+internal sealed class DirectoryBrokerAttemptBudget(TimeProvider? clock = null)
+{
+    private readonly object gate = new();
+    private readonly TimeProvider time = clock ?? TimeProvider.System;
+    private readonly Dictionary<string, long> presented = new();
+    private readonly Queue<long> entries = new();
+    private readonly Dictionary<string, long> last = new();
+    private readonly Queue<long> global = new();
+
+    internal static string PresentedKey(string organization, string? hub, string username)
+    {
+        bool local = username.StartsWith("local\\", StringComparison.Ordinal);
+        string identity = local ? username[6..] : username;
+        string scope = organization + "\0" + (local ? "local\0" + hub : "directory") + "\0" + identity.ToUpperInvariant();
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(scope)));
+    }
+
+    // At most the historic 60 storage preparations/minute, including those
+    // later refused. Repetitions of a presented identity are rejected first,
+    // so they cannot consume everybody else's preparation budget.
+    internal bool TryEnter(string presentedKey)
+    {
+        lock (gate)
+        {
+            long now = time.GetTimestamp();
+            while (entries.TryPeek(out var at) && time.GetElapsedTime(at, now) > TimeSpan.FromMinutes(1)) entries.Dequeue();
+            if (presented.TryGetValue(presentedKey, out var previous) && time.GetElapsedTime(previous, now) < TimeSpan.FromSeconds(3)) return false;
+            if (entries.Count >= 60) return false;
+            if (presented.Count >= 4096)
+            {
+                foreach (var entry in presented.Where(e => time.GetElapsedTime(e.Value, now) > TimeSpan.FromMinutes(10)).ToArray()) presented.Remove(entry.Key);
+                if (presented.Count >= 4096) return false;
+            }
+            entries.Enqueue(now);
+            presented[presentedKey] = now;
+            return true;
+        }
+    }
+    internal bool TryReserve(string key)
+    {
+        lock (gate)
+        {
+            long now = time.GetTimestamp();
+            while (global.TryPeek(out var at) && time.GetElapsedTime(at, now) > TimeSpan.FromMinutes(1)) global.Dequeue();
+            if (global.Count >= 60) return false;
+            if (last.TryGetValue(key, out var previous) && time.GetElapsedTime(previous, now) < TimeSpan.FromSeconds(3)) return false;
+            if (last.Count >= 4096)
+            {
+                foreach (var entry in last.Where(e => time.GetElapsedTime(e.Value, now) > TimeSpan.FromMinutes(10)).ToArray()) last.Remove(entry.Key);
+                if (last.Count >= 4096) return false;
+            }
+            global.Enqueue(now);
+            last[key] = now;
+            return true;
+        }
+    }
+}
+
 public static class CommercialDirectoryAuthenticationApi
 {
     static readonly SemaphoreSlim Permits=new(8,8);
-    static readonly ConcurrentDictionary<string,DateTimeOffset> LastAttempts=new();
-    static readonly Queue<DateTimeOffset> GlobalAttempts=new();
+    static readonly DirectoryBrokerAttemptBudget AttemptBudget=new();
     static readonly object BrokerLogGate = new();
     static long BrokerLogWindow = Stopwatch.GetTimestamp();
     static int BrokerLogCount;
@@ -107,6 +164,8 @@ public static class CommercialDirectoryAuthenticationApi
             if (doc.RootElement.ValueKind != JsonValueKind.Object) return Denied();
             var login=doc.Deserialize<PipeLogin>(Json)??throw new InvalidDataException();
             if(!VerifyToken(dataRoot,login.Token)||!ProductConfiguration.Id(login.OrganizationId)||string.IsNullOrWhiteSpace(login.Username)||login.Username.Length>256||login.Username.Any(char.IsControl)||string.IsNullOrEmpty(login.Password)||login.Password.Length>1024||login.Password.Contains('\0'))return Denied();
+            string presentedKey=DirectoryBrokerAttemptBudget.PresentedKey(login.OrganizationId,login.HubId,login.Username);
+            if(!AttemptBudget.TryEnter(presentedKey))return Denied();
             var configuration = product.Read();
             if(!configuration.Organizations.Any(o=>o.Id==login.OrganizationId))return Denied();
             bool local = login.Username.StartsWith("local\\", StringComparison.Ordinal);
@@ -121,8 +180,6 @@ public static class CommercialDirectoryAuthenticationApi
                 return Denied();
             var config = local ? null : new DirectoryAuthenticationStore(dataRoot).Read(login.OrganizationId);
             if (!local && (config is not { Enabled: true } || !OperatingSystem.IsWindows())) return Denied();
-            var now=DateTimeOffset.UtcNow;
-            lock(GlobalAttempts){while(GlobalAttempts.TryPeek(out var at)&&at<now.AddMinutes(-1))GlobalAttempts.Dequeue();if(GlobalAttempts.Count>=60)return Denied();GlobalAttempts.Enqueue(now);}
             var accounts = local && !haManaged ? new LocalHubAccounts(dataRoot) : null;
             string mode = login.Layer == 2 ? "l2" : "l3";
             var radius = accounts?.PrepareRadiusAuthentication(login.OrganizationId, login.HubId!, localName, mode);
@@ -132,11 +189,7 @@ public static class CommercialDirectoryAuthenticationApi
                 ? login.OrganizationId+"\0local\0"+login.HubId+"\0"+localName.ToUpperInvariant()
                 : login.OrganizationId+"\0"+(login.Username.Contains('@') ? login.Username : login.Username+"@"+config!.Domain).ToUpperInvariant();
             string key=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(keyInput)));
-            lock(LastAttempts){
-                if(LastAttempts.TryGetValue(key,out var previous)&&previous>now.AddSeconds(-3))return Denied();
-                if(LastAttempts.Count>=4096){foreach(var entry in LastAttempts.Where(e=>e.Value<now.AddMinutes(-10)))LastAttempts.TryRemove(entry.Key,out _);if(LastAttempts.Count>=4096)return Denied();}
-                LastAttempts[key]=now;
-            }
+            if(!AttemptBudget.TryReserve(key))return Denied();
             if(!await Permits.WaitAsync(0))return Denied();
             try{
                 if (local)
