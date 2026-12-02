@@ -52,6 +52,181 @@ pub struct StagedIkev2Lease {
     pub assigned_address: Ipv4Addr,
 }
 
+/// A validated Windows site-to-site connection, without credential material.
+pub struct WindowsSiteProfile {
+    connection: String,
+    child: String,
+    local_identity: String,
+    remote_identity: String,
+    configuration: Section,
+}
+
+/// Distinguishes refusal before any VICI mutation from a potentially applied
+/// load. The latter must be retained in the caller's durable recovery record.
+#[derive(Debug)]
+pub enum SiteStageError {
+    NotSent(BackendError),
+    OutcomeUnknown(BackendError),
+}
+impl WindowsSiteProfile {
+    pub fn connection(&self) -> &str {
+        &self.connection
+    }
+    pub fn child(&self) -> &str {
+        &self.child
+    }
+    pub fn local_identity(&self) -> &str {
+        &self.local_identity
+    }
+    pub fn remote_identity(&self) -> &str {
+        &self.remote_identity
+    }
+}
+
+/// Convert the existing site-to-site contract into one VICI connection.
+/// This step has no side effects and does not establish ownership of a name.
+pub fn prepare_windows_site(
+    document: &[u8],
+    initiate_on_nat_port: bool,
+) -> Result<WindowsSiteProfile, BackendError> {
+    let tunnel = crate::Tunnel::parse(document).map_err(|_| BackendError::InvalidInput)?;
+    if !matches!(
+        tunnel.authentication,
+        crate::Authentication::PreSharedKey { .. }
+    ) || !matches!(tunnel.network, crate::Network::PolicyBased)
+        || tunnel.local_subnets.len() != 1
+        || tunnel.remote_subnets.len() != 1
+        || tunnel.mtu.is_some()
+        || tunnel.mss.is_some()
+    {
+        return Err(BackendError::Unsupported);
+    }
+    let (ike, esp, ike_lifetime, esp_lifetime) =
+        crate::proposal(&tunnel.profile, tunnel.ike_version)
+            .map_err(|_| BackendError::InvalidInput)?;
+    let connection = format!("kvp-{}", tunnel.tunnel_id);
+    let ikev2 = tunnel.ike_version == crate::IkeVersion::Ikev2;
+    if ikev2
+        && matches!(
+            &tunnel.profile,
+            crate::Profile::Manual {
+                esp_integrity: crate::Integrity::Sha384,
+                ..
+            }
+        )
+    {
+        return Err(BackendError::Unsupported);
+    }
+    let child = format!("{connection}-net{}", if ikev2 { "" } else { "-1" });
+    let local_identity = tunnel
+        .local_identity
+        .unwrap_or_else(|| tunnel.local_address.to_string());
+    let remote_identity = tunnel
+        .remote_identity
+        .unwrap_or_else(|| tunnel.remote_endpoint.clone());
+    if !identity_ok(&local_identity) || !identity_ok(&remote_identity) {
+        return Err(BackendError::InvalidInput);
+    }
+    let mut config = Section::default();
+    config.values.extend([
+        ("version".into(), if ikev2 { "2" } else { "1" }.into()),
+        ("dpd_delay".into(), "10s".into()),
+        (
+            if ikev2 { "rekey_time" } else { "reauth_time" }.into(),
+            format!("{}s", ike_lifetime - ike_lifetime / 10),
+        ),
+        ("over_time".into(), format!("{}s", ike_lifetime / 10)),
+    ]);
+    if ikev2 {
+        config.values.insert("mobike".into(), "no".into());
+    } else {
+        config.values.insert("aggressive".into(), "no".into());
+        config.values.insert("dpd_timeout".into(), "30s".into());
+        config.values.insert("rand_time".into(), "0s".into());
+    }
+    if initiate_on_nat_port {
+        config.values.extend([
+            ("local_port".into(), "4500".into()),
+            ("remote_port".into(), "4500".into()),
+            ("encap".into(), "yes".into()),
+        ]);
+    }
+    config.lists.extend([
+        ("local_addrs".into(), vec![tunnel.local_address.to_string()]),
+        ("remote_addrs".into(), vec![tunnel.remote_endpoint]),
+        ("proposals".into(), vec![ike]),
+    ]);
+    for (side, identity) in [("local", &local_identity), ("remote", &remote_identity)] {
+        let mut auth = Section::default();
+        auth.values.extend([
+            ("auth".into(), "psk".into()),
+            ("id".into(), identity.clone()),
+        ]);
+        config.sections.insert(side.into(), auth);
+    }
+    let mut child_config = Section::default();
+    child_config.values.extend([
+        ("mode".into(), "tunnel".into()),
+        ("life_time".into(), format!("{esp_lifetime}s")),
+        ("reqid".into(), tunnel.request_id_base.to_string()),
+        ("start_action".into(), "none".into()),
+        ("dpd_action".into(), "clear".into()),
+    ]);
+    if ikev2 {
+        child_config.values.insert(
+            "rekey_time".into(),
+            format!("{}s", esp_lifetime - esp_lifetime / 10),
+        );
+    }
+    child_config.lists.extend([
+        ("local_ts".into(), tunnel.local_subnets),
+        ("remote_ts".into(), tunnel.remote_subnets),
+        ("esp_proposals".into(), vec![esp]),
+    ]);
+    let mut children = Section::default();
+    children.sections.insert(child.clone(), child_config);
+    config.sections.insert("children".into(), children);
+    Ok(WindowsSiteProfile {
+        connection,
+        child,
+        local_identity,
+        remote_identity,
+        configuration: config,
+    })
+}
+
+/// Side-effect-free planning only. It does not enable multi-tunnel runtime,
+/// establish WFP ownership, authorize any profile or install a connection.
+pub fn validate_windows_site_documents(documents: &[&[u8]]) -> Result<(), BackendError> {
+    if documents.len() > 256 {
+        return Err(BackendError::LimitExceeded);
+    }
+    let mut plans = Vec::with_capacity(documents.len());
+    let mut identity_owners = BTreeSet::new();
+    for document in documents {
+        let profile = prepare_windows_site(document, false)?;
+        // Current PSKs are registered for both identities; an identity shared
+        // by different tunnels could select an unintended key. Keep this gate
+        // conservative until a peer-only ownership contract is qualified.
+        let local = profile
+            .local_identity()
+            .trim_start_matches('@')
+            .to_ascii_lowercase();
+        let remote = profile
+            .remote_identity()
+            .trim_start_matches('@')
+            .to_ascii_lowercase();
+        if identity_owners.contains(&local) || identity_owners.contains(&remote) {
+            return Err(BackendError::Rejected);
+        }
+        identity_owners.insert(local);
+        identity_owners.insert(remote);
+        let tunnel = crate::Tunnel::parse(document).map_err(|_| BackendError::InvalidInput)?;
+        plans.push(tunnel.prepare().map_err(|_| BackendError::InvalidInput)?);
+    }
+    crate::validate_plan_set(&plans).map_err(|_| BackendError::Rejected)
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Ikev2LeaseAssociation {
     pub ike_id: u64,
@@ -113,6 +288,81 @@ fn identity_ok(s: &str) -> bool {
         && s.bytes().any(|b| b.is_ascii_alphanumeric())
 }
 impl StrongSwan {
+    /// Stage only a previously validated named connection. The caller must own
+    /// the namespace exclusively and persist its recovery intent before calling.
+    /// An error after sending is ambiguous: callers must reconcile explicitly;
+    /// this method never blindly deletes a potentially foreign connection.
+    /// Success confirms only the VICI reply and name inventory, not the loaded
+    /// parameters, an IKE association, the matching PSK, or any traffic.
+    pub fn stage_windows_site_connection(
+        &self,
+        site: &WindowsSiteProfile,
+    ) -> Result<(), SiteStageError> {
+        let before: BTreeSet<_> = self
+            .connections()
+            .map_err(SiteStageError::NotSent)?
+            .into_iter()
+            .collect();
+        if before.contains(&site.connection) {
+            return Err(SiteStageError::NotSent(BackendError::Rejected));
+        }
+        if self
+            .site_has_association(site)
+            .map_err(SiteStageError::NotSent)?
+        {
+            return Err(SiteStageError::NotSent(BackendError::Rejected));
+        }
+        self.load_named_configuration(&site.connection, &site.configuration)
+            .map_err(SiteStageError::OutcomeUnknown)?;
+        let mut expected = before;
+        expected.insert(site.connection.clone());
+        let after: BTreeSet<_> = self
+            .connections()
+            .map_err(SiteStageError::OutcomeUnknown)?
+            .into_iter()
+            .collect();
+        if after != expected {
+            return Err(SiteStageError::OutcomeUnknown(BackendError::Protocol));
+        }
+        Ok(())
+    }
+    /// Withdraw this exact site connection and confirm that it has no IKE SA.
+    /// The caller must have proven exclusive ownership of the name before
+    /// calling. An error is an unconfirmed withdrawal and must remain retryable.
+    /// This does not withdraw any credential or claim that traffic is fenced.
+    pub fn withdraw_windows_site_connection(
+        &self,
+        site: &WindowsSiteProfile,
+    ) -> Result<(), BackendError> {
+        let mut expected: BTreeSet<_> = self.connections()?.into_iter().collect();
+        if expected.remove(&site.connection) {
+            self.unload_connection(&site.connection)?;
+        }
+        let after: BTreeSet<_> = self.connections()?.into_iter().collect();
+        if after != expected {
+            return Err(BackendError::Protocol);
+        }
+        if self.site_has_association(site)? {
+            self.terminate(&site.connection)?;
+        }
+        if self.site_has_association(site)? {
+            return Err(BackendError::Protocol);
+        }
+        Ok(())
+    }
+    fn site_has_association(&self, site: &WindowsSiteProfile) -> Result<bool, BackendError> {
+        let mut found = false;
+        self.visit_vici_sas(Some(&site.connection), |packet| {
+            for association in associations(packet)? {
+                if association.connection_name != site.connection {
+                    return Err(BackendError::Protocol);
+                }
+                found = true;
+            }
+            Ok(())
+        })?;
+        Ok(found)
+    }
     /// Load the complete configuration of a dedicated Unix daemon. swanctl
     /// removes VICI connections absent from the file. Errors may leave partial changes.
     #[cfg(unix)]
@@ -160,6 +410,56 @@ impl StrongSwan {
         }
         self.action("unload-shared", &[("id", id)], false)
     }
+    /// Only IDs owned by the VICI credential backend; other backends are not enumerated.
+    pub fn shared_ids(&self) -> Result<Vec<String>, BackendError> {
+        self.get_shared_ids()
+    }
+    /// Requires exclusive ownership of the supplied ID for the entire transaction.
+    pub fn stage_windows_site_secret(
+        &self,
+        id: &str,
+        site: &WindowsSiteProfile,
+        key: &[u8],
+    ) -> Result<(), SiteStageError> {
+        if !name_ok(id) || key.is_empty() {
+            return Err(SiteStageError::NotSent(BackendError::InvalidInput));
+        }
+        let before: BTreeSet<_> = self
+            .shared_ids()
+            .map_err(SiteStageError::NotSent)?
+            .into_iter()
+            .collect();
+        if before.contains(id) {
+            return Err(SiteStageError::NotSent(BackendError::Rejected));
+        }
+        self.load_shared_for_pair(id, site.local_identity(), site.remote_identity(), key)?;
+        let mut expected = before;
+        expected.insert(id.to_string());
+        let after: BTreeSet<_> = self
+            .shared_ids()
+            .map_err(SiteStageError::OutcomeUnknown)?
+            .into_iter()
+            .collect();
+        if expected != after {
+            return Err(SiteStageError::OutcomeUnknown(BackendError::Protocol));
+        }
+        Ok(())
+    }
+    /// Withdraw only an exclusively owned identifier and confirm its absence.
+    pub fn withdraw_windows_site_secret(&self, id: &str) -> Result<(), BackendError> {
+        if !name_ok(id) {
+            return Err(BackendError::InvalidInput);
+        }
+        let mut expected: BTreeSet<_> = self.shared_ids()?.into_iter().collect();
+        if expected.remove(id) {
+            self.unload_shared(id)?;
+        }
+        let after: BTreeSet<_> = self.shared_ids()?.into_iter().collect();
+        if after != expected {
+            return Err(BackendError::Protocol);
+        }
+        Ok(())
+    }
     /// Load one IKE PSK, associated with one literal remote identity.
     /// The caller owns and must clear `key`; this method clears its request buffer.
     pub fn load_shared(
@@ -174,8 +474,31 @@ impl StrongSwan {
         self.load_credential(
             "load-shared",
             &[("id", id.as_bytes()), ("type", b"IKE"), ("data", key)],
-            Some(remote_identity),
+            &[remote_identity],
         )
+    }
+    /// Load a named site-to-site PSK with both exact IKE identities as owners.
+    /// The caller must exclusively own the identifier and clear `key` afterwards.
+    pub fn load_shared_for_pair(
+        &self,
+        id: &str,
+        local_identity: &str,
+        remote_identity: &str,
+        key: &[u8],
+    ) -> Result<(), SiteStageError> {
+        if !name_ok(id)
+            || !identity_ok(local_identity)
+            || !identity_ok(remote_identity)
+            || key.is_empty()
+        {
+            return Err(SiteStageError::NotSent(BackendError::InvalidInput));
+        }
+        self.load_credential(
+            "load-shared",
+            &[("id", id.as_bytes()), ("type", b"IKE"), ("data", key)],
+            &[local_identity, remote_identity],
+        )
+        .map_err(SiteStageError::OutcomeUnknown)
     }
     /// Load a PEM or DER X.509 certificate; `ca` selects its VICI flag.
     pub fn load_x509(&self, certificate: &[u8], ca: bool) -> Result<(), BackendError> {
@@ -189,7 +512,7 @@ impl StrongSwan {
                 ("flag", if ca { b"CA" } else { b"NONE" }),
                 ("data", certificate),
             ],
-            None,
+            &[],
         )
     }
     /// Load a PEM or DER private key, using strongSwan's `any` type.
@@ -197,7 +520,7 @@ impl StrongSwan {
         if key.is_empty() {
             return Err(BackendError::InvalidInput);
         }
-        self.load_credential("load-key", &[("type", b"any"), ("data", key)], None)
+        self.load_credential("load-key", &[("type", b"any"), ("data", key)], &[])
     }
     /// Names loaded through VICI only; other configuration backends are excluded.
     pub fn connections(&self) -> Result<Vec<String>, BackendError> {
@@ -1195,7 +1518,7 @@ mod vici {
     fn checked_size(
         command: &str,
         fields: &[(&str, &[u8])],
-        owner: Option<&str>,
+        owners: &[&str],
     ) -> Result<usize, BackendError> {
         let mut size = 2 + command.len();
         for (name, value) in fields {
@@ -1204,8 +1527,14 @@ mod vici {
             }
             size += 1 + 1 + name.len() + 2 + value.len();
         }
-        if let Some(owner) = owner {
-            size += 1 + 1 + 6 + 1 + 2 + owner.len() + 1;
+        if !owners.is_empty() {
+            size += 1 + 1 + 6 + 1;
+            for owner in owners {
+                if owner.len() > u16::MAX as usize {
+                    return Err(BackendError::LimitExceeded);
+                }
+                size += 1 + 2 + owner.len();
+            }
         }
         if size > LIMIT {
             return Err(BackendError::LimitExceeded);
@@ -1371,9 +1700,9 @@ mod vici {
             &self,
             command: &str,
             fields: &[(&str, &[u8])],
-            owner: Option<&str>,
+            owners: &[&str],
         ) -> Result<(), BackendError> {
-            let size = checked_size(command, fields, owner)?;
+            let size = checked_size(command, fields, owners)?;
             let mut c = Client::connect(&self.uri)?;
             let mut request = SensitiveRequest(Vec::with_capacity(size));
             request.0.push(0);
@@ -1382,14 +1711,16 @@ mod vici {
             for (name, value) in fields {
                 binary_field(&mut request.0, name, value);
             }
-            if let Some(owner) = owner {
+            if !owners.is_empty() {
                 request.0.extend_from_slice(&[4, 6]);
                 request.0.extend_from_slice(b"owners");
-                request.0.push(5);
-                request
-                    .0
-                    .extend_from_slice(&(owner.len() as u16).to_be_bytes());
-                request.0.extend_from_slice(owner.as_bytes());
+                for owner in owners {
+                    request.0.push(5);
+                    request
+                        .0
+                        .extend_from_slice(&(owner.len() as u16).to_be_bytes());
+                    request.0.extend_from_slice(owner.as_bytes());
+                }
                 request.0.push(6);
             }
             debug_assert_eq!(request.0.len(), size);
@@ -1407,8 +1738,14 @@ mod vici {
             }
         }
         pub(super) fn get_connections(&self) -> Result<Vec<String>, BackendError> {
+            self.get_names("get-conns", "conns")
+        }
+        pub(super) fn get_shared_ids(&self) -> Result<Vec<String>, BackendError> {
+            self.get_names("get-shared", "keys")
+        }
+        fn get_names(&self, command: &str, field: &str) -> Result<Vec<String>, BackendError> {
             let mut c = Client::connect(&self.uri)?;
-            c.send(&named(0, "get-conns"))?;
+            c.send(&named(0, command))?;
             let reply = c.recv()?;
             if reply.first() != Some(&1) {
                 return Err(BackendError::Protocol);
@@ -1420,10 +1757,7 @@ mod vici {
             {
                 return Err(BackendError::Protocol);
             }
-            let names = response
-                .lists
-                .remove("conns")
-                .ok_or(BackendError::Protocol)?;
+            let names = response.lists.remove(field).ok_or(BackendError::Protocol)?;
             let unique: std::collections::BTreeSet<_> = names.iter().collect();
             if unique.len() != names.len() || names.iter().any(|n| n.is_empty()) {
                 return Err(BackendError::Protocol);
@@ -2211,6 +2545,560 @@ mod tests {
     }
     #[cfg(any(unix, windows))]
     #[test]
+    fn certificate_loading_rejects_bad_vici_responses_without_global_clear() {
+        for (ca, flag) in [(true, &b"CA"[..]), (false, &b"NONE"[..])] {
+            let request = test_request(
+                "load-cert",
+                &[("type", b"X509"), ("flag", flag), ("data", b"fixture-der")],
+                None,
+            );
+            fake_exchange(request.clone(), response_success("no"), |backend| {
+                assert!(matches!(
+                    backend.load_x509(b"fixture-der", ca),
+                    Err(BackendError::Rejected)
+                ));
+            });
+            fake_exchange(request.clone(), vec![1], |backend| {
+                assert!(matches!(
+                    backend.load_x509(b"fixture-der", ca),
+                    Err(BackendError::Protocol)
+                ));
+            });
+            let mut duplicate = response_success("yes");
+            kv(&mut duplicate, "success", "yes");
+            fake_exchange(request, duplicate, |backend| {
+                assert!(matches!(
+                    backend.load_x509(b"fixture-der", ca),
+                    Err(BackendError::Protocol)
+                ));
+            });
+        }
+        let backend = StrongSwan {
+            swanctl: PathBuf::new(),
+            uri: "invalid".into(),
+        };
+        assert!(matches!(
+            backend.load_x509(b"", true),
+            Err(BackendError::InvalidInput)
+        ));
+        assert!(matches!(
+            backend.load_private_key(b""),
+            Err(BackendError::InvalidInput)
+        ));
+    }
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn site_psk_owners_are_both_explicit_and_fail_closed() {
+        let key = b"synthetic-site-key";
+        let mut req = test_request(
+            "load-shared",
+            &[("id", b"site-fixture"), ("type", b"IKE"), ("data", key)],
+            Some("local.example"),
+        );
+        assert_eq!(req.pop(), Some(6));
+        let remote = b"remote.example";
+        req.push(5);
+        req.extend_from_slice(&(remote.len() as u16).to_be_bytes());
+        req.extend_from_slice(remote);
+        req.push(6);
+        for success in ["yes", "no"] {
+            fake_exchange(req.clone(), response_success(success), |backend| {
+                let result = backend.load_shared_for_pair(
+                    "site-fixture",
+                    "local.example",
+                    "remote.example",
+                    key,
+                );
+                if success == "yes" {
+                    assert!(result.is_ok());
+                } else {
+                    assert!(matches!(
+                        result,
+                        Err(SiteStageError::OutcomeUnknown(BackendError::Rejected))
+                    ));
+                }
+            });
+        }
+        let backend = StrongSwan {
+            swanctl: PathBuf::new(),
+            uri: "unix://invalid".into(),
+        };
+        for (local, remote) in [
+            ("%any", "remote.example"),
+            ("local.example", "*.example"),
+            ("", "remote.example"),
+        ] {
+            assert!(matches!(
+                backend.load_shared_for_pair("site-fixture", local, remote, key),
+                Err(SiteStageError::NotSent(BackendError::InvalidInput))
+            ));
+        }
+    }
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn site_psk_targeted_load_and_unload_preserve_foreign_fixture() {
+        use std::io::{Read, Write};
+        let path = std::env::temp_dir().join(format!(
+            "kvp-site-psk-{}-{}.sock",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        #[cfg(unix)]
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        #[cfg(windows)]
+        let listener = {
+            use socket2::{Domain, SockAddr, Socket, Type};
+            let socket = Socket::new(Domain::UNIX, Type::STREAM, None).unwrap();
+            socket.bind(&SockAddr::unix(&path).unwrap()).unwrap();
+            socket.listen(2).unwrap();
+            socket
+        };
+        let worker = std::thread::spawn(move || {
+            let mut secrets =
+                BTreeMap::from([("foreign-id".to_string(), "foreign-fixture".to_string())]);
+            for step in 0..2 {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut len = [0; 4];
+                stream.read_exact(&mut len).unwrap();
+                let mut request = vec![0; u32::from_be_bytes(len) as usize];
+                stream.read_exact(&mut request).unwrap();
+                let command_len = request[1] as usize;
+                let command = std::str::from_utf8(&request[2..2 + command_len]).unwrap();
+                let fields = parse(&request[2 + command_len..]).unwrap();
+                assert_eq!(
+                    fields.values.get("id").map(String::as_str),
+                    Some("owned-site")
+                );
+                if step == 0 {
+                    assert_eq!(command, "load-shared");
+                    assert_eq!(fields.lists["owners"], ["local.example", "remote.example"]);
+                    secrets.insert(fields.values["id"].clone(), fields.values["data"].clone());
+                } else {
+                    assert_eq!(command, "unload-shared");
+                    secrets.remove(&fields.values["id"]);
+                }
+                assert_eq!(
+                    secrets.get("foreign-id").map(String::as_str),
+                    Some("foreign-fixture")
+                );
+                let reply = response_success("yes");
+                stream
+                    .write_all(&(reply.len() as u32).to_be_bytes())
+                    .unwrap();
+                stream.write_all(&reply).unwrap();
+            }
+            assert_eq!(secrets.len(), 1);
+        });
+        let backend = StrongSwan {
+            swanctl: PathBuf::new(),
+            uri: format!("unix://{}", path.to_string_lossy().replace('\\', "/")),
+        };
+        backend
+            .load_shared_for_pair(
+                "owned-site",
+                "local.example",
+                "remote.example",
+                b"own-fixture",
+            )
+            .unwrap();
+        backend.unload_shared("owned-site").unwrap();
+        worker.join().unwrap();
+        std::fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn windows_site_profile_is_validated_and_contains_exact_scope() {
+        let document = br#"{
+            "tunnel_id":"fixture", "local_address":"192.0.2.10", "wan_interface":"wan0",
+            "remote_endpoint":"203.0.113.10", "request_id_base":100, "ike_version":"ikev1",
+            "authentication":{"type":"pre_shared_key","credential":"fixture-ref"},
+            "network":{"mode":"policy_based"}, "local_subnets":["192.0.2.0/24"],
+            "remote_subnets":["198.51.100.0/24"], "profile":{"mode":"auto"}
+        }"#;
+        let profile = prepare_windows_site(document, true).unwrap();
+        assert_eq!(profile.connection, "kvp-fixture");
+        assert_eq!(profile.child, "kvp-fixture-net-1");
+        assert_eq!(profile.configuration.values["version"], "1");
+        assert_eq!(profile.configuration.values["local_port"], "4500");
+        assert_eq!(profile.configuration.values["encap"], "yes");
+        assert_eq!(profile.configuration.lists["local_addrs"], ["192.0.2.10"]);
+        assert_eq!(
+            profile.configuration.lists["remote_addrs"],
+            ["203.0.113.10"]
+        );
+        let child = &profile.configuration.sections["children"].sections[&profile.child];
+        assert_eq!(child.lists["local_ts"], ["192.0.2.0/24"]);
+        assert_eq!(child.lists["remote_ts"], ["198.51.100.0/24"]);
+        assert_eq!(child.values["reqid"], "100");
+        let ikev2 = String::from_utf8(document.to_vec())
+            .unwrap()
+            .replace("ikev1", "ikev2");
+        let v2 = prepare_windows_site(ikev2.as_bytes(), false).unwrap();
+        assert_eq!(v2.child, "kvp-fixture-net");
+        assert_eq!(v2.configuration.values["version"], "2");
+        assert_eq!(v2.configuration.values["mobike"], "no");
+        assert!(!v2.configuration.values.contains_key("rand_time"));
+        assert_eq!(
+            v2.configuration.lists["proposals"],
+            ["aes256gcm16-prfsha256-ecp256"]
+        );
+        let v2_child = &v2.configuration.sections["children"].sections[&v2.child];
+        assert_eq!(v2_child.lists["esp_proposals"], ["aes256gcm16-ecp256"]);
+        assert_eq!(v2_child.values["rekey_time"], "3240s");
+        let manual = r#"{"mode":"manual","ike_cipher":"aes128","ike_integrity":"sha384","ike_group":"modp3072","ike_lifetime_seconds":28800,"esp_cipher":"aes256","esp_integrity":"sha256","esp_pfs_group":"ecp384","esp_lifetime_seconds":3600}"#;
+        let v2_manual = ikev2.replace("{\"mode\":\"auto\"}", manual);
+        let manual_profile = prepare_windows_site(v2_manual.as_bytes(), false).unwrap();
+        assert_eq!(
+            manual_profile.configuration.lists["proposals"],
+            ["aes128-sha384-prfsha384-modp3072"]
+        );
+        assert_eq!(
+            manual_profile.configuration.sections["children"].sections[&manual_profile.child].lists
+                ["esp_proposals"],
+            ["aes256-sha256-ecp384"]
+        );
+        assert!(matches!(
+            prepare_windows_site(v2_manual.replace("sha384", "sha1").as_bytes(), false),
+            Err(BackendError::InvalidInput)
+        ));
+        assert!(matches!(
+            prepare_windows_site(v2_manual.replace("sha256", "sha384").as_bytes(), false),
+            Err(BackendError::Unsupported)
+        ));
+        let certificate = ikev2.replace("\"request_id_base\":100", "\"local_identity\":\"local.example\",\"remote_identity\":\"peer.example\",\"request_id_base\":100")
+            .replace("\"type\":\"pre_shared_key\",\"credential\":\"fixture-ref\"", "\"type\":\"certificate\",\"certificate\":\"fixture.pem\",\"remote_ca\":\"ca.pem\"");
+        assert!(matches!(
+            prepare_windows_site(certificate.as_bytes(), false),
+            Err(BackendError::Unsupported)
+        ));
+        let extra = String::from_utf8(document.to_vec())
+            .unwrap()
+            .replace("192.0.2.0/24\"", "192.0.2.0/24\",\"192.0.3.0/24\"");
+        assert!(matches!(
+            prepare_windows_site(extra.as_bytes(), false),
+            Err(BackendError::Unsupported)
+        ));
+    }
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn windows_site_connection_respects_inventory_and_collision() {
+        use std::io::{Read, Write};
+        let document = br#"{"tunnel_id":"fixture","local_address":"192.0.2.10","wan_interface":"wan0","remote_endpoint":"203.0.113.10","request_id_base":100,"ike_version":"ikev1","authentication":{"type":"pre_shared_key","credential":"fixture-ref"},"network":{"mode":"policy_based"},"local_subnets":["192.0.2.0/24"],"remote_subnets":["198.51.100.0/24"],"profile":{"mode":"auto"}}"#;
+        for scenario in [
+            "success",
+            "collision",
+            "stale-sa",
+            "readback-missing",
+            "foreign-removed",
+            "rejected",
+            "interrupted",
+        ] {
+            let path = std::env::temp_dir().join(format!(
+                "kvp-site-vici-{}-{}-{}.sock",
+                std::process::id(),
+                scenario,
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            #[cfg(unix)]
+            let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+            #[cfg(windows)]
+            let listener = {
+                use socket2::{Domain, SockAddr, Socket, Type};
+                let socket = Socket::new(Domain::UNIX, Type::STREAM, None).unwrap();
+                socket.bind(&SockAddr::unix(&path).unwrap()).unwrap();
+                socket.listen(3).unwrap();
+                socket
+            };
+            let worker = std::thread::spawn(move || {
+                let count = if scenario == "collision" {
+                    1
+                } else if scenario == "stale-sa" {
+                    2
+                } else if scenario == "rejected" || scenario == "interrupted" {
+                    3
+                } else {
+                    4
+                };
+                for step in 0..count {
+                    let (mut stream, _) = listener.accept().unwrap();
+                    let mut len = [0; 4];
+                    stream.read_exact(&mut len).unwrap();
+                    let mut request = vec![0; u32::from_be_bytes(len) as usize];
+                    stream.read_exact(&mut request).unwrap();
+                    if step == 1 {
+                        assert_eq!(request, b"\x03\x07list-sa");
+                        stream.write_all(&1u32.to_be_bytes()).unwrap();
+                        stream.write_all(&[5]).unwrap();
+                        stream.read_exact(&mut len).unwrap();
+                        let mut list = vec![0; u32::from_be_bytes(len) as usize];
+                        stream.read_exact(&mut list).unwrap();
+                        assert_eq!(
+                            list,
+                            test_request("list-sas", &[("ike", b"kvp-fixture")], None)
+                        );
+                        if scenario == "stale-sa" {
+                            let mut event = vec![7, 7];
+                            event.extend_from_slice(b"list-sa");
+                            section(&mut event, "kvp-fixture");
+                            kv(&mut event, "state", "CONNECTING");
+                            event.push(2);
+                            stream
+                                .write_all(&(event.len() as u32).to_be_bytes())
+                                .unwrap();
+                            stream.write_all(&event).unwrap();
+                        }
+                        stream.write_all(&1u32.to_be_bytes()).unwrap();
+                        stream.write_all(&[1]).unwrap();
+                        continue;
+                    }
+                    let reply = if step == 2 {
+                        assert_eq!(&request[..11], b"\x00\x09load-conn");
+                        let parsed = parse(&request[11..]).unwrap();
+                        assert_eq!(
+                            parsed
+                                .sections
+                                .keys()
+                                .map(String::as_str)
+                                .collect::<Vec<_>>(),
+                            ["kvp-fixture"]
+                        );
+                        if scenario == "interrupted" {
+                            continue;
+                        }
+                        response_success(if scenario == "rejected" { "no" } else { "yes" })
+                    } else {
+                        assert_eq!(request, test_request("get-conns", &[], None));
+                        let mut reply = vec![1, 4, 5];
+                        reply.extend_from_slice(b"conns");
+                        let names: &[&str] = if step == 3 && scenario == "foreign-removed" {
+                            &["kvp-fixture"]
+                        } else if scenario == "collision" || (step == 3 && scenario == "success") {
+                            &["foreign", "kvp-fixture"]
+                        } else {
+                            &["foreign"]
+                        };
+                        for name in names {
+                            reply.push(5);
+                            reply.extend_from_slice(&(name.len() as u16).to_be_bytes());
+                            reply.extend_from_slice(name.as_bytes());
+                        }
+                        reply.push(6);
+                        reply
+                    };
+                    stream
+                        .write_all(&(reply.len() as u32).to_be_bytes())
+                        .unwrap();
+                    stream.write_all(&reply).unwrap();
+                }
+            });
+            let backend = StrongSwan {
+                swanctl: PathBuf::new(),
+                uri: format!("unix://{}", path.to_string_lossy().replace('\\', "/")),
+            };
+            let profile = prepare_windows_site(document, false).unwrap();
+            let result = backend.stage_windows_site_connection(&profile);
+            assert_eq!(result.is_ok(), scenario == "success");
+            if scenario == "collision" || scenario == "stale-sa" {
+                assert!(matches!(
+                    result,
+                    Err(SiteStageError::NotSent(BackendError::Rejected))
+                ));
+            }
+            if scenario == "rejected" {
+                assert!(matches!(
+                    result,
+                    Err(SiteStageError::OutcomeUnknown(BackendError::Rejected))
+                ));
+            }
+            if scenario == "readback-missing" || scenario == "foreign-removed" {
+                assert!(matches!(
+                    result,
+                    Err(SiteStageError::OutcomeUnknown(BackendError::Protocol))
+                ));
+            }
+            if scenario == "interrupted" {
+                assert!(matches!(result, Err(SiteStageError::OutcomeUnknown(_))));
+            }
+            worker.join().unwrap();
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn windows_site_withdrawal_is_targeted_and_unconfirmed_on_error() {
+        use std::io::{Read, Write};
+        let document = br#"{"tunnel_id":"fixture","local_address":"192.0.2.10","wan_interface":"wan0","remote_endpoint":"203.0.113.10","request_id_base":100,"ike_version":"ikev1","authentication":{"type":"pre_shared_key","credential":"fixture-ref"},"network":{"mode":"policy_based"},"local_subnets":["192.0.2.0/24"],"remote_subnets":["198.51.100.0/24"],"profile":{"mode":"auto"}}"#;
+        for scenario in [
+            "success",
+            "unload-rejected",
+            "still-loaded",
+            "foreign-lost",
+            "foreign-observed",
+            "active-sa",
+            "terminate-rejected",
+        ] {
+            let path = std::env::temp_dir().join(format!(
+                "kvp-site-withdraw-{}-{}-{}.sock",
+                std::process::id(),
+                scenario,
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            #[cfg(unix)]
+            let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+            #[cfg(windows)]
+            let listener = {
+                use socket2::{Domain, SockAddr, Socket, Type};
+                let socket = Socket::new(Domain::UNIX, Type::STREAM, None).unwrap();
+                socket.bind(&SockAddr::unix(&path).unwrap()).unwrap();
+                socket.listen(3).unwrap();
+                socket
+            };
+            let worker = std::thread::spawn(move || {
+                fn receive(stream: &mut impl Read) -> Vec<u8> {
+                    let mut len = [0; 4];
+                    stream.read_exact(&mut len).unwrap();
+                    let mut request = vec![0; u32::from_be_bytes(len) as usize];
+                    stream.read_exact(&mut request).unwrap();
+                    request
+                }
+                fn send(stream: &mut impl Write, reply: &[u8]) {
+                    stream
+                        .write_all(&(reply.len() as u32).to_be_bytes())
+                        .unwrap();
+                    stream.write_all(reply).unwrap();
+                }
+                let count = match scenario {
+                    "unload-rejected" => 2,
+                    "still-loaded" => 3,
+                    "foreign-lost" => 3,
+                    "foreign-observed" => 4,
+                    "active-sa" => 6,
+                    "terminate-rejected" => 5,
+                    _ => 5,
+                };
+                for step in 0..count {
+                    let (mut stream, _) = listener.accept().unwrap();
+                    let request = receive(&mut stream);
+                    match step {
+                        0 | 2 => {
+                            assert_eq!(request, test_request("get-conns", &[], None));
+                            let mut reply = vec![1, 4, 5];
+                            reply.extend_from_slice(b"conns");
+                            let names: &[&str] = if step == 2 && scenario == "foreign-lost" {
+                                &[]
+                            } else if step == 0 || scenario == "still-loaded" {
+                                &["foreign", "kvp-fixture"]
+                            } else {
+                                &["foreign"]
+                            };
+                            for name in names {
+                                reply.push(5);
+                                reply.extend_from_slice(&(name.len() as u16).to_be_bytes());
+                                reply.extend_from_slice(name.as_bytes());
+                            }
+                            reply.push(6);
+                            send(&mut stream, &reply);
+                        }
+                        1 => {
+                            assert_eq!(
+                                request,
+                                test_request("unload-conn", &[("name", b"kvp-fixture")], None)
+                            );
+                            send(
+                                &mut stream,
+                                &response_success(if scenario == "unload-rejected" {
+                                    "no"
+                                } else {
+                                    "yes"
+                                }),
+                            );
+                        }
+                        4 if scenario == "active-sa" || scenario == "terminate-rejected" => {
+                            assert_eq!(
+                                request,
+                                test_request(
+                                    "terminate",
+                                    &[("ike", b"kvp-fixture"), ("timeout", b"15000")],
+                                    None
+                                )
+                            );
+                            let mut reply = response_success("yes");
+                            kv(&mut reply, "matches", "1");
+                            kv(
+                                &mut reply,
+                                "terminated",
+                                if scenario == "active-sa" { "1" } else { "0" },
+                            );
+                            send(&mut stream, &reply);
+                        }
+                        _ => {
+                            assert_eq!(request, b"\x03\x07list-sa");
+                            send(&mut stream, &[5]);
+                            assert_eq!(
+                                receive(&mut stream),
+                                test_request("list-sas", &[("ike", b"kvp-fixture")], None)
+                            );
+                            if scenario == "foreign-observed"
+                                || (step == 3
+                                    && (scenario == "active-sa"
+                                        || scenario == "terminate-rejected"))
+                            {
+                                let mut event = vec![7, 7];
+                                event.extend_from_slice(b"list-sa");
+                                section(
+                                    &mut event,
+                                    if scenario == "foreign-observed" {
+                                        "foreign"
+                                    } else {
+                                        "kvp-fixture"
+                                    },
+                                );
+                                kv(&mut event, "state", "ESTABLISHED");
+                                event.push(2);
+                                send(&mut stream, &event);
+                                if scenario != "foreign-observed" {
+                                    send(&mut stream, &[1]);
+                                }
+                            } else {
+                                send(&mut stream, &[1]);
+                            }
+                        }
+                    }
+                }
+            });
+            let backend = StrongSwan {
+                swanctl: PathBuf::new(),
+                uri: format!("unix://{}", path.to_string_lossy().replace('\\', "/")),
+            };
+            let result = backend
+                .withdraw_windows_site_connection(&prepare_windows_site(document, false).unwrap());
+            assert_eq!(
+                result.is_ok(),
+                scenario == "success" || scenario == "active-sa"
+            );
+            if scenario == "unload-rejected" || scenario == "terminate-rejected" {
+                assert!(matches!(result, Err(BackendError::Rejected)));
+            }
+            if scenario == "still-loaded"
+                || scenario == "foreign-observed"
+                || scenario == "foreign-lost"
+            {
+                assert!(matches!(result, Err(BackendError::Protocol)));
+            }
+            worker.join().unwrap();
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+    #[cfg(any(unix, windows))]
+    #[test]
     fn get_connections_requires_list_and_preserves_names() {
         let req = test_request("get-conns", &[], None);
         let mut reply = vec![1, 4, 5];
@@ -2227,6 +3115,241 @@ mod tests {
         fake_exchange(req, vec![1], |b| {
             assert!(matches!(b.connections(), Err(BackendError::Protocol)))
         });
+    }
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn shared_inventory_rejects_malformed_and_duplicate_ids() {
+        let req = test_request("get-shared", &[], None);
+        let mut reply = vec![1, 4, 4];
+        reply.extend_from_slice(b"keys");
+        for id in ["foreign", "owned"] {
+            reply.push(5);
+            reply.extend_from_slice(&(id.len() as u16).to_be_bytes());
+            reply.extend_from_slice(id.as_bytes());
+        }
+        reply.push(6);
+        fake_exchange(req.clone(), reply, |backend| {
+            assert_eq!(backend.shared_ids().unwrap(), ["foreign", "owned"])
+        });
+        let mut duplicate = vec![1, 4, 4];
+        duplicate.extend_from_slice(b"keys");
+        for _ in 0..2 {
+            duplicate.push(5);
+            duplicate.extend_from_slice(&7u16.to_be_bytes());
+            duplicate.extend_from_slice(b"foreign");
+        }
+        duplicate.push(6);
+        fake_exchange(req.clone(), duplicate, |backend| {
+            assert!(matches!(backend.shared_ids(), Err(BackendError::Protocol)))
+        });
+        fake_exchange(req, vec![1], |backend| {
+            assert!(matches!(backend.shared_ids(), Err(BackendError::Protocol)))
+        });
+    }
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn stage_secret_checks_collisions_and_foreign_inventory() {
+        use std::io::{Read, Write};
+        let document = br#"{"tunnel_id":"fixture","local_address":"192.0.2.10","wan_interface":"wan0","remote_endpoint":"203.0.113.10","request_id_base":100,"ike_version":"ikev1","authentication":{"type":"pre_shared_key","credential":"fixture-ref"},"network":{"mode":"policy_based"},"local_subnets":["192.0.2.0/24"],"remote_subnets":["198.51.100.0/24"],"profile":{"mode":"auto"}}"#;
+        for scenario in ["ok", "collision", "foreign-missing", "rejected"] {
+            let path = std::env::temp_dir().join(format!(
+                "kvp-stage-psk-{}-{}-{}.sock",
+                std::process::id(),
+                scenario,
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            #[cfg(unix)]
+            let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+            #[cfg(windows)]
+            let listener = {
+                use socket2::{Domain, SockAddr, Socket, Type};
+                let s = Socket::new(Domain::UNIX, Type::STREAM, None).unwrap();
+                s.bind(&SockAddr::unix(&path).unwrap()).unwrap();
+                s.listen(3).unwrap();
+                s
+            };
+            let worker = std::thread::spawn(move || {
+                let count = if scenario == "collision" {
+                    1
+                } else if scenario == "rejected" {
+                    2
+                } else {
+                    3
+                };
+                for step in 0..count {
+                    let (mut stream, _) = listener.accept().unwrap();
+                    let mut len = [0; 4];
+                    stream.read_exact(&mut len).unwrap();
+                    let mut request = vec![0; u32::from_be_bytes(len) as usize];
+                    stream.read_exact(&mut request).unwrap();
+                    let reply = if step == 1 {
+                        let mut expected = test_request(
+                            "load-shared",
+                            &[("id", b"own"), ("type", b"IKE"), ("data", b"fixture")],
+                            Some("192.0.2.10"),
+                        );
+                        expected.pop();
+                        let owner = b"203.0.113.10";
+                        expected.push(5);
+                        expected.extend_from_slice(&(owner.len() as u16).to_be_bytes());
+                        expected.extend_from_slice(owner);
+                        expected.push(6);
+                        assert_eq!(request, expected);
+                        response_success(if scenario == "rejected" { "no" } else { "yes" })
+                    } else {
+                        assert_eq!(request, test_request("get-shared", &[], None));
+                        let mut reply = vec![1, 4, 4];
+                        reply.extend_from_slice(b"keys");
+                        let ids: &[&str] =
+                            if scenario == "collision" || (step == 2 && scenario == "ok") {
+                                &["foreign", "own"]
+                            } else if step == 2 && scenario == "foreign-missing" {
+                                &["own"]
+                            } else {
+                                &["foreign"]
+                            };
+                        for id in ids {
+                            reply.push(5);
+                            reply.extend_from_slice(&(id.len() as u16).to_be_bytes());
+                            reply.extend_from_slice(id.as_bytes());
+                        }
+                        reply.push(6);
+                        reply
+                    };
+                    stream
+                        .write_all(&(reply.len() as u32).to_be_bytes())
+                        .unwrap();
+                    stream.write_all(&reply).unwrap();
+                }
+            });
+            let backend = StrongSwan {
+                swanctl: PathBuf::new(),
+                uri: format!("unix://{}", path.to_string_lossy().replace('\\', "/")),
+            };
+            let result = backend.stage_windows_site_secret(
+                "own",
+                &prepare_windows_site(document, false).unwrap(),
+                b"fixture",
+            );
+            assert_eq!(result.is_ok(), scenario == "ok");
+            if scenario == "collision" {
+                assert!(matches!(
+                    result,
+                    Err(SiteStageError::NotSent(BackendError::Rejected))
+                ));
+            }
+            if scenario == "foreign-missing" {
+                assert!(matches!(
+                    result,
+                    Err(SiteStageError::OutcomeUnknown(BackendError::Protocol))
+                ));
+            }
+            if scenario == "rejected" {
+                assert!(matches!(
+                    result,
+                    Err(SiteStageError::OutcomeUnknown(BackendError::Rejected))
+                ));
+            }
+            worker.join().unwrap();
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn withdraw_secret_preserves_foreign_inventory_and_refuses_unconfirmed_results() {
+        use std::io::{Read, Write};
+        for scenario in [
+            "ok",
+            "already-absent",
+            "foreign-lost",
+            "own-remains",
+            "rejected",
+        ] {
+            let path = std::env::temp_dir().join(format!(
+                "kvp-withdraw-psk-{}-{}-{}.sock",
+                std::process::id(),
+                scenario,
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            #[cfg(unix)]
+            let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+            #[cfg(windows)]
+            let listener = {
+                use socket2::{Domain, SockAddr, Socket, Type};
+                let s = Socket::new(Domain::UNIX, Type::STREAM, None).unwrap();
+                s.bind(&SockAddr::unix(&path).unwrap()).unwrap();
+                s.listen(3).unwrap();
+                s
+            };
+            let worker = std::thread::spawn(move || {
+                let count = if scenario == "already-absent" || scenario == "rejected" {
+                    2
+                } else {
+                    3
+                };
+                for step in 0..count {
+                    let (mut stream, _) = listener.accept().unwrap();
+                    let mut len = [0; 4];
+                    stream.read_exact(&mut len).unwrap();
+                    let mut request = vec![0; u32::from_be_bytes(len) as usize];
+                    stream.read_exact(&mut request).unwrap();
+                    let reply = if step == 1 && scenario != "already-absent" {
+                        assert_eq!(
+                            request,
+                            test_request("unload-shared", &[("id", b"own")], None)
+                        );
+                        response_success(if scenario == "rejected" { "no" } else { "yes" })
+                    } else {
+                        assert_eq!(request, test_request("get-shared", &[], None));
+                        let mut reply = vec![1, 4, 4];
+                        reply.extend_from_slice(b"keys");
+                        let ids: &[&str] = if scenario == "already-absent" {
+                            &["foreign"]
+                        } else if step == 0 || scenario == "own-remains" {
+                            &["foreign", "own"]
+                        } else if scenario == "foreign-lost" {
+                            &[]
+                        } else {
+                            &["foreign"]
+                        };
+                        for id in ids {
+                            reply.push(5);
+                            reply.extend_from_slice(&(id.len() as u16).to_be_bytes());
+                            reply.extend_from_slice(id.as_bytes());
+                        }
+                        reply.push(6);
+                        reply
+                    };
+                    stream
+                        .write_all(&(reply.len() as u32).to_be_bytes())
+                        .unwrap();
+                    stream.write_all(&reply).unwrap();
+                }
+            });
+            let backend = StrongSwan {
+                swanctl: PathBuf::new(),
+                uri: format!("unix://{}", path.to_string_lossy().replace('\\', "/")),
+            };
+            let result = backend.withdraw_windows_site_secret("own");
+            assert_eq!(
+                result.is_ok(),
+                scenario == "ok" || scenario == "already-absent"
+            );
+            if scenario == "foreign-lost" || scenario == "own-remains" {
+                assert!(matches!(result, Err(BackendError::Protocol)));
+            }
+            if scenario == "rejected" {
+                assert!(matches!(result, Err(BackendError::Rejected)));
+            }
+            worker.join().unwrap();
+            std::fs::remove_file(path).unwrap();
+        }
     }
     #[cfg(windows)]
     #[test]

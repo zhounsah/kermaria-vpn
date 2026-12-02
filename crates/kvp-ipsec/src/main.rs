@@ -23,6 +23,95 @@ struct Authority {
     journal_secret_file: PathBuf,
 }
 
+#[cfg(any(target_os = "linux", windows))]
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct SiteRequest {
+    operation: String,
+    configuration_json: String,
+    secret_id: String,
+    initiate_on_nat_port: bool,
+}
+
+// Request buffers may contain a PSK. Keep the binary secret out of JSON,
+// arguments, stdout and temporary files, and wipe the input on every exit.
+#[cfg(any(target_os = "linux", windows))]
+struct WipedInput(Vec<u8>);
+#[cfg(any(target_os = "linux", windows))]
+impl Drop for WipedInput {
+    fn drop(&mut self) {
+        for byte in &mut self.0 {
+            unsafe { std::ptr::write_volatile(byte, 0) };
+        }
+        std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+#[cfg(any(target_os = "linux", windows))]
+fn run_site(uri: &str) -> Result<(), u8> {
+    use kvp_ipsec::strongswan::{prepare_windows_site, SiteStageError, StrongSwan};
+    // Reserve the entire bounded frame before reading to avoid copying a PSK
+    // through allocator reallocations that cannot subsequently be wiped.
+    let mut input = WipedInput(Vec::with_capacity(65537));
+    io::stdin()
+        .lock()
+        .take(65537)
+        .read_to_end(&mut input.0)
+        .map_err(|_| 2u8)?;
+    if input.0.len() < 5 || input.0.len() > 65536 {
+        return Err(2);
+    }
+    let length = u32::from_be_bytes(input.0[..4].try_into().map_err(|_| 2u8)?) as usize;
+    if length == 0 || length > 32768 || length > input.0.len() - 4 {
+        return Err(2);
+    }
+    let request: SiteRequest = serde_json::from_slice(&input.0[4..4 + length]).map_err(|_| 2u8)?;
+    let suffix = request.secret_id.strip_prefix("kvp-s2s-").ok_or(2u8)?;
+    if suffix.len() != 32
+        || !suffix
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Err(2);
+    }
+    let key = &input.0[4 + length..];
+    if (request.operation == "load_secret" && (key.is_empty() || key.len() > 16384))
+        || (request.operation != "load_secret" && !key.is_empty())
+    {
+        return Err(2);
+    }
+    let site = prepare_windows_site(
+        request.configuration_json.as_bytes(),
+        request.initiate_on_nat_port,
+    )
+    .map_err(|_| 2u8)?;
+    let backend = StrongSwan {
+        swanctl: PathBuf::new(),
+        uri: uri.to_owned(),
+    };
+    let stage = |result: Result<(), SiteStageError>| {
+        result.map_err(|error| match error {
+            SiteStageError::NotSent(_) => 2u8,
+            SiteStageError::OutcomeUnknown(_) => 3u8,
+        })
+    };
+    match request.operation.as_str() {
+        "load_secret" => stage(backend.stage_windows_site_secret(&request.secret_id, &site, key))?,
+        "load_connection" => stage(backend.stage_windows_site_connection(&site))?,
+        "withdraw_connection" => backend
+            .withdraw_windows_site_connection(&site)
+            .map_err(|_| 3u8)?,
+        "withdraw_secret" => backend
+            .withdraw_windows_site_secret(&request.secret_id)
+            .map_err(|_| 3u8)?,
+        _ => return Err(2),
+    }
+    io::stdout()
+        .write_all(b"{\"ok\":true}\n")
+        .map_err(|_| 3u8)?;
+    Ok(())
+}
+
 #[derive(Serialize)]
 struct Review<'a> {
     organization_id: &'a str,
@@ -184,6 +273,19 @@ fn main() -> std::process::ExitCode {
     #[cfg(target_os = "linux")]
     if let Some(result) = kvp_ipsec::appliance::dispatch(std::env::args_os().skip(1).collect()) {
         return std::process::ExitCode::from(result);
+    }
+    #[cfg(any(target_os = "linux", windows))]
+    {
+        let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if let [action, uri] = args.as_slice() {
+            if action == "vici-site" {
+                let result = uri.to_str().ok_or(2).and_then(run_site);
+                return match result {
+                    Ok(()) => std::process::ExitCode::SUCCESS,
+                    Err(code) => std::process::ExitCode::from(code),
+                };
+            }
+        }
     }
     if let Err(error) = run() {
         eprintln!("{error}");

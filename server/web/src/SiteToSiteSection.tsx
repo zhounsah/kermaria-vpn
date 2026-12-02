@@ -157,7 +157,8 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
         windows_ipsec_single_prefix_required: t("Sur Windows, indiquez un préfixe IPv4 local et un préfixe IPv4 distant.", "On Windows, specify one local and one remote IPv4 prefix."),
         windows_ipsec_selector_invalid: t("Saisissez l’adresse réseau de chaque préfixe IPv4 en notation CIDR.", "Enter each IPv4 network address in CIDR notation."),
         windows_ipsec_selectors_overlap: t("Les préfixes IPv4 local et distant se chevauchent.", "The local and remote IPv4 prefixes overlap."),
-        windows_ipsec_profile_unsupported: t("Sur Windows, utilisez IKEv1 avec une clé prépartagée, le mode basé sur les politiques et le MTU et MSS automatiques.", "On Windows, use IKEv1 with a pre-shared key, policy-based mode, and automatic MTU and MSS."),
+        windows_ipsec_profile_unsupported: t("Sur Windows, utilisez une clé prépartagée, le mode basé sur les politiques et le MTU et MSS automatiques. IKEv2 nécessite le moteur Windows empaqueté.", "On Windows, use a pre-shared key, policy-based mode, and automatic MTU and MSS. IKEv2 requires the packaged Windows engine."),
+        windows_ipsec_esp_integrity_unsupported: t("Le moteur Windows ne prend pas en charge SHA‑384 pour l’intégrité ESP en IKEv2. Choisissez SHA‑256 pour ESP ; SHA‑384 reste disponible pour IKE.", "The Windows engine does not support SHA-384 for ESP integrity with IKEv2. Choose SHA-256 for ESP; SHA-384 remains available for IKE."),
       } as Record<string, string>)[error.code] : undefined;
       setNotice(message ?? t("Commande refusée ou non confirmée. Vérifiez l’état observé avant de réessayer.", "Command refused or unconfirmed. Check the observed status before retrying."));
     } finally {
