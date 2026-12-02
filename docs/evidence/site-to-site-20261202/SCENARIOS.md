@@ -49,7 +49,7 @@ Les observations du banc 1.0.54 sont documentées dans [SUIVI.md](SUIVI.md) et d
 | Q07 | Conserver le trafic à travers un renouvellement de SA | NOT RUN | N/R |
 | Q08 | Reprendre après interruption du service ou du réseau | NOT RUN | N/R |
 | Q09 | Refuser un paquet ou une configuration falsifiés | NOT RUN | N/R |
-| Q10 | Vérifier signatures et révocation sans affaiblissement | PARTIAL | MSI 1.0.58 : signature valide sur hôte et invitée ; audit LAB vérifie en ligne les chaînes des métadonnées exemptées, CRL base/delta authentiques importées sur la VM. Refus natif d'une signature révoquée N/R |
+| Q10 | Vérifier signatures et révocation sans affaiblissement | PARTIAL | MSI 1.0.58 : signature valide et chaîne X509 invitée Online/ExcludeRoot/EKU signature de code PASS sous HVCI ; audit LAB des métadonnées exemptées PASS. Refus natif d'une signature révoquée N/R |
 | Q11 | Exécuter le scénario VPN avec Secure Boot actif | PARTIAL | Secure Boot observé actif sur le banc ; VPN N/R |
 | Q12 | Exécuter le scénario VPN avec HVCI actif | PARTIAL | 1.0.57 LAB, 2 décembre 20:33 UTC : VBS et HVCI observés actifs après redémarrage, Secure Boot actif ; SA et trafic VPN N/R. Preuve privée `windows-hvci-after-restart-1.0.57.json` |
 | Q13 | Qualifier la coexistence avec SSL-VPN | NOT RUN | À coordonner avec SSL |
