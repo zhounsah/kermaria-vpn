@@ -26,7 +26,7 @@ SECURITY_STATUS kvp_cng_sign_p256_sha256(NCRYPT_KEY_HANDLE key,
     status = NCryptGetProperty(key, NCRYPT_KEY_USAGE_PROPERTY, (PBYTE)&usage,
                                sizeof(usage), &size, 0);
     if (status != ERROR_SUCCESS) return status;
-    if (size != sizeof(usage) || !(usage & NCRYPT_ALLOW_SIGNING_FLAG)) return NTE_PERM;
+    if (size != sizeof(usage) || usage != NCRYPT_ALLOW_SIGNING_FLAG) return NTE_PERM;
     status = NCryptSignHash(key, NULL, (PBYTE)digest, digest_length,
                             signature, signature_capacity, &written, 0);
     if (status != ERROR_SUCCESS) return status;
