@@ -13,6 +13,7 @@ import os
 import struct
 import subprocess
 import sys
+import stat
 from array import array
 from contextlib import contextmanager
 from pathlib import Path
@@ -224,6 +225,130 @@ def _verified_certificate_ranges(path: Path, data: bytes) -> list[tuple[int, int
     return ranges
 
 
+def _detached_cms_structure(data: bytes) -> tuple[list[tuple[int, int]], tuple[int, int], tuple[bytes, bytes]]:
+    # This accepts only the detached, single-signer CMS form used by the LAB
+    # manifest. Every field outside the verified ranges remains auditable.
+    def item(pos: int, limit: int, expected: int) -> tuple[int, int]:
+        tag, body, end = _tlv(data, pos, limit)
+        if tag != expected:
+            raise ValueError("unexpected DER tag")
+        return body, end
+
+    if not 1 <= len(data) <= 1048576:
+        raise ValueError("CMS size invalid")
+    body, end = item(0, len(data), 0x30)
+    if end != len(data):
+        raise ValueError("trailing CMS data")
+    oid, p = item(body, end, 6)
+    if data[oid:p] != bytes.fromhex("2a864886f70d010702"):
+        raise ValueError("not CMS SignedData")
+    wrapped, wrapped_end = item(p, end, 0xa0)
+    if wrapped_end != end:
+        raise ValueError("invalid CMS wrapper")
+    signed, signed_end = item(wrapped, wrapped_end, 0x30)
+    if signed_end != wrapped_end:
+        raise ValueError("invalid SignedData")
+    _, p = item(signed, signed_end, 2)
+    _, p = item(p, signed_end, 0x31)
+    encap, p = item(p, signed_end, 0x30)
+    content_oid, content_end = item(encap, p, 6)
+    if data[content_oid:content_end] != bytes.fromhex("2a864886f70d010701") or content_end != p:
+        raise ValueError("content is not detached id-data")
+    cert_start, cert_end = item(p, signed_end, 0xa0)
+    choices = []
+    cursor = cert_start
+    while cursor < cert_end:
+        start = cursor
+        _, cursor = item(cursor, cert_end, 0x30)
+        choices.append((start, cursor))
+    if not choices or len({data[a:b] for a, b in choices}) != len(choices):
+        raise ValueError("ambiguous certificates")
+    signers, signers_end = item(cert_end, signed_end, 0x31)
+    if signers_end != signed_end:
+        raise ValueError("unsupported SignedData fields")
+    signer, signer_end = item(signers, signers_end, 0x30)
+    if signer_end != signers_end:
+        raise ValueError("multiple signers")
+    _, p = item(signer, signer_end, 2)
+    sid_start = p
+    sid, sid_end = item(p, signer_end, 0x30)
+    _, issuer_end = item(sid, sid_end, 0x30)
+    serial, serial_end = item(issuer_end, sid_end, 2)
+    if serial_end != sid_end:
+        raise ValueError("invalid signer identity")
+    _require_serial(data[serial:serial_end])
+    _, p = item(sid_end, signer_end, 0x30)
+    tag, _, _ = _tlv(data, p, signer_end)
+    if tag == 0xa0:
+        _, p = item(p, signer_end, 0xa0)
+    _, p = item(p, signer_end, 0x30)
+    _, p = item(p, signer_end, 4)
+    if p != signer_end:
+        raise ValueError("unsigned attributes or trailing signer data")
+    return choices, (sid_start, sid_end), (data[sid:issuer_end], data[issuer_end:serial_end])
+
+
+def _verified_detached_ranges(manifest: bytes, signature: bytes) -> list[tuple[int, int]]:
+    if not 1 <= len(manifest) <= 67108864:
+        raise ValueError("manifest size invalid")
+    choices, sid_range, sid_identity = _detached_cms_structure(signature)
+    helper = Path(__file__).resolve().parents[2] / "lab/ssl-vpn-p0/AuditDetachedSignatureVerify.ps1"
+    request = json.dumps({"manifest": base64.b64encode(manifest).decode("ascii"),
+                          "signature": base64.b64encode(signature).decode("ascii")})
+    result = subprocess.run(["pwsh.exe", "-NoProfile", "-NonInteractive", "-File", str(helper)],
+                            input=request, text=True, capture_output=True, timeout=60, check=True)
+    verified = json.loads(result.stdout)
+    if verified.get("manifestSha256") != hashlib.sha256(manifest).hexdigest() or \
+            verified.get("signatureSha256") != hashlib.sha256(signature).hexdigest() or \
+            not isinstance(verified.get("certificates"), list):
+        raise ValueError("invalid detached verifier response")
+    chain = {base64.b64decode(value, validate=True) for value in verified["certificates"]}
+    signer = base64.b64decode(verified.get("signer", ""), validate=True)
+    if not chain or signer not in chain or sum(signature[a:b] == signer for a, b in choices) != 1 or \
+            _certificate_identity(signer) != sid_identity:
+        raise ValueError("detached signer identity mismatch")
+    if any(signature[a:b] not in chain for a, b in choices):
+        raise ValueError("unverified embedded certificate")
+    ranges = [(a, b) for a, b in choices if signature[a:b] in chain]
+    if not ranges or any(sid_range[0] < b and a < sid_range[1] for a, b in ranges):
+        raise ValueError("invalid detached certificate ranges")
+    return ranges + [sid_range]
+
+
+@contextmanager
+def _locked_detached_file(path: Path):
+    for component in (path.absolute(), *path.absolute().parents):
+        if component.is_symlink() or component.is_junction():
+            raise ValueError("redirected manifest path")
+    with _locked_windows_file(path) as stream:
+        _verify_detached_handle(path, stream)
+        yield stream
+
+
+def _verify_detached_handle(path: Path, stream) -> None:
+    observed = os.fstat(stream.fileno())
+    if not stat.S_ISREG(observed.st_mode) or observed.st_nlink != 1 or \
+            getattr(observed, "st_file_attributes", 0) & 0x400:
+        raise ValueError("manifest is not a uniquely linked regular file")
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+    get_path = ctypes.WinDLL("kernel32", use_last_error=True).GetFinalPathNameByHandleW
+    get_path.argtypes = [wintypes.HANDLE, wintypes.LPWSTR, wintypes.DWORD, wintypes.DWORD]
+    get_path.restype = wintypes.DWORD
+    buffer = ctypes.create_unicode_buffer(32768)
+    length = get_path(msvcrt.get_osfhandle(stream.fileno()), buffer, len(buffer), 0)
+    if not length or length >= len(buffer):
+        raise OSError(ctypes.get_last_error(), "Cannot verify manifest handle path")
+    actual = buffer.value
+    if actual.startswith("\\\\?\\UNC\\"):
+        actual = "\\\\" + actual[8:]
+    elif actual.startswith("\\\\?\\"):
+        actual = actual[4:]
+    if os.path.normcase(os.path.normpath(actual)) != os.path.normcase(os.path.abspath(path)):
+        raise ValueError("manifest handle path changed")
+
+
 def _utf16_view(data: bytes, offset: int, decoded: str | None = None) -> tuple[str, array]:
     if len(data) > 0xffffffff:
         raise ValueError("PE too large for bounded offset map")
@@ -267,15 +392,62 @@ def inspect(root: Path, lab_verified_signatures: bool = False) -> dict:
     if not root.is_dir() or root.is_symlink():
         raise ValueError("Explicit unpacked regular payload directory required")
     files, findings = [], []
+    processed_pairs: set[Path] = set()
     for path in sorted(root.rglob("*")):
         relative = path.relative_to(root).as_posix()
         if path.is_symlink() or path.is_junction():
             findings.append({"path": relative, "rule": "redirected_path"})
             continue
+        if lab_verified_signatures:
+            for name, pattern in REGEX.items():
+                if pattern.search(relative):
+                    findings.append({"path": relative, "rule": name})
+        if path in processed_pairs:
+            continue
         if not path.is_file():
+            continue
+        if lab_verified_signatures and path.name.casefold() == "manifest.p7s" and path.name != "manifest.p7s":
+            findings.append({"path": relative, "rule": "lab_detached_signature_verification_unavailable"})
             continue
         if path.suffix.lower() in SENSITIVE or re.search(r"(^|[/_.-])(private[-_]?key|secrets?|signer[-_]?journal)([/_.-]|$)", relative, re.I):
             findings.append({"path": relative, "rule": "sensitive_file_not_read"})
+            continue
+        if lab_verified_signatures and (path.name == "manifest.p7s" or
+                path.name == "manifest.json" and (path.parent / "manifest.p7s").exists()):
+            manifest_path, signature_path = path.parent / "manifest.json", path.parent / "manifest.p7s"
+            processed_pairs.update((manifest_path, signature_path))
+            try:
+                names = sorted(child.name for child in path.parent.iterdir()
+                               if child.name.casefold() in ("manifest.json", "manifest.p7s"))
+                if names != ["manifest.json", "manifest.p7s"]:
+                    raise ValueError("ambiguous detached pair")
+                with _locked_detached_file(manifest_path) as m, _locked_detached_file(signature_path) as s:
+                    _verify_detached_handle(manifest_path, m)
+                    _verify_detached_handle(signature_path, s)
+                    manifest, signature = m.read(67108865), s.read(1048577)
+                    ranges = _verified_detached_ranges(manifest, signature)
+                    # The locked bytes used by CMS are also the bytes scanned.
+                    pair_records, pair_findings = [], []
+                    for pair_path, data, allowed in ((manifest_path, manifest, []), (signature_path, signature, ranges)):
+                        pair_relative = pair_path.relative_to(root).as_posix()
+                        views = [(data.decode("latin1"), None), _utf16_view(data, 0), _utf16_view(data, 1)]
+                        for name, pattern in REGEX.items():
+                            if _lab_matches(data, allowed, pattern, views):
+                                pair_findings.append({"path": pair_relative, "rule": name})
+                        if pair_path == manifest_path and re.search(r"\b9443\b", data.decode("utf-8-sig", errors="replace")):
+                            pair_findings.append({"path": pair_relative, "rule": "qualification_port_in_payload_text"})
+                        record = {"path": pair_relative, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+                        if allowed:
+                            record["labVerifiedCertificateDer"] = [{"offset": a, "length": b-a, "sha256": hashlib.sha256(data[a:b]).hexdigest()} for a, b in allowed[:-1]]
+                            a, b = allowed[-1]
+                            record["labVerifiedSignerIdentifier"] = {"offset": a, "length": b-a, "sha256": hashlib.sha256(data[a:b]).hexdigest()}
+                        pair_records.append(record)
+                    _verify_detached_handle(manifest_path, m)
+                    _verify_detached_handle(signature_path, s)
+                    files.extend(pair_records)
+                    findings.extend(pair_findings)
+            except Exception:
+                findings.append({"path": signature_path.relative_to(root).as_posix(), "rule": "lab_detached_signature_verification_unavailable"})
             continue
         ranges = []
         if lab_verified_signatures and path.suffix.lower() in {".dll", ".exe"}:
