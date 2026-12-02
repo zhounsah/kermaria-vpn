@@ -47,13 +47,13 @@ Reject { Get-KermariaSslLabSourceState -RepositoryRoot $root -ExpectedCommit $he
 $builder=Join-Path $root 'windows/msi/production-client/Build-ProductionCandidate.ps1'
 $output=Join-Path $guarded 'unused-output'; $artifacts=Join-Path $guarded 'unused-artifacts'
 $argsForBuild=@{ OutputDirectory=$output; ArtifactsDirectory=$artifacts; WixExe='unused'; WintunDirectory=$guarded;
- WireGuardSdkDirectory=$guarded; SourceCommit=$head; CertificatePath=('Cert:\CurrentUser\My\'+('A'*40)); ProductVersion='1.0.17'; SignTool='unused' }
+ WireGuardSdkDirectory=$guarded; SourceCommit=$head; CertificatePath='Cert:\CurrentUser\My\77931DA59EA5084AA8538C084B816C2CBFEEA034'; ProductVersion='1.0.17'; SignTool='unused' }
 Reject { & $builder @argsForBuild } 'official main branch'
 Reject { & $builder @argsForBuild -LabOnly -SkipTests } 'all tests'
 Reject { & $builder @argsForBuild -LabOnly -AllowDirtyCandidate } 'refuses dirty'
 if($dirty.Count){Reject { & $builder @argsForBuild -LabOnly } 'clean product inputs'}
 $badArgs=$argsForBuild.Clone(); $badArgs.CertificatePath='Cert:\CurrentUser\Root\'+('A'*40)
-Reject { & $builder @badArgs -LabOnly } 'explicit personal-store certificate'
+Reject { & $builder @badArgs -LabOnly } 'owner-authorized certificate'
 $launcher=Join-Path $root 'lab/ssl-vpn-p0/Build-LabClient.ps1'
 $fingerprintParameter=(Get-Command -Name $launcher).Parameters['CertificateThumbprint']
 if($null -eq $fingerprintParameter -or @($fingerprintParameter.Attributes | Where-Object { $_ -is [Management.Automation.ParameterAttribute] -and $_.Mandatory }).Count -ne 1){throw 'Explicit certificate thumbprint must be mandatory.'}

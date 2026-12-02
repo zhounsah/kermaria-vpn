@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
 
-HOST = "KVP-P0-CLIENT"
+HOST = "KVP-P0-CLONE1"
 CONDITION = f'Installed OR ComputerName = "{HOST}"'
 NEEDLE = '<Property Id="CandidateShippingState" Value="NO_GO" />'
 MARKER = '<Property Id="KERMARIA_LAB_ONLY" Value="1" />'

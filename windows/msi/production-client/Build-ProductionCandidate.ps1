@@ -26,7 +26,7 @@ function Get-SslLabSignToolArguments {
 }
 if ($AllowDirtyCandidate -or $QualificationRebootLabOnly -or $CandidateRemoteSigning) { throw "Production candidate refuses dirty, reboot and remote signing options." }
 if ($LabOnly -and ($SkipTests -or $ProductVersion -cne '1.0.17' -or $DeploymentScope -cne 'ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED' -or
-    $CertificatePath -notmatch '(?i)^Cert:\\(CurrentUser|LocalMachine)\\My\\[A-Fa-f0-9]{40}$')) { throw 'SSL LAB requires version 1.0.17, an explicit personal-store certificate and all tests.' }
+    $CertificatePath -notmatch '(?i)^Cert:\\(CurrentUser|LocalMachine)\\My\\77931DA59EA5084AA8538C084B816C2CBFEEA034$')) { throw 'SSL LAB requires version 1.0.17, the owner-authorized certificate and all tests.' }
 if ([version]$ProductVersion -lt [version]"1.0.0") { throw "A non-legacy product version is required." }
 if ($CertificatePath -notmatch '^Cert:\\(CurrentUser|LocalMachine)\\My\\[A-Fa-f0-9]{40}$') { throw 'An explicit code signing certificate in a Windows personal store is required.' }
 if ($LabOnly -and ($CandidateRemoteSigning -or $DeploymentScope -ne 'ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED')) { throw 'Le candidat LAB exige une signature locale et un scope non qualifié.' }
@@ -48,7 +48,7 @@ $sourcePaths += @('shared/Kermaria.Configuration','shared/packaging/NeutralBuild
 $sourcePaths += 'server/control-api/prod-standby-package/Common.ps1'
 function Get-SourceInventory { @($sourcePaths | ForEach-Object { Get-ChildItem -LiteralPath (Join-Path $root $_) -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/](bin|obj|__pycache__)[\\/]' } } | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } }) }
 $sourcePaths += @('shared/packaging/SourceState.ps1','shared/WindowsBootIdentity.cs')
-if ($LabOnly) { $sourcePaths += @('lab/ssl-vpn-p0/Build-LabClient.ps1','lab/ssl-vpn-p0/Test-LabClientMsi.py','server/control-api/prod-standby-package/CodeSigningCertificate.ps1') }
+if ($LabOnly) { $sourcePaths += @('lab/ssl-vpn-p0/Build-LabClient.ps1','lab/ssl-vpn-p0/Test-LabClientMsi.py','lab/ssl-vpn-p0/AuditSignatureVerify.ps1','lab/ssl-vpn-p0/AuditSignatureTests.py','server/control-api/prod-standby-package/CodeSigningCertificate.ps1') }
 . (Join-Path $root 'shared/packaging/SourceState.ps1')
 function Get-BuildSourceState {
     if ($LabOnly) { Get-KermariaSslLabSourceState -RepositoryRoot $root -ExpectedCommit $SourceCommit -SourcePaths $sourcePaths }
@@ -134,9 +134,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Publication de la maintenance MSI client écho
 $maintenanceExe = Join-Path $maintenanceOutput 'Kermaria.Client.MsiMaintenance.exe'
 & $sign -CertificatePath $CertificatePath -ArtifactPath $maintenanceExe|Out-Null
 if ($LabOnly) {
-    & python -B $auditor $payload --report (Join-Path $output 'payload-signed-neutrality-audit.json')
+    & python -B $auditor $payload --lab-verified-signatures --report (Join-Path $output 'payload-signed-neutrality-audit.json')
     if ($LASTEXITCODE -ne 0) { throw 'SSL LAB signed payload known-value audit failed.' }
-    & python -B $auditor $maintenanceOutput --report (Join-Path $output 'maintenance-signed-neutrality-audit.json')
+    & python -B $auditor $maintenanceOutput --lab-verified-signatures --report (Join-Path $output 'maintenance-signed-neutrality-audit.json')
     if ($LASTEXITCODE -ne 0) { throw 'SSL LAB maintenance known-value audit failed.' }
 }
 & python (Join-Path $PSScriptRoot 'payload.py') $payload (Join-Path $output 'Payload.wxs')
