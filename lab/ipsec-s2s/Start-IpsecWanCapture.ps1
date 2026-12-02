@@ -14,10 +14,25 @@ $result=Invoke-Command -VMId $vm.Id -Credential $guest -ScriptBlock {
     if($env:COMPUTERNAME -cne 'KVP-S2S-WIN' -or (Get-CimInstance Win32_ComputerSystem).PartOfDomain -or @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue).Count){throw 'GUEST_SCOPE_MISMATCH'}
     $ssh=(Get-Command ssh.exe -ErrorAction Stop).Source;$config='C:\KVP-IPSEC-S2S-LAB\lan-ssh-config'
     $command=@'
-sudo sh -c 'set -eu; umask 077; d=/var/tmp/kvp-ipsec-s2s-capture-01; test ! -e "$d"; mkdir "$d"; nohup timeout -s INT 120 tcpdump -n -U -s 256 -c 1000 -i wan0 -w "$d/wan.pcap" "host 10.245.30.1 and host 10.245.30.2 and (udp port 500 or udp port 4500 or esp)" >"$d/tcpdump.log" 2>&1 < /dev/null & p=$!; printf "%s\n" "$p" > "$d/pid"; i=0; while [ "$i" -lt 10 ]; do if grep -q "listening on wan0" "$d/tcpdump.log"; then echo CAPTURE_STARTED; exit 0; fi; kill -0 "$p" || exit 1; i=$((i+1)); sleep 1; done; exit 1'
+set -eu
+umask 077
+d=/var/tmp/kvp-ipsec-s2s-capture-01
+test ! -e "$d"
+mkdir "$d"
+nohup timeout -s INT 120 tcpdump -n -U -s 256 -c 1000 -i wan0 -w "$d/wan.pcap" "host 10.245.30.1 and host 10.245.30.2 and (udp port 500 or udp port 4500 or esp)" >"$d/tcpdump.log" 2>&1 < /dev/null &
+p=$!
+printf "%s\n" "$p" > "$d/pid"
+i=0
+while [ "$i" -lt 10 ]; do
+    if grep -q "listening on wan0" "$d/tcpdump.log"; then echo CAPTURE_STARTED; exit 0; fi
+    kill -0 "$p" || exit 1
+    i=$((i+1))
+    sleep 1
+done
+exit 1
 '@
     $saved=$ErrorActionPreference;$ErrorActionPreference='Continue'
-    try {$lines=@(& $ssh -F $config ipsec-peer $command 2>&1);$code=$LASTEXITCODE} finally {$ErrorActionPreference=$saved}
+    try {$lines=@($command|& $ssh -F $config ipsec-peer 'sudo -n sh -s' 2>&1);$code=$LASTEXITCODE} finally {$ErrorActionPreference=$saved}
     [pscustomobject]@{computer=$env:COMPUTERNAME;peer='kvp-ipsec-peer';exitCode=$code;output=@($lines|ForEach-Object {$_.ToString()});maxSeconds=120;maxPackets=1000;utc=[datetime]::UtcNow.ToString('o')}
 }
 $result|ConvertTo-Json -Depth 5|Set-Content -LiteralPath $out -Encoding UTF8
