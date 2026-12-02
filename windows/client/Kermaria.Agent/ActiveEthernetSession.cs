@@ -105,9 +105,32 @@ internal static class ActiveEthernetSession
     internal static async Task PublishTapReadinessAsync(SemaphoreSlim observationGate, bool useDhcp, Task watch, Task frames, Task? dhcpMonitor,
         Func<bool>? leaseAttributed, Action authorize, Action publishTransport, Action publishReady, CancellationToken stop)
     {
-        if (useDhcp) await observationGate.WaitAsync(stop).ConfigureAwait(false);
+        bool acquired = false;
         try
         {
+            if (useDhcp)
+            {
+                using var gateStop = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                Task gateWait = observationGate.WaitAsync(gateStop.Token);
+                var prerequisites = new List<Task> { gateWait, watch, frames };
+                if (dhcpMonitor is not null) prerequisites.Add(dhcpMonitor);
+                Task first = await Task.WhenAny(prerequisites).ConfigureAwait(false);
+                if (first != gateWait)
+                {
+                    // Cancellation and acquisition may race. Observe the waiter
+                    // before returning so an acquired permit is always released.
+                    gateStop.Cancel();
+                    try { await gateWait.ConfigureAwait(false); acquired = true; }
+                    catch (OperationCanceledException) when (gateWait.IsCanceled) { }
+                    RequireTapWatch(watch, stop, authorize);
+                    RequireTapTaskRunning(frames, "tap_frames_stopped_before_ready");
+                    if (dhcpMonitor is not null) RequireTapTaskRunning(dhcpMonitor, "tap_dhcp_monitor_stopped_before_ready");
+                    stop.ThrowIfCancellationRequested();
+                    throw new InvalidDataException("tap_prerequisite_stopped_before_ready");
+                }
+                await gateWait.ConfigureAwait(false);
+                acquired = true;
+            }
             publishTransport();
             RequireTapWatch(watch, stop, authorize);
             RequireTapTaskRunning(frames, "tap_frames_stopped_before_ready");
@@ -116,7 +139,7 @@ internal static class ActiveEthernetSession
                 throw new InvalidDataException("tap_dhcp_attribution_unavailable");
             publishReady();
         }
-        finally { if (useDhcp) observationGate.Release(); }
+        finally { if (acquired) observationGate.Release(); }
     }
 
     internal static void RequireEmptyTapJournal(ITapDhcpJournal journal)

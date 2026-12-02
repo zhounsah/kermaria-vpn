@@ -168,6 +168,84 @@ internal static class PasswordReconnectTapReadinessTests
             catch (Exception error) when (frameFailure && error is IOException || !frameFailure && error is InvalidDataException) { }
             if (published) throw new InvalidOperationException("failed prerequisite published readiness");
         }
+        foreach (string failureKind in new[] { "frames", "monitor", "watch", "cancel" })
+        {
+            using var gate = new SemaphoreSlim(0, 1);
+            using var cancellation = new CancellationTokenSource();
+            var liveWatch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var liveFrames = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var liveMonitor = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            bool published = false, transportPublished = false;
+            Task delayed = ActiveEthernetSession.PublishTapReadinessAsync(gate, true, liveWatch.Task, liveFrames.Task, liveMonitor.Task,
+                () => true, () => { }, () => transportPublished = true, () => published = true, cancellation.Token);
+            switch (failureKind)
+            {
+                case "frames": liveFrames.SetException(new IOException("frame failure")); break;
+                case "monitor": liveMonitor.SetException(new InvalidDataException("monitor failure")); break;
+                case "watch": liveWatch.SetException(new AuthenticationException("revoked")); break;
+                case "cancel": cancellation.Cancel(); break;
+            }
+            Exception? failure = null;
+            try { await delayed.WaitAsync(TimeSpan.FromSeconds(2)); }
+            catch (Exception error) { failure = error; }
+            bool expected = failureKind switch
+            {
+                "frames" => failure is IOException,
+                "monitor" => failure is InvalidDataException,
+                "watch" => failure is AuthenticationException,
+                "cancel" => failure is OperationCanceledException,
+                _ => false
+            };
+            if (!expected) throw new InvalidOperationException("gate wait did not promptly propagate " + failureKind, failure);
+            if (published || transportPublished || gate.CurrentCount != 0)
+                throw new InvalidOperationException("failed gate wait published or released another owner's gate");
+            gate.Release();
+            if (!await gate.WaitAsync(TimeSpan.FromSeconds(2)))
+                throw new InvalidOperationException("abandoned waiter consumed late gate release");
+            gate.Release();
+        }
+        for (int i = 0; i < 50; i++)
+        {
+            using var gate = new SemaphoreSlim(0, 1);
+            var liveWatch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var failedFrames = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var liveMonitor = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            bool published = false;
+            Task attempt = ActiveEthernetSession.PublishTapReadinessAsync(gate, true, liveWatch.Task, failedFrames.Task, liveMonitor.Task,
+                () => true, () => { }, () => { }, () => published = true, CancellationToken.None);
+            failedFrames.SetException(new IOException("simultaneous frame failure"));
+            gate.Release();
+            try { await attempt.WaitAsync(TimeSpan.FromSeconds(2)); throw new InvalidOperationException("failed frames published readiness"); }
+            catch (IOException) { }
+            if (published || gate.CurrentCount != 1) throw new InvalidOperationException("gate acquisition race lost permit or published readiness");
+        }
+        using (var gate = new SemaphoreSlim(0, 1))
+        using (var revokedStop = new CancellationTokenSource())
+        using (var revokedTap = new IdleTap())
+        {
+            bool allowed = true, published = false;
+            var revokedTransport = new IdleTransport(frameBinding);
+            var revokedWatch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Task cancellationWatch = ActiveEthernetSession.CancelOnWatchTermination(revokedWatch.Task, revokedStop);
+            Task bridge = TapWindows6QuicBridgeLab.RunBoundAsync(frameBinding, revokedTap, new byte[] { 2, 0, 0, 0, 0, 1 },
+                revokedTransport, () => allowed, revokedStop.Token);
+            var observer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Task attempt = ActiveEthernetSession.PublishTapReadinessAsync(gate, true, revokedWatch.Task, bridge, observer.Task,
+                () => true, () => { if (!allowed) throw new AuthenticationException("revoked"); }, () => { }, () => published = true, revokedStop.Token);
+            allowed = false;
+            revokedWatch.SetException(new AuthenticationException("revoked"));
+            await revokedTap.Input.Writer.WriteAsync(frame);
+            try { await attempt.WaitAsync(TimeSpan.FromSeconds(2)); throw new InvalidOperationException("revoked session ready"); }
+            catch (Exception error) when (error is AuthenticationException or OperationCanceledException) { }
+            try { await bridge.WaitAsync(TimeSpan.FromSeconds(2)); }
+            catch (Exception error) when (error is AuthenticationException or OperationCanceledException or AggregateException) { }
+            await cancellationWatch.WaitAsync(TimeSpan.FromSeconds(2));
+            if (published || revokedTransport.Output.Reader.TryRead(out _))
+                throw new InvalidOperationException("readiness or frame published after revocation");
+            gate.Release();
+            if (!await gate.WaitAsync(TimeSpan.FromSeconds(2))) throw new InvalidOperationException("revoked gate waiter leaked");
+            gate.Release();
+        }
         using var staticStop = new CancellationTokenSource();
         var staticFrame = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var staticWatch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
