@@ -1,0 +1,23 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T21:29:43.3734056+00:00",
+  "machineSidSha256": "25B00B6AA814F4BD9A8470EF7F37F526A8A9A739AF053337861129E082E7C7E3",
+  "partOfDomain": false,
+  "transport": {
+    "mac": "00-15-5D-00-D4-7B",
+    "ipv4": [
+      {
+        "IPAddress": "192.0.2.2",
+        "PrefixOrigin": {
+          "value": 1,
+          "Value": "Manual"
+        }
+      }
+    ],
+    "status": "Up",
+    "interfaceGuid": "{517AE14C-ABD5-4C58-9623-0CE297DE9EA6}"
+  },
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "4b15cbdc-0f44-4417-858f-a6999751998a"
+}

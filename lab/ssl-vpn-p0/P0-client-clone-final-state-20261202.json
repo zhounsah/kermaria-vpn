@@ -1,0 +1,18 @@
+{
+  "utc": "2026-12-02T21:30:33.0386717+00:00",
+  "name": "KVP-SSL-P0-CLIENT-CLONE",
+  "id": "371a79f4-724c-47d5-ba99-501df8ea3db9",
+  "state": "Running",
+  "nics": [
+    {
+      "Name": "Transport",
+      "SwitchName": null,
+      "MacAddress": "00155D00D481"
+    }
+  ],
+  "journal": "F:\\KermariaVPN\\VM\\SSL-P0\\ClientClone\\transaction.jsonl",
+  "journalSha256": "81C7927F3D3D9195E79593F1529E5E03DB7900D34ACF85CE926619060B42342B",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "ce4cc93b-3620-4f55-8442-a2639d028c8a",
+  "PSShowComputerName": true
+}

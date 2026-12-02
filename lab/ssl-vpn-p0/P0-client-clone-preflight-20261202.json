@@ -1,0 +1,126 @@
+{
+  "utc": "2026-12-02T21:08:23.6856979+00:00",
+  "host": "KERMARIA-SRV-01",
+  "vm": {
+    "tpm": true,
+    "state": "Running",
+    "generation": 2,
+    "secureBoot": {
+      "value": 0,
+      "Value": "On"
+    },
+    "adapters": [
+      {
+        "Name": "Transport",
+        "SwitchName": "KVP-SSL-P0-TRANSPORT",
+        "SwitchId": "36845542-86df-429a-bedf-792474872bfa",
+        "MacAddress": "00155D00D47B",
+        "DynamicMacAddress": null,
+        "Status": [
+          {
+            "value": 2,
+            "Value": "Ok"
+          }
+        ]
+      }
+    ],
+    "secureBootTemplate": "MicrosoftWindows",
+    "dynamicMemory": false,
+    "processorCount": 2,
+    "id": "6ea7a841-899e-4635-be76-39f0795ee371",
+    "name": "KVP-SSL-P0-CLIENT",
+    "memoryAssigned": 6442450944,
+    "memoryStartup": 6442450944
+  },
+  "snapshots": [
+    {
+      "Name": "SSL-P0-WINDOWS-CLEAN",
+      "Id": "4858e2a2-114b-4777-8b4a-76c7fd1798a4",
+      "CreationTime": "2026-12-02T12:31:01.993622+01:00",
+      "SnapshotType": {
+        "value": 0,
+        "Value": "Standard"
+      },
+      "ParentSnapshotId": null
+    }
+  ],
+  "snapshotDisks": [
+    {
+      "controller": "SCSI",
+      "number": 0,
+      "location": 0,
+      "chain": [
+        {
+          "path": "F:\\KermariaVPN\\VM\\SSL-P0\\KVP-SSL-P0-CLIENT\\system.vhdx",
+          "parent": "",
+          "type": "Dynamic",
+          "size": 85899345920,
+          "fileSize": 16949182464,
+          "vhdIdentifier": null
+        }
+      ]
+    }
+  ],
+  "liveDisks": [
+    {
+      "controller": "SCSI",
+      "number": 0,
+      "location": 0,
+      "chain": [
+        {
+          "path": "F:\\KermariaVPN\\VM\\SSL-P0\\KVP-SSL-P0-CLIENT\\system_BB8247DF-6E26-4602-952A-579C75F8AC21.avhdx",
+          "parent": "F:\\KermariaVPN\\VM\\SSL-P0\\KVP-SSL-P0-CLIENT\\system.vhdx",
+          "type": "Differencing",
+          "size": 85899345920,
+          "fileSize": 21311258624,
+          "vhdIdentifier": null
+        },
+        {
+          "path": "F:\\KermariaVPN\\VM\\SSL-P0\\KVP-SSL-P0-CLIENT\\system.vhdx",
+          "parent": "",
+          "type": "Dynamic",
+          "size": 85899345920,
+          "fileSize": 16949182464,
+          "vhdIdentifier": null
+        }
+      ]
+    }
+  ],
+  "switches": [
+    {
+      "Name": "KVP-SSL-P0-TRANSPORT",
+      "Id": "36845542-86df-429a-bedf-792474872bfa",
+      "SwitchType": {
+        "value": 0,
+        "Value": "Private"
+      }
+    },
+    {
+      "Name": "KVP-SSL-P0-LAN",
+      "Id": "03978b61-ee8f-4785-9566-8b31a4205fbe",
+      "SwitchType": {
+        "value": 0,
+        "Value": "Private"
+      }
+    }
+  ],
+  "resources": {
+    "memoryFreeBytes": 56430219264,
+    "cpu": [
+      {
+        "NumberOfCores": 24,
+        "NumberOfLogicalProcessors": 48
+      },
+      {
+        "NumberOfCores": 24,
+        "NumberOfLogicalProcessors": 48
+      }
+    ],
+    "diskHealth": "Healthy",
+    "diskFFree": 4164072218624,
+    "diskFSize": 5399157665792
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "e0a4d355-af9d-47c5-b5e2-ba3470d02436",
+  "PSShowComputerName": true
+}

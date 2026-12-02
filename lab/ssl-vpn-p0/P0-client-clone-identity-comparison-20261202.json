@@ -1,0 +1,20 @@
+{
+  "sourceComputer": "KVP-P0-CLIENT",
+  "cloneComputer": "KVP-P0-CLONE1",
+  "sidIdentical": true,
+  "sourceMac": "00-15-5D-00-D4-7B",
+  "cloneMac": "00-15-5D-00-D4-81",
+  "macDifferent": true,
+  "sourceIpv4": [
+    "192.0.2.2"
+  ],
+  "cloneIpv4": [
+    "169.254.132.157"
+  ],
+  "ipOverlap": [],
+  "sourceDomain": false,
+  "cloneDomain": false,
+  "cloneTransportStatus": "Disconnected",
+  "tpmDpapiIsolation": "unverified",
+  "networkGate": "BLOCKED_pending_identity_and_trust"
+}

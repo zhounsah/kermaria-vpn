@@ -1,0 +1,10 @@
+{
+  "utc": "2026-12-02T21:09:31.4665739+00:00",
+  "path": "C:\\ISO\\fr-fr_windows_11_business_editions_version_25h2_updated_july_2026_x64_dvd_71bc1fef.iso",
+  "bytes": 8730361856,
+  "sha256": "2F11A0D7698209DB2D3D78C66DF53FE571433B5E7604E02578F103E772A378D3",
+  "expected": "2F11A0D7698209DB2D3D78C66DF53FE571433B5E7604E02578F103E772A378D3",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "61d49f1e-5ca4-4ae5-823b-8b97be82d3af",
+  "PSShowComputerName": true
+}

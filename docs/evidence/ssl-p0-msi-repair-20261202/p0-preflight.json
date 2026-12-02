@@ -1,0 +1,140 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T20:59:56.3655778+00:00",
+  "identity": "KVP-P0-CLIENT\\KvpP0Admin",
+  "targetAcl": "O:BAG:S-1-5-21-3173850032-572778570-2530479337-513D:AI(A;;FA;;;SY)(A;ID;FA;;;SY)(A;ID;FA;;;BA)",
+  "expectedAcl": "O:SYG:SYD:AI(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;0x1200a9;;;BU)(A;ID;0x1200a9;;;AC)(A;ID;0x1200a9;;;S-1-15-2-2)",
+  "aclMatches": false,
+  "files": [
+    {
+      "path": "C:\\Program Files\\Kermaria VPN\\Client\\service\\Kermaria.Agent.dll",
+      "sha256": "8325C4CAFCA98DB15FFCF44C4E359170600FF69655957C677D5D1EB644D564F7",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "C:\\Kermaria-P0-Staging\\PasswordReconnect-dad24c3c-414c87e6e16549b4944e2613d2a4248f\\original.dll",
+      "sha256": "8325C4CAFCA98DB15FFCF44C4E359170600FF69655957C677D5D1EB644D564F7",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    },
+    {
+      "path": "C:\\Kermaria-P0-Staging\\PasswordReconnect-dad24c3c-414c87e6e16549b4944e2613d2a4248f\\atomic-original.dll",
+      "sha256": "8325C4CAFCA98DB15FFCF44C4E359170600FF69655957C677D5D1EB644D564F7",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    }
+  ],
+  "referenceCount": 204,
+  "actualCount": 204,
+  "mismatches": [],
+  "extra": [],
+  "receiptOperation": "414c87e6e16549b4944e2613d2a4248f",
+  "receiptTarget": "C:\\Program Files\\Kermaria VPN\\Client\\service\\Kermaria.Agent.dll",
+  "receiptHash": "8325C4CAFCA98DB15FFCF44C4E359170600FF69655957C677D5D1EB644D564F7",
+  "receiptAclMatches": true,
+  "receiptSha256": "99A99101B890E886CB8CC92D10001EA24CF689871056C190FBECC8EA0954019A",
+  "journalSha256": "3433C5535FD3C13CCACCAE71B96880A1CCF3F33C242B8C578E82A2B90D5CE5A4",
+  "journalSteps": [
+    "backup_verified",
+    "stop_tunnel_intent",
+    "tunnel_stopped",
+    "replace_intent",
+    "restore_begin",
+    "restore_replace_intent",
+    "restore_begin",
+    "restore_acl_intent"
+  ],
+  "packages": [
+    {
+      "DisplayName": "Kermaria VPN",
+      "DisplayVersion": "1.0.16",
+      "PSChildName": "{47857D79-ABB2-47D6-B3C6-21B76B43CF4D}",
+      "InstallLocation": ""
+    }
+  ],
+  "stagedMsis": [
+    {
+      "path": "C:\\Kermaria-P0-Staging\\Kermaria-VPN-Client-1.0.16-x64.msi",
+      "sha256": "07B0212D3E1E198C8046FDA37047FB17309910ECEC29A2FDAD9D091D6AE6FE64",
+      "signature": "Valid",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+    }
+  ],
+  "services": [
+    {
+      "name": "KermariaVpnClientService",
+      "state": "Running",
+      "start": "Manual",
+      "identity": "LocalSystem",
+      "path": "\"C:\\Program Files\\Kermaria VPN\\Client\\host\\Kermaria.ServiceHost.exe\" --role supervisor",
+      "dependencies": [
+        "KermariaVpnClientPolicy",
+        "KermariaVpnClientTrayManager"
+      ],
+      "sddl": [
+        "",
+        "D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)S:(AU;FA;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;WD)"
+      ]
+    },
+    {
+      "name": "KermariaVpnClientPolicy",
+      "state": "Running",
+      "start": "Manual",
+      "identity": "LocalSystem",
+      "path": "\"C:\\Program Files\\Kermaria VPN\\Client\\host\\Kermaria.ServiceHost.exe\" --role policy",
+      "dependencies": [
+        null
+      ],
+      "sddl": [
+        "",
+        "D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)S:(AU;FA;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;WD)"
+      ]
+    },
+    {
+      "name": "KermariaVpnClientTrayManager",
+      "state": "Running",
+      "start": "Manual",
+      "identity": "LocalSystem",
+      "path": "\"C:\\Program Files\\Kermaria VPN\\Client\\host\\Kermaria.ServiceHost.exe\" --role tray",
+      "dependencies": [
+        null
+      ],
+      "sddl": [
+        "",
+        "D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)S:(AU;FA;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;WD)"
+      ]
+    },
+    {
+      "name": "KermariaVpnClientTunnel",
+      "state": "Stopped",
+      "start": "Manual",
+      "identity": "LocalSystem",
+      "path": "\"C:\\Program Files\\Kermaria VPN\\Client\\service\\Kermaria.Agent.exe\" --service-tunnel",
+      "dependencies": [
+        "KermariaVpnClientPolicy"
+      ],
+      "sddl": [
+        "",
+        "D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)S:(AU;FA;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;WD)"
+      ]
+    },
+    {
+      "name": "KermariaVpnClientUpdater",
+      "state": "Stopped",
+      "start": "Disabled",
+      "identity": "LocalSystem",
+      "path": "\"C:\\Program Files\\Kermaria VPN\\Client\\updater\\Kermaria.Update.Service.exe\" --service-updater",
+      "dependencies": [
+        null
+      ],
+      "sddl": [
+        "",
+        "D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)S:(AU;FA;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;WD)"
+      ]
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "437d3adc-fd29-488c-93f9-45c1e5af286a"
+}

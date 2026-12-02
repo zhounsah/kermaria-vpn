@@ -1,0 +1,13 @@
+{
+  "utc": "2026-12-02T21:27:41.1011988+00:00",
+  "cloneGuid": "371a79f4-724c-47d5-ba99-501df8ea3db9",
+  "passwordChanged": true,
+  "newPasswordVerified": true,
+  "pendingComputerName": "KVP-P0-CLONE1",
+  "restartRequired": true,
+  "networkConnected": false,
+  "journalSha256": "085CBA532AD0E072DAF7BFAA9E0748D68A40FEC4EC6C95AED5DF221F30F04BB8",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "d9a0f3d1-8e0c-4722-8981-803d184d98f4",
+  "PSShowComputerName": true
+}

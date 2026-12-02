@@ -1,0 +1,18 @@
+{
+  "utc": "2026-12-02T21:22:08.6712796+00:00",
+  "id": "371a79f4-724c-47d5-ba99-501df8ea3db9",
+  "state": "Off",
+  "vhd": "F:\\KermariaVPN\\VM\\SSL-P0\\ClientClone\\import\\disks\\system.vhdx",
+  "sha256": "04A29500A6A52969E2B82DDACDBFDF62FCDF8D7B6A66789EAE862869E037F171",
+  "memoryFreeBytes": 54430117888,
+  "diskFreeBytes": 4124416135168,
+  "logicalCpu": 96.0,
+  "cloneCpu": 2,
+  "cloneMemory": 6442450944,
+  "secureBoot": "On",
+  "tpm": true,
+  "connectedNics": 0,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "0cfb61ca-6477-44bd-bbff-1dc4014be606",
+  "PSShowComputerName": true
+}
