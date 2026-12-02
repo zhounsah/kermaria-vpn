@@ -45,7 +45,11 @@ internal sealed class ActiveSessionStatus(string profileId, string protocol, str
         {
             reason = error switch
             {
+                AggregateException aggregate when aggregate.Flatten().InnerExceptions.All(item => item is OperationCanceledException or TapDhcpCleanupException) &&
+                    aggregate.Flatten().InnerExceptions.OfType<TapDhcpCleanupException>().Count() == 1 =>
+                    aggregate.Flatten().InnerExceptions.OfType<TapDhcpCleanupException>().Single().Code,
                 AggregateException => "cleanup_unconfirmed",
+                TapDhcpCleanupException cleanup => cleanup.Code,
                 // AuthenticationException also covers TLS chain and protocol
                 // failures. It does not prove that the account was revoked.
                 AuthenticationException => "authentication_or_security_failure",

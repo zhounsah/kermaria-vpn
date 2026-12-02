@@ -197,27 +197,83 @@ internal static class ActiveEthernetSession
         }
         Task watch = watchTransport(transport, lifetime.Token);
         Task? frames = null;
+        Task? dhcpMonitor = null;
+        TapDhcpLeaseLifecycle? dhcp = null;
+        bool dhcpStarted = false, mediaRaised = false;
         var failures = new FrameBridgeFailures();
         try
         {
             _ = Authorized();
             if (watch.IsCompleted) await watch;
+            bool useDhcp = profile?.EthernetDhcp ?? NetworkInterface.GetAllNetworkInterfaces()
+                .Single(n => Guid.TryParse(n.Id, out var id) && id == tap.InterfaceId)
+                .GetIPProperties().GetIPv4Properties()?.IsDhcpEnabled == true;
+            if (useDhcp)
+            {
+                var adapter = TapWindows6NativeDevice.Discover().Single(item => item.InterfaceGuid == tap.InterfaceId && item.Binding == tap);
+                dhcp = new TapDhcpLeaseLifecycle(new TapDhcpWindowsBackend(),
+                    new TapDhcpProtectedJournal(L3ActiveProfiles.DirectoryPath, tap.InterfaceId));
+                try { await dhcp.BeginAsync(tap, adapter.InterfaceIndex, admission.SessionId, DateTimeOffset.UtcNow, lifetime.Token).ConfigureAwait(false); }
+                catch (InvalidDataException error) when (error.Message is "tap_dhcp_previous_journal_unresolved" or "tap_dhcp_journal_invalid")
+                { throw new TapDhcpCleanupException("tap_dhcp_recovery_required", error); }
+                catch (InvalidDataException error)
+                { throw new TapDhcpCleanupException("tap_dhcp_preflight_refused", error); }
+                dhcpStarted = true;
+            }
+            lifetime.Token.ThrowIfCancellationRequested();
             device.SetMediaConnected(true);
+            mediaRaised = true;
+            lifetime.Token.ThrowIfCancellationRequested();
+            async Task MonitorDhcp()
+            {
+                while (true)
+                {
+                    await Task.Delay(250, lifetime.Token).ConfigureAwait(false);
+                    await dhcp!.ObserveAsync(DateTimeOffset.UtcNow, lifetime.Token).ConfigureAwait(false);
+                }
+            }
+            if (dhcp is not null) dhcpMonitor = MonitorDhcp();
             frames = TapWindows6QuicBridgeLab.RunBoundAsync(transport.Binding, device.Frames, mac, transport,
                 Authorized, lifetime.Token);
             if (frames.IsCompleted) await frames;
             transportStatus?.Invoke(transport.Kind);
             ready(true);
-            await await Task.WhenAny(frames, watch);
+            await await Task.WhenAny(dhcpMonitor is null ? [frames, watch] : [frames, watch, dhcpMonitor]);
         }
         catch (Exception error) { failures.Add(error); }
         finally
         {
-            try { lifetime.Cancel(); } catch (Exception error) { failures.Add(error); }
-            try { device.SetMediaConnected(false); } catch (Exception error) { failures.Add(error); }
-            try { ready(false); } catch (Exception error) { failures.Add(error); }
-            try { transportStatus?.Invoke(null); } catch (Exception error) { failures.Add(error); }
-            await failures.DrainAsync(frames is null ? [watch] : [frames, watch]);
+            bool released = false, mediaDown = false;
+            try
+            {
+                try { lifetime.Cancel(); } catch (Exception error) { failures.Add(error); }
+                try { ready(false); } catch (Exception error) { failures.Add(error); }
+                try { transportStatus?.Invoke(null); } catch (Exception error) { failures.Add(error); }
+                await failures.DrainAsync(new[] { frames, watch, dhcpMonitor }.Where(task => task is not null).Cast<Task>().ToArray());
+                if (dhcpStarted && mediaRaised)
+                {
+                    try { await dhcp!.CleanupAsync(CancellationToken.None).ConfigureAwait(false); released = true; }
+                    catch (Exception error)
+                    {
+                        failures.Add(TapDhcpCleanupException.From(error));
+                    }
+                }
+                else if (dhcpStarted)
+                    failures.Add(new TapDhcpCleanupException("tap_dhcp_recovery_required", new IOException("tap_dhcp_media_transition_uncertain")));
+            }
+            finally
+            {
+                try { device.SetMediaConnected(false); mediaDown = true; } catch (Exception error) { failures.Add(error); }
+                try
+                {
+                    if (released && mediaDown)
+                    {
+                        try { await dhcp!.CompleteAfterMediaDownAsync().ConfigureAwait(false); }
+                        catch (Exception error) { failures.Add(TapDhcpCleanupException.From(error)); }
+                    }
+                }
+                finally { try { dhcp?.Dispose(); } catch (Exception error) { failures.Add(error); } }
+            }
         }
         failures.ThrowIfAny();
     }

@@ -1,0 +1,306 @@
+using System.Text.Json;
+using System.Net;
+using System.Net.NetworkInformation;
+using Kermaria.Agent;
+
+internal static class TapDhcpLeaseLifecycleTests
+{
+    private sealed class Journal : ITapDhcpJournal
+    {
+        internal TapDhcpJournal? Value;
+        internal readonly List<string> Events = [];
+        public TapDhcpJournal? Read() => Value;
+        public void Save(TapDhcpJournal value) { Value = value; Events.Add("journal:" + value.Phase); }
+        public void Clear() { Value = null; Events.Add("journal:clear"); }
+        public void Dispose() { }
+    }
+    private sealed class Backend(Journal journal, TapDhcpSnapshot before, TapDhcpSnapshot after) : ITapDhcpBackend
+    {
+        internal TapDhcpSnapshot Current = before;
+        internal TapDhcpSnapshot After = after;
+        internal uint Result;
+        internal int Calls;
+        internal ManualResetEventSlim? CaptureBlock, ReleaseBlock;
+        internal readonly TaskCompletionSource CaptureEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource CaptureFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource ReleaseEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource ReleaseFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TapDhcpSnapshot Capture(TapWindows6Binding binding, int index)
+        {
+            if (CaptureBlock is not null) { CaptureEntered.TrySetResult(); CaptureBlock.Wait(); CaptureFinished.TrySetResult(); }
+            return Current;
+        }
+        public uint Release(TapWindows6Binding binding, int index, TapDhcpSnapshot expected, CancellationToken stop)
+        {
+            if (journal.Value?.Phase != "release_started" || !TapDhcpLeaseLifecycle.SameLease(expected, Current))
+                throw new InvalidOperationException("release was not durably predeclared or state changed");
+            Calls++; journal.Events.Add("release");
+            if (ReleaseBlock is not null) { ReleaseEntered.TrySetResult(); ReleaseBlock.Wait(); }
+            if (Result == 0) Current = After;
+            ReleaseFinished.TrySetResult();
+            return Result;
+        }
+    }
+    private static async Task ExpectFailure(Func<Task> action, string code)
+    {
+        try { await action(); } catch (Exception error) when (error.Message == code) { return; }
+        throw new InvalidOperationException("Expected refusal: " + code);
+    }
+    internal static async Task Run()
+    {
+        var binding = new TapWindows6Binding(Guid.NewGuid(), @"ROOT\TAP0901\0001", "020000000001");
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        TapDhcpRoute[] common = [new("224.0.0.0", "240.0.0.0", "0.0.0.0", 2), new("255.255.255.255", "255.255.255.255", "0.0.0.0", 2)];
+        var clean = new TapDhcpSnapshot(binding.InterfaceId, binding.MacHex, 11, true, false, "", 0, "", "0.0.0.0", "", 0, 0, [], common);
+        var lease = clean with { MediaUp = true, Address = "192.0.2.10", Prefix = 24, Origin = "Dhcp", RegistryAddress = "192.0.2.10",
+            Server = "192.0.2.1", Obtained = now, Expires = now + 3600, Dns = ["192.0.2.1"],
+            Routes = [new("192.0.2.0", "255.255.255.0", "0.0.0.0", 2), new("192.0.2.10", "255.255.255.255", "0.0.0.0", 2),
+                new("192.0.2.255", "255.255.255.255", "0.0.0.0", 2), .. common] };
+        var cleared = clean with { MediaUp = true };
+        byte[] session = Enumerable.Repeat((byte)1, 16).ToArray();
+        TapDhcpWindowsBackend.RequireNoStaticDns([null, "", "  "]);
+        foreach (object setting in new object[] { "192.0.2.53", "fec0:0:0:ffff::1", new[] { "192.0.2.53" } })
+        {
+            try { TapDhcpWindowsBackend.RequireNoStaticDns([setting]); throw new InvalidOperationException("static DNS accepted"); }
+            catch (InvalidDataException error) when (error.Message == "tap_dhcp_static_dns_present") { }
+        }
+        TapDhcpWindowsBackend.RequireSafeAddresses([(IPAddress.Parse("169.254.1.1"), PrefixOrigin.WellKnown, 16),
+            (IPAddress.Parse("fe80::1"), PrefixOrigin.WellKnown, 64)]);
+        foreach (var address in new[] { (IPAddress.Parse("2001:db8::1"), PrefixOrigin.RouterAdvertisement, 64),
+            (IPAddress.Parse("fe80::1"), PrefixOrigin.Manual, 64), (IPAddress.Parse("169.254.1.1"), PrefixOrigin.Manual, 16),
+            (IPAddress.Parse("169.254.1.1"), PrefixOrigin.WellKnown, 24) })
+        {
+            try { TapDhcpWindowsBackend.RequireSafeAddresses([address]); throw new InvalidOperationException("foreign address accepted"); }
+            catch (InvalidDataException error) when (error.Message == "tap_dhcp_foreign_address_or_gateway") { }
+        }
+        var journal = new Journal(); var backend = new Backend(journal, clean, cleared);
+        using (var life = new TapDhcpLeaseLifecycle(backend, journal))
+        {
+            await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            if (!journal.Events.SequenceEqual(["journal:prepared"])) throw new InvalidOperationException("No durable intent before media");
+            var prepared = journal.Value!;
+            backend.Current = lease; await life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            var owned = journal.Value!;
+            var transition = typeof(TapDhcpProtectedJournal).GetMethod("ValidTransition", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+            bool Valid(TapDhcpJournal? a, TapDhcpJournal b) => transition.Invoke(null, [a, b]) is true;
+            var started = owned with { Phase = "release_started" };
+            if (!Valid(null, prepared) || !Valid(prepared, owned) || !Valid(owned, started) ||
+                !Valid(started, owned with { Phase = "released" }) || Valid(owned, prepared) ||
+                Valid(started, started with { Phase = "released", Lease = lease with { Address = "192.0.2.11" } }))
+                throw new InvalidOperationException("Durable journal transitions accepted rollback or divergent ownership");
+            await life.CleanupAsync(CancellationToken.None);
+            if (journal.Value?.Phase != "released" || !journal.Events.SequenceEqual(["journal:prepared", "journal:owned", "journal:release_started", "release", "journal:released"]))
+                throw new InvalidOperationException("Release or journal ordering invalid");
+            backend.Current = cleared with { MediaUp = false };
+            await life.CompleteAfterMediaDownAsync();
+            if (journal.Value is not null || backend.Calls != 1) throw new InvalidOperationException("Completed lease not cleared");
+        }
+
+        var foreignJournal = new Journal(); var foreign = new Backend(foreignJournal, lease with { MediaUp = false }, cleared);
+        using (var life = new TapDhcpLeaseLifecycle(foreign, foreignJournal))
+        {
+            try { await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None); throw new InvalidOperationException("foreign lease accepted"); }
+            catch (InvalidDataException error) when (error.Message == "tap_dhcp_existing_configuration") { }
+            if (foreign.Calls != 0 || foreignJournal.Value is not null) throw new InvalidOperationException("foreign lease changed");
+        }
+
+        var noLeaseJournal = new Journal(); var noLease = new Backend(noLeaseJournal, clean, cleared);
+        using (var life = new TapDhcpLeaseLifecycle(noLease, noLeaseJournal))
+        {
+            await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None); noLease.Current = cleared;
+            await life.CleanupAsync(CancellationToken.None);
+            if (noLease.Calls != 0 || noLeaseJournal.Value?.Phase != "released") throw new InvalidOperationException("empty lease invoked release");
+            noLease.Current = clean; await life.CompleteAfterMediaDownAsync();
+            if (noLeaseJournal.Value is not null) throw new InvalidOperationException("empty lease journal retained");
+        }
+        var unattributedJournal = new Journal(); var unattributed = new Backend(unattributedJournal, clean, cleared);
+        using (var life = new TapDhcpLeaseLifecycle(unattributed, unattributedJournal))
+        {
+            await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None); unattributed.Current = lease;
+            await ExpectFailure(() => life.CleanupAsync(CancellationToken.None), "tap_dhcp_unattributed_lease");
+            if (unattributed.Calls != 0 || unattributedJournal.Value?.Phase != "prepared") throw new InvalidOperationException("unattributed lease changed");
+        }
+
+        var changedJournal = new Journal(); var changed = new Backend(changedJournal, clean, cleared);
+        using (var life = new TapDhcpLeaseLifecycle(changed, changedJournal))
+        {
+            await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None); changed.Current = lease; await life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            changed.Current = lease with { Obtained = now + 1 };
+            await ExpectFailure(() => life.CleanupAsync(CancellationToken.None), "tap_dhcp_lease_changed");
+            if (changed.Calls != 0 || changedJournal.Value?.Phase != "owned") throw new InvalidOperationException("divergent lease released");
+        }
+        using (var restart = new TapDhcpLeaseLifecycle(changed, changedJournal))
+        {
+            try { await restart.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None); throw new InvalidOperationException("unresolved journal accepted"); }
+            catch (InvalidDataException error) when (error.Message == "tap_dhcp_previous_journal_unresolved") { }
+        }
+        var foreignV6Journal = new Journal(); var foreignV6 = new Backend(foreignV6Journal, clean, cleared);
+        using (var life = new TapDhcpLeaseLifecycle(foreignV6, foreignV6Journal))
+        {
+            await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            foreignV6.Current = lease; await life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            foreignV6.Current = lease with { Ipv6LinkLocal = ["2001:db8::1"] };
+            await ExpectFailure(() => life.CleanupAsync(CancellationToken.None), "tap_dhcp_foreign_address_or_gateway");
+            if (foreignV6.Calls != 0 || foreignV6Journal.Value?.Phase != "owned")
+                throw new InvalidOperationException("routable IPv6 did not fence release");
+        }
+
+        var windowsJournal = new Journal(); var windows = new Backend(windowsJournal, clean,
+            cleared with { Dns = ["fec0:0:0:ffff::1", "fec0:0:0:ffff::2", "fec0:0:0:ffff::3"] });
+        using (var life = new TapDhcpLeaseLifecycle(windows, windowsJournal))
+        {
+            await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None); windows.Current = lease; await life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            windows.Current = lease with { Dns = ["192.0.2.1", "fec0:0:0:ffff::1", "fec0:0:0:ffff::2", "fec0:0:0:ffff::3"] };
+            await life.CleanupAsync(CancellationToken.None);
+            if (windows.Calls != 1 || windowsJournal.Value?.Phase != "released")
+                throw new InvalidOperationException("Windows discovery placeholders blocked effective DNS cleanup");
+            windows.Current = windows.After with { MediaUp = false };
+            await life.CompleteAfterMediaDownAsync();
+            if (windowsJournal.Value is not null || windows.Current.Dns.Length != 3)
+                throw new InvalidOperationException("Windows discovery placeholders were not preserved");
+        }
+        var localV6 = new[] { new TapDhcpRoute("fe80::", "", "::", 2), new TapDhcpRoute("fe80::42", "", "::", 2),
+            new TapDhcpRoute("ff00::", "255.0.0.0", "::", 2) };
+        TapDhcpRoute[] Apipa(string host) => [new("169.254.0.0", "255.255.0.0", "0.0.0.0", 2),
+            new(host, "255.255.255.255", "0.0.0.0", 2), new("169.254.255.255", "255.255.255.255", "0.0.0.0", 2)];
+        var p0Baseline = clean with { Ipv6LinkLocal = ["fe80::42%11"], ApipaAddress = "169.254.1.1", ApipaPrefix = 16,
+            Routes = [.. Apipa("169.254.1.1"), .. common, .. localV6] };
+        var p0Lease = lease with { Ipv6LinkLocal = ["fe80::42%11"], Routes = [.. lease.Routes, .. localV6] };
+        var p0After = cleared with { Ipv6LinkLocal = ["fe80::42%11"], ApipaAddress = "169.254.2.2", ApipaPrefix = 16,
+            Dns = ["fec0:0:0:ffff::1", "fec0:0:0:ffff::2", "fec0:0:0:ffff::3"],
+            Routes = [.. Apipa("169.254.2.2"), .. common, .. localV6] };
+        var p0Journal = new Journal(); var p0 = new Backend(p0Journal, p0Baseline, p0After);
+        using (var life = new TapDhcpLeaseLifecycle(p0, p0Journal))
+        {
+            await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            p0.Current = p0Lease; await life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            await life.CleanupAsync(CancellationToken.None);
+            p0.Current = p0After with { MediaUp = false };
+            await life.CompleteAfterMediaDownAsync();
+            if (p0Journal.Value is not null || p0.Current.Dns.Length != 3 || p0.Current.ApipaAddress != "169.254.2.2")
+                throw new InvalidOperationException("P0-shaped Windows DNS or APIPA changes were not preserved");
+        }
+        foreach (string foreignDns in new[] { "192.0.2.99", "2001:db8::53", "fec0:0:0:ffff::4", "fec0:0:0:ffff::1%12" })
+        {
+            var dnsJournal = new Journal(); var dnsBackend = new Backend(dnsJournal, clean, cleared with { Dns = [foreignDns] });
+            using var life = new TapDhcpLeaseLifecycle(dnsBackend, dnsJournal);
+            await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            dnsBackend.Current = lease; await life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            try { await life.CleanupAsync(CancellationToken.None); throw new InvalidOperationException("foreign DNS accepted"); }
+            catch (InvalidDataException) { }
+            catch (IOException error) when (error.Message == "tap_dhcp_release_unconfirmed") { }
+            if (dnsJournal.Value?.Phase != "release_started") throw new InvalidOperationException("foreign DNS lost journal");
+        }
+
+        var failedJournal = new Journal(); var failed = new Backend(failedJournal, clean, cleared) { Result = 5 };
+        using (var life = new TapDhcpLeaseLifecycle(failed, failedJournal))
+        {
+            await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None); failed.Current = lease; await life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            await ExpectFailure(() => life.CleanupAsync(CancellationToken.None), "tap_dhcp_release_failed");
+            if (failedJournal.Value?.Phase != "release_started") throw new InvalidOperationException("failed release lost journal");
+        }
+        var notRemovedJournal = new Journal(); var notRemoved = new Backend(notRemovedJournal, clean, lease);
+        using (var life = new TapDhcpLeaseLifecycle(notRemoved, notRemovedJournal))
+        {
+            await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None); notRemoved.Current = lease; await life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            await ExpectFailure(() => life.CleanupAsync(CancellationToken.None), "tap_dhcp_release_unconfirmed");
+            if (notRemoved.Calls != 1 || notRemovedJournal.Value?.Phase != "release_started")
+                throw new InvalidOperationException("zero return code accepted without removal");
+        }
+        var changedRouteJournal = new Journal(); var changedRoute = new Backend(changedRouteJournal, clean,
+            cleared with { ApipaAddress = "169.254.1.1", ApipaPrefix = 16,
+                Routes = [.. common, new("169.254.1.1", "255.255.255.255", "0.0.0.0", 2)] });
+        using (var life = new TapDhcpLeaseLifecycle(changedRoute, changedRouteJournal))
+        {
+            await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None); changedRoute.Current = lease; await life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            await life.CleanupAsync(CancellationToken.None);
+            if (changedRouteJournal.Value?.Phase != "released") throw new InvalidOperationException("regenerated APIPA route blocked cleanup");
+        }
+        var afterDownJournal = new Journal(); var afterDown = new Backend(afterDownJournal, clean, cleared);
+        using (var life = new TapDhcpLeaseLifecycle(afterDown, afterDownJournal))
+        {
+            await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            afterDown.Current = lease; await life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            await life.CleanupAsync(CancellationToken.None);
+            afterDown.Current = clean with { ApipaAddress = "169.254.1.1", ApipaPrefix = 16,
+                Routes = [.. common, new("169.254.1.1", "255.255.255.255", "0.0.0.0", 2)] };
+            await life.CompleteAfterMediaDownAsync();
+            if (afterDownJournal.Value is not null) throw new InvalidOperationException("valid post-media APIPA route blocked cleanup");
+        }
+        foreach (var foreignRoute in new[] {
+            new TapDhcpRoute("169.254.99.99", "255.255.255.255", "0.0.0.0", 2),
+            new TapDhcpRoute("169.254.0.0", "255.255.0.0", "192.0.2.1", 2),
+            new TapDhcpRoute("169.254.1.1", "255.255.255.0", "0.0.0.0", 2),
+            new TapDhcpRoute("203.0.113.0", "255.255.255.0", "0.0.0.0", 2),
+            new TapDhcpRoute("255.255.255.255", "255.255.255.255", "192.0.2.1", 2),
+            new TapDhcpRoute("224.0.0.0", "240.0.0.0", "0.0.0.0", 3),
+            new TapDhcpRoute("fe80::2", "", "::", 2) })
+        {
+            var routeJournal = new Journal(); var routeBackend = new Backend(routeJournal, clean,
+                cleared with { ApipaAddress = "169.254.1.1", ApipaPrefix = 16, Ipv6LinkLocal = ["fe80::1"], Routes = [.. common, foreignRoute] });
+            using var life = new TapDhcpLeaseLifecycle(routeBackend, routeJournal);
+            await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            routeBackend.Current = lease; await life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            await ExpectFailure(() => life.CleanupAsync(CancellationToken.None), "tap_dhcp_release_unconfirmed");
+            if (routeJournal.Value?.Phase != "release_started") throw new InvalidOperationException("foreign route lost journal");
+        }
+        var delayedJournal = new Journal(); var delayed = new Backend(delayedJournal, clean, cleared);
+        using (var life = new TapDhcpLeaseLifecycle(delayed, delayedJournal))
+        using (var block = new ManualResetEventSlim())
+        using (var cancel = new CancellationTokenSource())
+        {
+            await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            delayed.Current = lease; delayed.CaptureBlock = block;
+            Task observation = life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), cancel.Token);
+            await delayed.CaptureEntered.Task.WaitAsync(TimeSpan.FromSeconds(5)); cancel.Cancel();
+            try { await observation; throw new InvalidOperationException("cancelled observation succeeded"); }
+            catch (OperationCanceledException) { }
+            block.Set(); await delayed.CaptureFinished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            if (delayedJournal.Value?.Phase != "prepared" || delayed.Calls != 0)
+                throw new InvalidOperationException("late observation changed journal after cancellation");
+        }
+        var interruptedJournal = new Journal(); var interrupted = new Backend(interruptedJournal, clean, cleared);
+        using (var life = new TapDhcpLeaseLifecycle(interrupted, interruptedJournal))
+        using (var block = new ManualResetEventSlim())
+        using (var cancel = new CancellationTokenSource())
+        {
+            await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            interrupted.Current = lease; await life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            interrupted.ReleaseBlock = block;
+            Task release = life.CleanupAsync(cancel.Token);
+            await interrupted.ReleaseEntered.Task.WaitAsync(TimeSpan.FromSeconds(5)); cancel.Cancel();
+            try { await release; throw new InvalidOperationException("interrupted release succeeded"); }
+            catch (OperationCanceledException) { }
+            if (interruptedJournal.Value?.Phase != "release_started") throw new InvalidOperationException("interrupted release journal lost");
+            block.Set(); await interrupted.ReleaseFinished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            using var restart = new TapDhcpLeaseLifecycle(interrupted, interruptedJournal);
+            try { await restart.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None); throw new InvalidOperationException("late release fence missing"); }
+            catch (InvalidDataException error) when (error.Message == "tap_dhcp_previous_journal_unresolved") { }
+        }
+        var status = new ActiveSessionStatus("fixture", "kermaria", "org", "hub", null);
+        status.End(new AggregateException(new OperationCanceledException(),
+            new TapDhcpCleanupException("tap_dhcp_windows_ipv6_dns_unconfirmed", new IOException())), true);
+        if (status.Read("Faulted").DisconnectReason != "tap_dhcp_windows_ipv6_dns_unconfirmed")
+            throw new InvalidOperationException("specific Windows DNS cleanup uncertainty was lost");
+        var securityStatus = new ActiveSessionStatus("fixture", "kermaria", "org", "hub", null);
+        securityStatus.End(new AggregateException(new System.Security.Authentication.AuthenticationException(),
+            new TapDhcpCleanupException("tap_dhcp_windows_ipv6_dns_unconfirmed", new IOException())), false);
+        if (securityStatus.Read("Faulted").DisconnectReason != "cleanup_unconfirmed")
+            throw new InvalidOperationException("concurrent security failure was masked");
+
+        var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var controller = new L3ControllerLab(async (ready, stop) =>
+        {
+            ready(true); running.TrySetResult();
+            try { await Task.Delay(Timeout.Infinite, stop); }
+            catch (OperationCanceledException error) when (stop.IsCancellationRequested)
+            { throw new AggregateException(error, new TapDhcpCleanupException("tap_dhcp_cleanup_unconfirmed", new IOException())); }
+        }, _ => { });
+        controller.Execute("Connect", true); await running.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        controller.Execute("Disconnect", true);
+        using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
+            while (controller.Status != L3ControlState.Faulted) await Task.Delay(10, timeout.Token);
+        await controller.StopAsync();
+        Console.WriteLine("PASS TAP DHCP ownership, effective DNS, APIPA, foreign refusal and restart fence (fixtures)");
+    }
+}
