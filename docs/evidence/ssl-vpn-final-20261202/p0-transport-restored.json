@@ -1,0 +1,13 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T17:14:36.6276859Z",
+  "transportGuid": "{517AE14C-ABD5-4C58-9623-0CE297DE9EA6}",
+  "transportStatus": "Up",
+  "addresses": [
+    {
+      "IPAddress": "192.0.2.2",
+      "PrefixLength": 24
+    }
+  ],
+  "serverTcp443": true
+}
