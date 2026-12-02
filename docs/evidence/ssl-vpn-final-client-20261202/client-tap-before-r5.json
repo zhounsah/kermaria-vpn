@@ -1,0 +1,71 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T16:50:07.2370404+00:00",
+  "dhcpEnabled": true,
+  "dhcpServer": null,
+  "leaseObtained": null,
+  "leaseExpires": null,
+  "addresses": [
+    {
+      "IPAddress": "198.51.100.100",
+      "PrefixLength": 24,
+      "PrefixOrigin": {
+        "value": 3,
+        "Value": "Dhcp"
+      }
+    }
+  ],
+  "dns": [
+    "198.51.100.2"
+  ],
+  "routes": [
+    {
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0",
+      "Protocol": {
+        "value": 2,
+        "Value": "Local"
+      },
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0",
+      "Protocol": {
+        "value": 2,
+        "Value": "Local"
+      },
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "198.51.100.255/32",
+      "NextHop": "0.0.0.0",
+      "Protocol": {
+        "value": 2,
+        "Value": "Local"
+      },
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "198.51.100.100/32",
+      "NextHop": "0.0.0.0",
+      "Protocol": {
+        "value": 2,
+        "Value": "Local"
+      },
+      "RouteMetric": 256
+    },
+    {
+      "DestinationPrefix": "198.51.100.0/24",
+      "NextHop": "0.0.0.0",
+      "Protocol": {
+        "value": 2,
+        "Value": "Local"
+      },
+      "RouteMetric": 256
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "c6ba6c6c-928d-45a6-acfe-bb85fe771150"
+}

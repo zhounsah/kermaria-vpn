@@ -1,0 +1,74 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T16:52:41.6983503+00:00",
+  "tcp53": true,
+  "completed": true,
+  "errorType": null,
+  "source": "198.51.100.100:61729",
+  "neighbors": [
+    {
+      "IPAddress": "255.255.255.255",
+      "LinkLayerAddress": "FF-FF-FF-FF-FF-FF",
+      "State": {
+        "value": 6,
+        "Value": "Permanent"
+      }
+    },
+    {
+      "IPAddress": "239.255.255.250",
+      "LinkLayerAddress": "01-00-5E-7F-FF-FA",
+      "State": {
+        "value": 6,
+        "Value": "Permanent"
+      }
+    },
+    {
+      "IPAddress": "224.0.0.252",
+      "LinkLayerAddress": "01-00-5E-00-00-FC",
+      "State": {
+        "value": 6,
+        "Value": "Permanent"
+      }
+    },
+    {
+      "IPAddress": "224.0.0.22",
+      "LinkLayerAddress": "01-00-5E-00-00-16",
+      "State": {
+        "value": 6,
+        "Value": "Permanent"
+      }
+    },
+    {
+      "IPAddress": "198.51.100.255",
+      "LinkLayerAddress": "FF-FF-FF-FF-FF-FF",
+      "State": {
+        "value": 6,
+        "Value": "Permanent"
+      }
+    },
+    {
+      "IPAddress": "198.51.100.2",
+      "LinkLayerAddress": "00-15-5D-00-D4-7C",
+      "State": {
+        "value": 5,
+        "Value": "Reachable"
+      }
+    }
+  ],
+  "addresses": [
+    {
+      "IPAddress": "198.51.100.100",
+      "PrefixOrigin": {
+        "value": 3,
+        "Value": "Dhcp"
+      },
+      "AddressState": {
+        "value": 4,
+        "Value": "Preferred"
+      }
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "882fb000-e0cd-414d-bc79-f33bd4bdff75"
+}

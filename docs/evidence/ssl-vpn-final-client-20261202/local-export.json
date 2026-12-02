@@ -1,0 +1,12 @@
+{
+  "step": "L2Profile",
+  "computer": "KVP-P0-SERVER",
+  "profileFile": "C:\\Kermaria-P0-Staging\\ssl-p0-l2-r5.json",
+  "profileSha256": "84920B125254B8FC4C69F150427A1160C384F3838E7F1B93ACC28EBB6ABE6669",
+  "mode": "l2",
+  "observedRevision": "5",
+  "observedPolicy": "678f0ee07667cc6e48d8432b9f48ac6071ad7c6f4f5d6b5674cd688f44f206d0",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "a2992ea7-b65e-4eee-8cf3-792c454af1bf"
+}

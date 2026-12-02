@@ -1,0 +1,41 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T16:51:51.6606179+00:00",
+  "adapter": {
+    "Name": "OpenVPN TAP-Windows6",
+    "InterfaceGuid": "{699625BA-FA19-4967-A855-582999631D22}",
+    "InterfaceIndex": 6,
+    "Status": "Up",
+    "MacAddress": "7E-8D-36-0D-FF-D7"
+  },
+  "dhcpEnabled": true,
+  "dhcpServer": "198.51.100.2",
+  "leaseObtained": "2026-12-02T17:50:51+01:00",
+  "leaseExpires": "2026-12-10T17:50:51+01:00",
+  "addresses": [
+    {
+      "IPAddress": "198.51.100.100",
+      "PrefixLength": 24,
+      "PrefixOrigin": {
+        "value": 3,
+        "Value": "Dhcp"
+      }
+    }
+  ],
+  "dns": [
+    "198.51.100.2"
+  ],
+  "pingExit": 1,
+  "ping": [
+    "",
+    "Envoi d'une requête 'Ping'  198.51.100.2 de 198.51.100.100 avec 32 octets de données :",
+    "Délai d'attente de la demande dépassé.",
+    "Délai d'attente de la demande dépassé.",
+    "",
+    "Statistiques Ping pour 198.51.100.2:",
+    "    Paquets : envoyés = 2, reçus = 0, perdus = 2 (perte 100%),"
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "b5278979-2beb-4c9e-9160-217633ea308c"
+}

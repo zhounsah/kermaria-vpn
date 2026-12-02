@@ -1,0 +1,19 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T16:49:30.6781061+00:00",
+  "step": "import",
+  "result": "profile_imported",
+  "error": null,
+  "profileSha256": "84920B125254B8FC4C69F150427A1160C384F3838E7F1B93ACC28EBB6ABE6669",
+  "profileHash": "06933B8243B12883CA5F9DF68EC7A99B4101B09C21B6C1742CD667438DA10F20",
+  "rootSha256": "FC607942373415E48685C6F4D00214F3A475239E8D69D6BFB057526EF11BCFDD",
+  "serverSha256": "79D5AC2F2F019E1D0C56B7CC40E0EBF70F4D7B77712DF072C95AA6D17D9F8978",
+  "organization": "ssl-p0-org",
+  "hub": "ssl-p0-hub",
+  "authentication": "DirectoryPassword",
+  "ethernetDhcp": true,
+  "crlUrl": "http://192.0.2.1:8085/p0.crl",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "090c344e-d8e4-4c0b-aad8-7fae4c78af90"
+}

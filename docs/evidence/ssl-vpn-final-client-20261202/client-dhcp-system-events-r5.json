@@ -1,0 +1,9 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T16:54:58.3303690+00:00",
+  "source": "System/Microsoft-Windows-Dhcp-Client",
+  "events": [],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "37b3f0bc-454d-463f-be7d-9e66a66eea00"
+}
