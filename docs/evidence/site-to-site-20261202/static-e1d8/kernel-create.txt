@@ -1,0 +1,277 @@
+
+C:\Users\zhounsah\Documents\Dev\Kermaria VPN IPsec\.codex\builds\ipsec-lab-20261202-02\payload\site-to-site\Kermaria.SiteIpsec.exe:     file format pei-x86-64
+
+
+Disassembly of section .text:
+
+00000001400d87d0 <kernel_wfp_ipsec_create>:
+   1400d87d0:	41 57                	push   %r15
+   1400d87d2:	41 56                	push   %r14
+   1400d87d4:	41 55                	push   %r13
+   1400d87d6:	41 54                	push   %r12
+   1400d87d8:	55                   	push   %rbp
+   1400d87d9:	57                   	push   %rdi
+   1400d87da:	56                   	push   %rsi
+   1400d87db:	53                   	push   %rbx
+   1400d87dc:	48 81 ec d8 00 00 00 	sub    $0xd8,%rsp
+   1400d87e3:	0f 29 b4 24 b0 00 00 	movaps %xmm6,0xb0(%rsp)
+   1400d87ea:	00 
+   1400d87eb:	0f 29 bc 24 c0 00 00 	movaps %xmm7,0xc0(%rsp)
+   1400d87f2:	00 
+   1400d87f3:	48 8b 35 66 fe 04 00 	mov    0x4fe66(%rip),%rsi        # 140128660 <.refptr.lib>
+   1400d87fa:	45 31 c0             	xor    %r8d,%r8d
+   1400d87fd:	66 0f ef ff          	pxor   %xmm7,%xmm7
+   1400d8801:	f3 0f 7e 35 67 c5 04 	movq   0x4c567(%rip),%xmm6        # 140124d70 <.rdata+0x700>
+   1400d8808:	00 
+   1400d8809:	48 8d 05 60 c4 04 00 	lea    0x4c460(%rip),%rax        # 140124c70 <.rdata+0x600>
+   1400d8810:	48 8b 16             	mov    (%rsi),%rdx
+   1400d8813:	66 48 0f 6e c8       	movq   %rax,%xmm1
+   1400d8818:	66 0f 6c f1          	punpcklqdq %xmm1,%xmm6
+   1400d881c:	48 8b 82 b0 00 00 00 	mov    0xb0(%rdx),%rax
+   1400d8823:	4c 8b 4a 10          	mov    0x10(%rdx),%r9
+   1400d8827:	48 8d 15 8a c4 04 00 	lea    0x4c48a(%rip),%rdx        # 140124cb8 <.rdata+0x648>
+   1400d882e:	48 89 c1             	mov    %rax,%rcx
+   1400d8831:	ff 50 08             	call   *0x8(%rax)
+   1400d8834:	b9 10 01 00 00       	mov    $0x110,%ecx
+   1400d8839:	0f 29 7c 24 60       	movaps %xmm7,0x60(%rsp)
+   1400d883e:	48 c7 84 24 a0 00 00 	movq   $0x0,0xa0(%rsp)
+   1400d8845:	00 00 00 00 00 
+   1400d884a:	89 c3                	mov    %eax,%ebx
+   1400d884c:	0f 29 bc 24 80 00 00 	movaps %xmm7,0x80(%rsp)
+   1400d8853:	00 
+   1400d8854:	0f 29 bc 24 90 00 00 	movaps %xmm7,0x90(%rsp)
+   1400d885b:	00 
+   1400d885c:	0f 29 74 24 70       	movaps %xmm6,0x70(%rsp)
+   1400d8861:	e8 12 82 01 00       	call   1400f0a78 <malloc>
+   1400d8866:	ba 02 00 00 00       	mov    $0x2,%edx
+   1400d886b:	b9 08 00 00 00       	mov    $0x8,%ecx
+   1400d8870:	48 89 c5             	mov    %rax,%rbp
+   1400d8873:	e8 08 ab f2 ff       	call   140003380 <array_create>
+   1400d8878:	41 b8 04 00 00 00    	mov    $0x4,%r8d
+   1400d887e:	48 8d 15 db a6 f2 ff 	lea    -0xd5925(%rip),%rdx        # 140002f60 <hashtable_equals_ptr>
+   1400d8885:	48 8d 0d 74 a6 f2 ff 	lea    -0xd598c(%rip),%rcx        # 140002f00 <hashtable_hash_ptr>
+   1400d888c:	49 89 c7             	mov    %rax,%r15
+   1400d888f:	e8 3c a7 f2 ff       	call   140002fd0 <hashtable_create>
+   1400d8894:	41 b8 04 00 00 00    	mov    $0x4,%r8d
+   1400d889a:	48 8d 15 9f b7 ff ff 	lea    -0x4861(%rip),%rdx        # 1400d4040 <equals_sa>
+   1400d88a1:	48 8d 0d c8 b9 ff ff 	lea    -0x4638(%rip),%rcx        # 1400d4270 <hash_sa>
+   1400d88a8:	49 89 c6             	mov    %rax,%r14
+   1400d88ab:	e8 20 a7 f2 ff       	call   140002fd0 <hashtable_create>
+   1400d88b0:	41 b8 04 00 00 00    	mov    $0x4,%r8d
+   1400d88b6:	48 8d 15 83 b7 ff ff 	lea    -0x487d(%rip),%rdx        # 1400d4040 <equals_sa>
+   1400d88bd:	48 8d 0d ac b9 ff ff 	lea    -0x4654(%rip),%rcx        # 1400d4270 <hash_sa>
+   1400d88c4:	49 89 c5             	mov    %rax,%r13
+   1400d88c7:	e8 04 a7 f2 ff       	call   140002fd0 <hashtable_create>
+   1400d88cc:	41 b8 04 00 00 00    	mov    $0x4,%r8d
+   1400d88d2:	48 8d 15 87 b7 ff ff 	lea    -0x4879(%rip),%rdx        # 1400d4060 <equals_route>
+   1400d88d9:	48 8d 0d 40 b9 ff ff 	lea    -0x46c0(%rip),%rcx        # 1400d4220 <hash_route>
+   1400d88e0:	49 89 c4             	mov    %rax,%r12
+   1400d88e3:	e8 e8 a6 f2 ff       	call   140002fd0 <hashtable_create>
+   1400d88e8:	41 b8 04 00 00 00    	mov    $0x4,%r8d
+   1400d88ee:	48 8d 15 9b b8 ff ff 	lea    -0x4765(%rip),%rdx        # 1400d4190 <equals_trap>
+   1400d88f5:	48 8d 0d f4 b8 ff ff 	lea    -0x470c(%rip),%rcx        # 1400d41f0 <hash_trap>
+   1400d88fc:	48 89 44 24 30       	mov    %rax,0x30(%rsp)
+   1400d8901:	e8 ca a6 f2 ff       	call   140002fd0 <hashtable_create>
+   1400d8906:	b9 01 00 00 00       	mov    $0x1,%ecx
+   1400d890b:	48 89 c7             	mov    %rax,%rdi
+   1400d890e:	e8 4d 2c f5 ff       	call   14002b560 <mutex_create>
+   1400d8913:	41 b8 10 01 00 00    	mov    $0x110,%r8d
+   1400d8919:	31 d2                	xor    %edx,%edx
+   1400d891b:	48 89 e9             	mov    %rbp,%rcx
+   1400d891e:	48 89 44 24 38       	mov    %rax,0x38(%rsp)
+   1400d8923:	e8 20 83 01 00       	call   1400f0c48 <memset>
+   1400d8928:	48 8d 05 a1 ca ff ff 	lea    -0x355f(%rip),%rax        # 1400d53d0 <get_spi>
+   1400d892f:	f3 0f 7e 05 41 c4 04 	movq   0x4c441(%rip),%xmm0        # 140124d78 <.rdata+0x708>
+   1400d8936:	00 
+   1400d8937:	48 8d 15 f2 cf ff ff 	lea    -0x300e(%rip),%rdx        # 1400d5930 <destroy>
+   1400d893e:	66 48 0f 6e d0       	movq   %rax,%xmm2
+   1400d8943:	48 89 55 70          	mov    %rdx,0x70(%rbp)
+   1400d8947:	48 8d 05 e2 c5 ff ff 	lea    -0x3a1e(%rip),%rax        # 1400d4f30 <add_sa>
+   1400d894e:	48 8b 4c 24 30       	mov    0x30(%rsp),%rcx
+   1400d8953:	66 0f 6c c2          	punpcklqdq %xmm2,%xmm0
+   1400d8957:	66 48 0f 6e d8       	movq   %rax,%xmm3
+   1400d895c:	48 8d 05 5d b8 ff ff 	lea    -0x47a3(%rip),%rax        # 1400d41c0 <query_sa>
+   1400d8963:	4c 89 bd 80 00 00 00 	mov    %r15,0x80(%rbp)
+   1400d896a:	0f 11 45 00          	movups %xmm0,0x0(%rbp)
+   1400d896e:	66 48 0f 6e e0       	movq   %rax,%xmm4
+   1400d8973:	f3 0f 7e 05 05 c4 04 	movq   0x4c405(%rip),%xmm0        # 140124d80 <.rdata+0x710>
+   1400d897a:	00 
+   1400d897b:	48 8d 05 4e b8 ff ff 	lea    -0x47b2(%rip),%rax        # 1400d41d0 <flush_sas>
+   1400d8982:	66 48 0f 6e e8       	movq   %rax,%xmm5
+   1400d8987:	48 8d 05 52 dd ff ff 	lea    -0x22ae(%rip),%rax        # 1400d66e0 <query_policy>
+   1400d898e:	48 89 8d a0 00 00 00 	mov    %rcx,0xa0(%rbp)
+   1400d8995:	ba 01 00 00 00       	mov    $0x1,%edx
+   1400d899a:	66 0f 6c c3          	punpcklqdq %xmm3,%xmm0
+   1400d899e:	66 48 0f 6e c8       	movq   %rax,%xmm1
+   1400d89a3:	48 8d 05 46 dd ff ff 	lea    -0x22ba(%rip),%rax        # 1400d66f0 <flush_policies>
+   1400d89aa:	4c 89 b5 88 00 00 00 	mov    %r14,0x88(%rbp)
+   1400d89b1:	0f 11 45 10          	movups %xmm0,0x10(%rbp)
+   1400d89b5:	66 48 0f 6e d0       	movq   %rax,%xmm2
+   1400d89ba:	f3 0f 7e 05 c6 c3 04 	movq   0x4c3c6(%rip),%xmm0        # 140124d88 <.rdata+0x718>
+   1400d89c1:	00 
+   1400d89c2:	48 8d 05 17 b8 ff ff 	lea    -0x47e9(%rip),%rax        # 1400d41e0 <enable_udp_decap>
+   1400d89c9:	66 48 0f 6e d8       	movq   %rax,%xmm3
+   1400d89ce:	48 8b 44 24 38       	mov    0x38(%rsp),%rax
+   1400d89d3:	4c 89 ad 90 00 00 00 	mov    %r13,0x90(%rbp)
+   1400d89da:	66 0f 6c c4          	punpcklqdq %xmm4,%xmm0
+   1400d89de:	4c 89 a5 98 00 00 00 	mov    %r12,0x98(%rbp)
+   1400d89e5:	0f 11 45 20          	movups %xmm0,0x20(%rbp)
+   1400d89e9:	f3 0f 7e 05 9f c3 04 	movq   0x4c39f(%rip),%xmm0        # 140124d90 <.rdata+0x720>
+   1400d89f0:	00 
+   1400d89f1:	48 89 85 b0 00 00 00 	mov    %rax,0xb0(%rbp)
+   1400d89f8:	48 b8 2e ae cd 59 bb 	movabs $0x4c09f6bb59cdae2e,%rax
+   1400d89ff:	f6 09 4c 
+   1400d8a02:	66 0f 6c c5          	punpcklqdq %xmm5,%xmm0
+   1400d8a06:	48 89 85 c0 00 00 00 	mov    %rax,0xc0(%rbp)
+   1400d8a0d:	48 b8 a9 59 9d 91 ac 	movabs $0x19f9afac919d59a9,%rax
+   1400d8a14:	af f9 19 
+   1400d8a17:	0f 11 45 30          	movups %xmm0,0x30(%rbp)
+   1400d8a1b:	f3 0f 7e 05 75 c3 04 	movq   0x4c375(%rip),%xmm0        # 140124d98 <.rdata+0x728>
+   1400d8a22:	00 
+   1400d8a23:	48 89 85 c8 00 00 00 	mov    %rax,0xc8(%rbp)
+   1400d8a2a:	48 8b 06             	mov    (%rsi),%rax
+   1400d8a2d:	66 0f 6c c1          	punpcklqdq %xmm1,%xmm0
+   1400d8a31:	48 89 bd a8 00 00 00 	mov    %rdi,0xa8(%rbp)
+   1400d8a38:	0f 11 45 40          	movups %xmm0,0x40(%rbp)
+   1400d8a3c:	f3 0f 7e 05 5c c3 04 	movq   0x4c35c(%rip),%xmm0        # 140124da0 <.rdata+0x730>
+   1400d8a43:	00 
+   1400d8a44:	0f 11 b5 d0 00 00 00 	movups %xmm6,0xd0(%rbp)
+   1400d8a4b:	66 0f 6c c2          	punpcklqdq %xmm2,%xmm0
+   1400d8a4f:	0f 11 45 50          	movups %xmm0,0x50(%rbp)
+   1400d8a53:	f3 0f 7e 05 4d c3 04 	movq   0x4c34d(%rip),%xmm0        # 140124da8 <.rdata+0x738>
+   1400d8a5a:	00 
+   1400d8a5b:	66 0f 6c c3          	punpcklqdq %xmm3,%xmm0
+   1400d8a5f:	0f 11 45 60          	movups %xmm0,0x60(%rbp)
+   1400d8a63:	48 8b 40 38          	mov    0x38(%rax),%rax
+   1400d8a67:	48 89 c1             	mov    %rax,%rcx
+   1400d8a6a:	ff 50 40             	call   *0x40(%rax)
+   1400d8a6d:	48 89 c6             	mov    %rax,%rsi
+   1400d8a70:	48 85 c0             	test   %rax,%rax
+   1400d8a73:	0f 84 fd 00 00 00    	je     1400d8b76 <kernel_wfp_ipsec_create+0x3a6>
+   1400d8a79:	4c 8d 45 78          	lea    0x78(%rbp),%r8
+   1400d8a7d:	ba 04 00 00 00       	mov    $0x4,%edx
+   1400d8a82:	48 89 c1             	mov    %rax,%rcx
+   1400d8a85:	ff 10                	call   *(%rax)
+   1400d8a87:	84 c0                	test   %al,%al
+   1400d8a89:	0f 84 e1 00 00 00    	je     1400d8b70 <kernel_wfp_ipsec_create+0x3a0>
+   1400d8a8f:	48 89 f1             	mov    %rsi,%rcx
+   1400d8a92:	4c 8d 45 7c          	lea    0x7c(%rbp),%r8
+   1400d8a96:	ba 04 00 00 00       	mov    $0x4,%edx
+   1400d8a9b:	ff 16                	call   *(%rsi)
+   1400d8a9d:	48 89 f1             	mov    %rsi,%rcx
+   1400d8aa0:	89 c7                	mov    %eax,%edi
+   1400d8aa2:	ff 56 10             	call   *0x10(%rsi)
+   1400d8aa5:	40 84 ff             	test   %dil,%dil
+   1400d8aa8:	0f 84 c8 00 00 00    	je     1400d8b76 <kernel_wfp_ipsec_create+0x3a6>
+   1400d8aae:	84 db                	test   %bl,%bl
+   1400d8ab0:	74 1f                	je     1400d8ad1 <kernel_wfp_ipsec_create+0x301>
+   1400d8ab2:	48 8d 8d c0 00 00 00 	lea    0xc0(%rbp),%rcx
+   1400d8ab9:	e8 72 d3 ff ff       	call   1400d5e30 <generate_guid.isra.0>
+   1400d8abe:	84 c0                	test   %al,%al
+   1400d8ac0:	0f 84 b0 00 00 00    	je     1400d8b76 <kernel_wfp_ipsec_create+0x3a6>
+   1400d8ac6:	c7 84 24 80 00 00 00 	movl   $0x1,0x80(%rsp)
+   1400d8acd:	01 00 00 00 
+   1400d8ad1:	45 31 c0             	xor    %r8d,%r8d
+   1400d8ad4:	31 c9                	xor    %ecx,%ecx
+   1400d8ad6:	4c 8d 4c 24 60       	lea    0x60(%rsp),%r9
+   1400d8adb:	ba 0a 00 00 00       	mov    $0xa,%edx
+   1400d8ae0:	48 8d 85 b8 00 00 00 	lea    0xb8(%rbp),%rax
+   1400d8ae7:	48 89 44 24 20       	mov    %rax,0x20(%rsp)
+   1400d8aec:	e8 1f 26 01 00       	call   1400eb110 <FwpmEngineOpen0>
+   1400d8af1:	85 c0                	test   %eax,%eax
+   1400d8af3:	0f 85 c7 00 00 00    	jne    1400d8bc0 <kernel_wfp_ipsec_create+0x3f0>
+   1400d8af9:	48 8b 8d b8 00 00 00 	mov    0xb8(%rbp),%rcx
+   1400d8b00:	45 31 c0             	xor    %r8d,%r8d
+   1400d8b03:	48 8d 95 c0 00 00 00 	lea    0xc0(%rbp),%rdx
+   1400d8b0a:	e8 e1 25 01 00       	call   1400eb0f0 <FwpmProviderAdd0>
+   1400d8b0f:	85 c0                	test   %eax,%eax
+   1400d8b11:	0f 84 91 00 00 00    	je     1400d8ba8 <kernel_wfp_ipsec_create+0x3d8>
+   1400d8b17:	3d 09 00 32 80       	cmp    $0x80320009,%eax
+   1400d8b1c:	0f 85 ee 00 00 00    	jne    1400d8c10 <kernel_wfp_ipsec_create+0x440>
+   1400d8b22:	84 db                	test   %bl,%bl
+   1400d8b24:	0f 85 e6 00 00 00    	jne    1400d8c10 <kernel_wfp_ipsec_create+0x440>
+   1400d8b2a:	c6 85 00 01 00 00 00 	movb   $0x0,0x100(%rbp)
+   1400d8b31:	48 8d 85 08 01 00 00 	lea    0x108(%rbp),%rax
+   1400d8b38:	48 8d 54 24 40       	lea    0x40(%rsp),%rdx
+   1400d8b3d:	49 89 e9             	mov    %rbp,%r9
+   1400d8b40:	0f 29 7c 24 40       	movaps %xmm7,0x40(%rsp)
+   1400d8b45:	48 8b 8d b8 00 00 00 	mov    0xb8(%rbp),%rcx
+   1400d8b4c:	48 89 44 24 20       	mov    %rax,0x20(%rsp)
+   1400d8b51:	4c 8d 05 18 ca ff ff 	lea    -0x35e8(%rip),%r8        # 1400d5570 <event_callback>
+   1400d8b58:	0f 29 7c 24 50       	movaps %xmm7,0x50(%rsp)
+   1400d8b5d:	e8 be e4 00 00       	call   1400e7020 <FwpmNetEventSubscribe0>
+   1400d8b62:	85 c0                	test   %eax,%eax
+   1400d8b64:	0f 85 86 00 00 00    	jne    1400d8bf0 <kernel_wfp_ipsec_create+0x420>
+   1400d8b6a:	48 89 e8             	mov    %rbp,%rax
+   1400d8b6d:	eb 11                	jmp    1400d8b80 <kernel_wfp_ipsec_create+0x3b0>
+   1400d8b6f:	90                   	nop
+   1400d8b70:	48 89 f1             	mov    %rsi,%rcx
+   1400d8b73:	ff 56 10             	call   *0x10(%rsi)
+   1400d8b76:	48 89 e9             	mov    %rbp,%rcx
+   1400d8b79:	e8 b2 cd ff ff       	call   1400d5930 <destroy>
+   1400d8b7e:	31 c0                	xor    %eax,%eax
+   1400d8b80:	0f 28 b4 24 b0 00 00 	movaps 0xb0(%rsp),%xmm6
+   1400d8b87:	00 
+   1400d8b88:	0f 28 bc 24 c0 00 00 	movaps 0xc0(%rsp),%xmm7
+   1400d8b8f:	00 
+   1400d8b90:	48 81 c4 d8 00 00 00 	add    $0xd8,%rsp
+   1400d8b97:	5b                   	pop    %rbx
+   1400d8b98:	5e                   	pop    %rsi
+   1400d8b99:	5f                   	pop    %rdi
+   1400d8b9a:	5d                   	pop    %rbp
+   1400d8b9b:	41 5c                	pop    %r12
+   1400d8b9d:	41 5d                	pop    %r13
+   1400d8b9f:	41 5e                	pop    %r14
+   1400d8ba1:	41 5f                	pop    %r15
+   1400d8ba3:	c3                   	ret
+   1400d8ba4:	0f 1f 40 00          	nopl   0x0(%rax)
+   1400d8ba8:	c6 85 00 01 00 00 01 	movb   $0x1,0x100(%rbp)
+   1400d8baf:	84 db                	test   %bl,%bl
+   1400d8bb1:	0f 84 7a ff ff ff    	je     1400d8b31 <kernel_wfp_ipsec_create+0x361>
+   1400d8bb7:	48 89 e8             	mov    %rbp,%rax
+   1400d8bba:	eb c4                	jmp    1400d8b80 <kernel_wfp_ipsec_create+0x3b0>
+   1400d8bbc:	0f 1f 40 00          	nopl   0x0(%rax)
+   1400d8bc0:	48 8b 15 49 f7 04 00 	mov    0x4f749(%rip),%rdx        # 140128310 <.refptr.charon>
+   1400d8bc7:	4c 8d 0d 12 c1 04 00 	lea    0x4c112(%rip),%r9        # 140124ce0 <.rdata+0x670>
+   1400d8bce:	48 8b 12             	mov    (%rdx),%rdx
+   1400d8bd1:	48 8b 4a 58          	mov    0x58(%rdx),%rcx
+   1400d8bd5:	89 44 24 20          	mov    %eax,0x20(%rsp)
+   1400d8bd9:	41 b8 01 00 00 00    	mov    $0x1,%r8d
+   1400d8bdf:	ba 07 00 00 00       	mov    $0x7,%edx
+   1400d8be4:	ff 51 30             	call   *0x30(%rcx)
+   1400d8be7:	eb 8d                	jmp    1400d8b76 <kernel_wfp_ipsec_create+0x3a6>
+   1400d8be9:	0f 1f 80 00 00 00 00 	nopl   0x0(%rax)
+   1400d8bf0:	48 8b 15 19 f7 04 00 	mov    0x4f719(%rip),%rdx        # 140128310 <.refptr.charon>
+   1400d8bf7:	4c 8d 0d 32 c1 04 00 	lea    0x4c132(%rip),%r9        # 140124d30 <.rdata+0x6c0>
+   1400d8bfe:	48 8b 12             	mov    (%rdx),%rdx
+   1400d8c01:	48 8b 4a 58          	mov    0x58(%rdx),%rcx
+   1400d8c05:	89 44 24 20          	mov    %eax,0x20(%rsp)
+   1400d8c09:	eb ce                	jmp    1400d8bd9 <kernel_wfp_ipsec_create+0x409>
+   1400d8c0b:	0f 1f 44 00 00       	nopl   0x0(%rax,%rax,1)
+   1400d8c10:	48 8b 15 f9 f6 04 00 	mov    0x4f6f9(%rip),%rdx        # 140128310 <.refptr.charon>
+   1400d8c17:	4c 8d 0d ea c0 04 00 	lea    0x4c0ea(%rip),%r9        # 140124d08 <.rdata+0x698>
+   1400d8c1e:	48 8b 12             	mov    (%rdx),%rdx
+   1400d8c21:	48 8b 4a 58          	mov    0x58(%rdx),%rcx
+   1400d8c25:	89 44 24 20          	mov    %eax,0x20(%rsp)
+   1400d8c29:	eb ae                	jmp    1400d8bd9 <kernel_wfp_ipsec_create+0x409>
+   1400d8c2b:	90                   	nop
+   1400d8c2c:	90                   	nop
+   1400d8c2d:	90                   	nop
+   1400d8c2e:	90                   	nop
+   1400d8c2f:	90                   	nop
+   1400d8c30:	90                   	nop
+   1400d8c31:	90                   	nop
+   1400d8c32:	90                   	nop
+   1400d8c33:	90                   	nop
+   1400d8c34:	90                   	nop
+   1400d8c35:	90                   	nop
+   1400d8c36:	90                   	nop
+   1400d8c37:	90                   	nop
+   1400d8c38:	90                   	nop
+   1400d8c39:	90                   	nop
+   1400d8c3a:	90                   	nop
+   1400d8c3b:	90                   	nop
+   1400d8c3c:	90                   	nop
+   1400d8c3d:	90                   	nop
+   1400d8c3e:	90                   	nop
+   1400d8c3f:	90                   	nop
