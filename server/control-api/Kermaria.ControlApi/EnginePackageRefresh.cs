@@ -109,7 +109,7 @@ public static partial class EngineProvisionApi
         // MSI replaces software and verifies the owned package binding. Policy,
         // certificates and journal contents belong to the engine activation path.
         using var journalLease = installerManaged && carried is null ? null :
-            await ValidatePackageActivation(package, root, directory, service, oldEngine, nextEngine, carried is not null);
+            await ValidatePackageActivation(package, root, directory, service, oldEngine, nextEngine, carried);
         byte[] nextMarker = files.Single(file => file.Path == Marker(root)).Next;
         if (carried is not null)
             WriteMsiRightsBinding(root, directory, operation, package, carried, nextEngine, nextMarker);
@@ -166,13 +166,14 @@ public static partial class EngineProvisionApi
 
     [SupportedOSPlatform("windows")]
     private static async Task<PackageJournalLease> ValidatePackageActivation(Payload package, string root, string directory,
-        ServiceController service, byte[] oldEngine, byte[] nextEngine, bool checkPolicyJournal = false)
+        ServiceController service, byte[] oldEngine, byte[] nextEngine, MsiPendingRights? carried = null)
     {
         string candidate = Path.Combine(directory, "engine.candidate.json");
         Write(candidate, nextEngine);
         await CheckTransitionCandidate(package, candidate, root, null);
-        if (checkPolicyJournal)
-            await CheckEngineConfiguration(package, candidate, "--check-package-rebind");
+        if (carried is not null)
+            await CheckEngineConfiguration(package, candidate,
+                carried.AtTarget ? "--check-package-rebind-target" : "--check-package-rebind");
         service.Refresh();
         if (service.Status != ServiceControllerStatus.Stopped)
             throw new Refusal("package_refresh_preconditions_changed");

@@ -686,7 +686,7 @@ impl ProductionPolicyFiles {
     fn verify_history_checked(
         &self,
         check: impl FnOnce(&Path) -> Result<(), Error>,
-    ) -> Result<(TrustAnchor, Statement, VerifiedPolicy), Error> {
+    ) -> Result<(TrustAnchor, Statement, VerifiedPolicy, Vec<Publication>), Error> {
         self.validate_paths()?;
         let trust_bytes = read_bytes(&self.trust_anchor, 65536)?;
         if fingerprint(&trust_bytes) != self.trust_anchor_sha256 {
@@ -702,7 +702,7 @@ impl ProductionPolicyFiles {
         check(&history_path)?;
         let history: Vec<Publication> = read_json(&history_path, 16 * 1024 * 1024)?;
         let (statement, policy) = verify_chain_tip(&history, &trust, &floor, &self.profile_sha256)?;
-        Ok((trust, statement, policy))
+        Ok((trust, statement, policy, history))
     }
     pub fn verify(&self, now: u64) -> Result<(TrustAnchor, VerifiedPolicy), Error> {
         self.verify_checked(now, |_| Ok(()))
@@ -713,7 +713,7 @@ impl ProductionPolicyFiles {
         now: u64,
         check: impl FnOnce(&Path) -> Result<(), Error>,
     ) -> Result<(TrustAnchor, VerifiedPolicy), Error> {
-        let (trust, statement, policy) = self.verify_history_checked(check)?;
+        let (trust, statement, policy, _) = self.verify_history_checked(check)?;
         if now < statement.issued_at || now >= statement.expires_at {
             return Err(Error::Time);
         }
@@ -728,7 +728,7 @@ impl ProductionPolicyFiles {
         now: u64,
         check: impl FnOnce(&Path) -> Result<(), Error>,
     ) -> Result<(TrustAnchor, ExpiredPolicyInfo), Error> {
-        let (trust, statement, policy) = self.verify_history_checked(check)?;
+        let (trust, statement, policy, _) = self.verify_history_checked(check)?;
         Ok((trust, expired_info(&statement, &policy, now)?))
     }
     /// Verify the active exact publication and bind its trust identity, without
@@ -782,9 +782,32 @@ impl ProductionPolicyFiles {
         organization: &str,
         now: u64,
     ) -> Result<ExpiredPolicyInfo, Error> {
-        let (trust, statement, policy) = self.verify_history_checked(|_| Ok(()))?;
+        let (trust, statement, policy, _) = self.verify_history_checked(|_| Ok(()))?;
         verify_binding(&trust, &policy, document, signature, key, organization)?;
         expired_info(&statement, &policy, now)
+    }
+
+    /// Validate both journal positions possible after an ordinary local cutover
+    /// has replaced the configuration but has not durably observed the engine.
+    pub fn rebind_target_matches_journal(
+        &self,
+        target: &VerifiedPolicy,
+        journal: &crate::ReadOnlyRevisionStore,
+    ) -> Result<bool, Error> {
+        if self.publication_directory.is_some() {
+            return Err(Error::Invalid);
+        }
+        let (_, statement, policy, history) = self.verify_history_checked(|_| Ok(()))?;
+        if policy.document() != target.document() || policy.signature() != target.signature() {
+            return Err(Error::Trust);
+        }
+        let previous = history.len().checked_sub(2).and_then(|index| history.get(index)).ok_or(Error::Replay)?;
+        let previous: Statement = serde_json::from_slice(&previous.document).map_err(|_| Error::Invalid)?;
+        if previous.revision.checked_add(1) != Some(statement.revision) {
+            return Err(Error::Replay);
+        }
+        Ok(journal.matches_current_policy(statement.revision, policy.document()) ||
+            journal.matches_current_policy(previous.revision, &previous.policy_document))
     }
 }
 fn verify_identity(trust: &TrustAnchor, key: &[u8], organization: &str) -> Result<(), Error> {

@@ -91,8 +91,12 @@ public static partial class EngineProvisionApi
         }
 
         EnsureNoPendingPolicyTransition(root, allowIndexedPolicyChange: true);
-        if (LoadIndexedPolicyChange(root) is { Completed: false } || source.Floor != pending.Before ||
-            source.PolicySha256 != pending.PreviousPolicySha256)
+        bool atTarget = binding?.AtTarget == true;
+        bool sourceMatches = atTarget
+            ? source.Floor == new IndexedCheckpoint(pending.Revision, head.PublicationSha256) &&
+                source.PolicySha256 == pending.PolicySha256
+            : source.Floor == pending.Before && source.PolicySha256 == pending.PreviousPolicySha256;
+        if (LoadIndexedPolicyChange(root) is { Completed: false } || !sourceMatches)
             throw new Refusal("confirmed_rights_checkpoint_changed");
         switch (work)
         {
@@ -113,10 +117,11 @@ public static partial class EngineProvisionApi
                     if (!await CommercialPolicyAuthoringApi.ObserveDirectoryRefreshBridges(root, pending.OrganizationId, pending.Before.Revision,
                         pending.PreviousPolicySha256, refresh, allowIdle: true, stop)) return true;
                 }
-                await CommercialPolicyAuthoringApi.RegisterConfirmedLocalRights(Path.Combine(root, "policy-authority"),
-                    pending.OrganizationId, pending.AuthorityId, pending.Revision, pending.PolicySha256, source.TrustPath,
-                    pending.TrustSha256, source.ProfileSha256, source.CheckpointPath, source.CheckpointBytes, Dir(root),
-                    pending.Actor, RunPolicyAuthority, stop, pending.RenewalTarget, pending.Renewal?.RecoverAfterExpiry == true);
+                if (!atTarget)
+                    await CommercialPolicyAuthoringApi.RegisterConfirmedLocalRights(Path.Combine(root, "policy-authority"),
+                        pending.OrganizationId, pending.AuthorityId, pending.Revision, pending.PolicySha256, source.TrustPath,
+                        pending.TrustSha256, source.ProfileSha256, source.CheckpointPath, source.CheckpointBytes, Dir(root),
+                        pending.Actor, RunPolicyAuthority, stop, pending.RenewalTarget, pending.Renewal?.RecoverAfterExpiry == true);
                 var request = new TransitionRequest(pending.OrganizationId, pending.AuthorityId, pending.Reason,
                     ExpectedPolicySha256: pending.PolicySha256,
                     StartWhenStopped: pending.StartWhenStopped || binding?.RestartPriorRunningEngine == true);
@@ -162,7 +167,7 @@ public static partial class EngineProvisionApi
     }
 
     private static LocalRightsTransitionReceipt? ReadInstalledLocalTransition(string root, ConfirmedRightsApplication application,
-        Owned owner, InstalledLocalRightsSource source)
+        Owned owner, InstalledLocalRightsSource source, string? installedManifestSha256 = null)
     {
         if (source.Floor.Revision != application.Revision || source.PolicySha256 != application.PolicySha256 ||
             source.TrustSha256 != application.TrustSha256)
@@ -193,12 +198,25 @@ public static partial class EngineProvisionApi
         bool startWhenStopped = application.StartWhenStopped;
         if (AdmissionScope(previous.OperationId, previous.EngineConfigSha256, application.OrganizationId) != application.Scope)
         {
-            var origin = ReadMsiRightsBinding(root, application, previous, previousEngine, previousMarker, VerifyPayload().ManifestHash);
+            var origin = ReadMsiRightsBinding(root, application, previous, previousEngine, previousMarker,
+                installedManifestSha256 ?? VerifyPayload().ManifestHash);
             if (origin is null || origin.TargetPublicationSha256 != source.Floor.PublicationSha256) return null;
             startWhenStopped |= origin.RestartPriorRunningEngine;
         }
-        return intent.GetProperty("startWhenStopped").GetBoolean() == startWhenStopped ?
+        return ReadLocalRightsStartWhenStopped(intent) == startWhenStopped ?
             new(directory, intent.GetProperty("wasRunning").GetBoolean() || startWhenStopped) : null;
+    }
+
+    private static bool ReadLocalRightsStartWhenStopped(JsonElement intent)
+    {
+        bool canonical = intent.TryGetProperty("startWhenStopped", out var current);
+        bool legacy = intent.TryGetProperty("StartWhenStopped", out var previous);
+        if (canonical == legacy)
+            throw new Refusal("confirmed_rights_transition_start_intent_invalid");
+        var value = canonical ? current : previous;
+        if (value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            throw new Refusal("confirmed_rights_transition_start_intent_invalid");
+        return value.GetBoolean();
     }
 
     private static async Task<bool> ObserveLocalRightsTransition(string root, ConfirmedRightsApplication pending,

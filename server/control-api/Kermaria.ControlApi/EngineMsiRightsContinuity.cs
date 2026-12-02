@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Kermaria.Configuration;
 
 public static partial class EngineProvisionApi
@@ -9,11 +10,12 @@ public static partial class EngineProvisionApi
     private const string MsiOriginalReceiptFile = "rights-original.json";
 
     private sealed record MsiPendingRights(ConfirmedRightsApplication Application, byte[] Receipt,
-        string TargetPublicationSha256, bool RestartPriorRunningEngine);
+        string TargetPublicationSha256, bool RestartPriorRunningEngine, bool AtTarget);
 
     private sealed record MsiRightsBinding(string Schema, string Operation, string ReceiptSha256, string PreviousScope,
         string EngineSha256, string MarkerSha256, string ManifestSha256, string TargetPublicationSha256,
-        bool RestartPriorRunningEngine);
+        bool RestartPriorRunningEngine,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AtTarget = false);
 
     private sealed record AuthenticatedMsiRightsBinding(MsiRightsBinding Binding, string Mac);
 
@@ -60,15 +62,27 @@ public static partial class EngineProvisionApi
         ConfirmedRightsApplication? pending, bool restartPriorRunningEngine)
     {
         if (pending is not { Pending: true }) return null;
-        // The supported case is a published, ordinary local rights change before
-        // cutover. Other kinds keep their existing maintenance guard.
+        // Only ordinary local publications at a fully verified predecessor
+        // or target configuration can cross package maintenance.
         if (!pending.LocalCustody || pending.DirectoryRefresh is not null || pending.Renewal is not null ||
             LoadIndexedPolicyChange(root) is { Completed: false } ||
             AdministratorAccess.Load(root)?.AdministratorId != pending.Actor ||
             !HasStandaloneRenewalAuthority(root, new ConfigurationStore(root)))
             throw new Refusal("msi_pending_rights_unsupported");
 
+        var source = ReadInstalledLocalRightsSource(root, pending.OrganizationId, pending.AuthorityId, pending.TrustSha256, owner)
+            ?? throw new Refusal("msi_pending_rights_scope_changed");
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var head = CommercialPolicyAuthoringApi.ReadConfirmedPublicationHead(root, pending.OrganizationId, pending.AuthorityId, pending.Revision);
+        if (DecideRightsApplication(pending, head, checked((ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds())) != RightsApplicationWork.Apply)
+            throw new Refusal("msi_pending_rights_publication_unavailable");
+        bool atTarget = source.Floor == new IndexedCheckpoint(pending.Revision, head.PublicationSha256) &&
+            source.PolicySha256 == pending.PolicySha256;
+        if (!atTarget && (source.Floor != pending.Before || source.PolicySha256 != pending.PreviousPolicySha256))
+            throw new Refusal("confirmed_rights_checkpoint_changed");
+
         MsiRightsBinding? previousBinding = null;
+        LocalRightsTransitionReceipt? previousTransition = null;
         if (pending.Scope != AdmissionScope(owner.OperationId, owner.EngineConfigSha256, pending.OrganizationId))
         {
             byte[] host = Read(HostConfig(root), 16384, true);
@@ -82,32 +96,40 @@ public static partial class EngineProvisionApi
             // and manifest pin in the old host binding before extending it.
             previousBinding = ReadMsiRightsBinding(root, pending, owner, Read(EngineConfig(root), 65536, true),
                 Read(Marker(root), 8192, true), oldManifest);
-            if (previousBinding is null) throw new Refusal("msi_pending_rights_scope_changed");
+            if (previousBinding is null && atTarget)
+                previousTransition = ReadInstalledLocalTransition(root, pending, owner, source, oldManifest);
+            if (previousBinding is null && previousTransition is null || previousBinding is not null && previousBinding.AtTarget != atTarget)
+                throw new Refusal("msi_pending_rights_scope_changed");
         }
+        if (atTarget && previousBinding is null && previousTransition is null)
+            throw new Refusal("msi_pending_rights_scope_changed");
 
         string receiptPath = RightsApplicationPath(root);
         byte[] receipt = Read(receiptPath, 262144, true);
         if (ReadRightsApplicationBytes(receipt) != pending)
             throw new Refusal("msi_pending_rights_receipt_changed");
 
-        var source = ReadInstalledLocalRightsSource(root, pending.OrganizationId, pending.AuthorityId, pending.TrustSha256, owner)
-            ?? throw new Refusal("msi_pending_rights_scope_changed");
-        if (source.Floor != pending.Before || source.PolicySha256 != pending.PreviousPolicySha256)
-            throw new Refusal("confirmed_rights_checkpoint_changed");
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-        var head = CommercialPolicyAuthoringApi.ReadConfirmedPublicationHead(root, pending.OrganizationId, pending.AuthorityId, pending.Revision);
-        if (DecideRightsApplication(pending, head, checked((ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds())) != RightsApplicationWork.Apply)
-            throw new Refusal("msi_pending_rights_publication_unavailable");
         var target = await CommercialPolicyAuthoringApi.ResolveIndexedPublication(Path.Combine(root, "policy-authority"),
             pending.OrganizationId, pending.AuthorityId, pending.Revision, pending.PolicySha256,
             source.TrustPath, source.TrustSha256, source.ProfileSha256, source.CheckpointPath, source.CheckpointBytes,
             Dir(root), RunPolicyAuthority, deadline.Token);
         if (target.PolicySha256 != pending.PolicySha256 || target.PublicationSha256 != head.PublicationSha256 ||
-            target.Revision != pending.Revision || previousBinding is not null &&
-            previousBinding.TargetPublicationSha256 != target.PublicationSha256)
+            target.Revision != pending.Revision ||
+            (previousBinding is not null && previousBinding.TargetPublicationSha256 != target.PublicationSha256))
             throw new Refusal("msi_pending_rights_publication_changed");
+        // Verify the exact predecessor even when the pinned configuration
+        // already points to the target and the journal may still be one behind.
+        var pair = IndexedPolicyPair(target.History);
+        using var history = JsonDocument.Parse(target.History);
+        var last = history.RootElement[history.RootElement.GetArrayLength() - 1];
+        using var body = JsonDocument.Parse(last.GetProperty("document").EnumerateArray().Select(value => value.GetByte()).ToArray());
+        if (pair is null || pending.Before.Revision + 1 != target.Revision ||
+            !Equal(Hash(pair.Value.Previous), pending.PreviousPolicySha256) ||
+            body.RootElement.GetProperty("previous_sha256").GetString() != pending.Before.PublicationSha256)
+            throw new Refusal("confirmed_rights_checkpoint_changed");
         return new(pending, receipt, target.PublicationSha256,
-            restartPriorRunningEngine || previousBinding?.RestartPriorRunningEngine == true);
+            restartPriorRunningEngine || previousBinding?.RestartPriorRunningEngine == true ||
+            previousTransition?.RestartAuthorized == true, atTarget);
     }
 
     private static byte[] ReadMsiRightsMacKey(byte[] engine)
@@ -140,7 +162,8 @@ public static partial class EngineProvisionApi
         if (!CryptographicOperations.FixedTimeEquals(Read(RightsApplicationPath(root), 262144, true), carry.Receipt))
             throw new Refusal("msi_pending_rights_receipt_changed");
         var binding = new MsiRightsBinding(MsiRightsBindingSchema, operation, Hash(carry.Receipt), carry.Application.Scope,
-            Hash(nextEngine), Hash(nextMarker), package.ManifestHash, carry.TargetPublicationSha256, carry.RestartPriorRunningEngine);
+            Hash(nextEngine), Hash(nextMarker), package.ManifestHash, carry.TargetPublicationSha256,
+            carry.RestartPriorRunningEngine, carry.AtTarget);
         byte[] key = ReadMsiRightsMacKey(nextEngine);
         AuthenticatedMsiRightsBinding authenticated;
         try { authenticated = new(binding, ComputeMsiRightsMac(binding, key)); }
