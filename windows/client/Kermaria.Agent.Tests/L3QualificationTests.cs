@@ -1,0 +1,78 @@
+using Kermaria.Agent;
+using System.Buffers.Binary;
+using System.Net;
+using System.Security.Authentication;
+
+internal static class L3QualificationTests
+{
+    private static async Task ExpectCancellation(Task task)
+    {
+        try { await task.WaitAsync(TimeSpan.FromSeconds(5)); }
+        catch (OperationCanceledException) { return; }
+        throw new InvalidOperationException("L3 receive did not stop");
+    }
+
+    private static async Task Main()
+    {
+        foreach (bool cancelDuringDecode in new[] { false, true })
+        {
+            using var stop = new CancellationTokenSource();
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var incoming = new TaskCompletionSource<byte[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            int writes = 0, reads = 0;
+            Task pump = L3ActiveSession.ReceiveAsync(token => { if (reads++ != 0) return ValueTask.FromCanceled<byte[]?>(token); entered.TrySetResult(); return new(incoming.Task); },
+                () => { }, frame => { if (cancelDuringDecode) stop.Cancel(); return frame; },
+                _ => { writes++; return true; }, false, stop.Token);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            if (!cancelDuringDecode) stop.Cancel();
+            incoming.SetResult([0x45]);
+            await ExpectCancellation(pump);
+            if (writes != 0) throw new InvalidOperationException("L3 packet injected after cancellation");
+        }
+        byte[] localMac = [2, 0, 0, 0, 0, 1], peerMac = [2, 0, 0, 0, 0, 2];
+        var local = IPAddress.Parse("10.253.0.1"); var peer = IPAddress.Parse("10.253.0.2");
+        var decoder = new IpOverEthernetAdapter(localMac, peerMac, local, peer);
+        var sender = new IpOverEthernetAdapter(peerMac, localMac, peer, local);
+        byte[] packet = new byte[20]; packet[0] = 0x45; packet[3] = 20; packet[8] = 64; packet[9] = 1;
+        peer.GetAddressBytes().CopyTo(packet, 12); local.GetAddressBytes().CopyTo(packet, 16);
+        uint sum = 0; for (int i = 0; i < 20; i += 2) sum += BinaryPrimitives.ReadUInt16BigEndian(packet.AsSpan(i, 2));
+        while (sum > 0xffff) sum = (sum & 0xffff) + (sum >> 16);
+        BinaryPrimitives.WriteUInt16BigEndian(packet.AsSpan(10, 2), (ushort)~sum);
+        byte[] frame = sender.EncodePacket(packet);
+        using (var stop = new CancellationTokenSource())
+        {
+            int reads = 0, writes = 0;
+            Task pump = L3ActiveSession.ReceiveAsync(token => ++reads switch
+            {
+                1 => ValueTask.FromResult<byte[]?>(new byte[60]), // foreign/malformed frame
+                2 => ValueTask.FromResult<byte[]?>(frame),
+                _ => ValueTask.FromCanceled<byte[]?>(token)
+            }, () => { }, data => decoder.DecodeFrame(data), result =>
+            {
+                if (!result.SequenceEqual(packet)) throw new InvalidOperationException("L3 packet changed");
+                writes++; stop.Cancel(); return true;
+            }, true, stop.Token);
+            await ExpectCancellation(pump);
+            if (writes != 1) throw new InvalidOperationException("valid L3 frame was not forwarded exactly once");
+        }
+        using (var stop = new CancellationTokenSource())
+        {
+            int writes = 0, checks = 0;
+            Task pump = L3ActiveSession.ReceiveAsync(_ => ValueTask.FromResult<byte[]?>(frame),
+                () => { if (++checks == 2) throw new AuthenticationException("fixture revoked"); }, data => decoder.DecodeFrame(data),
+                _ => { writes++; return true; }, true, stop.Token);
+            try { await pump.WaitAsync(TimeSpan.FromSeconds(5)); throw new InvalidOperationException("revocation ignored"); }
+            catch (AuthenticationException) { }
+            if (writes != 0) throw new InvalidOperationException("revoked L3 packet injected");
+        }
+        using (var stop = new CancellationTokenSource())
+        {
+            Task pump = L3ActiveSession.ReceiveAsync(_ => ValueTask.FromResult<byte[]?>(null),
+                () => { }, data => data, _ => true, false, stop.Token);
+            try { await pump.WaitAsync(TimeSpan.FromSeconds(5)); throw new InvalidOperationException("EOF ignored"); }
+            catch (EndOfStreamException) { }
+        }
+        Console.WriteLine("PASS L3 receive: valid and foreign frames, cancellation and authorization before injection");
+        await L3QualificationIdentityTests.Run();
+    }
+}

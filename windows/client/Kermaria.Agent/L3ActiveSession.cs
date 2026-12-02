@@ -107,11 +107,17 @@ internal static class L3ActiveSession
         await Task.Yield();
         while (true)
         {
-            var frame = await read(stop) ?? throw new EndOfStreamException();
+            stop.ThrowIfCancellationRequested();
+            var frame = await read(stop);
+            stop.ThrowIfCancellationRequested();
+            if (frame is null) throw new EndOfStreamException();
             check();
             byte[] packet;
             try { packet = decode(frame); }
             catch (InvalidDataException) when (discardInvalidFrames) { continue; }
+            stop.ThrowIfCancellationRequested();
+            check();
+            stop.ThrowIfCancellationRequested();
             if (!write(packet)) throw new IOException("Anneau Wintun plein");
         }
     }
