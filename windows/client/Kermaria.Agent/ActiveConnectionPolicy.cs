@@ -5,18 +5,65 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Kermaria.Agent;
-internal sealed record ActiveConnectionPolicy(string Schema,string? StartupProfileId=null,bool Reconnect=true,int MaximumRetries=5)
+internal sealed class ClientPolicyConflictException() : UnauthorizedAccessException("Le profil Always On diffère du profil machine imposé.");
+internal sealed record ClientPresentationPolicy(bool AllowAdvanced = true, string? ForcedProfileId = null,
+    bool AllowDisconnect = true, bool AllowProfileChanges = true)
 {
+    internal string? Refusal(L3ActiveControlRequest request)
+    {
+        if (!AllowDisconnect && (request.Operation is "Disconnect" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" ||
+            request.Operation == "AssignManagedAdapter" && request.Assignment?.DisconnectBeforeApply == true))
+            return "policy_disconnect_denied";
+        if (ForcedProfileId is not null &&
+            (request.Operation == "Connect" && request.ProfileId != ForcedProfileId ||
+             request.Operation is "ConnectDirectEthernet" or "ConnectManagedOverrideProfile" or "AssignManagedAdapter" or "SelectManagedTrafficMode" or "EnrollManagedMachine"))
+            return "policy_profile_required";
+        if (!AllowProfileChanges && request.Operation is "ReviewCommercialProfile" or "ImportCommercialProfile" or "ReviewDirectEthernetServer" or "ConnectDirectEthernet" or
+            "EnrollManagedMachine" or "AssignManagedAdapter" or "SelectManagedTrafficMode" or "ConnectManagedOverrideProfile")
+            return "policy_profile_changes_denied";
+        if (!AllowAdvanced && request.Operation is "ReviewCommercialProfile" or "ImportCommercialProfile" or
+            "ReviewDirectEthernetServer" or "ConnectDirectEthernet" or "EnrollManagedMachine" or "AssignManagedAdapter" or
+            "SelectManagedTrafficMode" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride")
+            return "policy_advanced_denied";
+        return null;
+    }
+}
+
+internal sealed record ActiveConnectionPolicy(string Schema,string? StartupProfileId=null,bool Reconnect=true,int MaximumRetries=5,
+    ClientPresentationPolicy? PresentationPolicy=null, bool AdvancedRequiresAdministrator=false)
+{
+    internal ClientPresentationPolicy EffectivePresentationPolicy => PresentationPolicy ?? new();
+    internal ClientPresentationPolicy ForCaller(bool administrator) => EffectivePresentationPolicy with
+    { AllowAdvanced = EffectivePresentationPolicy.AllowAdvanced && (!AdvancedRequiresAdministrator || administrator) };
+    internal static ActiveConnectionPolicy Parse(byte[] bytes)
+    {
+        using var doc=JsonDocument.Parse(bytes);PilotProfilesLab.ValidateUnique(doc.RootElement);
+        var value=doc.Deserialize<ActiveConnectionPolicy>(new JsonSerializerOptions(JsonSerializerDefaults.Web){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow})??throw new InvalidDataException();
+        var forced = value.EffectivePresentationPolicy.ForcedProfileId;
+        if(value.Schema!="kermaria-service-runtime-v1"||(value.StartupProfileId is not null&&!L3ActiveProfiles.ValidId(value.StartupProfileId))||value.MaximumRetries is <0 or >10 ||
+            (forced is not null && (!L3ActiveProfiles.ValidId(forced) || value.StartupProfileId is not null && value.StartupProfileId != forced)))
+            throw new InvalidDataException("Politique de démarrage inconnue");
+        return value;
+    }
     internal static ActiveConnectionPolicy Load()
     {
         string path=Path.Combine(L3ActiveProfiles.DirectoryPath,"service-runtime.json");
-        if(!File.Exists(path))return new("kermaria-service-runtime-v1");
-        var f=new FileInfo(path);PilotProfilesLab.CheckDirectory(f.Directory!);PilotProfilesLab.CheckAcl(f.GetAccessControl());L3ServiceLab.RequireDacl(f.GetAccessControl());
-        if((f.Attributes&FileAttributes.ReparsePoint)!=0||f.Length is <=0 or >8192)throw new InvalidDataException("Politique de démarrage invalide");
-        using var doc=JsonDocument.Parse(File.ReadAllBytes(path));PilotProfilesLab.ValidateUnique(doc.RootElement);
-        var value=doc.Deserialize<ActiveConnectionPolicy>(new JsonSerializerOptions(JsonSerializerDefaults.Web){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow})??throw new InvalidDataException();
-        if(value.Schema!="kermaria-service-runtime-v1"||(value.StartupProfileId is not null&&!L3ActiveProfiles.ValidId(value.StartupProfileId))||value.MaximumRetries is <0 or >10)throw new InvalidDataException("Politique de démarrage inconnue");return value;
+        FileStream stream;
+        try { stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete); }
+        catch (FileNotFoundException) { return new("kermaria-service-runtime-v1"); }
+        catch (DirectoryNotFoundException) { return new("kermaria-service-runtime-v1"); }
+        using (stream)
+        {
+            var f=new FileInfo(path);PilotProfilesLab.CheckDirectory(f.Directory!);PilotProfilesLab.CheckAcl(f.GetAccessControl());L3ServiceLab.RequireDacl(f.GetAccessControl());
+            if((f.Attributes&FileAttributes.ReparsePoint)!=0||stream.Length is <=0 or >8192)throw new InvalidDataException("Politique de démarrage invalide");
+            using var buffer = new MemoryStream();
+            stream.CopyTo(buffer);
+            if (buffer.Length > 8192) throw new InvalidDataException("Politique de démarrage invalide");
+            return Parse(buffer.ToArray());
+        }
     }
+    internal static bool IsUnavailable(Exception error) => error is IOException or InvalidDataException or UnauthorizedAccessException or
+        System.Security.SecurityException or JsonException or ArgumentException;
     internal static bool Retryable(Exception error)=>error switch {
         InvalidDataException or UnauthorizedAccessException or System.Security.Authentication.AuthenticationException=>false,
         HttpRequestException h=>h.StatusCode is null or System.Net.HttpStatusCode.ServiceUnavailable or System.Net.HttpStatusCode.BadGateway or System.Net.HttpStatusCode.GatewayTimeout,

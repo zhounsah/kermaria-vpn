@@ -32,6 +32,12 @@ internal static class ConnectionSelectionTests
         undecided.Refresh(several with { Profiles = [second, first] });
         Check(undecided.Selected == second);
         Check(ConnectionSelection.Choices(several).Select(choice => choice.Label).Distinct().Count() == 2);
+        var imposed = several with { PresentationPolicy = new(false, first.Id, false, false) };
+        var managed = new ConnectionSelection();
+        managed.Refresh(imposed);
+        Check(managed.Selected == first && ConnectionSelection.Choices(imposed).Length == 1);
+        managed.Choose(imposed, second.Id);
+        Check(managed.Selected is null);
 
         // Removal never silently replaces the target, even on later timer ticks.
         selection.Refresh(info with { Profiles = [second] });

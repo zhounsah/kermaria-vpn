@@ -20,6 +20,9 @@ internal static class AlwaysOnNativeBindingTests
         Refused(() => AlwaysOnNativeBinding.RequireMachineAssignment(policy, config with { AlwaysOnProfileId = null }, target));
         Refused(() => AlwaysOnNativeBinding.RequireMachineAssignment(policy, config with { AlwaysOnProfileId = Guid.NewGuid() }, target));
         Refused(() => AlwaysOnNativeBinding.RequireMachineAssignment(policy with { Mode = "user" }, config, target));
+        AlwaysOnNativeBinding.RequireForcedProfile(null, target.ProfileId);
+        AlwaysOnNativeBinding.RequireForcedProfile(target.ProfileId.ToString("D").ToUpperInvariant(), target.ProfileId);
+        Refused(() => AlwaysOnNativeBinding.RequireForcedProfile(Guid.NewGuid().ToString("D"), target.ProfileId));
         Console.WriteLine("PASS: affectation machine centrale indépendante de la délégation locale; désaffectation et mode utilisateur refusés (contrats, aucun VPN).");
     }
 

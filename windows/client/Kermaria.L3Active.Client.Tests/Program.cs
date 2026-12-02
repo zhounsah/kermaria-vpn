@@ -1,5 +1,6 @@
 using Kermaria.L3Active.Client;
 using System.Text.Json;
+System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
 ConnectionSelectionTests.Run();
 static void Check(bool ok) { if (!ok) throw new Exception("Test échoué"); }
 static void Reject(Action action) { try { action(); } catch (InvalidDataException) { return; } throw new Exception("Refus attendu"); }
@@ -13,6 +14,14 @@ Reject(() => ActiveProtocol.Parse("""{"Version":1,"Mode":"LAB_ONLY","State":"Con
 Reject(() => ActiveProtocol.Parse("""{"Version":1,"Mode":"ACTIVE_CANDIDATE","State":"Connected","Result":"accepted","Profiles":[{"Id":"x","DisplayName":"X"},{"Id":"x","DisplayName":"Y"}]}""", "ListProfiles"));
 Reject(() => ActiveProtocol.Parse("""{"Version":1,"Mode":"ACTIVE_CANDIDATE","State":"Connected","Result":"accepted"}""", "ListProfiles"));
 Check(ActiveProtocol.StateLabel("Connecting") != "Connecté" && ActiveProtocol.StateLabel("Faulted") != "Connecté" && ActiveProtocol.StateLabel("Connected") == "Connecté");
+Check(ActiveProtocol.Parse("""{"Version":1,"Mode":"ACTIVE_CANDIDATE","State":"Connected","Result":"accepted","ConnectedAt":"2026-12-02T10:00:00Z"}""", "Status").ConnectedAt is not null);
+Reject(() => ActiveProtocol.Parse("""{"Version":1,"Mode":"ACTIVE_CANDIDATE","State":"Idle","Result":"accepted","ConnectedAt":"2026-12-02T10:00:00Z"}""", "Status"));
+var unavailable = ActiveProtocol.Parse("""{"Version":1,"Mode":"ACTIVE_CANDIDATE","State":"Connected","Result":"policy_unavailable"}""", "ClientInfo");
+Check(unavailable.Info is null && unavailable.State == "Connected");
+Check(ActiveProtocol.Parse("""{"Version":1,"Mode":"ACTIVE_CANDIDATE","State":"Connected","Result":"policy_disconnect_denied"}""", "Disconnect").Result == "policy_disconnect_denied");
+Reject(() => ActiveProtocol.Parse("""{"Version":1,"Mode":"ACTIVE_CANDIDATE","State":"Connected","Result":"policy_disconnect_denied"}""", "ClientInfo"));
+Check(ActiveProtocol.Parse("""{"Version":1,"Mode":"ACTIVE_CANDIDATE","State":"Faulted","Result":"accepted","Info":{"EnrollmentState":"unconfigured","UpdaterState":"Stopped","Profiles":[],"AuthenticationMethods":[],"DetailedState":"Reconnecting"}}""", "ClientInfo").Info?.DetailedState == "Reconnecting");
+Reject(() => ActiveProtocol.Parse("""{"Version":1,"Mode":"ACTIVE_CANDIDATE","State":"Idle","Result":"accepted","Info":{"EnrollmentState":"unconfigured","UpdaterState":"Stopped","Profiles":[],"AuthenticationMethods":[],"DetailedState":"Reconnecting"}}""", "ClientInfo"));
 Reject(() => ActiveProtocol.StateLabel("Unknown"));
 Console.WriteLine("PASS : contrat JSON, profils, états et refus");
 var health=new Kermaria.ServiceProtocol.ClientServicesHealth(DateTimeOffset.UtcNow,Kermaria.ServiceProtocol.ServiceNames.All.Select(n=>new Kermaria.ServiceProtocol.ServiceHealth(n,"Running",true,"fixture")).ToArray(),"Idle","NotMeasured");

@@ -15,7 +15,8 @@ internal sealed class ConnectionSelection
     private bool explicitChoiceRequired;
 
     internal static ConnectionChoice[] Choices(ClientInfo? info) =>
-        info?.Profiles.Where(profile => !string.IsNullOrWhiteSpace(profile.Server) &&
+        info?.Profiles.Where(profile => (info.PresentationPolicy?.ForcedProfileId is not { } forced || forced == profile.Id) &&
+            !string.IsNullOrWhiteSpace(profile.Server) &&
             HubSelection.Key(profile) is not null &&
             HubSelection.Protocols(info).Any(protocol => protocol.Id == profile.Protocol) &&
             ActiveProtocol.CanConnect(info, profile.Id, profile.Protocol))
@@ -40,7 +41,8 @@ internal sealed class ConnectionSelection
             }
             else Selected = current;
         }
-        else if (!explicitChoiceRequired && choices.Length == 1) Selected = choices[0].Profile;
+        else if ((!explicitChoiceRequired || info?.PresentationPolicy?.ForcedProfileId is not null) && choices.Length == 1)
+            Selected = choices[0].Profile;
     }
 
     internal void Choose(ClientInfo? info, string? id)

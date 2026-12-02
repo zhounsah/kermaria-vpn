@@ -14,7 +14,7 @@ internal sealed class ManagedWintunSessions(
         requested <= TimeSpan.FromSeconds(20) ? requested : TimeSpan.FromSeconds(20);
     private sealed record Active(ManagedSessionLease Lease, L3ActiveProfile Access, ManagedWintunBinding Binding,
         CancellationTokenSource Stop, Task Ready, Task Run, TransportObservation Transport);
-    private sealed class TransportObservation { internal string? Value; }
+    private sealed class TransportObservation { internal string? Value; internal long ConnectedAtTicks; }
     private readonly Dictionary<Guid, Active> active = [];
     internal string? Transport
     {
@@ -30,6 +30,13 @@ internal sealed class ManagedWintunSessions(
 
     internal ImmutableArray<ActiveAdapterSession> Reservations =>
         [.. active.Values.Select(item => new ActiveAdapterSession(item.Lease.Target, item.Lease.Id))];
+
+    internal DateTimeOffset? ConnectedAt(Guid id)
+    {
+        var item = active.Values.SingleOrDefault(session => session.Lease.Id == id && session.Ready.IsCompletedSuccessfully && !session.Run.IsCompleted && !session.Stop.IsCancellationRequested);
+        long ticks = item is null ? 0 : Interlocked.Read(ref item.Transport.ConnectedAtTicks);
+        return ticks == 0 ? null : new DateTimeOffset(ticks, TimeSpan.Zero);
+    }
 
     internal ImmutableArray<ManagedSessionObservation> Observe() =>
         [.. active.Values.Select(item => new ManagedSessionObservation(item.Lease.Id, item.Lease.Target,
@@ -91,7 +98,10 @@ internal sealed class ManagedWintunSessions(
         var run = L3ActiveSession.RunAsync(access.Id, running =>
         {
             if (running)
+            {
+                Interlocked.CompareExchange(ref transport.ConnectedAtTicks, DateTimeOffset.UtcNow.UtcTicks, 0);
                 ready.TrySetResult();
+            }
         }, source.Token, transportStatus: value => Volatile.Write(ref transport.Value, value), managedAdapter: binding,
             expectedProfileHash: InstalledPolicy.Hash(access));
         var session = new Active(new(id, target, mode), access, binding, source, ready.Task, run, transport);

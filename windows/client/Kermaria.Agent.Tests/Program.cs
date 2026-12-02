@@ -1,5 +1,11 @@
 using System.Net;
 using Kermaria.Agent;
+if (args.Contains("--client-machine-policy"))
+{
+    ClientMachinePolicyTests.Run();
+    await ClientMachinePolicyTests.RunStateAsync();
+    return;
+}
 if (args is ["--separate-client-revocation", var separateClientScratch])
 {
     await SeparateClientRevocationTests.RunAsync(Path.GetFullPath(separateClientScratch));

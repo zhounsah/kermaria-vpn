@@ -6,6 +6,39 @@ using Kermaria.Agent;
 // and file journals do not qualify an independent authority or a native tunnel.
 if (!args.Contains("--regressions-only")) await AlwaysOnSprint122Tests.RunAsync();
 int failures = 0;
+foreach (var failureStage in new[] { "observe", "connect" })
+{
+    using var fixture = new RevalidationFixture { ClientPolicyFailure = failureStage };
+    var supervisor = new AlwaysOnSupervisor(fixture, fixture, fixture.Audit.Add, fixture.Journal, fixture);
+    var retry = await supervisor.StepAsync(default).WaitAsync(TimeSpan.FromSeconds(2));
+    bool passed = retry == TimeSpan.FromSeconds(5) && fixture.Audit.Contains("policy_unavailable") &&
+        fixture.Cleanups == (failureStage == "connect" ? 1 : 0);
+    fixture.ClientPolicyFailure = null;
+    passed &= await supervisor.StepAsync(default).WaitAsync(TimeSpan.FromSeconds(2)) == TimeSpan.FromSeconds(5);
+    passed &= fixture.Connects == (failureStage == "connect" ? 2 : 1);
+    Console.WriteLine($"{(passed ? "PASS" : "FAIL")} LAB_ONLY politique client indisponible/{failureStage} puis reprise");
+    if (!passed) failures++;
+}
+using (var fixture = new RevalidationFixture { ClientPolicyFailure = "connect", CleanupFails = true })
+{
+    var supervisor = new AlwaysOnSupervisor(fixture, fixture, fixture.Audit.Add, fixture.Journal, fixture);
+    bool passed = await supervisor.StepAsync(default).WaitAsync(TimeSpan.FromSeconds(2)) is null &&
+        fixture.Audit.Contains("cleanup_unconfirmed") && await supervisor.StepAsync(default) is null && fixture.Connects == 1;
+    Console.WriteLine($"{(passed ? "PASS" : "FAIL")} LAB_ONLY politique client et nettoyage incertain");
+    if (!passed) failures++;
+}
+using (var fixture = new RevalidationFixture())
+{
+    var supervisor = new AlwaysOnSupervisor(fixture, fixture, fixture.Audit.Add, fixture.Journal, fixture);
+    _ = await supervisor.StepAsync(default);
+    fixture.State = AlwaysOnSession.Connected;
+    fixture.ClientPolicyFailure = "observe";
+    bool passed = await supervisor.StepAsync(default).WaitAsync(TimeSpan.FromSeconds(2)) == TimeSpan.FromSeconds(5) && fixture.Cleanups == 0;
+    fixture.ClientPolicyFailure = null;
+    passed &= await supervisor.StepAsync(default) == TimeSpan.FromSeconds(5) && fixture.Connects == 1;
+    Console.WriteLine($"{(passed ? "PASS" : "FAIL")} LAB_ONLY politique client indisponible pendant session active");
+    if (!passed) failures++;
+}
 foreach (var state in new[] { AlwaysOnSession.Connecting, AlwaysOnSession.Connected })
 foreach (var loss in new[] { "source", "anchor", "identity", "session", "none" })
 {
@@ -109,6 +142,7 @@ sealed class RevalidationFixture : IAlwaysOnPlatform, IAlwaysOnTrustAuthority, I
     internal bool AnchorAvailable = true;
     internal int Connects, Cleanups;
     internal bool HoldConnect, CleanupTokenCancelled, CleanupFails, HangCleanup;
+    internal string? ClientPolicyFailure;
     internal CancellationToken LastCleanupToken;
     internal TaskCompletionSource<bool> CompleteCleanup = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal TaskCompletionSource ConnectStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -135,11 +169,13 @@ sealed class RevalidationFixture : IAlwaysOnPlatform, IAlwaysOnTrustAuthority, I
     public Task<SignedAlwaysOnPolicy?> ReadPolicyAsync(CancellationToken stop) => Task.FromResult(
         File.Exists(PolicyPath) ? JsonSerializer.Deserialize<SignedAlwaysOnPolicy>(File.ReadAllBytes(PolicyPath)) : null);
     public Task<AlwaysOnIdentity?> ReadIdentityAsync(CancellationToken stop) => Task.FromResult<AlwaysOnIdentity?>(Identity);
-    public Task<AlwaysOnSession> ReadSessionAsync(AlwaysOnPolicy policy, CancellationToken stop) => Task.FromResult(State);
+    public Task<AlwaysOnSession> ReadSessionAsync(AlwaysOnPolicy policy, CancellationToken stop) =>
+        ClientPolicyFailure == "observe" ? throw new ClientPolicyUnavailableException(new IOException()) : Task.FromResult(State);
     public async Task RequestConnectAsync(AlwaysOnPolicy policy, CancellationToken stop)
     {
         Connects++;
         ConnectStarted.TrySetResult();
+        if (ClientPolicyFailure == "connect") throw new ClientPolicyUnavailableException(new IOException(), sessionMayExist: true);
         if (HoldConnect) await Task.Delay(Timeout.InfiniteTimeSpan, stop);
     }
     public async Task DisconnectAndReconcileAsync(CancellationToken stop)

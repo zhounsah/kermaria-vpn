@@ -13,6 +13,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32.SafeHandles;
 using Kermaria.ServiceProtocol;
+using ClientText = Kermaria.L3Active.Client.ClientLanguage;
 
 namespace Kermaria.L3Active.Client;
 
@@ -60,9 +61,16 @@ internal static class ActivePipe
     }
 }
 
-internal sealed class ActiveWindow : Window
+internal sealed partial class ActiveWindow : Window
 {
-    static readonly Brush Ink = Brush("#182C3A"), Muted = Brush("#627582"), Accent = Brush("#176D70"), Line = Brush("#DCE7E7"), Paper = Brushes.White;
+    static readonly Brush Ink = Palette("#182C3A", "#EDF7F7", SystemColors.WindowTextBrush);
+    static readonly Brush Muted = Palette("#526975", "#A7C0C7", SystemColors.WindowTextBrush);
+    static readonly Brush Accent = Palette("#176D70", "#68CAC1", SystemColors.HighlightBrush);
+    static readonly Brush Line = Palette("#DCE7E7", "#345660", SystemColors.WindowTextBrush);
+    static readonly Brush Paper = Palette("#FFFFFF", "#101E27", SystemColors.WindowBrush);
+    static readonly Brush Canvas = Palette("#F3F7F6", "#0B161D", SystemColors.WindowBrush);
+    static Brush Palette(string light, string dark, Brush highContrast) =>
+        SystemParameters.HighContrast ? highContrast : Brush(UsesDarkTheme ? dark : light);
     readonly StackPanel content = new();
     readonly TextBlock status = new(), subtitle = new();
     readonly StackPanel navigation = new();
@@ -84,24 +92,48 @@ internal sealed class ActiveWindow : Window
     static Brush Brush(string value) => (Brush)new BrushConverter().ConvertFromString(value)!;
     internal ActiveWindow()
     {
-        Title = "Kermaria VPN"; Width = 1050; Height = 720; MinWidth = 760; MinHeight = 560; Background = Brush("#F3F7F6"); FontFamily = new FontFamily("Segoe UI"); Foreground = Ink;
-        var root = new Grid(); root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(224) }); root.ColumnDefinitions.Add(new ColumnDefinition()); Content = root;
+        Title = "Kermaria VPN";
+        FontFamily = new FontFamily("Segoe UI");
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        advancedView = CreateAdvancedView();
+        ConfigureSimpleWindow();
+        ConfigureTray();
+        Closing += (_, e) => { if (!exitRequested) { e.Cancel = true; Hide(); } };
+        timer.Tick += async (_, _) => await Refresh();
+        durationTimer.Tick += (_, _) => UpdateDuration();
+        Loaded += async (_, _) =>
+        {
+            Render();
+            timer.Start();
+            durationTimer.Start();
+            if (Environment.GetCommandLineArgs().Contains("--tray", StringComparer.Ordinal)) Hide();
+            await Refresh();
+        };
+        Closed += (_, _) =>
+        {
+            timer.Stop();
+            durationTimer.Stop();
+            trayIcon.Visible = false;
+            trayIcon.ContextMenuStrip?.Dispose();
+            trayIcon.Dispose();
+        };
+    }
+    Grid CreateAdvancedView()
+    {
+        Background = Canvas; Foreground = Ink;
+        var root = new Grid(); root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(224) }); root.ColumnDefinitions.Add(new ColumnDefinition());
         var side = new Border { Background = Brush("#153943"), Padding = new Thickness(22, 30, 18, 24) }; root.Children.Add(side);
         var sidePanel = new DockPanel(); side.Child = sidePanel;
         var brand = new StackPanel { Margin = new Thickness(3, 0, 0, 34) }; DockPanel.SetDock(brand, Dock.Top); sidePanel.Children.Add(brand);
         brand.Children.Add(new TextBlock { Text = "KERMARIA", FontSize = 14, FontWeight = FontWeights.Bold, Foreground = Brush("#A9DCD3"), FontFamily = new FontFamily("Segoe UI") });
         brand.Children.Add(new TextBlock { Text = "VPN", FontSize = 29, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White });
         DockPanel.SetDock(navigation, Dock.Top); sidePanel.Children.Add(navigation);
-        var footer = new TextBlock { Text = "Votre espace de connexion", Foreground = Brush("#ACCCC9"), FontSize = 12, VerticalAlignment = VerticalAlignment.Bottom, TextWrapping = TextWrapping.Wrap }; sidePanel.Children.Add(footer);
         var main = new DockPanel { Margin = new Thickness(36, 28, 36, 24) }; Grid.SetColumn(main, 1); root.Children.Add(main);
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 22) }; DockPanel.SetDock(header, Dock.Top); main.Children.Add(header);
         status.FontSize = 12; status.FontWeight = FontWeights.SemiBold; status.Foreground = Accent; status.HorizontalAlignment = HorizontalAlignment.Right; DockPanel.SetDock(status, Dock.Right); header.Children.Add(status);
-        subtitle.Text = "ESPACE PERSONNEL"; subtitle.FontSize = 11; subtitle.FontWeight = FontWeights.Bold; subtitle.Foreground = Muted; header.Children.Add(subtitle);
+        subtitle.Text = ClientText.Text("Mode avancé", "Advanced mode"); subtitle.FontSize = 11; subtitle.FontWeight = FontWeights.Bold; subtitle.Foreground = Muted; header.Children.Add(subtitle);
         var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = content }; main.Children.Add(scroll);
-        var menu=new System.Windows.Forms.ContextMenuStrip();menu.Items.Add("Ouvrir",null,(_,_)=>{Show();WindowState=WindowState.Normal;Activate();});menu.Items.Add("Quitter",null,(_,_)=>{exitRequested=true;Close();});trayIcon.ContextMenuStrip=menu;
-        trayIcon.DoubleClick+=(_,_)=>{Show();WindowState=WindowState.Normal;Activate();};
-        Closing+=(_,e)=>{if(!exitRequested){e.Cancel=true;Hide();}};
-        timer.Tick += async (_, _) => await Refresh(); Loaded += async (_, _) => { Render(); timer.Start();if(Environment.GetCommandLineArgs().Contains("--tray",StringComparer.Ordinal))Hide();await Refresh(); }; Closed += (_, _) => {timer.Stop();trayIcon.Visible=false;trayIcon.Dispose();menu.Dispose();};
+        return root;
     }
     static TextBlock Text(string text, double size = 14, Brush? color = null, FontWeight? weight = null) => new() { Text = text, FontSize = size, Foreground = color ?? Ink, FontWeight = weight ?? FontWeights.Normal, TextWrapping = TextWrapping.Wrap };
     static Border Card() => new() { Background = Paper, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(22), Margin = new Thickness(0, 0, 0, 14) };
@@ -123,13 +155,27 @@ internal sealed class ActiveWindow : Window
         var grid = new Grid { Margin = new Thickness(0, 5, 0, 5) }; grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) }); grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.Children.Add(Text(label, 13, Muted)); var v = Text(value, 13, Ink, FontWeights.SemiBold); Grid.SetColumn(v, 1); grid.Children.Add(v); panel.Children.Add(grid);
     }
-    static Button Button(string label, bool primary = false) => new() { Content = label, Background = primary ? Accent : Brushes.White, Foreground = primary ? Brushes.White : Ink, BorderBrush = primary ? Accent : Line, BorderThickness = new Thickness(1), Padding = new Thickness(18, 9, 18, 9), Margin = new Thickness(0, 12, 10, 0), Cursor = System.Windows.Input.Cursors.Hand, FontWeight = FontWeights.SemiBold };
+    static Button Button(string label, bool primary = false) => new() { Content = label, Background = primary ? Accent : Paper, Foreground = primary ? (SystemParameters.HighContrast ? SystemColors.HighlightTextBrush : Palette("#FFFFFF", "#101E27", SystemColors.HighlightTextBrush)) : Ink, BorderBrush = primary ? Accent : Line, BorderThickness = new Thickness(1), Padding = new Thickness(18, 9, 18, 9), Margin = new Thickness(0, 12, 10, 0), Cursor = System.Windows.Input.Cursors.Hand, FontWeight = FontWeights.SemiBold };
     void Render()
     {
+        if (advancedMode && !AllowAdvanced) ConfigureSimpleWindow();
+        UpdatePresentation();
+        if (!advancedMode) return;
         navigation.Children.Clear();
+        var simple = Button(ClientLanguage.Text("Mode simple", "Simple mode"));
+        simple.Click += (_, _) => { ConfigureSimpleWindow(); Render(); };
+        navigation.Children.Add(simple);
         foreach (string name in new[] { "Connexion", "Adaptateurs réseau VPN", "Enrôlement / Identité", "Mises à jour", "Paramètres / Diagnostic" })
         {
-            var nav = new Button { Content = name, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 11, 8, 11), Margin = new Thickness(0, 2, 0, 2), Background = page == name ? Brush("#28555C") : Brushes.Transparent, Foreground = page == name ? Brushes.White : Brush("#C0D7D4"), BorderThickness = new Thickness(0), FontSize = 13, Cursor = System.Windows.Input.Cursors.Hand };
+            string english = name switch
+            {
+                "Connexion" => "Connection",
+                "Adaptateurs réseau VPN" => "VPN network adapters",
+                "Enrôlement / Identité" => "Enrollment and identity",
+                "Mises à jour" => "Updates",
+                _ => "Settings and diagnostics"
+            };
+            var nav = new Button { Content = ClientText.Text(name, english), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 11, 8, 11), Margin = new Thickness(0, 2, 0, 2), Background = page == name ? Brush("#28555C") : Brushes.Transparent, Foreground = page == name ? Brushes.White : Brush("#C0D7D4"), BorderThickness = new Thickness(0), FontSize = 13, Cursor = System.Windows.Input.Cursors.Hand };
             nav.Click += (_, _) =>
             {
                 if (name == "Adaptateurs réseau VPN")
@@ -142,7 +188,7 @@ internal sealed class ActiveWindow : Window
             };
             navigation.Children.Add(nav);
         }
-        status.Text = currentState == "Unavailable" ? "●  SERVICE INDISPONIBLE" : "●  " + ActiveProtocol.StateLabel(currentState).ToUpperInvariant();
+        status.Text = "●  " + (currentState == "Unavailable" ? ClientText.Text("Service indisponible", "Service unavailable") : ActiveProtocol.StateLabel(currentState));
         status.Foreground = currentState == "Connected" ? Accent : Muted; content.Children.Clear();
         if (page == "Connexion") Connection(); else if (page == "Enrôlement / Identité") Identity(); else if (page == "Mises à jour") Updates(); else Diagnostics();
     }
@@ -159,11 +205,12 @@ internal sealed class ActiveWindow : Window
         {
             DisplayMemberPath = nameof(ConnectionChoice.Label), ItemsSource = available, MinHeight = 34,
             Margin = new Thickness(0, 5, 0, 12),
-            IsEnabled = !busy && available.Length > 0 && currentState is "Idle" or "Faulted"
+            IsEnabled = !busy && PresentationPolicy?.ForcedProfileId is null && available.Length > 0 && CanStartConnection
         };
         choices.SelectedItem = available.FirstOrDefault(choice => choice.Profile.Id == profile?.Id);
         choices.SelectionChanged += async (_, _) =>
         {
+            selectedSavedConnection = null;
             connection.Choose(info, (choices.SelectedItem as ConnectionChoice)?.Profile.Id);
             selectedLayer = ConnectionSelection.LayerFor(connection.Selected, selectedLayer);
             message = "";
@@ -173,7 +220,7 @@ internal sealed class ActiveWindow : Window
         };
         summary.Children.Add(choices);
         var create = Button("Nouvelle connexion", true);
-        create.IsEnabled = !busy && currentState is "Idle" or "Faulted";
+        create.IsEnabled = !busy && AllowDirectConnections && CanStartConnection;
         create.Click += async (_, _) =>
         {
             if (busy) return;
@@ -183,7 +230,7 @@ internal sealed class ActiveWindow : Window
             await Refresh();
         };
         summary.Children.Add(create);
-        var import = Button("Importer une connexion VPN"); import.IsEnabled = !busy && currentState is "Idle" or "Unavailable" or "Faulted";
+        var import = Button("Importer une connexion VPN"); import.IsEnabled = !busy && AllowProfileChanges && CanStartConnection;
         import.Click += async (_, _) => await ImportProfile(); summary.Children.Add(import);
         if (available.Length == 0)
         {
@@ -231,14 +278,14 @@ internal sealed class ActiveWindow : Window
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
         summary.Children.Add(buttons);
-        var connect = Button("Connecter", true);
+        var connect = Button(ClientText.Text("Connecter", "Connect"), true);
         connect.IsEnabled = !busy && ConnectionSelection.CanStart(profile) &&
             (!ConnectionSelection.CanChooseLayer(profile) || selectedLayer == 3 || selectedEthernetAdapter is not null) &&
             currentState is "Idle" or "Faulted";
         connect.Click += async (_, _) => await Command("Connect");
         buttons.Children.Add(connect);
-        var disconnect = Button("Déconnecter");
-        disconnect.IsEnabled = !busy && currentState is "Connecting" or "Connected";
+        var disconnect = Button(ClientText.Text("Déconnecter", "Disconnect"));
+        disconnect.IsEnabled = !busy && AllowDisconnect && HasActiveConnection;
         disconnect.Click += async (_, _) => await Command("Disconnect");
         buttons.Children.Add(disconnect);
 
@@ -310,7 +357,40 @@ internal sealed class ActiveWindow : Window
             Row(services,"Trafic du tunnel",health.DataPlaneState=="NotMeasured"?"Non mesuré":health.DataPlaneState);
         }else services.Children.Add(Text("État des services non disponible.",13,Muted));
         var refresh = Button("Actualiser"); refresh.IsEnabled = !busy; refresh.Click += async (_, _) => await Refresh(); diag.Children.Add(refresh);
-        var settings = AddCard("Paramètres"); settings.Children.Add(Text("Aucun paramètre modifiable n’est exposé par le service.", 13, Muted));
+        var tunnel = Button(ClientText.Text("Observer la session", "Inspect session"));
+        tunnel.IsEnabled = !busy && info is not null;
+        tunnel.Click += async (_, _) => await InspectSession();
+        diag.Children.Add(tunnel);
+        AddDesktopSettings();
+    }
+    async Task InspectSession()
+    {
+        try
+        {
+            var reply = await ActivePipe.Send("SessionStatus");
+            string description = reply.Result != "accepted" ? ActiveProtocol.ResultLabel(reply.Result)
+                : reply is { State: "Connected", Session.Observation: { } observed }
+                    ? FormatObservation(observed, reply.Session.UpdatedAt)
+                    : ClientText.Text("Le service ne fournit pas d’observation de tunnel pour cette session Windows.",
+                        "The service has no tunnel observation for this Windows session.");
+            MessageBox.Show(this, description, ClientText.Text("Diagnostic du tunnel", "Tunnel diagnostics"));
+        }
+        catch (Exception error) when (IsServiceError(error))
+        {
+            MessageBox.Show(this, ClientText.Text("Impossible de lire la session depuis le service VPN.",
+                "Could not read the session from the VPN service."), Title);
+        }
+    }
+
+    static string FormatObservation(VpnSessionObservation observed, DateTimeOffset at)
+    {
+        string sent = observed.TxBytes?.ToString("N0") ?? "—";
+        string received = observed.RxBytes?.ToString("N0") ?? "—";
+        string routes = string.Join(", ", observed.Routes.Take(8).Select(route => route.Prefix));
+        string dns = string.Join(", ", observed.DnsServers.Take(8));
+        return ClientText.Text(
+            $"Observation {at.ToLocalTime():G}\nTransport : {observed.Transport}\nInterface : {observed.InterfaceIndex}\nAdresse : {observed.LocalAddress}\nRoutes : {routes}\nDNS : {dns}\nOctets émis : {sent}\nOctets reçus : {received}",
+            $"Observed at {at.ToLocalTime():G}\nTransport: {observed.Transport}\nInterface: {observed.InterfaceIndex}\nAddress: {observed.LocalAddress}\nRoutes: {routes}\nDNS: {dns}\nBytes sent: {sent}\nBytes received: {received}");
     }
     async Task Enroll()
     {
@@ -326,7 +406,7 @@ internal sealed class ActiveWindow : Window
                 ?? throw new InvalidDataException("Fichier d’enrôlement absent.");
             bundle.Validate(DateTimeOffset.UtcNow);
             var response = await ActivePipe.Send("EnrollManagedMachine", enrollment: bundle);
-            message = response.Result == "accepted" ? "Enrôlement authentifié enregistré. Les profils autorisés sont en cours de réception." : response.Result == "already_configured" ? "Ce rattachement est déjà configuré. Consultez l’état actuel du canal et des profils." : "Enrôlement refusé. Vérifiez l’approbation, le certificat et les droits administrateur.";
+            message = response.Result == "accepted" ? "Enrôlement authentifié enregistré. Les profils autorisés sont en cours de réception." : response.Result == "already_configured" ? "Ce rattachement est déjà configuré. Consultez l’état actuel du canal et des profils." : ActiveProtocol.ResultLabel(response.Result);
         }
         catch (Exception error) when (IsServiceError(error)) { message = "Enrôlement indisponible ou fichier invalide. Vérifiez le service, l’approbation et le certificat machine."; }
         finally { busy = false; Render(); }
@@ -334,7 +414,7 @@ internal sealed class ActiveWindow : Window
     }
     async Task ImportProfile()
     {
-        if (busy) return;
+        if (busy || !AllowProfileChanges) return;
         busy = true; Render();
         try
         {
@@ -354,35 +434,49 @@ internal sealed class ActiveWindow : Window
         finally { busy = false; Render(); }
         await Refresh();
     }
-    async Task Command(string operation)
+    async Task Command(string operation, SavedEthernetConnection? direct = null)
     {
         if (busy) return;
         var profile = connection.Selected;
-        if (operation == "Connect" && (!ConnectionSelection.CanStart(profile) || currentState is not ("Idle" or "Faulted"))) return;
-        int? layer = operation == "Connect" && ConnectionSelection.CanChooseLayer(profile) ? selectedLayer : null;
+        if (operation == "Disconnect" && !AllowDisconnect) return;
+        if (operation == "Connect" && (!CanStartConnection || (direct is null ? !ConnectionSelection.CanStart(profile) : !AllowDirectConnections))) return;
+        int? layer = operation == "Connect" && direct is null && ConnectionSelection.CanChooseLayer(profile) ? selectedLayer : null;
         Guid? adapter = layer == 2 ? selectedEthernetAdapter : null;
-        if (layer == 2 && adapter is null) return;
+        if (layer == 2 && adapter is null)
+        {
+            message = ClientLanguage.Text("La connexion nécessite une carte VPN. Demandez à votre administrateur de vérifier le profil.",
+                "This connection needs a VPN adapter. Ask your administrator to check the profile.");
+            Render();
+            return;
+        }
         // Freeze the destination and stop timer refreshes before opening the modal
         // credential prompt. Its nested dispatcher must not retarget the login.
         busy = true; message = ""; Render();
         string? username = null; byte[]? protectedPassword = null;
         try
         {
-            if (operation == "Connect" && profile!.Authentication == "DirectoryPassword")
+            if (direct is not null || operation == "Connect" && profile!.Authentication == "DirectoryPassword")
             {
-                var prompt = new DirectoryCredentialWindow(profile) { Owner = this };
+                authenticationPrompt = true;
+                Render();
+                var target = direct is null ? profile! : DirectCredentialTarget(direct);
+                var prompt = new DirectoryCredentialWindow(target, direct?.Username ?? "") { Owner = this };
                 if (prompt.ShowDialog() != true) return;
                 username = prompt.Username; protectedPassword = prompt.ProtectedPassword;
+                authenticationPrompt = false;
             }
-            var response = await ActivePipe.Send(operation, operation == "Connect" ? profile!.Id : null,
+            var response = direct is not null
+                ? await ActivePipe.Send("ConnectDirectEthernet", username: username, protectedPassword: protectedPassword, direct: direct.Endpoint)
+                : await ActivePipe.Send(operation, operation == "Connect" ? profile!.Id : null,
                 operation == "Connect" ? profile!.Protocol : null, layer: layer, username: username,
                 protectedPassword: protectedPassword, ethernetAdapter: adapter,
                 expectedProfileHash: operation == "Connect" ? profile!.ProfileHash : null);
             currentState = response.State; actualTransport = response.Transport;
+            if (response.ConnectedAt is { } started) connectedAt = started;
             if (response.Result != "accepted") message = ActiveProtocol.ResultLabel(response.Result);
         }
         catch (Exception e) when (IsServiceError(e)) { Unavailable(); }
-        finally { if (protectedPassword is not null) CryptographicOperations.ZeroMemory(protectedPassword); busy = false; Render(); }
+        finally { if (protectedPassword is not null) CryptographicOperations.ZeroMemory(protectedPassword); authenticationPrompt = false; busy = false; Render(); }
         await Refresh();
     }
     async Task DiscoverEthernet()
@@ -399,7 +493,7 @@ internal sealed class ActiveWindow : Window
         finally { busy = false; Render(); }
     }
     static bool IsServiceError(Exception e) => e is IOException or UnauthorizedAccessException or OperationCanceledException or JsonException or InvalidDataException or System.ComponentModel.Win32Exception or ManagementException or System.Runtime.InteropServices.COMException or FormatException or OverflowException;
-    void Unavailable() { managedInventory=null; actualTransport=null; currentState = "Unavailable"; info = null; connection.Invalidate(); ethernetAdapters = null; ethernetInventoryUnavailable = false; selectedEthernetAdapter = null; message = "Impossible de lire les informations du service local."; }
+    void Unavailable() { managedInventory=null; actualTransport=null; currentState = "Unavailable"; info = null; connectedAt = null; connection.Invalidate(); ethernetAdapters = null; ethernetInventoryUnavailable = false; selectedEthernetAdapter = null; message = ServiceUnavailableMessage; }
     async Task Refresh()
     {
         if (busy) return; busy = true;
@@ -409,10 +503,16 @@ internal sealed class ActiveWindow : Window
                 () => ActivePipe.Send("ClientInfo"),
                 async () => { using var heartbeat = new CancellationTokenSource(TimeSpan.FromSeconds(2)); await LocalServicePipe.Call(ServiceNames.Tray, ServiceNames.TrayPipe, "Heartbeat", null, heartbeat.Token); lastHeartbeat = DateTimeOffset.UtcNow; },
                 DateTimeOffset.UtcNow-lastHeartbeat>TimeSpan.FromSeconds(15), IsServiceError);
-            info = response.Info!; currentState = response.State; actualTransport=response.Transport; managedInventory=response.ManagedAdapters;
+            info = response.Info;
+            currentState = info?.DetailedState ?? response.State;
+            actualTransport = response.Transport;
+            managedInventory = response.ManagedAdapters;
+            connectedAt = response.ConnectedAt;
             connection.Refresh(info);
+            RefreshSavedConnections();
             selectedLayer = ConnectionSelection.LayerFor(connection.Selected, selectedLayer);
-            if (message == "Impossible de lire les informations du service local.") message = "";
+            if (response.Result == "policy_unavailable") message = ActiveProtocol.ResultLabel(response.Result);
+            else if (message == ServiceUnavailableMessage || message == ActiveProtocol.ResultLabel("policy_unavailable")) message = "";
         }
         catch (Exception e) when (IsServiceError(e)) { Unavailable(); }
         finally { busy = false; Render(); }
@@ -426,7 +526,7 @@ internal static class Program {
         {
             using var operatorIdentity = WindowsIdentity.GetCurrent();
             if (!new WindowsPrincipal(operatorIdentity).IsInRole(WindowsBuiltInRole.Administrator)) return;
-            var importApp = new Application(); new CommercialProfileImportWindow().ShowDialog(); importApp.Shutdown(); return;
+            var importApp = CreateApplication(); new CommercialProfileImportWindow().ShowDialog(); importApp.Shutdown(); return;
         }
         string sid=WindowsIdentity.GetCurrent().User?.Value??throw new UnauthorizedAccessException();
         using var mutex=new Mutex(true,"Local\\KermariaVPN-Client-UI-"+sid,out bool first);
@@ -435,9 +535,20 @@ internal static class Program {
         using var signal=new EventWaitHandle(false,EventResetMode.AutoReset,eventName);
         RegisteredWaitHandle? wait=null;
         try{
-            var app=new Application();var window=new ActiveWindow();
+            var app=CreateApplication();var window=new ActiveWindow();
             wait=ThreadPool.RegisterWaitForSingleObject(signal,(_,_)=>{if(!app.Dispatcher.HasShutdownStarted)app.Dispatcher.BeginInvoke(()=>{window.Show();window.WindowState=WindowState.Normal;window.Activate();});},null,Timeout.Infinite,false);
             app.Run(window);
         }finally{wait?.Unregister(null);mutex.ReleaseMutex();}
+    }
+
+    static Application CreateApplication()
+    {
+        var app = new Application();
+        string theme = SystemParameters.HighContrast ? "HC" : ActiveWindow.UsesDarkTheme ? "Dark" : "Light";
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri($"pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.{theme}.xaml")
+        });
+        return app;
     }
 }

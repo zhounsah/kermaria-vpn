@@ -47,7 +47,13 @@ internal sealed class AlwaysOnNativePlatform(IAlwaysOnNativeAuthority authority,
                 var id = Guid.NewGuid();
                 owned = id; // Set before invoking the engine: cancellation can leave native work running.
                 uncertain = true;
-                await engine.ConnectOwnedAsync(policy, id, token).ConfigureAwait(false);
+                try { await engine.ConnectOwnedAsync(policy, id, token).ConfigureAwait(false); }
+                catch (ClientPolicyUnavailableException error) when (!error.SessionMayExist)
+                {
+                    owned = null;
+                    uncertain = false;
+                    throw;
+                }
                 if (await engine.ObserveOwnedAsync(policy, id, token).ConfigureAwait(false) != AlwaysOnSession.Connected)
                     throw new InvalidOperationException("Session non confirmée.");
                 return true;

@@ -114,6 +114,12 @@ internal sealed class HttpsAlwaysOnChallenge(Func<HttpMessageHandler>? createHan
     }
 }
 
+internal sealed class ClientPolicyUnavailableException(Exception inner, bool sessionMayExist = false)
+    : IOException("Politique machine indisponible", inner)
+{
+    internal bool SessionMayExist { get; } = sessionMayExist;
+}
+
 internal sealed class AlwaysOnSupervisor(IAlwaysOnPlatform platform, IAlwaysOnChallenge challenge, Action<string> audit, IAlwaysOnRevisionJournal journal, IAlwaysOnTrustAuthority? trust = null, TimeSpan? shutdownCleanupLimit = null)
 {
     // The cancellation deadline is not enough if a platform ignores the token.
@@ -223,6 +229,12 @@ internal sealed class AlwaysOnSupervisor(IAlwaysOnPlatform platform, IAlwaysOnCh
             return TimeSpan.FromSeconds(5);
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { Audit("service_stopping"); throw; }
+        catch (ClientPolicyUnavailableException)
+        {
+            Audit("policy_unavailable");
+            if (stage == "connect" && !await CleanupAsync(stop).ConfigureAwait(false)) return null;
+            return TimeSpan.FromSeconds(5);
+        }
         catch (Exception ex) when (ex is HttpRequestException or TimeoutException or TaskCanceledException)
         {
             if (stage is not ("challenge" or "connect")) return await BlockAsync(StageReason(stage), stop).ConfigureAwait(false);

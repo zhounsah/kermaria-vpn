@@ -33,6 +33,7 @@ internal sealed class PilotControllerLab
     private string? errorCode;
     private string? actualTransport;
     private DateTimeOffset? errorAt;
+    private DateTimeOffset? connectedAt;
     private PilotProfile? current;
     private Guid? sessionId;
     private CancellationTokenSource? cancellation;
@@ -54,6 +55,7 @@ internal sealed class PilotControllerLab
       this.recoveryLimit = recoveryLimit; this.recoveryAuthorization = recoveryAuthorization; }
 
     internal string ManagedState { get { lock (gate) return state; } }
+    internal DateTimeOffset? ManagedConnectedAt { get { lock (gate) return state == "Connected" ? connectedAt : null; } }
     internal bool ManagedCleanupConfirmed
     {
         get { lock (gate) return sessionTask is { IsCompleted: true } && !unconfirmed && (finalAck || cleanNoLease); }
@@ -73,6 +75,8 @@ internal sealed class PilotControllerLab
 
     private void State(string value, string? error = null)
     {
+        if (value == "Connected" && state != "Connected") connectedAt = DateTimeOffset.UtcNow;
+        else if (value != "Connected") connectedAt = null;
         state = value; errorCode = error; errorAt = error is null ? null : DateTimeOffset.UtcNow;
         if (value == "Connected") everConnected = true;
         try { audit(JsonSerializer.Serialize(new { timestamp = DateTimeOffset.UtcNow, mode = "LAB_ONLY", event_name = "pilot_state", state = value, code = error })); }

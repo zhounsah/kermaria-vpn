@@ -39,6 +39,18 @@ foreach (var changed in new[] { "identity", "policy", "profile" })
     await adapter.DisconnectAndReconcileAsync(default);
     Check(engine.Connects == 1 && engine.Disconnects == 1 && engine.Id is null, "owned cleanup");
 }
+foreach (bool sessionMayExist in new[] { false, true })
+{
+    var engine = new Engine { PolicyFailure = sessionMayExist ? "after" : "before" };
+    var adapter = new AlwaysOnNativePlatform(new Authority(), engine);
+    try { await adapter.RequestConnectAsync(policy, default).WaitAsync(TimeSpan.FromSeconds(2)); throw new Exception("Policy refusal missing"); }
+    catch (ClientPolicyUnavailableException error) { Check(error.SessionMayExist == sessionMayExist, "policy refusal ownership"); }
+    await adapter.DisconnectAndReconcileAsync(default).WaitAsync(TimeSpan.FromSeconds(2));
+    Check(engine.Disconnects == (sessionMayExist ? 1 : 0), "policy refusal cleanup");
+    engine.PolicyFailure = null;
+    await adapter.RequestConnectAsync(policy, default).WaitAsync(TimeSpan.FromSeconds(2));
+    await adapter.DisconnectAndReconcileAsync(default).WaitAsync(TimeSpan.FromSeconds(2));
+}
 {
     var engine = new Engine { FailConnect = true, FailDisconnect = true };
     var adapter = new AlwaysOnNativePlatform(new Authority(), engine);
@@ -91,12 +103,16 @@ sealed class Authority : IAlwaysOnNativeAuthority
 sealed class Engine : IAlwaysOnNativeEngine
 {
     internal bool Foreign, FailConnect, FailDisconnect;
+    internal string? PolicyFailure;
     internal int Connects, Disconnects;
     internal Guid? Id;
     internal TaskCompletionSource? Hold, Entered;
     public async Task ConnectOwnedAsync(AlwaysOnPolicy policy, Guid sessionId, CancellationToken stop)
     {
-        Connects++; Id = sessionId;
+        Connects++;
+        if (PolicyFailure == "before") throw new ClientPolicyUnavailableException(new IOException());
+        Id = sessionId;
+        if (PolicyFailure == "after") throw new ClientPolicyUnavailableException(new IOException(), sessionMayExist: true);
         if (FailConnect) throw new InvalidOperationException("uncertain");
         Entered?.SetResult();
         if (Hold is not null) await Hold.Task.WaitAsync(stop);

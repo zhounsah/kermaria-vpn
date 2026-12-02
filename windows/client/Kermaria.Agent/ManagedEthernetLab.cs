@@ -363,6 +363,9 @@ internal sealed class ManagedEthernetLab
         [.. sessions.Values.Select(session => new ManagedSessionObservation(session.Lease.Id, session.Lease.Target,
             Phase(session), session.Lease.Mode))];
 
+    internal DateTimeOffset? ConnectedAt(Guid id) => sessions.Values.SingleOrDefault(session =>
+        session.Lease.Id == id && Phase(session) == ManagedSessionPhase.Connected)?.Controller.ManagedConnectedAt;
+
     internal async Task DisconnectAsync(SessionTarget target, Guid id, CancellationToken stop)
     {
         if (!sessions.TryGetValue(target.AdapterId, out var session) || session.Lease.Target != target || session.Lease.Id != id)

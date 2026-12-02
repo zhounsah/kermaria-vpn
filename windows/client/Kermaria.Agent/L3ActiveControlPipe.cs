@@ -30,7 +30,8 @@ internal sealed record L3ActiveControlResponse(int Version, string Mode, string 
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] object? EthernetAdapters=null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Kermaria.ServiceProtocol.CommercialProfileImportReview? ImportReview=null,
     [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ImportError=null,
-    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DirectServerIdentity? DirectServer=null);
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DirectServerIdentity? DirectServer=null,
+    [property:System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? ConnectedAt=null);
 
 internal static class L3ActiveControlPipe
 {
@@ -171,7 +172,7 @@ internal static class L3ActiveControlPipe
         ActiveSessionStatus? sessionStatus = null;
         WindowsIdentity? selectedIdentity=null;
         var intentGate=new object();bool desired=false,retryable=false;int retries=0;DateTimeOffset retryAt=DateTimeOffset.MinValue;
-        var runtime=L3ActiveSession.RequirePolicyService?ActiveConnectionPolicy.Load():new ActiveConnectionPolicy("kermaria-service-runtime-v1",Reconnect:false);
+        ActiveConnectionPolicy? runtime = L3ActiveSession.RequirePolicyService ? null : new ActiveConnectionPolicy("kermaria-service-runtime-v1", Reconnect:false);
         var controller = new L3ControllerLab(async (ready, token) => {
             WindowsIdentity? caller;string profile, protocol; int layer; Guid? ethernetAdapter; DirectoryCredentialInput? input; string? expectedProfileHash;
             DirectEthernetConnection? direct;
@@ -220,16 +221,27 @@ internal static class L3ActiveControlPipe
         }, result => Audit("session", result));
         async Task Reconnect() {
             await Task.Delay(TimeSpan.FromSeconds(3),stop);
+            while (runtime is null)
+            {
+                try { runtime = ActiveConnectionPolicy.Load(); }
+                catch (Exception error) when (ActiveConnectionPolicy.IsUnavailable(error))
+                { Audit("policy", "policy_unavailable"); await Task.Delay(TimeSpan.FromSeconds(1), stop); }
+            }
             lock(intentGate)if(runtime.StartupProfileId is not null && !ManagedAdapterService.NativeLifecycleEnabled) {
                 var p=L3ActiveProfiles.Load().SingleOrDefault(p=>p.Id==runtime.StartupProfileId)??throw new InvalidDataException("Profil automatique absent");
                 if(p.WindowsAuthenticationEndpoint is not null)throw new InvalidDataException("Le démarrage avant session exige une identité machine autonome");
                 selected=p.Id;selectedProtocol=p.Protocol;selectedExpectedProfileHash=InstalledPolicy.Hash(p);desired=true;retryable=true;
             }
             while(!stop.IsCancellationRequested) {
+                ClientPresentationPolicy currentPolicy;
+                try { currentPolicy = L3ActiveSession.RequirePolicyService ? ActiveConnectionPolicy.Load().EffectivePresentationPolicy : new(); }
+                catch (Exception error) when (ActiveConnectionPolicy.IsUnavailable(error))
+                { Audit("policy", "policy_unavailable"); await Task.Delay(TimeSpan.FromSeconds(1), stop); continue; }
                 lock(intentGate) {
                     if(controller.Status==L3ControlState.Connected)retries=0;
                     if(desired&&controller.Status is L3ControlState.Idle or L3ControlState.Faulted) {
-                        if((controller.Status==L3ControlState.Faulted&&(!runtime.Reconnect||!retryable||retries>=runtime.MaximumRetries))||L3ActiveMaintenance.IsBlocked()){desired=false;Audit("reconnect","suspended");}
+                        if((currentPolicy.ForcedProfileId is not null && selected != currentPolicy.ForcedProfileId) ||
+                            (controller.Status==L3ControlState.Faulted&&(!runtime.Reconnect||!retryable||retries>=runtime.MaximumRetries))||L3ActiveMaintenance.IsBlocked()){desired=false;Audit("reconnect","suspended");}
                         else if(DateTimeOffset.UtcNow>=retryAt){try{controller.Execute("Connect",true);retries++;Audit("reconnect","attempt");}catch(InvalidOperationException){ }}
                     }
                 }
@@ -266,6 +278,24 @@ internal static class L3ActiveControlPipe
                     await WriteLine(pipe, challenge, deadline.Token).ConfigureAwait(false);
                     var request = Parse(await ReadLine(pipe, deadline.Token).ConfigureAwait(false), challenge); operation = request.Operation;
                     L3ControlState state;
+                    ClientPresentationPolicy presentationPolicy;
+                    try { presentationPolicy = L3ActiveSession.RequirePolicyService ? ActiveConnectionPolicy.Load().ForCaller(system || administrator) : new(); }
+                    catch (Exception error) when (ActiveConnectionPolicy.IsUnavailable(error))
+                    {
+                        if (request.Credentials is not null) CryptographicOperations.ZeroMemory(request.Credentials.ProtectedPassword);
+                        Audit(operation, "policy_unavailable", sid);
+                        await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", controller.Status.ToString(), "policy_unavailable")), deadline.Token);
+                        continue;
+                    }
+                    string? policyRefusal = presentationPolicy.Refusal(request);
+                    if (policyRefusal is not null)
+                    {
+                        if (request.Credentials is not null) CryptographicOperations.ZeroMemory(request.Credentials.ProtectedPassword);
+                        Audit(operation, policyRefusal, sid);
+                        await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE",
+                            controller.Status.ToString(), policyRefusal)), deadline.Token).ConfigureAwait(false);
+                        continue;
+                    }
                     if (operation is "ReviewDirectEthernetServer" or "ConnectDirectEthernet")
                     {
                         string decision = "conflict";
@@ -449,10 +479,19 @@ internal static class L3ActiveControlPipe
                     if(operation=="ClientInfo"){
                         Audit(operation,"accepted",sid);
                         var managed = ManagedAdapterService.IsConfigured ? await ManagedAdapterService.LocalViewAsync(deadline.Token) : null;
-                        var info = ClientInformation.Read(managed?.Profiles);
-                        var infoState = managed?.State ?? controller.Status.ToString();
+                        var snapshot = controller.Snapshot;
+                        var infoState = managed?.State ?? snapshot.State.ToString();
+                        string? detail = null;
+                        lock (intentGate)
+                        {
+                            if (managed is null && snapshot.State == L3ControlState.Faulted && desired && retryable &&
+                                runtime is not null && runtime.Reconnect && retries < runtime.MaximumRetries &&
+                                !L3ActiveMaintenance.IsBlocked() && (presentationPolicy.ForcedProfileId is null || selected == presentationPolicy.ForcedProfileId))
+                                detail = "Reconnecting";
+                        }
+                        var info = ClientInformation.Read(managed?.Profiles, presentationPolicy, detail);
                         var inventory = managed is null ? null : await ManagedAdapterService.LocalInventoryAsync(deadline.Token);
-                        await WriteLine(pipe,JsonSerializer.Serialize(new L3ActiveControlResponse(1,"ACTIVE_CANDIDATE",infoState,"accepted",Info:info,Transport:infoState == "Connected" ? managed?.Transport ?? Volatile.Read(ref actualTransport) : null, ManagedAdapters:inventory)),deadline.Token).ConfigureAwait(false);
+                        await WriteLine(pipe,JsonSerializer.Serialize(new L3ActiveControlResponse(1,"ACTIVE_CANDIDATE",infoState,"accepted",Info:info,Transport:infoState == "Connected" ? managed?.Transport ?? Volatile.Read(ref actualTransport) : null, ManagedAdapters:inventory, ConnectedAt:infoState == "Connected" ? managed is null ? snapshot.ConnectedAt : managed.ConnectedAt : null)),deadline.Token).ConfigureAwait(false);
                         continue;
                     }
                     if (operation == "ListProfiles")
@@ -471,7 +510,8 @@ internal static class L3ActiveControlPipe
                         var managed = await ManagedAdapterService.LocalViewAsync(deadline.Token);
                         Audit(operation, result, sid, request.Protocol);
                         await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE",
-                            managed.State, result, Transport: managed.State == "Connected" ? managed.Transport : null)), deadline.Token).ConfigureAwait(false);
+                            managed.State, result, Transport: managed.State == "Connected" ? managed.Transport : null,
+                            ConnectedAt: operation == "Status" && managed.State == "Connected" ? managed.ConnectedAt : null)), deadline.Token).ConfigureAwait(false);
                         continue;
                     }
                     if (operation == "Connect")
@@ -507,7 +547,10 @@ internal static class L3ActiveControlPipe
                     try { state = controller.Execute(operation, true); }
                     catch (InvalidOperationException) { Audit(operation, "conflict", sid); await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", controller.Status.ToString(), "conflict")), deadline.Token).ConfigureAwait(false); continue; }
                     Audit(operation, "accepted", sid, operation == "Connect" ? request.Protocol ?? Kermaria.ServiceProtocol.VpnProtocols.Kermaria : null);
-                    await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", state.ToString(), "accepted", Transport: operation == "Status" && state == L3ControlState.Connected ? Volatile.Read(ref actualTransport) : null)), deadline.Token).ConfigureAwait(false);
+                    var stateSnapshot = controller.Snapshot;
+                    if (operation == "Status") state = stateSnapshot.State;
+                    await WriteLine(pipe, JsonSerializer.Serialize(new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", state.ToString(), "accepted", Transport: operation == "Status" && state == L3ControlState.Connected ? Volatile.Read(ref actualTransport) : null,
+                        ConnectedAt: operation == "Status" && state == L3ControlState.Connected ? stateSnapshot.ConnectedAt : null)), deadline.Token).ConfigureAwait(false);
                 }
                 catch (Exception e) when (e is IOException or InvalidDataException or OperationCanceledException or JsonException or UnauthorizedAccessException or DecoderFallbackException or ArgumentException or System.Security.SecurityException or System.ComponentModel.Win32Exception)
                 { if (!stop.IsCancellationRequested) Audit(operation, "denied", sid); }

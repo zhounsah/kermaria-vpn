@@ -16,6 +16,9 @@ internal sealed class L3ControllerLab
     private CancellationTokenSource? cancellation;
     private Task? worker;
     private L3ControlState state = L3ControlState.Idle;
+    private DateTimeOffset? connectedAt;
+    internal (L3ControlState State, DateTimeOffset? ConnectedAt) Snapshot
+    { get { lock (gate) return (state, state == L3ControlState.Connected ? connectedAt : null); } }
     private bool closing;
     internal L3ControllerLab(Func<Action<bool>, CancellationToken, Task> run, Action<string> audit) { this.run = run; this.audit = audit; }
     internal L3ControlState Status { get { lock (gate) return state; } }
@@ -78,8 +81,8 @@ internal sealed class L3ControllerLab
         lock (gate)
         {
             if (!ReferenceEquals(cancellation, cts)) return;
-            if (!ready) { if (state == L3ControlState.Connected) state = L3ControlState.Disconnecting; }
-            else if (!cts.IsCancellationRequested && state == L3ControlState.Connecting) state = L3ControlState.Connected;
+            if (!ready) { if (state == L3ControlState.Connected) { state = L3ControlState.Disconnecting; connectedAt = null; } }
+            else if (!cts.IsCancellationRequested && state == L3ControlState.Connecting) { connectedAt = DateTimeOffset.UtcNow; state = L3ControlState.Connected; }
         }
     }
     internal async Task StopAsync()

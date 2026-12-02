@@ -338,6 +338,12 @@ internal sealed partial class ManagedWintunExecutor(ManagedMachineJournal journa
                 if (managedAlwaysOn is null && config.AlwaysOnProfileId is Guid profileId && suppressedBootRevision != config.Revision &&
                     DateTimeOffset.UtcNow >= nextBootAttempt)
                 {
+                    string? forcedProfile;
+                    try { forcedProfile = ActiveConnectionPolicy.Load().EffectivePresentationPolicy.ForcedProfileId; }
+                    catch (Exception error) when (ActiveConnectionPolicy.IsUnavailable(error))
+                    { audit("policy_unavailable"); continue; }
+                    if (forcedProfile is not null && !string.Equals(forcedProfile, profileId.ToString("D"), StringComparison.OrdinalIgnoreCase))
+                    { audit("always_on_forced_profile_conflict"); continue; }
                     var profile = config.Profiles.Single(candidate => candidate.Id == profileId);
                     var adapter = config.Adapters.Single(candidate => candidate.Id == profile.AdapterId);
                     if (!UsesAdapter(adapter.Id))
@@ -350,6 +356,8 @@ internal sealed partial class ManagedWintunExecutor(ManagedMachineJournal journa
                                 audit("always_on_connected");
                             }
                         }
+                        catch (ClientPolicyUnavailableException) { audit("policy_unavailable"); }
+                        catch (ClientPolicyConflictException) { audit("always_on_forced_profile_conflict"); }
                         catch (Exception error) when (IsRecoveryFailure(error, stop))
                         {
                             if (ActiveConnectionPolicy.Retryable(error))

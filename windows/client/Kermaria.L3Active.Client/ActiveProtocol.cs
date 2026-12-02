@@ -5,17 +5,18 @@ namespace Kermaria.L3Active.Client;
 internal sealed record Profile(string Id, string DisplayName, string Protocol = VpnProtocols.Kermaria);
 internal sealed record ClientProfile(string Id, string Name, string? Server, string? Organization, string? ConfiguredAddress, string[]? DnsServers,string? Authentication=null, string Protocol=VpnProtocols.Kermaria, string? Hub=null, bool EthernetDhcp=false, string? ProfileHash=null);
 internal sealed record AuthenticationMethod(string Method, bool Available, string? Detail);
-internal sealed record ClientInfo(string? ProductVersion, string? DeviceName, string EnrollmentState, string? CertificateSubject, DateTimeOffset? CertificateExpiresAt, string UpdaterState, ClientProfile[] Profiles, AuthenticationMethod[] AuthenticationMethods,string? CertificateIssuer=null,Kermaria.ServiceProtocol.ClientServicesHealth? ServicesHealth=null, VpnProtocolInfo[]? Protocols=null);
+internal sealed record PresentationPolicy(bool AllowAdvanced, string? ForcedProfileId, bool AllowDisconnect, bool AllowProfileChanges);
+internal sealed record ClientInfo(string? ProductVersion, string? DeviceName, string EnrollmentState, string? CertificateSubject, DateTimeOffset? CertificateExpiresAt, string UpdaterState, ClientProfile[] Profiles, AuthenticationMethod[] AuthenticationMethods,string? CertificateIssuer=null,Kermaria.ServiceProtocol.ClientServicesHealth? ServicesHealth=null, VpnProtocolInfo[]? Protocols=null, PresentationPolicy? PresentationPolicy=null, string? DetailedState=null);
 internal sealed record EthernetAdapter(Guid InterfaceGuid, int InterfaceIndex, string PnpId, string? Kind = null)
 {
     public string Label => $"Carte Ethernet {InterfaceIndex}";
 }
-internal sealed record Response(int Version, string Mode, string State, string Result, Profile[]? Profiles, ClientInfo? Info = null, string? Transport = null, ManagedAdapterInventory? ManagedAdapters = null, ManagedOverrideReply? Override = null, EthernetAdapter[]? EthernetAdapters = null, CommercialProfileImportReview? ImportReview = null, string? ImportError = null, DirectServerIdentity? DirectServer = null);
+internal sealed record Response(int Version, string Mode, string State, string Result, Profile[]? Profiles, ClientInfo? Info = null, string? Transport = null, ManagedAdapterInventory? ManagedAdapters = null, ManagedOverrideReply? Override = null, EthernetAdapter[]? EthernetAdapters = null, CommercialProfileImportReview? ImportReview = null, string? ImportError = null, DirectServerIdentity? DirectServer = null, DateTimeOffset? ConnectedAt = null, VpnSessionSnapshot? Session = null);
 internal static class ActiveProtocol
 {
     internal static string Request(string operation, string challenge, string? profileId, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null, ManagedTrafficModeInput? traffic = null, Kermaria.ManagedAdapters.ManagedEnrollmentBundle? enrollment = null, int? layer = null, string? username = null, byte[]? protectedPassword = null, Guid? ethernetAdapter = null, string? expectedProfileHash = null, CommercialProfileImportInput? profileImport = null, DirectEthernetConnection? direct = null)
     {
-        if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit) || operation is not ("ReviewDirectEthernetServer" or "ConnectDirectEthernet" or "ReviewCommercialProfile" or "ImportCommercialProfile" or "EnrollManagedMachine" or "ListProfiles" or "Status" or "Connect" or "Disconnect" or "ClientInfo" or "ManagedAdapters" or "EthernetAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter" or "SelectManagedTrafficMode")) throw new InvalidDataException("Requête invalide");
+        if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit) || operation is not ("ReviewDirectEthernetServer" or "ConnectDirectEthernet" or "ReviewCommercialProfile" or "ImportCommercialProfile" or "EnrollManagedMachine" or "ListProfiles" or "Status" or "SessionStatus" or "Connect" or "Disconnect" or "ClientInfo" or "ManagedAdapters" or "EthernetAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter" or "SelectManagedTrafficMode")) throw new InvalidDataException("Requête invalide");
         if (operation is "ReviewDirectEthernetServer" or "ConnectDirectEthernet")
         {
             bool connecting = operation == "ConnectDirectEthernet";
@@ -110,7 +111,30 @@ internal static class ActiveProtocol
     internal static Response Parse(string json, string operation)
     {
         var result = JsonSerializer.Deserialize<Response>(json);
-        if (result is null || result.Version != 1 || result.Mode != "ACTIVE_CANDIDATE" || result.State is not ("Idle" or "Connecting" or "Connected" or "Disconnecting" or "Faulted") || result.Result is not ("direct_server_untrusted" or "direct_server_unavailable" or "import_reviewed" or "profile_imported" or "import_refused" or "already_configured" or "accepted" or "conflict" or "profile_changed" or "invalid_protocol" or "protocol_mismatch" or "unsupported_protocol" or "assigned" or "assignment_refused" or "disconnect_required" or "mode_selected" or "mode_refused")) throw new InvalidDataException("Réponse invalide");
+        if (result is null || result.Version != 1 || result.Mode != "ACTIVE_CANDIDATE" || result.State is not ("Idle" or "Connecting" or "Connected" or "Disconnecting" or "Faulted")) throw new InvalidDataException("Réponse invalide");
+        if (result.Result is "policy_unavailable" or "policy_profile_required" or "policy_disconnect_denied" or "policy_profile_changes_denied" or "policy_advanced_denied")
+        {
+            if (result.Result != "policy_unavailable" && operation is ("ClientInfo" or "Status" or "SessionStatus" or "ListProfiles" or "ManagedAdapters" or "EthernetAdapters") ||
+                result is { Profiles: not null } or { Info: not null } or { Transport: not null } or { ConnectedAt: not null } or
+                    { ManagedAdapters: not null } or { Override: not null } or { EthernetAdapters: not null } or
+                    { ImportReview: not null } or { ImportError: not null } or { DirectServer: not null } or { Session: not null })
+                throw new InvalidDataException("Refus de politique inattendu.");
+            return result;
+        }
+        if (result.Result is not ("direct_server_untrusted" or "direct_server_unavailable" or "import_reviewed" or "profile_imported" or "import_refused" or "already_configured" or "accepted" or "conflict" or "profile_changed" or "invalid_protocol" or "protocol_mismatch" or "unsupported_protocol" or "assigned" or "assignment_refused" or "disconnect_required" or "mode_selected" or "mode_refused")) throw new InvalidDataException("Résultat invalide");
+        if (result.ConnectedAt is { } started && (result.State != "Connected" || started <= DateTimeOffset.UnixEpoch))
+            throw new InvalidDataException("Début de session invalide.");
+        if (result.Info?.PresentationPolicy?.ForcedProfileId is { } forced && !ValidId(forced))
+            throw new InvalidDataException("Profil imposé invalide.");
+        if (result.Info?.DetailedState is { } detail && (operation != "ClientInfo" || result.State != "Faulted" || detail != "Reconnecting"))
+            throw new InvalidDataException("Reconnexion non attestée.");
+        if (result.Session is { } session && (operation != "SessionStatus" || result.Result != "accepted" ||
+            session.Schema != VpnSessionContract.Schema || session.AttemptId == Guid.Empty ||
+            session.Observation is { } observation && (session.State != "Connected" ||
+                !VpnProtocols.TransportMatches(observation.Protocol, observation.Transport) ||
+                observation.InterfaceIndex == 0 || !Guid.TryParse(observation.InterfaceId, out _) ||
+                observation.Routes is null || observation.DnsServers is null)))
+            throw new InvalidDataException("Observation de session invalide.");
         bool directReview = operation == "ReviewDirectEthernetServer";
         if ((result.DirectServer is not null) != (directReview && result.Result == "accepted") ||
             (!directReview && result.Result is "direct_server_untrusted" or "direct_server_unavailable") ||
@@ -245,14 +269,27 @@ internal static class ActiveProtocol
         VpnProtocols.ImplementedInActiveClient(protocol) && info?.Profiles.Any(p => p.Id == profileId && p.Protocol == protocol) == true;
     internal static string ResultLabel(string result) => result switch
     {
-        "direct_server_untrusted" => "Le certificat ou le protocole du serveur n’a pas pu être vérifié.",
-        "direct_server_unavailable" => "Le serveur VPN est inaccessible. Vérifiez l’adresse et le port.",
-        "profile_changed" => "La connexion a été modifiée. Vérifiez à nouveau le serveur et le profil avant de vous connecter.",
-        "protocol_mismatch" => "Le protocole demandé ne correspond pas au profil autorisé. Actualisez les profils.",
-        "unsupported_protocol" => "Le moteur de ce protocole n’est pas disponible dans le client actif.",
-        "invalid_protocol" => "Le protocole demandé est invalide ou le profil a été retiré.",
-        "conflict" => "Connexion refusée : vérifiez les autorisations du profil, la politique du hub et la disponibilité du serveur.",
-        _ => "Le service a refusé la commande. Consultez les diagnostics du service."
+        "direct_server_untrusted" => ClientLanguage.Text("Le certificat ou le protocole du serveur n’a pas pu être vérifié.", "Could not verify the VPN server certificate or protocol."),
+        "direct_server_unavailable" => ClientLanguage.Text("Le serveur VPN est inaccessible. Réessayez ou contactez votre administrateur.", "The VPN server is unreachable. Try again or contact your administrator."),
+        "profile_changed" => ClientLanguage.Text("La connexion a été modifiée. Sélectionnez de nouveau le profil avant de vous connecter.", "The connection has changed. Select the profile again before connecting."),
+        "protocol_mismatch" or "invalid_protocol" => ClientLanguage.Text("Ce profil VPN est indisponible. Demandez à votre administrateur de le vérifier.", "This VPN profile is unavailable. Ask your administrator to check it."),
+        "unsupported_protocol" => ClientLanguage.Text("Cette connexion nécessite une autre version du client VPN.", "This connection needs a different VPN client version."),
+        "policy_profile_required" => ClientLanguage.Text("Votre organisation impose un autre profil VPN.", "Your organization requires a different VPN profile."),
+        "policy_disconnect_denied" => ClientLanguage.Text("Déconnexion interdite par la politique de votre organisation.", "Your organization’s policy prevents disconnecting."),
+        "policy_profile_changes_denied" => ClientLanguage.Text("Votre organisation gère les profils de ce poste.", "Your organization manages the profiles on this device."),
+        "policy_advanced_denied" => ClientLanguage.Text("Votre organisation restreint cette opération aux administrateurs.", "Your organization restricts this operation to administrators."),
+        "policy_unavailable" => ClientLanguage.Text("La politique VPN est indisponible sur ce poste. Contactez votre administrateur.", "The VPN policy is unavailable on this device. Contact your administrator."),
+        "conflict" => ClientLanguage.Text("Connexion refusée. Vérifiez les autorisations du profil avec votre administrateur.", "Connection refused. Check your profile permissions with your administrator."),
+        _ => ClientLanguage.Text("Le service a refusé la commande. Consultez les diagnostics du service.", "The service refused the request. Check the service diagnostics.")
     };
-    internal static string StateLabel(string state) => state switch { "Idle" => "Déconnecté", "Connecting" => "Connexion en cours", "Connected" => "Connecté", "Disconnecting" => "Déconnexion en cours", "Faulted" => "Échec de la session", _ => throw new InvalidDataException("État inconnu") };
+    internal static string StateLabel(string state) => state switch
+    {
+        "Idle" => ClientLanguage.Text("Déconnecté", "Disconnected"),
+        "Connecting" => ClientLanguage.Text("Connexion en cours", "Connecting"),
+        "Connected" => ClientLanguage.Text("Connecté", "Connected"),
+        "Reconnecting" => ClientLanguage.Text("Reconnexion en cours", "Reconnecting"),
+        "Disconnecting" => ClientLanguage.Text("Déconnexion en cours", "Disconnecting"),
+        "Faulted" => ClientLanguage.Text("Échec de la session", "Connection failed"),
+        _ => throw new InvalidDataException("État inconnu")
+    };
 }

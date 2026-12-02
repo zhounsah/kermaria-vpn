@@ -237,3 +237,10 @@ précontrôle. Le paquet Microsoft `System.Management` 10.0.14 a pu être restau
 mais aucun backend WMI n'a été activé ni paquet ajouté au projet. Il reste à
 qualifier les réponses et erreurs du fournisseur en processus, notamment avec une
 politique effective non vide, avant de remplacer le backend indisponible.
+# Politique machine et état client
+
+Le service lit `service-runtime.json` dans le répertoire client protégé sous ProgramData. Le schéma reste `kermaria-service-runtime-v1`. L'objet facultatif `presentationPolicy` accepte `allowAdvanced`, `forcedProfileId`, `allowDisconnect` et `allowProfileChanges`. Le booléen facultatif `advancedRequiresAdministrator` protège les opérations avancées par le jeton Windows de l'appelant. Les restrictions sont évaluées par le service. Une politique illisible ou invalide entraîne `policy_unavailable` et une nouvelle lecture, sans interpréter une erreur d'accès comme une absence de fichier. La mise à jour doit remplacer atomiquement le fichier dans son répertoire protégé.
+
+Les réponses `ClientInfo` et `Status` exposent `ConnectedAt` en UTC lorsque le service possède la date de transition d'une session connectée. Le champ est omis dans les autres cas et lorsque plusieurs sessions administrées rendent la date ambiguë. `ClientInfo.Info.DetailedState` vaut `Reconnecting` pour une reprise locale non administrée effectivement programmée, et `null` sinon. `State` et l'état de santé conservent leurs valeurs habituelles. La reprise des sessions administrées et Always On n'est pas encore représentée par ce détail.
+
+Le profil imposé est contrôlé sur les connexions locales et les démarrages Always On administrés. Le parcours Always On signé conserve ses contrôles d'autorité, d'identité, de révision et de liaison. Son adaptateur natif dépend d'une autorité installée qui n'est pas enregistrée dans cette version. Une politique machine devenue invalide est relue sans arrêter les boucles. La modification d'une politique ne coupe pas rétroactivement une session locale non administrée. La distribution GPO/MDM et la qualification native des mises à jour concurrentes restent à réaliser.

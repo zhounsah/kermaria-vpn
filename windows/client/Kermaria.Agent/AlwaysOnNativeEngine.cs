@@ -4,6 +4,11 @@ namespace Kermaria.Agent;
 
 internal static class AlwaysOnNativeBinding
 {
+    internal static void RequireForcedProfile(string? forcedProfileId, Guid profileId)
+    {
+        if (forcedProfileId is not null && !string.Equals(forcedProfileId, profileId.ToString("D"), StringComparison.OrdinalIgnoreCase))
+            throw new ClientPolicyConflictException();
+    }
     internal static void RequireMachineAssignment(AlwaysOnPolicy policy, DesiredConfiguration configuration, SessionTarget target)
     {
         // ManageAlwaysOn delegates editing to the local user. A centrally enforced
@@ -19,13 +24,18 @@ internal sealed partial class ManagedWintunExecutor : IAlwaysOnNativeEngine
     // failed attempt until teardown is confirmed; never adopt another session.
     private readonly Dictionary<Guid, SessionTarget> alwaysOnOwned = [];
 
-    private (MachineJournalState State, DesiredConfiguration Configuration, SessionTarget Target) AlwaysOnTarget(AlwaysOnPolicy policy)
+    private (MachineJournalState State, DesiredConfiguration Configuration, SessionTarget Target) AlwaysOnTarget(AlwaysOnPolicy policy, bool sessionMayExist = false)
     {
+        ActiveConnectionPolicy runtime;
+        try { runtime = ActiveConnectionPolicy.Load(); }
+        catch (Exception error) when (ActiveConnectionPolicy.IsUnavailable(error))
+        { audit("policy_unavailable"); throw new ClientPolicyUnavailableException(error, sessionMayExist); }
         L3ServiceLab.ValidateCurrentGuest(guestUuid);
         var state = journal.Read();
         var config = ManagedLocalConnection.RequireConfiguration(state);
         var target = ManagedLocalConnection.Target(config, policy.ProfileId, null);
         AlwaysOnNativeBinding.RequireMachineAssignment(policy, config, target);
+        AlwaysOnNativeBinding.RequireForcedProfile(runtime.EffectivePresentationPolicy.ForcedProfileId, target.ProfileId);
         if (L3ActiveMaintenance.IsBlocked() ||
             profileOverride is not null || journal.ReadOverride(Clock()).Active is not null)
             throw new UnauthorizedAccessException("Configuration Always On non autorisée.");
@@ -51,7 +61,7 @@ internal sealed partial class ManagedWintunExecutor : IAlwaysOnNativeEngine
                 throw new InvalidOperationException("Ressource déjà réservée.");
             alwaysOnOwned.Add(sessionId, target);
             await ConnectAsync(state, config, target, sessionId, stop).ConfigureAwait(false);
-            var (_, current, currentTarget) = AlwaysOnTarget(policy);
+            var (_, current, currentTarget) = AlwaysOnTarget(policy, sessionMayExist: true);
             if (current.Revision != config.Revision || currentTarget != target || !sessions.Connected(target, sessionId))
                 throw new InvalidOperationException("Liaison ou session modifiée pendant la connexion.");
         }
@@ -63,7 +73,7 @@ internal sealed partial class ManagedWintunExecutor : IAlwaysOnNativeEngine
         await gate.WaitAsync(stop).ConfigureAwait(false);
         try
         {
-            var (_, _, target) = AlwaysOnTarget(policy);
+            var (_, _, target) = AlwaysOnTarget(policy, sessionId is not null);
             PruneSessions();
             if (sessionId is null)
                 return alwaysOnOwned.Count == 0 && !Reservations.Any(item => item.Target.AdapterId == target.AdapterId || item.Target.ProfileId == target.ProfileId)

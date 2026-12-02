@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
 using System.Windows.Threading;
 using Kermaria.L3Active.Client;
 using Kermaria.ServiceProtocol;
@@ -21,6 +22,7 @@ internal static class UiContractTests
     [STAThread]
     static int Main(string[] args)
     {
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var window = new ActiveWindow { Title = "LAB_ONLY — Kermaria connection UI — NO VPN" };
         int checks = 0;
@@ -41,6 +43,18 @@ internal static class UiContractTests
             Set(window, "ethernetAdapters", new[] { adapter }); Set(window, "selectedEthernetAdapter", adapter.InterfaceGuid);
             Get<TextBlock>(window, "subtitle").Text = "LAB_ONLY — DONNÉES FICTIVES — AUCUN APPEL VPN";
             Set(window, "busy", false); Invoke(window, "Render"); window.UpdateLayout();
+            Check(Controls<ComboBox>(window).Count() == 1);
+            Check(!Controls<TextBlock>(window).Any(text => text.Text == profile.Server));
+            Check(Controls<Button>(window).Single(button => AutomationProperties.GetAutomationId(button) == "SimpleToggle").IsEnabled);
+            var locked = info with { PresentationPolicy = new(false, profile.Id, false, false) };
+            Set(window, "info", locked); Set(window, "currentState", "Connected");
+            Set(window, "connectedAt", DateTimeOffset.UtcNow.AddSeconds(-120)); Invoke(window, "Render");
+            Check(Controls<Button>(window).Single(button => AutomationProperties.GetAutomationId(button) == "SimpleToggle").IsEnabled == false);
+            Check(Controls<Button>(window).Single(button => AutomationProperties.GetAutomationId(button) == "OpenAdvanced").Visibility == Visibility.Collapsed);
+            Check(Get<TextBlock>(window, "simpleDuration").Text.StartsWith("00:02:"));
+            Set(window, "info", info); Set(window, "currentState", "Idle");
+            var advanced = Controls<Button>(window).Single(button => AutomationProperties.GetAutomationId(button) == "OpenAdvanced");
+            Invoke(window, "Render"); advanced.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(Controls<ComboBox>(window).Count() == 3); // Connection, mode, adapter.
             Check(Controls<ComboBox>(window).First().SelectedItem is ConnectionChoice);
             Check(Controls<Button>(window).Single(button => Equals(button.Content, "Connecter")).IsEnabled);
@@ -88,7 +102,7 @@ internal static class UiContractTests
                 catch (Exception error) { promptFailure = error; }
                 finally { if (prompt is not null) prompt.DialogResult = false; }
             }));
-            ((Task)Invoke(window, "Command", "Connect")!).GetAwaiter().GetResult();
+            ((Task)window.GetType().GetMethod("Command", Private)!.Invoke(window, ["Connect", null])!).GetAwaiter().GetResult();
             if (promptFailure is not null) throw promptFailure;
             Check(!Get<bool>(window, "busy"));
             Check(Get<string>(window, "currentState") == "Idle");
@@ -111,7 +125,7 @@ internal static class UiContractTests
             Invoke(window, "Render");
             Check(!Controls<Button>(window).Single(button => Equals(button.Content, "Connecter")).IsEnabled);
             Check(Controls<TextBlock>(window).Any(text => text.Text.StartsWith("Aucune connexion VPN disponible.")));
-            Console.WriteLine($"PASS : {checks} native WPF checks; grouped connection, DHCP L2, destination in prompt, refresh frozen, cancel, empty installation. Fixtures only, zero VPN calls.");
+            Console.WriteLine($"PASS : {checks} native WPF checks; simple/advanced, machine restrictions, duration, DHCP L2, destination in prompt, refresh frozen, cancel and empty installation. Fixtures only, zero VPN calls.");
             Set(window, "busy", true);
             CommercialImportUiTests.Run(window);
             DirectEthernetUiTests.Run(window);

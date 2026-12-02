@@ -5,7 +5,7 @@ namespace Kermaria.Agent;
 
 internal static class ClientInformation
 {
-    internal static object Read(ClientConnectionProfile[]? authorizedProfiles = null)
+    internal static object Read(ClientConnectionProfile[]? authorizedProfiles = null, ClientPresentationPolicy? presentationPolicy = null, string? detailedState = null)
     {
         L3ActiveProfile[] profiles=[];string enrollment="unconfigured";
         string? subject=null,issuer=null;DateTimeOffset? expires=null;
@@ -30,6 +30,8 @@ internal static class ClientInformation
             ProductVersion=Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]??"Indisponible",
             DeviceName=Environment.MachineName,EnrollmentState=enrollment,CertificateSubject=subject,CertificateIssuer=issuer,CertificateExpiresAt=expires,UpdaterState=updater,
             Profiles=authorizedProfiles ?? ClientConnectionProfiles.Load(),
+            PresentationPolicy=presentationPolicy ?? new ClientPresentationPolicy(),
+            DetailedState=detailedState,
             Protocols=Kermaria.ServiceProtocol.VpnProtocols.Catalog(),
             AuthenticationMethods=new[]{
                 new{Method="Certificate",Available=subject is not null && enrollment=="configured",Detail=subject is not null && enrollment=="configured"?"Identité du poste installée ; autorisation vérifiée par le serveur à la connexion.":"Aucune identité VPN active pour ce poste."},

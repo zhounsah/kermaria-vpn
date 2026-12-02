@@ -3,7 +3,7 @@ using Kermaria.ServiceProtocol;
 
 namespace Kermaria.Agent;
 
-internal sealed record ManagedLocalView(string State, ClientConnectionProfile[] Profiles, string? Transport = null);
+internal sealed record ManagedLocalView(string State, ClientConnectionProfile[] Profiles, string? Transport = null, DateTimeOffset? ConnectedAt = null);
 
 // Reuses Connect/ProfileId and Disconnect. The ID is the centrally assigned profile UUID,
 // never an access-profile name supplied by an unprivileged caller.
@@ -70,8 +70,12 @@ internal sealed partial class ManagedWintunExecutor
     private ManagedLocalView LocalView()
     {
         var profiles = ManagedLocalConnection.Profiles(journal.Read(), ClientConnectionProfiles.Load());
-        var observations = sessions.Observe().Concat(ethernet.ObserveSessions());
-        return new(ManagedLocalConnection.State(observations), profiles, sessions.Transport);
+        var observations = sessions.Observe().Concat(ethernet.ObserveSessions()).ToArray();
+        var state = ManagedLocalConnection.State(observations);
+        var connected = observations.Where(item => item.Phase == ManagedSessionPhase.Connected).ToArray();
+        var connectedAt = state == "Connected" && connected.Length == 1
+            ? sessions.ConnectedAt(connected[0].Id) ?? ethernet.ConnectedAt(connected[0].Id) : null;
+        return new(state, profiles, sessions.Transport, connectedAt);
     }
 
     internal async Task<string> LocalCommandAsync(string operation, string? profileId, string? protocol, CancellationToken stop)
@@ -111,8 +115,14 @@ internal sealed partial class ManagedWintunExecutor
     // cancels user intent; a manual disconnect cannot be undone by this loop.
     private async Task RestoreLocalConnectionsAsync(MachineJournalState state, CancellationToken stop)
     {
+        string? forcedProfile;
+        try { forcedProfile = ActiveConnectionPolicy.Load().EffectivePresentationPolicy.ForcedProfileId; }
+        catch (Exception error) when (ActiveConnectionPolicy.IsUnavailable(error))
+        { audit("policy_unavailable"); return; }
         foreach (var (id, intent) in localIntents.ToArray())
         {
+            if (forcedProfile is not null && forcedProfile != id.ToString("D"))
+            { localIntents.Remove(id); continue; }
             var configuration = state.EffectiveApplied();
             if (configuration is null || configuration.Revision != intent.Revision ||
                 state.Desired?.Revision != intent.Revision || !configuration.Permissions.UseVpn ||

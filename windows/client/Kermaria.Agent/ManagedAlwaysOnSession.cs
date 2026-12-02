@@ -20,7 +20,7 @@ internal sealed class ManagedAlwaysOnSession : IDisposable
 
     internal bool Matches(SessionTarget target, Guid id) => Session.SessionId == id && Session.Target == target;
 
-    internal void CheckAssignment(MachineJournalState state)
+    internal void CheckAssignment(MachineJournalState state, string? forcedProfileId = null)
     {
         var desired = state.Desired;
         // Local selections are valid for their applied revision only. A newly
@@ -29,7 +29,8 @@ internal sealed class ManagedAlwaysOnSession : IDisposable
             desired = state.EffectiveApplied();
         var target = Session.Target;
         var current = desired?.Profiles.SingleOrDefault(item => item.Id == target.ProfileId);
-        if (desired?.AlwaysOnProfileId != target.ProfileId || current is null ||
+        if (forcedProfileId is not null && !string.Equals(forcedProfileId, target.ProfileId.ToString("D"), StringComparison.OrdinalIgnoreCase) ||
+            desired?.AlwaysOnProfileId != target.ProfileId || current is null ||
             !AdapterReconciliation.SameConnection(profile, current) ||
             !desired.Adapters.Any(adapter => adapter.Id == target.AdapterId && adapter.Generation == target.AdapterGeneration && adapter.Kind == current.Kind))
             Cancel();
@@ -73,6 +74,11 @@ internal sealed partial class ManagedWintunExecutor
         Volatile.Write(ref managedAlwaysOn, boot);
         try
         {
+            ActiveConnectionPolicy runtime;
+            try { runtime = ActiveConnectionPolicy.Load(); }
+            catch (Exception error) when (ActiveConnectionPolicy.IsUnavailable(error))
+            { throw new ClientPolicyUnavailableException(error); }
+            AlwaysOnNativeBinding.RequireForcedProfile(runtime.EffectivePresentationPolicy.ForcedProfileId, target.ProfileId);
             // Cover a configuration received after RestoreAsync took its snapshot
             // but before the ownership was visible to the channel callback.
             var current = journal.Read();
@@ -94,7 +100,9 @@ internal sealed partial class ManagedWintunExecutor
     private async Task ReconcileManagedAlwaysOnAsync(MachineJournalState state, CancellationToken stop)
     {
         if (managedAlwaysOn is not { } boot) return;
-        boot.CheckAssignment(state);
+        try { boot.CheckAssignment(state, ActiveConnectionPolicy.Load().EffectivePresentationPolicy.ForcedProfileId); }
+        catch (Exception error) when (ActiveConnectionPolicy.IsUnavailable(error))
+        { audit("policy_unavailable"); return; }
         if (!boot.Token.IsCancellationRequested) PruneSessions();
         if (boot.Token.IsCancellationRequested && OwnsManagedAlwaysOnReservation(boot))
         {
