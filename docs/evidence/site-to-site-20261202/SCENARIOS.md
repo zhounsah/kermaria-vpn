@@ -41,11 +41,11 @@ Les observations du banc 1.0.54 sont documentées dans [SUIVI.md](SUIVI.md) et d
 | A13 | Refuser une activation non autorisée | PARTIAL | MSI 1.0.54 : 409 `tunnel_not_authorized`, aucun processus site-à-site ; candidat N/R |
 | A14 | Refuser les opérations sans session ou droits requis | NOT RUN | N/R |
 | Q01 | Installer le candidat signé sur Windows vierge | NOT RUN | N/R ; 1.0.54 historique installé |
-| Q02 | Mettre à niveau depuis 1.0.54 | PASS | 1.0.56 LAB build 02 : MSI signé, code 0, version 1.0.56 et deux services `Running` ; API relit brouillon, PSK présente, publication/checkpoint 2 et absence de reprise manuelle. Révision effectivement chargée par le moteur non observée ; preuve distincte requise pour Q06 |
+| Q02 | Mettre à niveau depuis 1.0.54 | PASS | 1.0.56 LAB build 02 : MSI signé, code 0, version 1.0.56 et deux services `Running` ; API relit brouillon, PSK présente, publication/checkpoint 2 et absence de reprise manuelle. Une lecture ultérieure observe le moteur en révision 1 : application de 2 non établie, traitée séparément en Q06 |
 | Q03 | Désinstaller et vérifier les ressources du candidat | NOT RUN | N/R |
 | Q04 | Restaurer après échec de mise à niveau | NOT RUN | N/R |
 | Q05 | Redémarrer et vérifier l'état des tunnels | NOT RUN | N/R |
-| Q06 | Restaurer la configuration et vérifier le moteur | NOT RUN | N/R |
+| Q06 | Restaurer la configuration et vérifier le moteur | PARTIAL | Publication/checkpoint 2 conservés après mise à niveau, mais API observe moteur en révision 1 et `applicationState=error` ; restauration non établie |
 | Q07 | Conserver le trafic à travers un renouvellement de SA | NOT RUN | N/R |
 | Q08 | Reprendre après interruption du service ou du réseau | NOT RUN | N/R |
 | Q09 | Refuser un paquet ou une configuration falsifiés | NOT RUN | N/R |
