@@ -6,22 +6,23 @@ import sys
 import xml.etree.ElementTree as ET
 
 HOST = "KVP-P0-CLIENT"
-CONDITION = f'ComputerName = "{HOST}"'
+CONDITION = f'Installed OR ComputerName = "{HOST}"'
 NEEDLE = '<Property Id="CandidateShippingState" Value="NO_GO" />'
 MARKER = '<Property Id="KERMARIA_LAB_ONLY" Value="1" />'
 MESSAGE = "Installation reservee au client de qualification SSL."
 
 
 def transform(source: str) -> str:
-    if source.count(NEEDLE) != 1 or "KERMARIA_LAB_ONLY" in source or CONDITION in source:
+    if source.count(NEEDLE) != 1 or "KERMARIA_LAB_ONLY" in source or HOST in source:
         raise ValueError("Unrecognized or already modified WiX source")
-    launch = f'<Launch Condition="ComputerName = &quot;{HOST}&quot;" Message="{MESSAGE}" />'
+    launch = f'<Launch Condition="Installed OR ComputerName = &quot;{HOST}&quot;" Message="{MESSAGE}" />'
     return source.replace(NEEDLE, NEEDLE + MARKER + launch)
 
 
 def validate_tables(values: dict[str, str], conditions: list[str], version: str) -> None:
     if (values.get("KERMARIA_LAB_ONLY") != "1" or values.get("CandidateShippingState") != "NO_GO"
-            or values.get("ProductVersion") != version or conditions.count(CONDITION) != 1):
+            or values.get("ProductVersion") != version or conditions.count(CONDITION) != 1
+            or any("computername" in condition.casefold() and condition != CONDITION for condition in conditions)):
         raise ValueError("LAB MSI property, host launch condition or version mismatch")
 
 
@@ -32,22 +33,24 @@ def validate_generated_wxs(text: str) -> None:
                and node.get("Id") == "KERMARIA_LAB_ONLY" and node.get("Value") == "1"]
     launches = [node for node in nodes if node.tag.rsplit("}", 1)[-1] == "Launch"
                 and node.get("Condition") == CONDITION]
-    if len(markers) != 1 or len(launches) != 1:
+    conflicting = [node for node in nodes if node.tag.rsplit("}", 1)[-1] == "Launch"
+                   and "computername" in (node.get("Condition") or "").casefold() and node.get("Condition") != CONDITION]
+    if len(markers) != 1 or len(launches) != 1 or conflicting:
         raise ValueError("LAB WiX marker or host launch condition missing")
 
 
-def fixture_allows(condition: str, machine: str) -> bool:
+def fixture_allows(condition: str, machine: str, installed: bool) -> bool:
     # This is deliberately a small fixture for the one permitted expression,
     # not an implementation of the MSI condition language.
     if condition != CONDITION:
         raise ValueError("Unexpected condition")
-    return machine == HOST
+    return installed or machine == HOST
 
 
 def self_test() -> None:
     values = {"KERMARIA_LAB_ONLY": "1", "CandidateShippingState": "NO_GO", "ProductVersion": "1.0.17"}
     generated = transform('<Wix><Package>' + NEEDLE + '</Package></Wix>')
-    if generated.count(MARKER) != 1 or generated.count(f'ComputerName = &quot;{HOST}&quot;') != 1:
+    if generated.count(MARKER) != 1 or generated.count(f'Installed OR ComputerName = &quot;{HOST}&quot;') != 1:
         raise AssertionError("Generated LAB condition absent")
     validate_generated_wxs(generated)
     for source in ("", NEEDLE + NEEDLE, NEEDLE + MARKER, NEEDLE + CONDITION):
@@ -57,9 +60,10 @@ def self_test() -> None:
             continue
         raise AssertionError("Unexpected or already LAB-marked WiX accepted")
     validate_tables(values, [CONDITION], "1.0.17")
-    if not fixture_allows(CONDITION, HOST) or fixture_allows(CONDITION, "OTHER-CLIENT"):
+    if (not fixture_allows(CONDITION, HOST, False) or fixture_allows(CONDITION, "OTHER-CLIENT", False)
+            or not fixture_allows(CONDITION, HOST, True) or not fixture_allows(CONDITION, "OTHER-CLIENT", True)):
         raise AssertionError("Fixture host decision failed")
-    for conditions in ([], [CONDITION, CONDITION], [CONDITION + " OR 1"]):
+    for conditions in ([], [CONDITION, CONDITION], [CONDITION + " OR 1"], [CONDITION, f'ComputerName = "{HOST}"']):
         try:
             validate_tables(values, conditions, "1.0.17")
         except ValueError:
