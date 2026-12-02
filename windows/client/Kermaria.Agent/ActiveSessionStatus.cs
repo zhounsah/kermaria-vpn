@@ -15,14 +15,25 @@ internal sealed class ActiveSessionStatus(string profileId, string protocol, str
     private DateTimeOffset updated = DateTimeOffset.UtcNow;
     private string? reason;
 
-    internal void Observe(VpnSessionObservation value)
+    // Direct connections learn their organization only from a successful admission.
+    internal void BindDirectOrganization(string value)
     {
-        if (value.ProfileId != profileId || value.Protocol != protocol || value.Organization != organization || value.Hub != hub ||
-            !VpnProtocols.TransportMatches(protocol, value.Transport) || value.InterfaceIndex == 0 ||
-            !Guid.TryParse(value.InterfaceId, out var id) || id == Guid.Empty || !IPAddress.TryParse(value.LocalAddress, out _))
-            throw new AuthenticationException("Observation non liée à la demande VPN");
+        if (string.IsNullOrWhiteSpace(value)) throw new AuthenticationException("Organisation de session absente");
         lock (gate)
         {
+            if (reason is not null || organization != "") throw new InvalidOperationException("Organisation de session déjà fixée");
+            organization = value;
+        }
+    }
+
+    internal void Observe(VpnSessionObservation value)
+    {
+        lock (gate)
+        {
+            if (value.ProfileId != profileId || value.Protocol != protocol || value.Organization != organization || value.Hub != hub ||
+                !VpnProtocols.TransportMatches(protocol, value.Transport) || value.InterfaceIndex == 0 ||
+                !Guid.TryParse(value.InterfaceId, out var id) || id == Guid.Empty || !IPAddress.TryParse(value.LocalAddress, out _))
+                throw new AuthenticationException("Observation non liée à la demande VPN");
             if (reason is not null) throw new InvalidOperationException("Observation après fermeture de session");
             observation = Copy(value); updated = DateTimeOffset.UtcNow;
         }
@@ -35,7 +46,10 @@ internal sealed class ActiveSessionStatus(string profileId, string protocol, str
             reason = error switch
             {
                 AggregateException => "cleanup_unconfirmed",
-                AuthenticationException or UnauthorizedAccessException => "authorization_denied_or_revoked",
+                // AuthenticationException also covers TLS chain and protocol
+                // failures. It does not prove that the account was revoked.
+                AuthenticationException => "authentication_or_security_failure",
+                UnauthorizedAccessException => "access_denied",
                 InvalidDataException => "configuration_or_evidence_invalid",
                 OperationCanceledException when cancelled => "cancelled",
                 null when cancelled => "cancelled",

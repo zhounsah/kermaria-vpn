@@ -46,10 +46,8 @@ internal sealed class L3ControllerLab
                             string detail = error is System.ComponentModel.Win32Exception win32
                                 ? $"{error.GetType().Name}:win32={win32.NativeErrorCode}"
                                 : $"{error.GetType().Name}:hresult=0x{error.HResult:X8}";
-                            // Le message est consigné quel que soit le type : sans lui, un
-                            // échec de transport ne nomme pas sa cause et la session se
-                            // présente seulement comme « Faulted ».
-                            detail += ":" + new string(error.Message.Where(c => !char.IsControl(c)).Take(160).ToArray());
+                            // Exception messages may contain credentials, endpoints or other
+                            // untrusted input. Keep only the type and numeric error code.
                             audit("session_error:" + detail);
                         }
                         finally

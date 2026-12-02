@@ -170,7 +170,9 @@ internal static class L3ActiveSession
             var endpoints = ActiveTlsSelection.ProfileEndpoints(p);
             var physical = ActiveHttpProxy.Parse(p.HttpProxy);
             var target = physical?.Endpoint ?? new IPEndPoint(Ip(endpoints[0].Address), endpoints[0].Port);
-            var binding = p.AutomaticTransportBinding ? ActiveTransportBinding.Resolve(p, target.Address, target.Port) : Ip(p.TransportLocalIp);
+            var binding = p.AutomaticTransportBinding ?
+                (directoryCredential is not null ? PasswordReconnectIntent.ResolvePhysical(() => ActiveTransportBinding.Resolve(p, target.Address, target.Port)) :
+                    ActiveTransportBinding.Resolve(p, target.Address, target.Port)) : Ip(p.TransportLocalIp);
             using var issuer = ProfileTrustRoot.Load(p);
             using var certificate = string.IsNullOrEmpty(p.ClientSha256) ? null : LabServiceCertificates.Find(StoreName.My, Hex(p.ClientSha256, 32), true);
             if (certificate is not null && !certificate.HasPrivateKey) throw new AuthenticationException("Clé client absente");
@@ -186,7 +188,11 @@ internal static class L3ActiveSession
         var rip = Ip(firstTarget.Address);
         var proxy = ActiveHttpProxy.ForProfile(p.HttpProxy, local, peer);
         var physicalEndpoint = proxy?.Endpoint ?? new IPEndPoint(rip, firstTarget.Port);
-        var lip=p.AutomaticTransportBinding?ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, physicalEndpoint.Address, physicalEndpoint.Port):Ip(p.TransportLocalIp);
+        var lip = p.AutomaticTransportBinding
+            ? (directoryCredential is not null
+                ? PasswordReconnectIntent.ResolvePhysical(() => ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, physicalEndpoint.Address, physicalEndpoint.Port))
+                : ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, physicalEndpoint.Address, physicalEndpoint.Port))
+            : Ip(p.TransportLocalIp);
         if (IPAddress.Any.Equals(lip) || IPAddress.Any.Equals(rip) || IPAddress.IsLoopback(lip) || IPAddress.IsLoopback(rip) || p.TransportRemotePort == 0 || p.Port == 0 || p.Vlan is < 1 or > 4094 || p.Revision == 0 || !L3ActiveProfiles.ValidId(p.Organization) || !L3ActiveProfiles.ValidId(p.Hub) || string.IsNullOrWhiteSpace(p.ServerName) || string.IsNullOrWhiteSpace(p.AdapterName) || p.AdapterName.Length > 127 || p.AdapterName.Any(char.IsControl)) throw new InvalidDataException("Configuration invalide");
         byte[] mac = Hex(p.LocalMac, 6); var codec = new IpOverEthernetAdapter(mac, Hex(p.PeerMac, 6), local, peer);
         using X509Certificate2 root = ProfileTrustRoot.Load(p);
@@ -213,7 +219,9 @@ internal static class L3ActiveSession
         async Task<IActiveTransport> ConnectPath(ActiveTlsPath path, Uri? wss, CancellationToken cancellation)
         {
             var physical = path.Physical;
-            var binding = p.AutomaticTransportBinding ? ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, physical.Address, physical.Port) : lip;
+            var binding = p.AutomaticTransportBinding ? (directoryCredential is not null ?
+                PasswordReconnectIntent.ResolvePhysical(() => ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, physical.Address, physical.Port)) :
+                ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, physical.Address, physical.Port)) : lip;
             IActiveTransport result = wss is null
                 ? await TlsTransportActive.ConnectAsync(new IPEndPoint(binding, 0), path.Target, p.ServerName, root, client, p.Organization, p.Hub, freshRevocation, cancellation, labAuthorization, path.Proxy, path.EffectiveServerPin(p), directoryCredential, layer, p.Authentication == "CommercialCertificate", path.AdditionalServerCertificateSha256)
                 : await WssDataTransport.ConnectViaAsync(wss, new IPEndPoint(binding, 0), path.Target, path.Proxy,

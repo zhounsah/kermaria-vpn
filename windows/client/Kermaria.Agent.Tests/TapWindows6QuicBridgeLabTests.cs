@@ -89,6 +89,24 @@ internal static class TapWindows6QuicBridgeLabTests
         stop.Cancel();
         await Deny<OperationCanceledException>(run);
         Check(tap.CanRead, "Borrowed TAP device was closed");
+        // Once OFF has cancelled the bridge, later frames must not be sent over
+        // the session. A future DHCP cleanup must not reopen this security gate.
+        await tap.Input.Writer.WriteAsync(tx, timeout.Token);
+        Check(!quic.Output.Reader.TryRead(out _), "TAP frame forwarded after session cancellation");
+
+        // A transport failure must terminate both frame pumps before any later
+        // restoration work can begin; the device itself stays owned by caller.
+        using var dropTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        var dropTap = new VirtualTap();
+        var dropTransport = new VirtualQuic(binding);
+        var dropRun = TapWindows6QuicBridgeLab.RunBoundAsync(binding, dropTap, mac,
+            dropTransport, () => true, dropTimeout.Token);
+        await dropTap.Input.Writer.WriteAsync(tx, dropTimeout.Token);
+        Check((await dropTransport.Output.Reader.ReadAsync(dropTimeout.Token)).SequenceEqual(tx), "Transport fixture did not start");
+        dropTransport.Input.Writer.TryComplete(new IOException("fixture transport loss"));
+        await Deny<System.Threading.Channels.ChannelClosedException>(dropRun);
+        await dropTap.Input.Writer.WriteAsync(tx, dropTimeout.Token);
+        Check(dropTap.CanRead && !dropTransport.Output.Reader.TryRead(out _), "TAP frame forwarded after transport failure");
 
         await Deny<AuthenticationException>(TapWindows6QuicBridgeLab.RunBoundAsync(
             binding, new VirtualTap(), mac, new VirtualQuic(binding with { Hub = "other" }),

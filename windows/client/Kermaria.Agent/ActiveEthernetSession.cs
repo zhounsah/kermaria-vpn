@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
 
@@ -12,8 +13,23 @@ internal static class ActiveEthernetSession
     {
         public QuicAdmissionV3Lab Admission => transport.Admission;
         public FrameBridgeBinding Binding { get; } = binding with { Session = Convert.ToHexString(transport.Admission.SessionId.Span) };
-        public ValueTask<byte[]?> ReadAsync(CancellationToken token) => transport.ReadAsync(token);
-        public ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken token) => transport.WriteAsync(frame, token);
+        public async ValueTask<byte[]?> ReadAsync(CancellationToken token)
+        {
+            try { return await transport.ReadAsync(token) ?? throw new PasswordReconnectTransportClosedException(); }
+            catch (EndOfStreamException error) { throw new PasswordReconnectTransportClosedException(error); }
+            catch (IOException error) when (error.InnerException is SocketException socket && PasswordReconnectIntent.SocketFailure(socket))
+            { throw new PasswordReconnectTransportClosedException(error); }
+            catch (SocketException error) when (PasswordReconnectIntent.SocketFailure(error))
+            { throw new PasswordReconnectTransportClosedException(error); }
+        }
+        public async ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken token)
+        {
+            try { await transport.WriteAsync(frame, token); }
+            catch (IOException error) when (error.InnerException is SocketException socket && PasswordReconnectIntent.SocketFailure(socket))
+            { throw new PasswordReconnectTransportClosedException(error); }
+            catch (SocketException error) when (PasswordReconnectIntent.SocketFailure(error))
+            { throw new PasswordReconnectTransportClosedException(error); }
+        }
         public ValueTask DisposeAsync() => transport.DisposeAsync();
         internal Task Revalidate(CandidateVpnRevocation? fresh, CancellationToken stop) => L3ActiveSession.RevalidateTransportAsync(transport, fresh, stop);
         internal string Kind => transport.Kind;
@@ -33,7 +49,8 @@ internal static class ActiveEthernetSession
             await ActiveTlsSelection.ConnectViaAsync(endpoints, proxy, async (path, token) =>
             {
                 var source = p.AutomaticTransportBinding
-                    ? ActiveTransportBinding.Resolve(p, path.Physical.Address, path.Physical.Port)
+                    ? (credentials is not null ? PasswordReconnectIntent.ResolvePhysical(() => ActiveTransportBinding.Resolve(p, path.Physical.Address, path.Physical.Port)) :
+                        ActiveTransportBinding.Resolve(p, path.Physical.Address, path.Physical.Port))
                     : local;
                 var selected = await TlsTransportActive.ConnectAsync(new IPEndPoint(source, 0), path.Target, p.ServerName,
                     root, client, p.Organization, p.Hub, fresh, token, labAuthorization, path.Proxy,
@@ -50,7 +67,7 @@ internal static class ActiveEthernetSession
                 cancellation.ThrowIfCancellationRequested();
                 labAuthorization?.CheckTime(DateTimeOffset.UtcNow);
                 if (p.AutomaticTransportBinding && !ActiveTransportBinding.IsAssigned(physicalBinding, p.AdapterName))
-                    throw new IOException("Réseau physique modifié");
+                    throw new PasswordReconnectPhysicalLossObservedException();
                 _ = transport.Admission.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl);
                 await transport.Revalidate(fresh, cancellation);
                 if (L3ActiveSession.RequirePolicyService) await InstalledPolicy.Require(p, cancellation);
@@ -71,7 +88,8 @@ internal static class ActiveEthernetSession
         }
         if (tap is not null)
         {
-            await RunTapAsync(p.Hub, p, tap.Binding, Connect, Watch, ready, transportStatus, stop);
+            await RunTapAsync(p.Hub, p, tap.Binding, Connect, Watch, ready, transportStatus,
+                () => p.AutomaticTransportBinding && !ActiveTransportBinding.IsAssigned(physicalBinding, p.AdapterName), stop);
             return;
         }
 
@@ -142,15 +160,19 @@ internal static class ActiveEthernetSession
 
     private static async Task RunTapAsync(string hub, L3ActiveProfile? profile, TapWindows6Binding tap,
         Func<CancellationToken, Task<IActiveTransport>> connect, Func<BoundTransport, CancellationToken, Task> watchTransport,
-        Action<bool> ready, Action<string?>? transportStatus, CancellationToken stop)
+        Action<bool> ready, Action<string?>? transportStatus, Func<bool> physicalUnavailable, CancellationToken stop)
     {
         if (profile is not null && !string.Equals(tap.MacHex, profile.LocalMac, StringComparison.OrdinalIgnoreCase))
             throw new AuthenticationException("MAC de l’adaptateur TAP différente du profil autorisé");
         // Reserve the selected TAP handle before dialing. Keep media down
         // until the TLS peer confirms the signed access binding.
-        await using var device = TapWindows6NativeDevice.OpenApproved(tap);
-        await using var connected = await connect(stop);
-        await RunTapFramesAsync(hub, profile, tap, device, connected, watchTransport, ready, transportStatus, stop);
+        var device = TapWindows6NativeDevice.OpenApproved(tap);
+        IActiveTransport? connected = null;
+        await PasswordReconnectEthernetLifetime.RunAsync(async () =>
+        {
+            connected = await connect(stop);
+            await RunTapFramesAsync(hub, profile, tap, device, connected, watchTransport, ready, transportStatus, stop);
+        }, () => connected is null ? ValueTask.CompletedTask : connected.DisposeAsync(), device.DisposeAsync, physicalUnavailable, stop);
     }
 
     private static async Task RunTapFramesAsync(string hub, L3ActiveProfile? profile, TapWindows6Binding tap,
@@ -175,6 +197,7 @@ internal static class ActiveEthernetSession
         }
         Task watch = watchTransport(transport, lifetime.Token);
         Task? frames = null;
+        var failures = new FrameBridgeFailures();
         try
         {
             _ = Authorized();
@@ -187,17 +210,15 @@ internal static class ActiveEthernetSession
             ready(true);
             await await Task.WhenAny(frames, watch);
         }
+        catch (Exception error) { failures.Add(error); }
         finally
         {
-            lifetime.Cancel();
-            try { device.SetMediaConnected(false); }
-            finally
-            {
-                try { ready(false); } finally { transportStatus?.Invoke(null); }
-                if (frames is not null)
-                    try { await frames; } catch { }
-                try { await watch; } catch { }
-            }
+            try { lifetime.Cancel(); } catch (Exception error) { failures.Add(error); }
+            try { device.SetMediaConnected(false); } catch (Exception error) { failures.Add(error); }
+            try { ready(false); } catch (Exception error) { failures.Add(error); }
+            try { transportStatus?.Invoke(null); } catch (Exception error) { failures.Add(error); }
+            await failures.DrainAsync(frames is null ? [watch] : [frames, watch]);
         }
+        failures.ThrowIfAny();
     }
 }

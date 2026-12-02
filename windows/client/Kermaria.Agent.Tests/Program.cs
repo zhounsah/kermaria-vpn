@@ -1,5 +1,10 @@
 using System.Net;
 using Kermaria.Agent;
+if (args.Contains("--direct-session-status"))
+{
+    await DirectSessionStatusTests.RunAsync();
+    return;
+}
 if (args.Contains("--client-machine-policy"))
 {
     ClientMachinePolicyTests.Run();

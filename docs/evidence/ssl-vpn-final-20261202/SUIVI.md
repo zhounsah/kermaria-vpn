@@ -20,7 +20,7 @@ Le 2 décembre 2026, lecture Hyper-V sur SRV-01 : les trois VM SSL-P0 SERVER, CL
 |---|---|---|
 | L2 Password | PARTIAL | La [recette précédente](../ssl-vpn-p0-msi-transaction-20261202/RECETTE.md) montre trafic et révocation sur 1.0.54/1.0.16 ; ON graphique complet, reconnexion et restitution complète restent à prouver. |
 | OFF et restitution | FAIL | La recette précédente relève DHCP, DNS et route TAP après OFF. Analyse et correctif en cours ; aucune correction native encore vérifiée. |
-| Reconnexion automatique après coupure | FAIL | Coupure privée de 20 s ; `Faulted` après rétablissement, sans transport à 49 s ; voir relevés ci-dessus. |
+| Reconnexion automatique après coupure | FAIL | Coupure privée de 20 s ; `Faulted` après rétablissement, sans transport à 49 s. Un correctif Password sur profil et les refus concurrents passent sur fixtures ; il n'est pas encore installé ni vérifié en natif. Le parcours Ethernet direct n'est pas couvert. |
 | Veille, Always On, GPO/MDM LAB | NOT RUN | Recette native à exécuter. |
 | L3 Wintun, MTU, performance, stabilité | NOT RUN | Recette native à exécuter. |
 | AD, certificats, RADIUS, ACL, VLAN, isolation | NOT RUN | Recette et refus natifs à établir pour chaque mode. |
@@ -35,3 +35,7 @@ Le tableau SRV-09 a reçu la seule phrase SSL décrivant l'essai manuel et l'aut
 Après la publication IPsec coordonnée, un second créneau SSL a modifié uniquement la phrase « reste à faire » SSL pour mentionner l'échec de reconnexion sur 49 secondes. La base IPsec `55575481E4F97C977868B495C345BD2314D36F44899FF810C89509E772649908` est conservée dans `Tableau-avancement-Kermaria-VPN.html.before-ssl-20261202-1716.bak`. Le tableau servi depuis RDC-07 retourne HTTP 200 et SHA-256 `E5476A1D6171576C5BF202D991E5CC2A61008A81F3853C7ABD80FD6965E48EEF`. Le créneau a été rendu à LEAD-IPSEC.
 
 Packaging serveur : `server/production-edition/msi/Build-Msi.ps1` exige la branche `main` alors que la mission impose le worktree SSL et réserve l'intégration finale au superviseur. Arbitrage du superviseur : conserver cette garde ; préparer et vérifier les composants et leur provenance dans chaque worktree ; construire le MSI serveur consolidé sur `main` seulement après les deux rapports et leur intégration. La garde n'a pas été contournée. La version client 1.0.17 reste réservée, sans build à ce stade.
+
+La garde commune `shared/packaging/SourceState.ps1` impose aussi `main` au build de release du client et au bundle serveur. Les MSI de release sont donc différés ; les compilations et tests de composants sur cette branche restent possibles. Aucune signature de nouveau candidat n'est revendiquée.
+
+Prévol des dépendances de build : les archives locales des SDK Wintun et WireGuardNT contiennent les DLL et licences dont les SHA-256 correspondent aux constantes du script client ; leurs signatures Authenticode fournisseur sont `Valid` au relevé du 2 décembre. Ce contrôle d'intégrité ne constitue ni une vérification des droits de redistribution ni un build du produit.

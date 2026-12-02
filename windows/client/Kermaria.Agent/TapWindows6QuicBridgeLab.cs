@@ -86,7 +86,7 @@ internal static class TapWindows6QuicBridgeLab
             (approvedMac.Span[0] & 1) != 0 || approvedMac.Span.ToArray().All(x => x == 0))
             throw new AuthenticationException("Bound Ethernet session is invalid.");
         if (!authorization()) throw new AuthenticationException("Missing session authorization.");
-        await using var tap = new TapEndpoint(binding, approvedTapStream, approvedMac.ToArray(), authorization);
+        var tap = new TapEndpoint(binding, approvedTapStream, approvedMac.ToArray(), authorization);
         var remote = new QuicGate(admittedTransport, binding, authorization);
         // A revoked/expired session must stop even with no Ethernet traffic.
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -101,13 +101,16 @@ internal static class TapWindows6QuicBridgeLab
         }
         Task bridge = FrameBridgeLab.RunAsync(binding, tap, remote, lifetime.Token);
         Task watch = WatchAuthorizationAsync();
+        var failures = new FrameBridgeFailures();
         try { await await Task.WhenAny(bridge, watch).ConfigureAwait(false); }
+        catch (Exception error) { failures.Add(error); }
         finally
         {
-            lifetime.Cancel();
-            try { await Task.WhenAll(bridge, watch).ConfigureAwait(false); }
-            catch { /* First observed failure propagates; both tasks are drained. */ }
+            try { lifetime.Cancel(); } catch (Exception error) { failures.Add(error); }
+            await failures.DrainAsync(bridge, watch).ConfigureAwait(false);
+            try { await tap.DisposeAsync().ConfigureAwait(false); } catch (Exception error) { failures.Add(error); }
         }
+        failures.ThrowIfAny();
     }
 
     internal static async Task RunAsync(LabServiceSettings settings, TapWindows6Binding approved,
