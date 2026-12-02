@@ -25,6 +25,8 @@ Le 2 décembre 2026, lecture Hyper-V sur SRV-01 : les trois VM SSL-P0 SERVER, CL
 | Secure Boot, HVCI, falsification et anti-rejeu | NOT RUN | Vérifications propres au candidat final à produire. |
 | Coexistence IPsec | NOT RUN | Banc indépendant en préparation ; intégration et recette communes sous responsabilité du superviseur. |
 
-Coordination : le chantier SSL réserve les trois VM et deux commutateurs SSL-P0. Le chantier IPsec prévoit des noms distincts. Aucune modification du tableau SRV-09 sans coordination ; aucun déploiement de production.
+Coordination : le chantier SSL réserve les trois VM et deux commutateurs SSL-P0. Le chantier IPsec utilise un banc distinct. Aucun déploiement de production.
+
+Le tableau SRV-09 a reçu la seule phrase SSL décrivant l'essai manuel et l'automatisation encore ouverte, après réservation du créneau auprès de LEAD-IPSEC. Le montage effectif est `/opt/kermaria-vpn-progress/docs`, et la version précédente a été conservée dans ce dossier sous `Tableau-avancement-Kermaria-VPN.html.before-ssl-20261202-1705.bak`. La comparaison confirme qu'aucun autre octet n'a changé. Depuis RDC-07, HTTP 200 et SHA-256 `AF77DB8BE69C4C77FC577EAE2022796A8FF31B44B2EBE89B7F6F420F819115B7`. La requête sur `127.0.0.1:18088` depuis l'hôte a été refusée ; elle ne constitue pas un contrôle positif. Créneau rendu au chantier IPsec après communication des empreintes.
 
 Packaging serveur : `server/production-edition/msi/Build-Msi.ps1` exige la branche `main` alors que la mission impose le worktree SSL et réserve l'intégration finale au superviseur. La construction du MSI serveur 1.0.55 est bloquée par cette garde jusqu'à arbitrage du processus commun ; elle n'a pas été contournée. La version client 1.0.17 reste réservée, sans build à ce stade.
