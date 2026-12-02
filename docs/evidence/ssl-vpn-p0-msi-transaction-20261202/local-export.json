@@ -1,0 +1,34 @@
+[
+  {
+    "step": "Hub",
+    "computer": "KVP-P0-SERVER",
+    "organization": "ssl-p0-org",
+    "hub": "ssl-p0-hub",
+    "revision": 1,
+    "confirmed": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+  },
+  {
+    "step": "Password",
+    "computer": "KVP-P0-SERVER",
+    "hub": "ssl-p0-hub",
+    "enabled": true,
+    "mode": "l2",
+    "accountRevision": "1",
+    "configuredVlan": 61,
+    "applicationState": "applied",
+    "applicationReason": "engine_rights_match",
+    "observedPolicyRevision": "2",
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+  },
+  {
+    "step": "L2Profile",
+    "computer": "KVP-P0-SERVER",
+    "profileFile": "C:\\Kermaria-P0-Staging\\ssl-p0-l2.json",
+    "profileSha256": "F198F3EC4C0DE9401D2CE5A39B97FE7D6DD8B43752343A5407FE09FD2661E7D0",
+    "mode": "l2",
+    "observedRevision": "2",
+    "observedPolicy": "46aff1a3b8a087e29c726f5e220a350424a342e3ffcdc1d74dee1264f6d77688",
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+  }
+]

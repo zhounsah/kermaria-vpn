@@ -1,0 +1,34 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T17:00:13.3565493+01:00",
+  "version": "1.0.16",
+  "action": "Connect",
+  "operationResult": "accepted",
+  "profileHash": "D19FEB4ECDB703B2AC06B5CFF95BB239A6CC79CC56BA8BB6142E2855B06925E1",
+  "state": "Faulted",
+  "result": "accepted",
+  "credentialVariant": "Rotated",
+  "transport": null,
+  "started": null,
+  "windowServiceState": "Faulted",
+  "session": {
+    "State": "Faulted",
+    "DisconnectReason": "engine_failure",
+    "Observation": null
+  },
+  "adapterStatus": "Disconnected",
+  "ipv4": [
+    {
+      "IPAddress": "198.51.100.100",
+      "PrefixLength": 24,
+      "PrefixOrigin": {
+        "value": 3,
+        "Value": "Dhcp"
+      }
+    }
+  ],
+  "dns": [
+    "198.51.100.2"
+  ],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

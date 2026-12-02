@@ -1,0 +1,9 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T16:56:16.0247396+01:00",
+  "tcp443": true,
+  "directPeer": false,
+  "tap": "Disconnected",
+  "transportSource": "192.0.2.2",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

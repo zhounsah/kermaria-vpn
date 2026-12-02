@@ -1,0 +1,12 @@
+[
+  {
+    "uri": "http://kermaria-srv-09.home.bzh:18088/",
+    "http": "200",
+    "sha256": "D653C41C2369868FF3C9CDFD4619742EB3678D548F52A270854D3B994F09B755"
+  },
+  {
+    "uri": "http://kermaria-srv-09.home.bzh:18088/context/PROJECT_STATE.md",
+    "http": "200",
+    "sha256": "1A4720AFC6D58D513D592C9D75926211B271D3D92F1914C38B356DF9830056D3"
+  }
+]

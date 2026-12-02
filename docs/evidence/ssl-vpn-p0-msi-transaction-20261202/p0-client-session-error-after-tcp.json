@@ -1,0 +1,23 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T16:05:43.0506744+01:00",
+  "events": [
+    {
+      "utc": "2026-12-02T15:03:58.3227745Z",
+      "operation": "session",
+      "code": "session_failed"
+    },
+    {
+      "utc": "2026-12-02T15:03:58.3220739Z",
+      "operation": "session",
+      "code": "session_error:AuthenticationException:hresult=0x80131501",
+      "description": "Admission refusée ou indéterminée"
+    },
+    {
+      "utc": "2026-12-02T15:03:51.5283557Z",
+      "operation": "Connect",
+      "code": "accepted"
+    }
+  ],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

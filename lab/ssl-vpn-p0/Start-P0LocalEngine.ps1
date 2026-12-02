@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$EvidenceDirectory,
-    [ValidateSet('Engine','Password','Publish')][string]$Action = 'Engine'
+    [ValidateSet('Engine','Password','Publish','Export')][string]$Action = 'Engine'
 )
 $ErrorActionPreference = 'Stop'
 $root = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'KermariaQualification-SSL-P0'
@@ -77,7 +77,7 @@ $result = & (Join-Path $PSScriptRoot 'Invoke-P0Guest.ps1') -Role Server -Evidenc
         $configuration = Invoke-Console Get '/api/v1/configuration'
         $org = 'ssl-p0-org'
         $hub = 'ssl-p0-hub'
-        if (@($configuration.organizations).Count -eq 0 -and @($configuration.hubs).Count -eq 0) {
+        if ($request.action -ne 'Export' -and @($configuration.organizations).Count -eq 0 -and @($configuration.hubs).Count -eq 0) {
             $expected = $configuration.revision
             $configuration.PSObject.Properties.Remove('dataConfigured')
             $configuration.organizations = @(@{id=$org; name='SSL P0 qualification'})
@@ -92,10 +92,10 @@ $result = & (Join-Path $PSScriptRoot 'Invoke-P0Guest.ps1') -Role Server -Evidenc
         Write-Output ([pscustomobject]@{step='Hub'; computer=$env:COMPUTERNAME; organization=$org; hub=$hub
             revision=$configuration.revision; confirmed=$true})
 
-        if ($request.action -in @('Password','Publish')) {
+        if ($request.action -in @('Password','Publish','Export')) {
             $networkPath = "/api/v1/policy-authoring/local-network/$org/$hub"
             $network = Invoke-Console Get $networkPath
-            if ($null -eq $network.vlanId) {
+            if ($request.action -ne 'Export' -and $null -eq $network.vlanId) {
                 $network = Invoke-Console Put $networkPath @{
                     expectedRevision = [string]$network.revision; vlanId = 61; defaultGroupId = $null
                     applyNewAccounts = $false; createSegment = $true
@@ -104,7 +104,7 @@ $result = & (Join-Path $PSScriptRoot 'Invoke-P0Guest.ps1') -Role Server -Evidenc
             if ($network.vlanId -ne 61 -or -not $network.createSegment) { throw 'Réseau du compte de recette divergent.' }
             $accountsPath = "/api/v1/local-hub-accounts/$org/$hub"
             $known = Invoke-Console Get $accountsPath
-            if (@($known.accounts).Count -eq 0 -and @($known.groups).Count -eq 0) {
+            if ($request.action -ne 'Export' -and @($known.accounts).Count -eq 0 -and @($known.groups).Count -eq 0) {
                 $input = @{
                     username = $request.account.UserName; enabled = $true; groupIds = @()
                     allowModes = @('l2'); denyModes = @()
@@ -131,6 +131,7 @@ $result = & (Join-Path $PSScriptRoot 'Invoke-P0Guest.ps1') -Role Server -Evidenc
                 throw 'Moteur de recette arrêté.'
             }
             if ($application.state -ne 'applied') {
+                if ($request.action -eq 'Export') { throw "L’export exige des droits déjà observés dans le moteur." }
                 if ((Invoke-Console Get '/api/v1/engine-setup/policy/recovery').manualReviewRequired) {
                     throw 'Revue manuelle de la transition requise.'
                 }
@@ -164,7 +165,10 @@ $result = & (Join-Path $PSScriptRoot 'Invoke-P0Guest.ps1') -Role Server -Evidenc
                 throw 'Droits du compte Password non confirmés par le moteur.'
             }
             $root = 'C:\ProgramData\KermariaSSL-P0-PKI\p0-root.der'
-            $profile = Invoke-Console Post "/api/v1/hubs/$org/$hub/users/p0user/profile" @{
+            $subjectId = [string]$known.accounts[0].subjectId
+            if ([string]::IsNullOrWhiteSpace($subjectId)) { throw 'Identifiant de sujet Password absent.' }
+            $subjectId = [Uri]::EscapeDataString($subjectId)
+            $profile = Invoke-Console Post "/api/v1/hubs/$org/$hub/users/$subjectId/profile" @{
                 mode='l2'; serverAddress='192.0.2.1'; serverName='vpn.ssl-p0.test'; adapterName='OpenVPN TAP-Windows6'
                 rootCertificateDerBase64=[Convert]::ToBase64String([IO.File]::ReadAllBytes($root))
                 revocationListUrl='http://192.0.2.1:8085/p0.crl'
@@ -174,7 +178,9 @@ $result = & (Join-Path $PSScriptRoot 'Invoke-P0Guest.ps1') -Role Server -Evidenc
                 $profile.Profiles[0].Authentication -cne 'DirectoryPassword' -or -not $profile.Profiles[0].EthernetDhcp) {
                 throw 'Profil exporté différent du profil SSL P0 L2.'
             }
-            $destination = 'C:\Kermaria-P0-Staging\ssl-p0-l2.json'
+            $revision = [string]$application.policyRevision
+            if ($revision -notmatch '^[1-9][0-9]{0,8}$') { throw 'Révision moteur invalide.' }
+            $destination = "C:\Kermaria-P0-Staging\ssl-p0-l2-r$revision.json"
             [IO.File]::WriteAllText($destination, ($profile | ConvertTo-Json -Depth 20), [Text.UTF8Encoding]::new($false))
             Write-Output ([pscustomobject]@{step='L2Profile'; computer=$env:COMPUTERNAME; profileFile=$destination
                 profileSha256=(Get-FileHash -LiteralPath $destination).Hash; mode='l2'

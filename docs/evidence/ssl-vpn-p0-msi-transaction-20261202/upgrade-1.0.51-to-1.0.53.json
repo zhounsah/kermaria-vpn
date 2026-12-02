@@ -1,0 +1,31 @@
+{
+  "utc": "2026-12-02T14:17:23.2430748Z",
+  "computer": "KVP-MSI-FRESH",
+  "previousVersion": "1.0.51",
+  "msiSha256": "549536D7951867620F7016F4105D89AC699BA24B49951B5FC879520662FE2127",
+  "signature": "Valid",
+  "exitCode": 0,
+  "products": [
+    {
+      "DisplayName": "Kermaria VPN Server",
+      "DisplayVersion": "1.0.53"
+    }
+  ],
+  "services": [
+    {
+      "Name": "KermariaVpnServerManagement",
+      "State": "Stopped",
+      "Start": "Automatic"
+    }
+  ],
+  "fileVersion": "1.0.53+281be30710c8d42528e290ad31850d063a40ac25",
+  "apiSha256": "01D76044668E4A08A302F36631F4C0B150ED67788EA5322428EB47223F5DFD82",
+  "productDataPresent": false,
+  "receiptPresent": false,
+  "secureBoot": true,
+  "tpm": true,
+  "hvci": false,
+  "logPath": "C:\\Kermaria-FRESH-Staging\\upgrade-1.0.51-to-1.0.53.log",
+  "logSha256": "40AA882A13E63A7BB000FA4DC18717AFABF0278A360639B5E8B98BAF6BE3E0B3",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

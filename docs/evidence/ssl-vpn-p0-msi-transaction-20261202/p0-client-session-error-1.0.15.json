@@ -1,0 +1,23 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T16:29:11.5582789+01:00",
+  "events": [
+    {
+      "utc": "2026-12-02T15:28:02.2830811Z",
+      "operation": "session",
+      "code": "session_failed"
+    },
+    {
+      "utc": "2026-12-02T15:28:02.2825055Z",
+      "operation": "session",
+      "code": "session_error:AuthenticationException:hresult=0x80131501",
+      "description": "Délai de réponse à l’admission dépassé"
+    },
+    {
+      "utc": "2026-12-02T15:27:51.5772596Z",
+      "operation": "Connect",
+      "code": "accepted"
+    }
+  ],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

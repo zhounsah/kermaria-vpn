@@ -1,0 +1,31 @@
+{
+  "utc": "2026-12-02T15:22:33.1229737+01:00",
+  "owner": "bc4d7279b2ac41d5a887286a7a500eb2",
+  "outcome": "applied",
+  "engine": "Running",
+  "management": "Running",
+  "files": [
+    "engine.candidate.json",
+    "engine.previous.json",
+    "host.previous.json",
+    "ownership.previous.json",
+    "pending.json",
+    "resolved.json",
+    "review.json"
+  ],
+  "intent": {
+    "schema": "kermaria-policy-transition-intent-v1",
+    "wasRunning": false,
+    "startWhenStopped": false,
+    "policyRevision": 2,
+    "policySha256": "46aff1a3b8a087e29c726f5e220a350424a342e3ffcdc1d74dee1264f6d77688"
+  },
+  "resolution": {
+    "phase": "configuration-written",
+    "engineVerified": false,
+    "policyRevision": 2,
+    "policySha256": "46aff1a3b8a087e29c726f5e220a350424a342e3ffcdc1d74dee1264f6d77688"
+  },
+  "events": [],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

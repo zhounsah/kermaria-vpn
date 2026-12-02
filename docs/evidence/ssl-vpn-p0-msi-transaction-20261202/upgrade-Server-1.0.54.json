@@ -1,0 +1,38 @@
+{
+  "computer": "KVP-P0-SERVER",
+  "utc": "2026-12-02T16:24:06.2295507+01:00",
+  "previous": "1.0.53",
+  "installed": [
+    "1.0.54"
+  ],
+  "exitCode": 0,
+  "package": "1D2B774034F3442A724ABA9650EC52AD27093E2F6B1E24BD15AAF1FFF300844C",
+  "signature": "Valid",
+  "services": [
+    {
+      "Name": "KermariaVpnServerEngine",
+      "State": "Running"
+    },
+    {
+      "Name": "KermariaVpnServerManagement",
+      "State": "Running"
+    }
+  ],
+  "receiptBefore": "4696C624AE9B2614E5EC3F31AEE3C590525E49AB6731EF03D34FEFADECB59C1D",
+  "receiptAfter": "4696C624AE9B2614E5EC3F31AEE3C590525E49AB6731EF03D34FEFADECB59C1D",
+  "archivedOriginal": "F5148B3A423AE331169BA473A21B985AB357A841463DDD0F26D1C2761BAF059A",
+  "diagnostics": [
+    {
+      "operation": "7903a3e7-aef3-45f0-a64a-30d139b9f18b",
+      "action": "commit-engine-binding",
+      "code": "ok"
+    },
+    {
+      "operation": "7903a3e7-aef3-45f0-a64a-30d139b9f18b",
+      "action": "rebind-engine",
+      "code": "ok"
+    }
+  ],
+  "logHash": "3154507054CFAAE5E78EAB02B89ABAFAF2B2DA9E3C98779F0BED609DB0D6C489",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

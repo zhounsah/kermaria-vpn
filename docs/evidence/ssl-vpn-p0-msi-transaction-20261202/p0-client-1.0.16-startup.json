@@ -1,0 +1,157 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T16:39:43.3682656+01:00",
+  "services": [
+    {
+      "Name": "KermariaVpnClientService",
+      "State": "Running",
+      "StartName": "LocalSystem",
+      "ProcessId": 1080
+    },
+    {
+      "Name": "KermariaVpnClientPolicy",
+      "State": "Running",
+      "StartName": "LocalSystem",
+      "ProcessId": 9024
+    },
+    {
+      "Name": "KermariaVpnClientTrayManager",
+      "State": "Running",
+      "StartName": "LocalSystem",
+      "ProcessId": 7700
+    },
+    {
+      "Name": "KermariaVpnClientTunnel",
+      "State": "Running",
+      "StartName": "LocalSystem",
+      "ProcessId": 7208
+    },
+    {
+      "Name": "KermariaVpnClientUpdater",
+      "State": "Stopped",
+      "StartName": "LocalSystem",
+      "ProcessId": 0
+    }
+  ],
+  "tap": "Up",
+  "events": [
+    {
+      "utc": "2026-12-02T15:38:46.8635383Z",
+      "event": "l3_control",
+      "op": "SessionStatus",
+      "code": "accepted"
+    },
+    {
+      "utc": "2026-12-02T15:38:41.3931892Z",
+      "event": "l3_control",
+      "op": "transport",
+      "code": "tls_tcp"
+    },
+    {
+      "utc": "2026-12-02T15:38:40.6405968Z",
+      "event": "l3_control",
+      "op": "SessionStatus",
+      "code": "accepted"
+    },
+    {
+      "utc": "2026-12-02T15:38:38.0520212Z",
+      "event": "l3_control",
+      "op": "SessionStatus",
+      "code": "accepted"
+    },
+    {
+      "utc": "2026-12-02T15:38:34.4965988Z",
+      "event": "l3_control",
+      "op": "SessionStatus",
+      "code": "accepted"
+    },
+    {
+      "utc": "2026-12-02T15:38:31.7373523Z",
+      "event": "l3_control",
+      "op": "SessionStatus",
+      "code": "accepted"
+    },
+    {
+      "utc": "2026-12-02T15:38:30.8574981Z",
+      "event": "l3_control",
+      "op": "Connect",
+      "code": "accepted"
+    },
+    {
+      "utc": "2026-12-02T15:37:41.0832848Z",
+      "event": "service_start",
+      "code": "starting"
+    },
+    {
+      "utc": "2026-12-02T15:37:04.185338Z",
+      "event": "service_stop",
+      "code": "stopped"
+    },
+    {
+      "utc": "2026-12-02T15:31:59.5687378Z",
+      "event": "l3_control",
+      "op": "SessionStatus",
+      "code": "accepted"
+    },
+    {
+      "utc": "2026-12-02T15:31:58.945807Z",
+      "event": "l3_control",
+      "op": "Disconnect",
+      "code": "accepted"
+    },
+    {
+      "utc": "2026-12-02T15:28:05.4105493Z",
+      "event": "l3_control",
+      "op": "SessionStatus",
+      "code": "accepted"
+    },
+    {
+      "utc": "2026-12-02T15:28:02.2830811Z",
+      "event": "l3_control",
+      "op": "session",
+      "code": "session_failed"
+    },
+    {
+      "utc": "2026-12-02T15:28:02.2825055Z",
+      "event": "l3_control",
+      "op": "session",
+      "code": "session_error:AuthenticationException:hresult=0x80131501",
+      "description": "Délai de réponse à l’admission dépassé"
+    },
+    {
+      "utc": "2026-12-02T15:28:01.3297454Z",
+      "event": "l3_control",
+      "op": "SessionStatus",
+      "code": "accepted"
+    },
+    {
+      "utc": "2026-12-02T15:27:56.6622908Z",
+      "event": "l3_control",
+      "op": "SessionStatus",
+      "code": "accepted"
+    },
+    {
+      "utc": "2026-12-02T15:27:52.4667367Z",
+      "event": "l3_control",
+      "op": "SessionStatus",
+      "code": "accepted"
+    },
+    {
+      "utc": "2026-12-02T15:27:51.5772596Z",
+      "event": "l3_control",
+      "op": "Connect",
+      "code": "accepted"
+    },
+    {
+      "utc": "2026-12-02T15:26:55.6909299Z",
+      "event": "service_start",
+      "code": "starting"
+    },
+    {
+      "utc": "2026-12-02T15:26:04.1817319Z",
+      "event": "service_stop",
+      "code": "stopped"
+    }
+  ],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

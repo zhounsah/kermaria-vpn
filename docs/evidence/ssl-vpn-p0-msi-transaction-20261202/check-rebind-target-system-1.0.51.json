@@ -1,0 +1,10 @@
+{
+  "computer": "KVP-P0-SERVER",
+  "candidate": "transition-374f204a50124bd3a4f84906cf0c0c2b",
+  "exitCode": 0,
+  "diagnostic": [
+    "commercial listener configuration and signed policy identity verified; no listener started"
+  ],
+  "aclFailures": [],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

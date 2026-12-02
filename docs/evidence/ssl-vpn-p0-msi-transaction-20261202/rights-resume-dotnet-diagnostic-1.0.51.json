@@ -1,0 +1,19 @@
+{
+  "computer": "KVP-P0-SERVER",
+  "utc": "2026-12-02T14:46:49.5536028+01:00",
+  "managementPid": 4204,
+  "exceptions": [
+    {
+      "count": 16,
+      "type": "System.IO.FileNotFoundException",
+      "diagnostic": "message_non_exporte"
+    },
+    {
+      "count": 8,
+      "type": "System.Collections.Generic.KeyNotFoundException",
+      "diagnostic": "message_non_exporte"
+    }
+  ],
+  "rawTraceRemainsInProtectedGuestStaging": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

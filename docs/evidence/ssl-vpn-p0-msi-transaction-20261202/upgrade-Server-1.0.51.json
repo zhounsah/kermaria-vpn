@@ -1,0 +1,31 @@
+{
+  "computer": "KVP-P0-SERVER",
+  "msiSha256": "35A09A00B2FE4A35C53B682AF7D02B1A57BD355573FDE38F8D09134DB72891A8",
+  "signature": "Valid",
+  "exitCode": 0,
+  "installedVersion": [
+    "1.0.51"
+  ],
+  "receiptRevision": 2,
+  "receiptPolicySha256": "46aff1a3b8a087e29c726f5e220a350424a342e3ffcdc1d74dee1264f6d77688",
+  "receiptBeforeSha256": "F5148B3A423AE331169BA473A21B985AB357A841463DDD0F26D1C2761BAF059A",
+  "receiptAfterSha256": "F5148B3A423AE331169BA473A21B985AB357A841463DDD0F26D1C2761BAF059A",
+  "receiptStillBound": true,
+  "receiptOutcome": null,
+  "managementService": "Running",
+  "engineService": "Running",
+  "archivedReceiptSha256": "F5148B3A423AE331169BA473A21B985AB357A841463DDD0F26D1C2761BAF059A",
+  "diagnostics": [
+    {
+      "operation": "8a447ac9-34ad-4537-9425-147b14ced1d3",
+      "action": "commit-engine-binding",
+      "code": "ok"
+    },
+    {
+      "operation": "8a447ac9-34ad-4537-9425-147b14ced1d3",
+      "action": "rebind-engine",
+      "code": "ok"
+    }
+  ],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

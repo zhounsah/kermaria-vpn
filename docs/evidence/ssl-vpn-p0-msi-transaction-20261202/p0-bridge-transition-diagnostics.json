@@ -1,0 +1,59 @@
+{
+  "utc": "2026-12-02T15:34:54.2668844+01:00",
+  "owner": "bc4d7279b2ac41d5a887286a7a500eb2",
+  "engine": "Running",
+  "management": "Running",
+  "receipt": {
+    "revision": 3,
+    "outcome": null,
+    "policySha256": "df359c81662c29257183c3bb2cfe49ae00def438df83f3e293519b2e17c9004b",
+    "startWhenStopped": false
+  },
+  "events": [
+    {
+      "utc": "2026-12-02T14:30:23.5485734Z",
+      "code": "IOException, PlanPlacement > Throw > ThrowForNonSuccess > HandleNonSuccessAndDebuggerNotification > GetResult > ResolveIndexedPublication > Throw > ThrowForNonSuccess"
+    }
+  ],
+  "attempts": [
+    {
+      "name": "transition-f1d207844f9546db82964887f4e01956",
+      "files": [
+        "engine.candidate.json"
+      ]
+    },
+    {
+      "name": "transition-f56714300e7f4574a43a7ba9bcb7c3a2",
+      "files": [
+        "engine.candidate.json"
+      ]
+    },
+    {
+      "name": "transition-bc4d7279b2ac41d5a887286a7a500eb2",
+      "files": [
+        "engine.candidate.json",
+        "engine.previous.json",
+        "host.previous.json",
+        "ownership.previous.json",
+        "pending.json",
+        "resolved.json",
+        "review.json"
+      ]
+    },
+    {
+      "name": "transition-edbab9bb63724183b5b75e7c9c754c94",
+      "files": [
+        "engine-authentication-pipe.previous.json",
+        "engine.candidate.json",
+        "engine.previous.json",
+        "host.previous.json",
+        "ownership.previous.json",
+        "pending.json",
+        "resolved.json",
+        "rights-original.json",
+        "rights-rebind.json"
+      ]
+    }
+  ],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

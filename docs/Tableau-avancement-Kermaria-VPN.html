@@ -165,7 +165,7 @@
     <section class="snapshot" aria-labelledby="titre">
       <div class="intro">
         <div><h1 id="titre">Tableau d’avancement</h1><p>Priorité au SSL-VPN TLS 1.3/TCP de bout en bout et au client Windows.</p></div>
-        <div class="release"><strong>Serveur 1.0.49 · Client 1.0.14</strong><p>Installés sur le banc P0. Le rattachement du moteur a bloqué la mise à niveau vers la 1.0.50 signée.</p></div>
+        <div class="release"><strong>Serveur 1.0.54 · Client 1.0.16</strong><p>Paquets internes signés du banc SSL-VPN P0.</p></div>
       </div>
       <dl class="metrics">
         <div class="metric"><dt>Validé dans le périmètre</dt><dd>4</dd></div>
@@ -224,8 +224,8 @@
           <tr id="installation" data-domain="Livraison" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Installation neutre et assistant serveur</strong><small>Livraison · OPS-01 · UX-01</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Les MSI serveur 1.0.49 et client 1.0.14 se sont installés avec le code 0 sur Windows propres. L’assistant a initialisé l’administration locale. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Terminer la recette des transitions MSI et réseau sur le banc.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le MSI 1.0.53 a conservé le reçu original sur P0. La 1.0.54 a réussi le rattachement sans transaction ouverte sur le serveur provisionné ainsi que l’installation vierge sur un invité distinct. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier les interruptions, la falsification et le rollback du nouveau MSI.</td>
           </tr>
           <tr id="client-msi" data-domain="Livraison" data-status="disponible" role="row">
             <th scope="row" role="rowheader"><strong>MSI client 1.0.14</strong><small>Livraison · Recette interne · 2 déc. 2026</small></th>
@@ -278,8 +278,8 @@
           <tr id="password" data-domain="Identité et sécurité" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Password local</strong><small>Identité et sécurité · AUTH-01 à AUTH-03 · priorité P0</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le hub P0, le compte Password et le VLAN 61 sont enregistrés. La publication vise la révision 2 et le moteur 1.0.49 observe la révision 1. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Traiter le reçu de garde locale conservé après le refus MSI 1603, puis relire les droits moteur et vérifier l’admission et la révocation.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Révision 2 chargée et reçu clôturé. La rotation du mot de passe a coupé la session. Le moteur 1.0.54 a appliqué la révocation signée R4, également observée après redémarrage Windows. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier la reprise automatique Password après une interruption réseau.</td>
           </tr>
           <tr id="ad" data-domain="Identité et sécurité" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Active Directory, comptes et groupes</strong><small>Identité et sécurité · AUTH-04 · pilote du 23 nov. 2026</small></th>
@@ -317,16 +317,16 @@
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Authentification admin, contrôle de portée et traces d’administration présents. L’API site-à-site refuse hors session sur SRV‑25. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Mesurer le verrouillage effectif, vérifier les rôles et contrôler l’absence de secrets dans les journaux.</td>
           </tr>
-          <tr id="tls" data-domain="Réseau et transport" data-status="bloque" role="row">
+          <tr id="tls" data-domain="Réseau et transport" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>SSL‑VPN TLS 1.3 sur TCP</strong><small>Réseau et transport · Transport prioritaire · G1</small></th>
-            <td role="cell"><span class="badge bloque">Bloqué</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le moteur démarre et son écoute TCP 443 sur le réseau de transport privé est confirmée. L’accès PowerShell Direct aux trois invités et la séparation des deux segments sont vérifiés. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Rétablir la transition des droits locaux puis mesurer le trafic L2 et L3, la révocation, la reconnexion et la restauration réseau.</td>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Trafic L2 Password observé sur TCP 443 entre le client 1.0.16 et le serveur 1.0.54 du banc privé. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier le L3, la reconnexion automatique et la restauration des paramètres du TAP.</td>
           </tr>
           <tr id="l2" data-domain="Réseau et transport" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Ethernet L2, TAP-Windows6 et pont physique</strong><small>Réseau et transport · NET-01 · NET-02 · NET-04</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Commutateur, pont et pilote client sont prévus dans le parcours. Le pilote AD L2 a reçu un bail DHCP en environnement ciblé. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Pont Npcap Access VLAN 61 ouvert sur P0. DHCP et DNS observés sur TAP-Windows6, ICMP dans les deux sens et TCP vers le pair. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Capturer trames des deux côtés du pont avec le pilote officiel et vérifier ARP, IPv6, diffusion, multicast et isolation.</td>
           </tr>
           <tr id="vlan" data-domain="Réseau et transport" data-status="disponible" role="row">
@@ -398,7 +398,7 @@
           <tr id="windows-client" data-domain="Client Windows" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Modes simple, avancé et administré</strong><small>Client Windows · UX-02 · MAN-01</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Mode simple par défaut, ON/OFF et mode avancé. Tests WPF et contrôles de politique du service sur données de recette. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Sur Windows 11, import du profil et invite d’authentification depuis ON. Sur le tunnel P0, état Connecté, durée, OFF et notifications observés. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Valider un client installé en compte standard, la distribution GPO/MDM et le démarrage avant ouverture de session.</td>
           </tr>
           <tr id="alwayson" data-domain="Client Windows" data-status="partiel" role="row">
@@ -450,7 +450,7 @@
     <details class="references">
       <summary>Sources et lecture des états</summary>
       <div class="notes">
-        <p>Photographie documentaire de <b>main</b> après création du banc P0 et correctif serveur <code>9aa3a685</code>. Les nombres comptent les chantiers du tableau. Une validation couvre la version et l’environnement cités sur la ligne. Les preuves historiques sont indiquées comme telles. La décision de mise en production et la recette complète V1 restent ouvertes.</p>
+        <p>Photographie documentaire de <b>main</b> après les correctifs du serveur <code>ff8cfacc</code> et du client <code>9891957e</code>. Les nombres comptent les chantiers du tableau. Une validation couvre la version et l’environnement cités sur la ligne. Les preuves historiques sont indiquées comme telles. La décision de mise en production et la recette complète V1 restent ouvertes.</p>
         <p><b>À qualifier</b> signale une capacité ou un paquet disponible dont la recette cible reste à faire. <b>Partiel</b> signale une preuve limitée. <b>Bloqué</b> indique un prérequis non levé. Le compteur « Partiel ou en cours » inclut les blocages.</p>
         <ul><li><a href="context/PROJECT_STATE.md">État du projet</a></li><li><a href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></li><li><a href="context/NATIVE_GATEWAY_REPLACEMENT.md">Dossier IPsec Windows</a></li><li><a href="PLAN_AVANCEMENT_KERMARIA_VPN.md">Plan d’avancement G0–G8</a></li><li><a href="SUIVI_MISSION_V1.md">Suivi de la mission V1</a></li><li><a href="context/DECISIONS.md">Registre des décisions</a></li><li><a href="PLAN_ADAPTATEURS_GERES.md">Plan des adaptateurs gérés</a></li><li><a href="PERIMETRE_L2_ET_REPRISE_20261118.md">Périmètre L2</a></li><li><a href="context/ACCEPTANCE_TESTS.md">Critères de recette</a></li><li><a href="context/REQUIREMENTS.md">Exigences du produit</a></li></ul>
       </div>

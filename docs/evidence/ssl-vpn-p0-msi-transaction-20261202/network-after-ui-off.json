@@ -1,0 +1,20 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T16:47:23.8583499+01:00",
+  "adapter": "Disconnected",
+  "dns": [
+    "198.51.100.2"
+  ],
+  "ipv4": [
+    {
+      "IPAddress": "198.51.100.100",
+      "PrefixLength": 24
+    }
+  ],
+  "vpnLanRoutes": 1,
+  "defaultRoutes": 0,
+  "privateTransport": "192.0.2.2",
+  "tcp443": true,
+  "directPeer": false,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

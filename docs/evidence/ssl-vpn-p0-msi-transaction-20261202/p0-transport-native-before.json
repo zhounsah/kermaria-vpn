@@ -1,0 +1,12 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T15:56:08.1927001+01:00",
+  "address": "192.0.2.1",
+  "port": 443,
+  "tcp": false,
+  "icmp": true,
+  "source": "192.0.2.2",
+  "interface": "Ethernet",
+  "neighbor": "Reachable",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

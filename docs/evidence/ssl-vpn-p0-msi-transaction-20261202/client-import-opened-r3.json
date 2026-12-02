@@ -1,0 +1,7 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "file": "C:\\Kermaria-P0-Staging\\ssl-p0-l2-r3.json",
+  "sha256": "DE24190A0E162B8897020C7A73C9F0814FE2F839D2FC6B246E303E10182E0D44",
+  "scheduledTask": "KVP-SSL-P0-ClientImport",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

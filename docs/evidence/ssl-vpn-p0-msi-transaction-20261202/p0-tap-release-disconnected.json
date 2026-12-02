@@ -1,0 +1,20 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T16:58:34.0530101+01:00",
+  "operated": true,
+  "code": 0,
+  "message": {},
+  "before": [
+    {
+      "IPAddress": "198.51.100.100",
+      "Origin": "Dhcp"
+    }
+  ],
+  "after": [
+    {
+      "IPAddress": "198.51.100.100",
+      "Origin": "Dhcp"
+    }
+  ],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

@@ -1,0 +1,18 @@
+{
+  "computer": "KVP-P0-SERVER",
+  "utc": "2026-12-02T14:31:37.3208376+01:00",
+  "version": "1.0.51",
+  "initial": {
+    "state": "pending",
+    "reason": "signed_rights_differ",
+    "policyRevision": "1",
+    "policySha256": "7959d6874049e8013383fa86bea6cfc262c00618009e69d5025c8e792527c8a8",
+    "observationState": "observed"
+  },
+  "afterManagementRestart": null,
+  "receiptBeforeManagementRestart": "F5148B3A423AE331169BA473A21B985AB357A841463DDD0F26D1C2761BAF059A",
+  "receiptAfterManagementRestart": "F5148B3A423AE331169BA473A21B985AB357A841463DDD0F26D1C2761BAF059A",
+  "receiptOutcome": null,
+  "engineState": "Running",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

@@ -1,0 +1,39 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T16:38:00.695999+01:00",
+  "previous": "1.0.15",
+  "installed": [
+    "1.0.16"
+  ],
+  "exitCode": 0,
+  "package": "07B0212D3E1E198C8046FDA37047FB17309910ECEC29A2FDAD9D091D6AE6FE64",
+  "signature": "Valid",
+  "services": [
+    {
+      "Name": "KermariaVpnClientPolicy",
+      "State": "Running"
+    },
+    {
+      "Name": "KermariaVpnClientService",
+      "State": "Running"
+    },
+    {
+      "Name": "KermariaVpnClientTrayManager",
+      "State": "Running"
+    },
+    {
+      "Name": "KermariaVpnClientTunnel",
+      "State": "Running"
+    },
+    {
+      "Name": "KermariaVpnClientUpdater",
+      "State": "Stopped"
+    }
+  ],
+  "receiptBefore": null,
+  "receiptAfter": null,
+  "archivedOriginal": null,
+  "diagnostics": [],
+  "logHash": "1B0B0B68A4ED841ABA5633D68C2213B28BD5A0EDBD7A188C902CA5FB7BFD4179",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

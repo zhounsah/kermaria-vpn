@@ -1,0 +1,22 @@
+{
+  "utc": "2026-12-02T14:58:12.4873153+01:00",
+  "engineState": "Stopped",
+  "receiptSha256": "F5148B3A423AE331169BA473A21B985AB357A841463DDD0F26D1C2761BAF059A",
+  "outcome": null,
+  "receiptWantsStart": false,
+  "owner": "5238dce4385e4135a3acca637e19d900",
+  "resolution": {
+    "phase": "configuration-written",
+    "engineVerified": false,
+    "policyRevision": 2,
+    "policySha256": "46aff1a3b8a087e29c726f5e220a350424a342e3ffcdc1d74dee1264f6d77688",
+    "at": "2026-12-02T14:38:33.945845+01:00"
+  },
+  "intent": {
+    "wasRunning": false,
+    "StartWhenStopped": false,
+    "policyRevision": 2,
+    "policySha256": "46aff1a3b8a087e29c726f5e220a350424a342e3ffcdc1d74dee1264f6d77688"
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

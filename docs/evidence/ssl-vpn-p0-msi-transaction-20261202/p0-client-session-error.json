@@ -1,0 +1,23 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T15:54:03.8836218+01:00",
+  "events": [
+    {
+      "utc": "2026-12-02T14:50:45.8118698Z",
+      "operation": "session",
+      "code": "session_failed"
+    },
+    {
+      "utc": "2026-12-02T14:50:45.8112299Z",
+      "operation": "session",
+      "code": "session_error:ActiveConnectivityException:hresult=0x80131620",
+      "description": "Délai TCP dépassé"
+    },
+    {
+      "utc": "2026-12-02T14:50:36.8923249Z",
+      "operation": "Connect",
+      "code": "accepted"
+    }
+  ],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

@@ -1,0 +1,12 @@
+{
+  "computer": "KERMARIA-SRV-01",
+  "vm": "KVP-SSL-P0-SERVER",
+  "adapter": "LAN",
+  "switch": "KVP-SSL-P0-LAN",
+  "switchType": "Private",
+  "before": "Off",
+  "after": "On",
+  "transport": "Off",
+  "utc": "2026-12-02T15:30:40.8911996+01:00",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

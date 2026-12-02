@@ -1,0 +1,19 @@
+{
+  "computer": "KVP-P0-SERVER",
+  "utc": "2026-12-02T15:52:07.5094594+01:00",
+  "engine": "Running",
+  "observations": [
+    {
+      "event": "bridge_open",
+      "category": null,
+      "organization": null,
+      "hub": null,
+      "port": null,
+      "reason": null,
+      "ts": null,
+      "at": null
+    }
+  ],
+  "capture": "Running",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

@@ -1,0 +1,11 @@
+{
+  "computer": "KVP-P0-SERVER",
+  "utc": "2026-12-02T15:57:27.7391134+01:00",
+  "rule": "KVP-SSL-P0-PRIVATE-TLS-443",
+  "local": "192.0.2.1",
+  "remote": "192.0.2.2",
+  "interface": "Ethernet 2",
+  "port": 443,
+  "binary": "kvp-server-production.exe",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

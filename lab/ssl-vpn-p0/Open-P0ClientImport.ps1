@@ -1,27 +1,32 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$EvidenceDirectory)
+param([Parameter(Mandatory)][string]$EvidenceDirectory,[switch]$UseExportEvidence)
 $ErrorActionPreference = 'Stop'
 $guest = Join-Path $PSScriptRoot 'Invoke-P0Guest.ps1'
-$publish = @(Get-Content -LiteralPath (Join-Path $EvidenceDirectory 'local-publish.json') -Raw | ConvertFrom-Json)
+$proofName = if ($UseExportEvidence) { 'local-export.json' } else { 'local-publish.json' }
+$publish = @(Get-Content -LiteralPath (Join-Path $EvidenceDirectory $proofName) -Raw | ConvertFrom-Json)
 $profile = @($publish | Where-Object step -CEQ 'L2Profile')
-if ($profile.Count -ne 1 -or $profile[0].profileFile -cne 'C:\Kermaria-P0-Staging\ssl-p0-l2.json' -or
-    $profile[0].profileSha256 -notmatch '^[A-F0-9]{64}$' -or -not $profile[0].observedRevision) {
+if ($profile.Count -ne 1 -or $profile[0].observedRevision -notmatch '^[1-9][0-9]{0,8}$' -or
+    $profile[0].profileFile -cne "C:\Kermaria-P0-Staging\ssl-p0-l2-r$($profile[0].observedRevision).json" -or
+    $profile[0].profileSha256 -notmatch '^[A-F0-9]{64}$') {
     throw 'Profil L2 exporté et application des droits non attestés.'
 }
-$public = & $guest -Role Server -EvidenceDirectory $EvidenceDirectory -ArgumentList $profile[0].profileSha256 -ScriptBlock {
-    param([string]$pin)
-    $path = 'C:\Kermaria-P0-Staging\ssl-p0-l2.json'
-    if ((Get-FileHash -LiteralPath $path).Hash -cne $pin -or (Get-Item -LiteralPath $path).Length -gt 65536) {
+$public = & $guest -Role Server -EvidenceDirectory $EvidenceDirectory -ArgumentList $profile[0] -ScriptBlock {
+    param($source)
+    if ($source.observedRevision -notmatch '^[1-9][0-9]{0,8}$') { throw 'Révision de profil inattendue.' }
+    $name = "ssl-p0-l2-r$($source.observedRevision).json"
+    $path = Join-Path 'C:\Kermaria-P0-Staging' $name
+    if ((Get-FileHash -LiteralPath $path).Hash -cne $source.profileSha256 -or (Get-Item -LiteralPath $path).Length -gt 65536) {
         throw 'Fichier de profil différent de la preuve.'
     }
     $bytes = [IO.File]::ReadAllBytes($path)
-    [pscustomobject]@{content=[Convert]::ToBase64String($bytes); sha256=$pin}
+    [pscustomobject]@{content=[Convert]::ToBase64String($bytes); sha256=$source.profileSha256; name=$name}
 }
 $result = & $guest -Role Client -EvidenceDirectory $EvidenceDirectory -ArgumentList $public -ScriptBlock {
     param($incoming)
     $ErrorActionPreference = 'Stop'
     $dir = 'C:\Kermaria-P0-Staging'
-    $file = Join-Path $dir 'ssl-p0-l2.json'
+    if ($incoming.name -notmatch '^ssl-p0-l2-r[1-9][0-9]{0,8}\.json$') { throw 'Nom de profil inattendu.' }
+    $file = Join-Path $dir $incoming.name
     if ((Get-Item -LiteralPath $dir).Attributes -band [IO.FileAttributes]::ReparsePoint -or
         -not (Get-Acl -LiteralPath $dir).AreAccessRulesProtected) { throw 'Répertoire de profil non protégé.' }
     if (-not (Test-Path -LiteralPath $file)) {

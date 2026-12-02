@@ -75,7 +75,7 @@ if ($Step -eq 'Publish') {
         ' --Crl:Route /p0.crl --Crl:Path "' + $crl + '" --Crl:IssuerCertificatePath "' + $root +
         '" --Crl:IssuerSha256 ' + $pin + ' --Crl:CheckpointPath "' + (Join-Path $base 'crl-checkpoint.json') + '" --Crl:RenewWarningHours 24'
     New-NetFirewallRule -Name 'KermariaSslP0Crl8085' -DisplayName 'Kermaria SSL P0 CRL' -Direction Inbound -Action Allow -Protocol TCP -LocalAddress '192.0.2.1' -LocalPort 8085 -RemoteAddress '192.0.2.0/24' -Profile Any | Out-Null
-    New-Service -Name $serviceName -BinaryPathName $binary -DisplayName 'Kermaria SSL P0 CRL' -StartupType Manual | Out-Null
+    New-Service -Name $serviceName -BinaryPathName $binary -DisplayName 'Kermaria SSL P0 CRL' -StartupType Automatic | Out-Null
     Start-Service -Name $serviceName
     (Get-Service -Name $serviceName).WaitForStatus('Running',[TimeSpan]::FromSeconds(30))
     [pscustomobject]@{step=$Step;service=(Get-Service $serviceName).Status.ToString();url=$crlUrl}

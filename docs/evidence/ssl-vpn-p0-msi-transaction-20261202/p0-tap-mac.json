@@ -1,0 +1,10 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "interface": "699625ba-fa19-4967-a855-582999631d22",
+  "driverSha256": "581DCAACE05D5C1AC9512457FF50565ACA5D904D2C209BD3FC369CA4D4A0D2B1",
+  "before": "00-FF-69-96-25-BA",
+  "after": "7E-8D-36-0D-FF-D7",
+  "expected": "7E8D360DFFD7",
+  "exact": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

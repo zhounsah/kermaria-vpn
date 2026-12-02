@@ -1,0 +1,10 @@
+{
+  "computer": "KVP-P0-SERVER",
+  "utc": "2026-12-02T17:03:43.9363547+01:00",
+  "before": "Stopped",
+  "startBefore": "Manual",
+  "listeningBefore": 0,
+  "after": "Running",
+  "startAfter": "Auto",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

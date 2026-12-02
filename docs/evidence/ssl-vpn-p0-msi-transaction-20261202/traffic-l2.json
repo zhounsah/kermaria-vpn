@@ -1,0 +1,34 @@
+{
+  "utc": "2026-12-02T16:42:26.1565974+01:00",
+  "adapter": {
+    "computer": "KVP-P0-CLIENT",
+    "address": "198.51.100.100",
+    "prefixLength": 24,
+    "dns": "198.51.100.2",
+    "mac": "7E8D360DFFD7",
+    "interfaceIndex": 6,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+  },
+  "peerToClient": {
+    "computer": "KVP-P0-PEER",
+    "source": "198.51.100.2",
+    "target": "198.51.100.100",
+    "dhcpClient": "7e-8d-36-0d-ff-d7",
+    "lease": "Active",
+    "pingExit": 0,
+    "pingReplies": 4,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+  },
+  "clientToPeer": {
+    "source": "198.51.100.100",
+    "target": "198.51.100.2",
+    "dnsAnswer": "198.51.100.2",
+    "dnsDefault": "198.51.100.2",
+    "pingExit": 0,
+    "pingReplies": 4,
+    "tcpPort": 53,
+    "tcp": true,
+    "tcpSource": "198.51.100.100",
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+  }
+}

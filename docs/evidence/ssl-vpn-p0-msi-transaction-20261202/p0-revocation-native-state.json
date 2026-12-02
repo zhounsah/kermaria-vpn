@@ -1,0 +1,140 @@
+{
+  "utc": "2026-12-02T16:54:41.6415815+01:00",
+  "owner": "4dbd20ef65894450881fbcebd4e61a3b",
+  "engine": "Running",
+  "management": "Running",
+  "listener": 1,
+  "receipt": {
+    "revision": 4,
+    "outcome": "applied",
+    "policySha256": "da04c8d7a592b0b1145c764c6b838e94e83cedbab0025da06390cfe11072d62f"
+  },
+  "resolution": {
+    "phase": "configuration-written",
+    "engineVerified": false,
+    "policyRevision": 4,
+    "policySha256": "da04c8d7a592b0b1145c764c6b838e94e83cedbab0025da06390cfe11072d62f"
+  },
+  "attempts": [
+    {
+      "name": "transition-4dbd20ef65894450881fbcebd4e61a3b",
+      "files": [
+        "engine.candidate.json",
+        "engine.previous.json",
+        "host.previous.json",
+        "ownership.previous.json",
+        "pending.json",
+        "resolved.json",
+        "review.json",
+        "start-attempted.json"
+      ]
+    },
+    {
+      "name": "transition-7903a3e7aef345f0a64a30d139b9f18b",
+      "files": [
+        "engine-authentication-pipe.previous.json",
+        "engine.previous.json",
+        "host.previous.json",
+        "ownership.previous.json",
+        "pending.json",
+        "resolved.json"
+      ]
+    },
+    {
+      "name": "transition-20a7b3fc0ad54c95865037340d9235fd",
+      "files": [
+        "engine.candidate.json",
+        "engine.previous.json",
+        "host.previous.json",
+        "ownership.previous.json",
+        "pending.json",
+        "resolved.json",
+        "review.json"
+      ]
+    },
+    {
+      "name": "transition-10e52b8ce17c4bef9e4f57ff35f26a85",
+      "files": [
+        "engine.candidate.json"
+      ]
+    }
+  ],
+  "audits": [
+    {
+      "phase": "confirmed-rights-engine-verified",
+      "operationId": "aa36000e28004a87b143fc04837f63cc",
+      "at": "2026-12-02T16:53:41.3944929+01:00"
+    },
+    {
+      "phase": "transition-configuration-written",
+      "operationId": "4dbd20ef65894450881fbcebd4e61a3b",
+      "at": "2026-12-02T16:53:39.5726168+01:00"
+    },
+    {
+      "phase": "transition-prepared",
+      "operationId": "4dbd20ef65894450881fbcebd4e61a3b",
+      "at": "2026-12-02T16:53:25.5010405+01:00"
+    },
+    {
+      "phase": "package-refreshed",
+      "operationId": "7903a3e7aef345f0a64a30d139b9f18b",
+      "at": "2026-12-02T16:23:54.6410636+01:00"
+    },
+    {
+      "phase": "prepared",
+      "operationId": "7903a3e7aef345f0a64a30d139b9f18b",
+      "at": "2026-12-02T16:23:54.0972355+01:00"
+    },
+    {
+      "phase": "confirmed-rights-engine-verified",
+      "operationId": "d9620eb81bd047559f12ac15d00a6910",
+      "at": "2026-12-02T15:47:06.7922536+01:00"
+    },
+    {
+      "phase": "completed",
+      "operationId": "6ca1bbac3b8e4bd28f7234fc5515f8d3",
+      "at": "2026-12-02T15:46:34.2411468+01:00"
+    },
+    {
+      "phase": "prepared",
+      "operationId": "6ca1bbac3b8e4bd28f7234fc5515f8d3",
+      "at": "2026-12-02T15:46:31.4393149+01:00"
+    },
+    {
+      "phase": "transition-configuration-written",
+      "operationId": "20a7b3fc0ad54c95865037340d9235fd",
+      "at": "2026-12-02T15:41:02.5495081+01:00"
+    },
+    {
+      "phase": "transition-prepared",
+      "operationId": "20a7b3fc0ad54c95865037340d9235fd",
+      "at": "2026-12-02T15:41:02.4962851+01:00"
+    },
+    {
+      "phase": "completed",
+      "operationId": "3ebd9469d37f4fb984e5be367cd6a6ec",
+      "at": "2026-12-02T15:40:09.1695585+01:00"
+    },
+    {
+      "phase": "prepared",
+      "operationId": "3ebd9469d37f4fb984e5be367cd6a6ec",
+      "at": "2026-12-02T15:40:08.1114716+01:00"
+    },
+    {
+      "phase": "confirmed-rights-engine-verified",
+      "operationId": "4ecdc73096a8477d8e218a7c310d07df",
+      "at": "2026-12-02T15:20:48.6170184+01:00"
+    },
+    {
+      "phase": "completed",
+      "operationId": "0332f9ddbd9b4553ad30e1e6df567fd0",
+      "at": "2026-12-02T15:20:42.7070098+01:00"
+    },
+    {
+      "phase": "prepared",
+      "operationId": "0332f9ddbd9b4553ad30e1e6df567fd0",
+      "at": "2026-12-02T15:20:39.6511875+01:00"
+    }
+  ],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

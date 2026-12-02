@@ -22,6 +22,7 @@ Statuts : VALIDÉ (exprimé par le propriétaire), ORIENTATION (choix à qualifi
 | 30/11/2026 | VALIDÉ | Le site-à-site et l’accès distant IPsec doivent relever du démon géré par Kermaria, avec partage des écoutes UDP 500/4500. Le propriétaire autorise le retrait de l’ancien site-à-site installé à part sur SRV‑25, y compris le profil local et ses secrets. |
 | 30/11/2026 | VALIDÉ | Une désinstallation complète du MSI Server doit retirer les ressources appartenant au serveur Kermaria afin de permettre une réinstallation vierge. Une mise à niveau conserve les données du serveur. |
 | 02/12/2026 | VALIDÉ | Priorité au SSL-VPN TLS 1.3/TCP de bout en bout sous Windows et au client Windows simple, avancé et administré. Les travaux IKEv2, L2TP/IPsec, WireGuard, OpenVPN, SSTP et les fonctions commerciales secondaires sont suspendus jusqu’au bilan SSL-VPN. Préserver les services en production et conduire la recette sur des Windows isolés. |
+| 02/12/2026 | VALIDÉ | Une transaction de droits en attente peut traverser la maintenance MSI si la continuité avec l’état existant est démontrée. Conserver les octets du reçu original, les politiques et les protections de révision. Refuser les formes de transaction dont la reprise ne peut être démontrée. Qualifier une installation vierge sur un invité distinct. |
 
 ## Décisions à lire ensemble
 

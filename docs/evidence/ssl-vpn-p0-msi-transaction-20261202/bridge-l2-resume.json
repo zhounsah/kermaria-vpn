@@ -1,0 +1,20 @@
+{
+  "computer": "KVP-P0-SERVER",
+  "utc": "2026-12-02T15:49:34.6560739+01:00",
+  "npcap": "1.90",
+  "captureSignature": "Valid",
+  "interface": "71f8f96c-de36-4d89-9367-7d653aa0853c",
+  "vlan": 61,
+  "policy": "df359c81662c29257183c3bb2cfe49ae00def438df83f3e293519b2e17c9004b",
+  "revision": 3,
+  "observed": false,
+  "bridgeState": null,
+  "counters": null,
+  "startResult": {
+    "ok": true,
+    "operationId": "6ca1bbac3b8e4bd28f7234fc5515f8d3",
+    "engineVerified": false,
+    "reason": "engine_probe_unavailable"
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

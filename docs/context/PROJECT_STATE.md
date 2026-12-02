@@ -1,5 +1,11 @@
 # État du projet — 27 novembre 2026
 
+## Maintenance MSI du reçu local P0 — 2 décembre 2026
+
+La mise à niveau P0 1.0.49 → 1.0.51 a conservé le reçu original de la révision 2. La reprise a ensuite échoué sur la casse du journal. Après mise à niveau signée vers 1.0.53, le moteur a chargé la révision 2 et le reçu clôturé est resté stable après redémarrage du service de gestion. La 1.0.54 a réussi le rattachement sans transaction ouverte du serveur P0 provisionné ainsi qu’une installation vierge et une mise à niveau sur l’invité distinct. Le client 1.0.16 a franchi l’admission Password après alignement de son délai sur le courtier Windows. Sur le pont Access VLAN 61 sous révision 3, TAP-Windows6 a obtenu un bail et le DNS du pair. Les pings dans les deux sens, le DNS et TCP 53 ont réussi. L’interface a montré l’état Connecté, la durée et les notifications. OFF a coupé l’accès au pair. Le bail, le DNS et la route du TAP ont persisté au relevé après déconnexion. [Recette MSI et SSL-VPN P0](../evidence/ssl-vpn-p0-msi-transaction-20261202/RECETTE.md)
+
+Le relevé L2 à 15:42Z a confirmé le bail `198.51.100.100/24`, le DNS `198.51.100.2`, quatre réponses ICMP dans chaque sens et TCP 53 depuis le TAP. Les compteurs du pont sont passés de zéro à 70 captures et 185 injections. La rotation du mot de passe a fermé la session au premier relevé après 3,4 s. L’ancien mot de passe a été refusé, le nouveau a ouvert une session, puis la désactivation du compte a coupé l’accès au pair. Le moteur a chargé la révision signée 4 et l’a confirmée après redémarrage complet de Windows, avec zéro session et le reçu clôturé à l’identique.
+
 ## Banc permanent de recette SSL-VPN P0 — 2 décembre 2026
 
 Trois invités Windows isolés sur SRV-01 disposent chacun d’un accès PowerShell Direct et d’un checkpoint Windows propre. Les deux commutateurs privés séparent le client de l’invité de trafic. L’absence de trajet direct et la joignabilité sur chacun des deux segments ont été exercées avant tunnel. [Banc et preuves natives](../evidence/ssl-vpn-p0-20261202/RECETTE.md)

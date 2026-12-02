@@ -1,0 +1,31 @@
+{
+  "computer": "KVP-P0-SERVER",
+  "utc": "2026-12-02T16:05:57.7409779+01:00",
+  "observations": [
+    {
+      "event": "bridge_open",
+      "org": "ssl-p0-org",
+      "hub": "ssl-p0-hub",
+      "port": 1,
+      "reason": {},
+      "utcMillis": 1796222795596
+    },
+    {
+      "event": "session_open",
+      "org": "ssl-p0-org",
+      "hub": "ssl-p0-hub",
+      "port": 2233018673,
+      "reason": {},
+      "utcMillis": 1796223841675
+    },
+    {
+      "event": "session_closed",
+      "org": "ssl-p0-org",
+      "hub": "ssl-p0-hub",
+      "port": 2233018673,
+      "reason": {},
+      "utcMillis": 1796223841676
+    }
+  ],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}

@@ -1,0 +1,26 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T15:33:13.2261114+01:00",
+  "version": "1.0.14",
+  "action": "Status",
+  "operationResult": null,
+  "profileHash": "C576100720AB9021B8F0280C62B786E6E73E24DA068246EDD65757EABC3A1707",
+  "state": "Idle",
+  "result": "accepted",
+  "transport": null,
+  "started": null,
+  "session": {},
+  "adapterStatus": "Disconnected",
+  "ipv4": [
+    {
+      "IPAddress": "169.254.217.141",
+      "PrefixLength": 16,
+      "PrefixOrigin": {
+        "value": 2,
+        "Value": "WellKnown"
+      }
+    }
+  ],
+  "dns": [],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh"
+}
