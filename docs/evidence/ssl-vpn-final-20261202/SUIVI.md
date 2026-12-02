@@ -8,6 +8,8 @@ Le 2 décembre 2026, lecture Hyper-V sur SRV-01 : les trois VM SSL-P0 SERVER, CL
 
 À 16:26:16 UTC, `Invoke-P0ClientService.ps1 -Action Connect -CredentialVariant Rotated -ExpectDenied`, sur le compte de recette précédemment révoqué, retourne `Faulted`, aucun transport et `authorization_denied_or_revoked`. Le [relevé natif](client-revoked-connect-20261202.json) confirme le refus mais ne distingue pas, à lui seul, révocation et autre refus d'autorisation. Le [statut initial](client-status-20261202.json) était déjà en échec.
 
+À 16:35:33 UTC, pour permettre de nouvelles recettes, le compte P0 a été réactivé explicitement dans le hub isolé par `Restore-P0TestAccess.ps1`. La revue a vérifié le seul rattachement L2 attendu et la politique signée de révision 5 a été observée appliquée par le moteur : [relevé](p0-test-access-restored.json). Cette réactivation de laboratoire est une nouvelle opération administrateur, pas un retour arrière du journal de révocation. Aucune session ni trafic nouveau ne découle de ce seul état.
+
 | Périmètre | Verdict actuel | Preuve et travaux restants |
 |---|---|---|
 | L2 Password | PARTIAL | La [recette précédente](../ssl-vpn-p0-msi-transaction-20261202/RECETTE.md) montre trafic et révocation sur 1.0.54/1.0.16 ; ON graphique complet, reconnexion et restitution complète restent à prouver. |
