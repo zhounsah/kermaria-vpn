@@ -61,6 +61,64 @@ internal static class ActiveEthernetSession
         RequireTapWatch(watch, lifetime.Token);
     }
 
+    // Both pumps and the DHCP observer must already be running. Attribution
+    // proves local lease ownership only; it is not a traffic observation.
+    internal static async Task AwaitTapReadinessAsync(Task frames, Task watch, Task? dhcpMonitor,
+        Func<CancellationToken, Task>? waitForLease, Func<bool>? leaseAttributed,
+        Action authorize, Func<Task> publishReady, CancellationToken stop)
+    {
+        void Check()
+        {
+            RequireTapWatch(watch, stop, authorize);
+            RequireTapTaskRunning(frames, "tap_frames_stopped_before_ready");
+            if (dhcpMonitor is not null) RequireTapTaskRunning(dhcpMonitor, "tap_dhcp_monitor_stopped_before_ready");
+        }
+
+        Check();
+        if (waitForLease is not null)
+        {
+            if (dhcpMonitor is null || leaseAttributed is null) throw new InvalidDataException("tap_dhcp_attribution_unavailable");
+            Task attribution = waitForLease(stop);
+            Task first = await Task.WhenAny(attribution, frames, watch, dhcpMonitor).ConfigureAwait(false);
+            if (first != attribution)
+            {
+                await first.ConfigureAwait(false);
+                throw new InvalidDataException("tap_prerequisite_stopped_before_ready");
+            }
+            await attribution.ConfigureAwait(false);
+            Check();
+            if (!leaseAttributed()) throw new InvalidDataException("tap_dhcp_attribution_unavailable");
+        }
+        Check();
+        if (waitForLease is not null && !leaseAttributed!()) throw new InvalidDataException("tap_dhcp_attribution_unavailable");
+        stop.ThrowIfCancellationRequested();
+        await publishReady().ConfigureAwait(false);
+    }
+
+    private static void RequireTapTaskRunning(Task task, string message)
+    {
+        if (!task.IsCompleted) return;
+        task.GetAwaiter().GetResult();
+        throw new InvalidDataException(message);
+    }
+
+    internal static async Task PublishTapReadinessAsync(SemaphoreSlim observationGate, bool useDhcp, Task watch, Task frames, Task? dhcpMonitor,
+        Func<bool>? leaseAttributed, Action authorize, Action publishTransport, Action publishReady, CancellationToken stop)
+    {
+        if (useDhcp) await observationGate.WaitAsync(stop).ConfigureAwait(false);
+        try
+        {
+            publishTransport();
+            RequireTapWatch(watch, stop, authorize);
+            RequireTapTaskRunning(frames, "tap_frames_stopped_before_ready");
+            if (dhcpMonitor is not null) RequireTapTaskRunning(dhcpMonitor, "tap_dhcp_monitor_stopped_before_ready");
+            if (useDhcp && (leaseAttributed is null || !leaseAttributed()))
+                throw new InvalidDataException("tap_dhcp_attribution_unavailable");
+            publishReady();
+        }
+        finally { if (useDhcp) observationGate.Release(); }
+    }
+
     internal static void RequireEmptyTapJournal(ITapDhcpJournal journal)
     {
         if (journal.Read() is not null) throw new InvalidDataException("tap_dhcp_previous_journal_unresolved");
@@ -293,6 +351,7 @@ internal static class ActiveEthernetSession
 
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);
         using var physicalLifetime = new CancellationTokenSource();
+        using var dhcpObservationGate = new SemaphoreSlim(1, 1);
         bool Authorized()
         {
             lifetime.Token.ThrowIfCancellationRequested();
@@ -351,17 +410,22 @@ internal static class ActiveEthernetSession
                 while (true)
                 {
                     await Task.Delay(250, lifetime.Token).ConfigureAwait(false);
-                    await dhcp!.ObserveAsync(DateTimeOffset.UtcNow, lifetime.Token).ConfigureAwait(false);
+                    await dhcpObservationGate.WaitAsync(lifetime.Token).ConfigureAwait(false);
+                    try { await dhcp!.ObserveAsync(DateTimeOffset.UtcNow, lifetime.Token).ConfigureAwait(false); }
+                    finally { dhcpObservationGate.Release(); }
                 }
             }
             if (dhcp is not null) dhcpMonitor = MonitorDhcp();
             frames = TapWindows6QuicBridgeLab.RunBoundAsync(transport.Binding, device.Frames, mac, transport,
                 Authorized, lifetime.Token);
-            if (frames.IsCompleted) await frames;
-            RequireTapWatch(activationWatch, lifetime.Token, reconnectAuthorization);
-            transportStatus?.Invoke(transport.Kind);
-            RequireTapWatch(activationWatch, lifetime.Token, reconnectAuthorization);
-            ready(true);
+            await AwaitTapReadinessAsync(frames, activationWatch, dhcpMonitor,
+                dhcp is null ? null : dhcp.WaitForLeaseAttributionAsync,
+                dhcp is null ? null : () => dhcp.IsLeaseAttributed,
+                () => { _ = Authorized(); reconnectAuthorization?.Invoke(); },
+                () => PublishTapReadinessAsync(dhcpObservationGate, dhcp is not null, activationWatch, frames, dhcpMonitor,
+                    dhcp is null ? null : () => dhcp.IsLeaseAttributed,
+                    () => { _ = Authorized(); reconnectAuthorization?.Invoke(); },
+                    () => transportStatus?.Invoke(transport.Kind), () => ready(true), lifetime.Token), lifetime.Token).ConfigureAwait(false);
             await await Task.WhenAny(new[] { frames, activationWatch, dhcpMonitor }.Where(task => task is not null).Cast<Task>());
         }
         catch (OperationCanceledException) when (!stop.IsCancellationRequested && activationWatch.IsFaulted)

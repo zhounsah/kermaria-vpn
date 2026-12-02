@@ -29,6 +29,15 @@ internal sealed class DirectoryBrokerAttemptBudget(TimeProvider? clock = null)
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(scope)));
     }
 
+    internal bool TryEnterScoped(ProductConfiguration configuration, string organization, string? hub, string username)
+    {
+        bool local = username.StartsWith("local\\", StringComparison.Ordinal);
+        if (!configuration.Organizations.Any(item => item.Id == organization) ||
+            (local || hub is not null) && !configuration.Hubs.Any(item => item.Id == hub && item.OrganizationId == organization))
+            return false;
+        return TryEnter(PresentedKey(organization, hub, username));
+    }
+
     // At most the historic 60 storage preparations/minute, including those
     // later refused. Repetitions of a presented identity are rejected first,
     // so they cannot consume everybody else's preparation budget.
@@ -164,10 +173,8 @@ public static class CommercialDirectoryAuthenticationApi
             if (doc.RootElement.ValueKind != JsonValueKind.Object) return Denied();
             var login=doc.Deserialize<PipeLogin>(Json)??throw new InvalidDataException();
             if(!VerifyToken(dataRoot,login.Token)||!ProductConfiguration.Id(login.OrganizationId)||string.IsNullOrWhiteSpace(login.Username)||login.Username.Length>256||login.Username.Any(char.IsControl)||string.IsNullOrEmpty(login.Password)||login.Password.Length>1024||login.Password.Contains('\0'))return Denied();
-            string presentedKey=DirectoryBrokerAttemptBudget.PresentedKey(login.OrganizationId,login.HubId,login.Username);
-            if(!AttemptBudget.TryEnter(presentedKey))return Denied();
             var configuration = product.Read();
-            if(!configuration.Organizations.Any(o=>o.Id==login.OrganizationId))return Denied();
+            if(!AttemptBudget.TryEnterScoped(configuration, login.OrganizationId, login.HubId, login.Username))return Denied();
             bool local = login.Username.StartsWith("local\\", StringComparison.Ordinal);
             if (login.ClientCertificateSha256 is not null &&
                 (!local || !LocalHubAccounts.ValidCertificateDigest(login.ClientCertificateSha256))) return Denied();

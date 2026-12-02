@@ -41,6 +41,44 @@ internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJou
     private long? acquisitionStarted, mediaWaitStarted, emptyDnsSince;
     private TapDhcpSnapshot? emptyDnsCandidate;
     private TapDhcpJournal? state;
+    private bool observationUncertain;
+    private int leaseAttributed;
+    private readonly object attributionGate = new();
+    private bool attributionClosed;
+    private readonly TaskCompletionSource attributionReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    // DHCP ownership only: not authorization, traffic or end-to-end reachability.
+    // The owner must cancel the wait on revocation, transport failure or stop,
+    // and recheck authorization and this property before publishing readiness.
+    internal bool IsLeaseAttributed => Volatile.Read(ref leaseAttributed) == 1;
+
+    internal async Task WaitForLeaseAttributionAsync(CancellationToken stop)
+    {
+        stop.ThrowIfCancellationRequested();
+        await attributionReady.Task.WaitAsync(stop).ConfigureAwait(false);
+        stop.ThrowIfCancellationRequested();
+        if (!IsLeaseAttributed) throw new InvalidDataException("tap_dhcp_attribution_unavailable");
+    }
+
+    private void CloseAttribution()
+    {
+        lock (attributionGate)
+        {
+            attributionClosed = true;
+            Volatile.Write(ref leaseAttributed, 0);
+            attributionReady.TrySetResult();
+        }
+    }
+
+    private void PublishAttribution()
+    {
+        lock (attributionGate)
+        {
+            if (attributionClosed) return;
+            Volatile.Write(ref leaseAttributed, 1);
+            attributionReady.TrySetResult();
+        }
+    }
 
     private async Task<TapDhcpSnapshot> CaptureAsync(TapWindows6Binding binding, int index, CancellationToken stop)
     {
@@ -73,7 +111,32 @@ internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJou
     internal async Task ObserveAsync(DateTimeOffset now, CancellationToken stop)
     {
         var current = state ?? throw new InvalidOperationException("tap_dhcp_not_started");
-        if (current.Lease is not null) return;
+        if (current.Lease is not null)
+        {
+            // Comparison detects divergence; it does not establish ownership of
+            // a renewed lease, gateway or IPv6 configuration. Those remain
+            // unsupported until attribution can be proved.
+            if (Volatile.Read(ref observationUncertain)) throw new InvalidDataException("tap_dhcp_observation_unconfirmed");
+            try
+            {
+                var owned = await CaptureAsync(current.Binding, current.Index, stop).ConfigureAwait(false);
+                stop.ThrowIfCancellationRequested();
+                RequireIdentity(owned, current.Binding, current.Index);
+                if (!SameLease(current.Lease, owned)) throw new InvalidDataException("tap_dhcp_lease_changed");
+                RequireLease(owned, current.Started, time.GetUtcNow().ToUnixTimeSeconds());
+                return;
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
+            catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException)
+            {
+                // A later matching sample cannot prove what changed in between.
+                // Keep the durable owned journal and forbid this process from
+                // releasing a lease after any uncertain owned observation.
+                Volatile.Write(ref observationUncertain, true);
+                CloseAttribution();
+                throw;
+            }
+        }
         var observed = await CaptureAsync(current.Binding, current.Index, stop).ConfigureAwait(false);
         // The capture crosses OS and registry reads and can finish in a later
         // second than the caller's poll. Validate against completion time.
@@ -115,13 +178,23 @@ internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJou
             }
             if (time.GetElapsedTime(emptyDnsSince!.Value, time.GetTimestamp()) < EmptyDnsQuietPeriod) return;
         }
-        state = current with { Phase = "owned", Lease = observed };
-        journal.Save(state);
+        var attributed = current with { Phase = "owned", Lease = observed };
+        try { journal.Save(attributed); }
+        catch
+        {
+            Volatile.Write(ref observationUncertain, true);
+            CloseAttribution();
+            throw;
+        }
+        state = attributed;
+        PublishAttribution();
     }
 
     internal async Task CleanupAsync(CancellationToken stop)
     {
         var current = state ?? throw new InvalidOperationException("tap_dhcp_not_started");
+        CloseAttribution();
+        if (Volatile.Read(ref observationUncertain)) throw new InvalidDataException("tap_dhcp_observation_unconfirmed");
         var durable = journal.Read();
         if (durable is null || JsonSerializer.Serialize(durable) != JsonSerializer.Serialize(current))
             throw new InvalidDataException("tap_dhcp_journal_changed");
@@ -183,7 +256,11 @@ internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJou
         journal.Clear(); state = null;
     }
 
-    public void Dispose() => journal.Dispose();
+    public void Dispose()
+    {
+        CloseAttribution();
+        journal.Dispose();
+    }
     private void RequireAcquisitionTime(long started)
     {
         if (time.GetElapsedTime(started, time.GetTimestamp()) >= AcquisitionTimeout)

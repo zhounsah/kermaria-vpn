@@ -4,7 +4,7 @@ using Kermaria.Agent;
 internal static class PasswordReconnectTraceTests
 {
 #if PASSWORD_RECONNECT_STANDALONE
-    private static async Task Main() { await Run(); await PasswordReconnectTests.Run(); await PasswordReconnectBridgeTests.Run(); await PasswordReconnectRouteTests.Run(); await PasswordReconnectP1Tests.Run(); await DirectSessionStatusTests.RunAsync(); await TapWindows6QuicBridgeLabTests.RunAsync(); }
+    private static async Task Main() { await Run(); await PasswordReconnectTests.Run(); await PasswordReconnectBridgeTests.Run(); await PasswordReconnectRouteTests.Run(); await PasswordReconnectP1Tests.Run(); await PasswordReconnectTapReadinessTests.Run(); await DirectSessionStatusTests.RunAsync(); await TapWindows6QuicBridgeLabTests.RunAsync(); }
 #endif
     internal static async Task Run()
     {
