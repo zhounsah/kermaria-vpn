@@ -29,14 +29,18 @@ int main(void)
     if (signature_length != 64) { fprintf(stderr, "Unexpected P-256 signature size\n"); goto done; }
     CHECK(NCryptVerifySignature(key, NULL, digest, sizeof(digest), signature, signature_length, 0));
     digest[0] ^= 1;
-    if (NCryptVerifySignature(key, NULL, digest, sizeof(digest), signature, signature_length, 0) == ERROR_SUCCESS) {
-        fprintf(stderr, "Altered digest accepted\n"); goto done;
+    status = NCryptVerifySignature(key, NULL, digest, sizeof(digest), signature, signature_length, 0);
+    if (status != NTE_BAD_SIGNATURE) {
+        fprintf(stderr, "Unexpected altered digest result: 0x%08lx\n", (unsigned long)status); goto done;
     }
     digest[0] ^= 1;
     CHECK(NCryptCreatePersistedKey(provider, &other, NCRYPT_ECDSA_P256_ALGORITHM, NULL, 0, 0));
+    CHECK(NCryptSetProperty(other, NCRYPT_EXPORT_POLICY_PROPERTY, (PBYTE)&policy, sizeof(policy), 0));
+    CHECK(NCryptSetProperty(other, NCRYPT_KEY_USAGE_PROPERTY, (PBYTE)&usage, sizeof(usage), 0));
     CHECK(NCryptFinalizeKey(other, 0));
-    if (NCryptVerifySignature(other, NULL, digest, sizeof(digest), signature, signature_length, 0) == ERROR_SUCCESS) {
-        fprintf(stderr, "Wrong key accepted\n"); goto done;
+    status = NCryptVerifySignature(other, NULL, digest, sizeof(digest), signature, signature_length, 0);
+    if (status != NTE_BAD_SIGNATURE) {
+        fprintf(stderr, "Unexpected wrong key result: 0x%08lx\n", (unsigned long)status); goto done;
     }
     puts("PASS: native NCrypt P-256 ephemeral key, export policy zero, signature and two refusals.");
     puts("SCOPE: local component only; no strongSwan, revocation, IKE SA or traffic tested.");
