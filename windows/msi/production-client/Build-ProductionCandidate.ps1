@@ -17,9 +17,16 @@ param(
  [switch]$SkipTests
 )
 $ErrorActionPreference = 'Stop'
+function Get-SslLabSignToolArguments {
+    param([string]$CertificatePath,[string]$Thumbprint,[string]$MsiPath)
+    $result=@('sign','/fd','SHA256','/sha1',$Thumbprint,'/s','My')
+    if($CertificatePath -match '(?i)^Cert:\\LocalMachine\\My\\'){ $result+='/sm' }
+    $result+=$MsiPath
+    return $result
+}
 if ($AllowDirtyCandidate -or $QualificationRebootLabOnly -or $CandidateRemoteSigning) { throw "Production candidate refuses dirty, reboot and remote signing options." }
 if ($LabOnly -and ($SkipTests -or $ProductVersion -cne '1.0.17' -or $DeploymentScope -cne 'ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED' -or
-    $CertificatePath -notmatch '(?i)^Cert:\\CurrentUser\\My\\77931DA59EA5084AA8538C084B816C2CBFEEA034$')) { throw 'SSL LAB requires version 1.0.17, local qualification certificate and all tests.' }
+    $CertificatePath -notmatch '(?i)^Cert:\\(CurrentUser|LocalMachine)\\My\\[A-Fa-f0-9]{40}$')) { throw 'SSL LAB requires version 1.0.17, an explicit personal-store certificate and all tests.' }
 if ([version]$ProductVersion -lt [version]"1.0.0") { throw "A non-legacy product version is required." }
 if ($CertificatePath -notmatch '^Cert:\\(CurrentUser|LocalMachine)\\My\\[A-Fa-f0-9]{40}$') { throw 'An explicit code signing certificate in a Windows personal store is required.' }
 if ($LabOnly -and ($CandidateRemoteSigning -or $DeploymentScope -ne 'ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED')) { throw 'Le candidat LAB exige une signature locale et un scope non qualifié.' }
@@ -49,6 +56,11 @@ function Get-BuildSourceState {
 }
 $initialCommit = (& git -C $root rev-parse HEAD).Trim()
 $initialContext = Get-BuildSourceState
+if ($LabOnly) {
+    . (Join-Path $root 'server/control-api/prod-standby-package/CodeSigningCertificate.ps1')
+    $labCertificate=Get-KermariaCodeSigningCertificate -CertificatePath $CertificatePath
+    if ($labCertificate.Thumbprint -ine ($CertificatePath.Split('\')[-1])) { throw 'SSL LAB certificate thumbprint mismatch.' }
+}
 $initialSources = @(Get-SourceInventory)
 $trackedChanges = @(); $untrackedProduct = @()
 $wintun = (Resolve-Path $WintunDirectory).Path
@@ -164,9 +176,11 @@ if (-not $SkipTests) {
   if ($LASTEXITCODE -ne 0) { throw 'Marqueur MSI LAB absent : paquet refusé.' }
  }
 }
-$cert=Get-Item -LiteralPath $CertificatePath
+$cert=if($LabOnly){Get-KermariaCodeSigningCertificate -CertificatePath $CertificatePath}else{Get-Item -LiteralPath $CertificatePath}
+if($LabOnly -and $cert.Thumbprint -ine $labCertificate.Thumbprint){throw 'SSL LAB certificate changed during build.'}
 if ($LabOnly) {
-    & $SignTool sign /fd SHA256 /sha1 $cert.Thumbprint /s My $msi
+    $signToolArgs=@(Get-SslLabSignToolArguments -CertificatePath $CertificatePath -Thumbprint $cert.Thumbprint -MsiPath $msi)
+    & $SignTool @signToolArgs
     if ($LASTEXITCODE -ne 0) { throw 'SSL LAB signtool signing failed.' }
     & $SignTool verify /pa /all $msi
     if ($LASTEXITCODE -ne 0) { throw 'SSL LAB signtool verification failed.' }

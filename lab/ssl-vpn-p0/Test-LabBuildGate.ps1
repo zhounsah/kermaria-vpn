@@ -1,5 +1,5 @@
 #requires -Version 7.2
-param([Parameter(Mandatory)][string]$ScratchRoot)
+param([Parameter(Mandatory)][string]$ScratchRoot,[string]$RejectedSignedFixture)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
 . (Join-Path $root 'shared/packaging/SourceState.ps1')
@@ -47,10 +47,47 @@ Reject { Get-KermariaSslLabSourceState -RepositoryRoot $root -ExpectedCommit $he
 $builder=Join-Path $root 'windows/msi/production-client/Build-ProductionCandidate.ps1'
 $output=Join-Path $guarded 'unused-output'; $artifacts=Join-Path $guarded 'unused-artifacts'
 $argsForBuild=@{ OutputDirectory=$output; ArtifactsDirectory=$artifacts; WixExe='unused'; WintunDirectory=$guarded;
- WireGuardSdkDirectory=$guarded; SourceCommit=$head; CertificatePath='Cert:\CurrentUser\My\77931DA59EA5084AA8538C084B816C2CBFEEA034'; ProductVersion='1.0.17'; SignTool='unused' }
+ WireGuardSdkDirectory=$guarded; SourceCommit=$head; CertificatePath=('Cert:\CurrentUser\My\'+('A'*40)); ProductVersion='1.0.17'; SignTool='unused' }
 Reject { & $builder @argsForBuild } 'official main branch'
 Reject { & $builder @argsForBuild -LabOnly -SkipTests } 'all tests'
 Reject { & $builder @argsForBuild -LabOnly -AllowDirtyCandidate } 'refuses dirty'
 if($dirty.Count){Reject { & $builder @argsForBuild -LabOnly } 'clean product inputs'}
+$badArgs=$argsForBuild.Clone(); $badArgs.CertificatePath='Cert:\CurrentUser\Root\'+('A'*40)
+Reject { & $builder @badArgs -LabOnly } 'explicit personal-store certificate'
+$launcher=Join-Path $root 'lab/ssl-vpn-p0/Build-LabClient.ps1'
+$fingerprintParameter=(Get-Command -Name $launcher).Parameters['CertificateThumbprint']
+if($null -eq $fingerprintParameter -or @($fingerprintParameter.Attributes | Where-Object { $_ -is [Management.Automation.ParameterAttribute] -and $_.Mandatory }).Count -ne 1){throw 'Explicit certificate thumbprint must be mandatory.'}
+$launcherArgs=@{SourceCommit=$head;WixExe='unused';SignTool='unused';WintunDirectory=$guarded;WireGuardSdkDirectory=$guarded}
+foreach($invalid in @('bad',('A'*39),('A'*41))){
+ try { & $launcher @launcherArgs -CertificateThumbprint $invalid; throw 'Malformed thumbprint accepted' }
+ catch { if($_.FullyQualifiedErrorId -notlike 'ParameterArgumentValidationError*'){throw} }
+}
+foreach($store in @('CurrentUser','LocalMachine')){
+ try { & $launcher @launcherArgs -CertificateThumbprint ('A'*40) -CertificateStore $store; throw 'Missing certificate accepted' }
+ catch { if($_.Exception.GetType().FullName -cne 'System.Management.Automation.ItemNotFoundException'){throw} }
+}
+$tokens=$null; $errors=$null
+$ast=[Management.Automation.Language.Parser]::ParseFile($builder,[ref]$tokens,[ref]$errors)
+if($errors.Count){throw 'Builder syntax invalid'}
+$helper=$ast.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-SslLabSignToolArguments'},$true)
+if($null -eq $helper){throw 'Signer argument builder absent'}
+. ([scriptblock]::Create($helper.Extent.Text))
+$userArgs=@(Get-SslLabSignToolArguments -CertificatePath ('Cert:\CurrentUser\My\'+('A'*40)) -Thumbprint ('A'*40) -MsiPath 'fixture.msi')
+$machineArgs=@(Get-SslLabSignToolArguments -CertificatePath ('Cert:\LocalMachine\My\'+('B'*40)) -Thumbprint ('B'*40) -MsiPath 'fixture.msi')
+if($userArgs -contains '/sm' -or $machineArgs -notcontains '/sm' -or $userArgs -notcontains ('A'*40) -or $machineArgs -notcontains ('B'*40) -or
+   $userArgs[-1] -cne 'fixture.msi' -or $machineArgs[-1] -cne 'fixture.msi'){throw 'Signtool certificate store selection incorrect.'}
+if($RejectedSignedFixture){
+ $fixture=Get-Item -LiteralPath $RejectedSignedFixture
+ $sig=Get-AuthenticodeSignature -LiteralPath $fixture.FullName
+ if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -cne '77931DA59EA5084AA8538C084B816C2CBFEEA034'){throw 'Rejected signer fixture invalid.'}
+ $audited=Join-Path $guarded 'previous-signer-payload'; New-Item -ItemType Directory -Path $audited | Out-Null
+ Copy-Item -LiteralPath $fixture.FullName -Destination (Join-Path $audited $fixture.Name)
+ $report=Join-Path $guarded 'previous-signer-audit.json'
+ & python -B (Join-Path $root 'shared/packaging/audit_commercial_payload.py') $audited --report $report
+ if($LASTEXITCODE -eq 0){throw 'Previously rejected signed artifact incorrectly passed neutrality audit.'}
+ $audit=Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+ if($audit.knownValueGate -cne 'FAIL' -or @($audit.findings|Where-Object {$_.rule -in @('personal_domain','personal_host')}).Count -eq 0){throw 'Expected signed-certificate neutrality findings missing.'}
+ Write-Output 'PASS previously rejected signed fixture still fails the unchanged neutrality audit'
+}
 if((Test-Path -LiteralPath $output) -or (Test-Path -LiteralPath $artifacts)){throw 'Refused builder created outputs.'}
 Write-Output 'PASS SSL LAB branch, release main-only guard, dirty and ignored sources, isolated output paths'

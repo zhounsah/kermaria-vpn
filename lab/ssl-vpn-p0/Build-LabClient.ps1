@@ -4,11 +4,18 @@ param(
  [Parameter(Mandatory)][string]$WixExe,
  [Parameter(Mandatory)][string]$SignTool,
  [Parameter(Mandatory)][string]$WintunDirectory,
- [Parameter(Mandatory)][string]$WireGuardSdkDirectory
+ [Parameter(Mandatory)][string]$WireGuardSdkDirectory,
+ [Parameter(Mandatory)][ValidatePattern('^[0-9A-Fa-f]{40}$')][string]$CertificateThumbprint,
+ [ValidateSet('CurrentUser','LocalMachine')][string]$CertificateStore='CurrentUser'
 )
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
 . (Join-Path $root 'shared/packaging/SourceState.ps1')
+if ((& git -C $root rev-parse HEAD).Trim() -cne $SourceCommit -or (& git -C $root branch --show-current).Trim() -cne 'qualification/ssl-vpn-final') { throw 'SSL LAB source commit or branch mismatch.' }
+$certificatePath='Cert:\'+$CertificateStore+'\My\'+$CertificateThumbprint.ToUpperInvariant()
+. (Join-Path $root 'server/control-api/prod-standby-package/CodeSigningCertificate.ps1')
+$certificate=Get-KermariaCodeSigningCertificate -CertificatePath $certificatePath
+if ($certificate.Thumbprint -ine $CertificateThumbprint) { throw 'SSL LAB certificate thumbprint mismatch.' }
 $id='run-'+[guid]::NewGuid().ToString('N')
 $build=Assert-KermariaSslLabPath -RepositoryRoot $root -Path (Join-Path $root ".codex/builds/ssl-vpn-lab/$id-output") -Kind build
 $artifacts=Assert-KermariaSslLabPath -RepositoryRoot $root -Path (Join-Path $root ".codex/builds/ssl-vpn-lab/$id-artifacts") -Kind build
@@ -17,12 +24,13 @@ $pending=Assert-KermariaSslLabPath -RepositoryRoot $root -Path ($destination+'.p
 $builder=Join-Path $root 'windows/msi/production-client/Build-ProductionCandidate.ps1'
 & $builder -LabOnly -ProductVersion '1.0.17' -SourceCommit $SourceCommit -OutputDirectory $build -ArtifactsDirectory $artifacts `
  -WixExe $WixExe -SignTool $SignTool -WintunDirectory $WintunDirectory -WireGuardSdkDirectory $WireGuardSdkDirectory `
- -CertificatePath 'Cert:\CurrentUser\My\77931DA59EA5084AA8538C084B816C2CBFEEA034'
+ -CertificatePath $certificatePath
 $manifest=Get-Content -LiteralPath (Join-Path $build 'manifest.json') -Raw | ConvertFrom-Json
 $edition=Get-Content -LiteralPath (Join-Path $build 'edition-manifest.json') -Raw | ConvertFrom-Json
 if($manifest.scope -cne 'LAB_ONLY_NOT_PUBLISHED' -or $manifest.lab_only -ne $true -or $manifest.build_branch -cne 'qualification/ssl-vpn-final' -or
    $manifest.source_commit -cne $SourceCommit -or $manifest.product_source_clean -ne $true -or $edition.sourceDirty -ne $false -or
-   $edition.sourceBranch -cne 'qualification/ssl-vpn-final' -or $edition.publicationPerformed -ne $false){throw 'SSL LAB provenance invalid.'}
+   $edition.sourceBranch -cne 'qualification/ssl-vpn-final' -or $edition.publicationPerformed -ne $false -or
+   $manifest.signer -ine $CertificateThumbprint -or $edition.signerThumbprint -ine $CertificateThumbprint){throw 'SSL LAB provenance invalid.'}
 function Assert-CurrentLabSource {
     $current=Get-KermariaSslLabSourceState -RepositoryRoot $root -ExpectedCommit $SourceCommit -SourcePaths ([string[]]@($manifest.product_source_paths))
     if($current.unrelatedWipSha256 -cne $manifest.unrelated_wip_sha256){throw 'SSL LAB unrelated work changed before publication.'}
