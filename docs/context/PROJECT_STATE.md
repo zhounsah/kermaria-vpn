@@ -1,5 +1,15 @@
 # État du projet — 27 novembre 2026
 
+## SSL-VPN et client Windows — 2 décembre 2026
+
+Le commit `a7d76e03` ouvre le client réel en mode simple et conserve le mode avancé dans la même application. Le service vérifie le profil imposé, les permissions de modification et de déconnexion et l’accès avancé. Il fournit l’heure de début de session lorsqu’elle est déterminée, ainsi que l’indication d’une reprise locale programmée. Les tests de politique, de sélection et les contrôles WPF passent sur Windows avec des données de recette. L’installation MSI et l’usage en compte standard dans un banc isolé restent à qualifier. [Recette Windows](../evidence/ssl-vpn-20261202/QUALIFICATION_WINDOWS.md)
+
+Le client 1.0.14 est un MSI x64 signé pour la recette interne, contrôlé hors installation. Le serveur 1.0.49 reste le candidat serveur signé de ce lot. Les deux candidats ont une signature Authenticode valide ici. La signature commerciale, le cycle d’installation vierge et le trafic entre les versions installées restent ouverts. [Provenance du MSI client](../../Releases/Client/1.0.14/Recette-interne/Kermaria-VPN-Client-1.0.14-x64.msi.provenance.json)
+
+Les contrôles Windows sur le moteur TLS ont réussi avec trafic de boucle locale, ACL, isolation, refus et révocation. Le scénario du premier VLAN a utilisé la politique exportée par le compilateur de la console. L’accès PowerShell Direct aux VM V213 n’est pas opérationnel et la topologie Speed8 comprend une carte externe sur le contrôleur. La recette native actuelle et le pont Ethernet physique restent ouverts. [Prévol et preuves](../evidence/ssl-vpn-20261202/QUALIFICATION_WINDOWS.md)
+
+## Référence initiale du 27 novembre
+
 Référence examinée : `0836d285` sur `main` dans la racine officielle. Les travaux locaux hors référentiel ont été conservés. Audit de sources, contrôles locaux et lecture de preuves historiques. Les scénarios complets de la [recette](ACCEPTANCE_TESTS.md) restent `NOT RUN` pour cette intégration. Les résultats partiels ci-dessous précisent leur portée.
 
 ## Constats sur le code

@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Tableau d’avancement · Kermaria VPN</title>
+  <style>
+    :root {
+      --canvas: #edf5fa; --paper: #fff; --ink: #132037; --muted: #43536b;
+      --line: #c4d2df; --soft-line: #dce5ed; --navy: #14243e; --link: #205680;
+      --white: #f7fbff; --on-navy: #d8e6f4; --rule-on-navy: #58708a;
+      --measure: 88rem;
+      font-family: Inter, "Segoe UI", system-ui, sans-serif;
+      color: var(--ink); background: var(--canvas); font-size: 16px;
+      line-height: 1.5;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; }
+    button, select, input { font: inherit; color: inherit; }
+    a { color: var(--link); text-underline-offset: .17em; }
+    a:hover { text-decoration-thickness: 2px; }
+    :focus-visible { outline: 3px solid #087c99; outline-offset: 3px; }
+    .skip { position: absolute; z-index: 2; padding: .55rem .85rem; background: var(--paper); transform: translateY(-120%); }
+    .skip:focus { transform: none; }
+    .wrap { max-width: var(--measure); width: calc(100% - 4.5rem); margin-inline: auto; }
+    header { border-bottom: 1px solid var(--line); }
+    .top { min-height: 4.5rem; display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
+    .product { display: flex; align-items: center; gap: .75rem; font-weight: 750; font-size: 1.35rem; letter-spacing: -.025em; }
+    .monogram { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: .45rem; color: var(--white); background: var(--navy); font-size: 1.2rem; }
+    .top-right { display: flex; align-items: center; gap: 1.3rem; font-size: .88rem; }
+    button { cursor: pointer; border: 1px solid #879bb0; border-radius: .4rem; padding: .4rem .8rem; background: var(--paper); font-size: .86rem; font-weight: 650; }
+    button:hover { background: #e8f1f8; }
+    .snapshot { margin-top: 2rem; padding: clamp(1.35rem, 3vw, 2.4rem); border-radius: .55rem; background: var(--navy); color: var(--white); }
+    .intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, .45fr); align-items: center; gap: 2rem; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(2.15rem, 4vw, 3.45rem); font-weight: 760; line-height: 1.04; letter-spacing: -.042em; }
+    .intro p { color: var(--on-navy); margin-top: .65rem; }
+    .release { border-left: 1px solid var(--rule-on-navy); padding: .15rem 0 .15rem 1.65rem; }
+    .release strong { display: inline-block; font-size: 1.04rem; background: #284564; border-radius: .35rem; padding: .2rem .65rem; }
+    .release p { font-size: .86rem; margin-top: .5rem; }
+    .metrics { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); margin: 1.65rem 0 0; }
+    .metric { padding: .15rem 1.1rem .1rem 1.5rem; border-left: 1px solid var(--rule-on-navy); }
+    .metric:first-child { border-left: 0; padding-left: 0; }
+    .metric dt { font-weight: 680; font-size: clamp(.85rem, 1.25vw, 1.05rem); }
+    .metric dd { margin: .2rem 0 0; font-size: 2.1rem; line-height: 1.05; font-weight: 730; font-variant-numeric: tabular-nums; }
+    .priorities { display: grid; grid-template-columns: minmax(13rem, .85fr) minmax(0, 2.5fr); align-items: center; gap: 1rem; padding: 1.65rem .5rem; }
+    .priorities h2 { font-size: clamp(1.24rem, 2vw, 1.65rem); letter-spacing: -.025em; line-height: 1.2; }
+    .priorities ul { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+    .priorities li { border-left: 1px solid #aebfd1; padding: .1rem 1rem .15rem; }
+    .priorities a { font-size: .94rem; font-weight: 700; }
+    .priorities small { display: block; color: var(--muted); font-size: .79rem; }
+    .work { border: 1px solid var(--line); border-radius: .55rem; background: var(--paper); padding: 1.45rem 1rem 1rem; }
+    .work-header { padding: 0 .55rem .85rem; }
+    .work-header h2 { font-size: clamp(1.65rem, 3vw, 2.3rem); letter-spacing: -.035em; line-height: 1.16; }
+    .filters { border: 0; margin: .95rem 0 .5rem; padding: 0; display: grid; grid-template-columns: minmax(0,1.8fr) minmax(0,1fr) minmax(0,1fr); gap: .65rem; }
+    .filters[disabled] { display: none; }
+    .filters input, .filters select { width: 100%; height: 2.75rem; background: var(--paper); border: 1px solid #9cadbf; border-radius: .36rem; padding-inline: .75rem; font-size: .9rem; }
+    .search { position: relative; }
+    .search input { padding-left: 2.45rem; }
+    .search::before { content: ""; pointer-events: none; position: absolute; top: .82rem; left: .83rem; width: .78rem; height: .78rem; border: 1.7px solid #607188; border-radius: 50%; }
+    .search::after { content: ""; pointer-events: none; position: absolute; top: 1.53rem; left: 1.47rem; width: .39rem; height: 1.7px; background: #607188; transform: rotate(45deg); transform-origin: left center; }
+    .summary { min-height: 1.55rem; display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+    #result-count { color: var(--muted); font-size: .81rem; }
+    .quiet { padding: .15rem .45rem; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: .9rem; }
+    col:nth-child(1) { width: 29%; }
+    col:nth-child(2) { width: 15%; }
+    col:nth-child(3), col:nth-child(4) { width: 28%; }
+    th, td { padding: .8rem .75rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    thead th { background: #e6eef6; font-weight: 720; padding-block: .62rem; }
+    thead th:first-child { border-radius: .35rem 0 0 .35rem; }
+    thead th:last-child { border-radius: 0 .35rem .35rem 0; }
+    tbody th, tbody td { border-bottom: 1px solid var(--soft-line); }
+    tbody th { font-weight: 400; }
+    tbody tr:hover, tbody tr:target { background: #f1f7fc; }
+    tbody tr:focus-visible { outline-offset: -3px; }
+    tbody tr { scroll-margin-block-start: 1rem; }
+    tbody strong { display: block; font-size: .98rem; letter-spacing: -.012em; line-height: 1.35; }
+    tbody small { display: block; color: var(--muted); margin-top: .22rem; font-size: .76rem; }
+    .source { display: block; width: fit-content; margin-top: .23rem; font-size: .77rem; }
+    .badge { display: inline-block; font-size: .74rem; font-weight: 700; line-height: 1.35; border-radius: .31rem; padding: .26rem .45rem; }
+    .valide { color: #075348; background: #c7eee5; }
+    .disponible { color: #104c71; background: #dbecf9; }
+    .partiel { color: #393478; background: #e9e5fe; }
+    .bloque { color: #7a2a12; background: #fbe0d5; }
+    .a-faire { color: #39475c; background: #e9eef3; }
+    .reporte { color: #5d4574; background: #f0e8f8; }
+    .mobile-label { display: none; }
+    #empty { padding: 2rem .7rem; color: var(--muted); text-align: center; }
+    .references { margin-block: 1.25rem 2.5rem; border-top: 1px solid var(--line); padding-block: .7rem; }
+    summary { font-weight: 720; cursor: pointer; padding: .3rem 0; }
+    .notes { color: var(--muted); font-size: .86rem; }
+    .notes p { margin-top: .55rem; max-width: 88ch; }
+    .notes ul { display: flex; flex-wrap: wrap; column-gap: 1.3rem; row-gap: .35rem; list-style: none; padding: 0; margin: .8rem 0; }
+    @media screen and (max-width: 880px) {
+      .wrap { width: calc(100% - 2.5rem); }
+      .intro { gap: 1.15rem; }
+      .metric { padding-inline: .85rem; }
+      .priorities { grid-template-columns: 1fr; gap: .8rem; }
+      .priorities li:first-child { border: 0; padding-left: 0; }
+    }
+    @media screen and (max-width: 650px) {
+      .wrap { width: calc(100% - 1.5rem); }
+      .top { min-height: 3.7rem; flex-wrap: wrap; padding-block: .5rem; }
+      .top-right { gap: .65rem; margin-left: auto; }
+      .product { font-size: 1rem; gap: .45rem; }
+      .monogram { height: 1.8rem; width: 1.8rem; font-size: .9rem; }
+      .snapshot { margin-top: 1rem; }
+      .intro { grid-template-columns: 1fr; }
+      .release { padding-left: .72rem; }
+      .metrics { grid-template-columns: repeat(2, minmax(0,1fr)); row-gap: .85rem; }
+      .metric:nth-child(3) { border-left: 0; padding-left: 0; }
+      .metric dd { font-size: 1.65rem; }
+      .priorities { padding-block: 1rem; }
+      .priorities ul { grid-template-columns: 1fr; }
+      .priorities li, .priorities li:first-child { border: 0; border-bottom: 1px solid var(--soft-line); padding: .4rem 0; }
+      .priorities li:last-child { border-bottom: 0; }
+      .work { padding: 1rem .75rem; }
+      .work-header { padding-inline: 0; }
+      .filters { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .4rem; }
+      .search { grid-column: 1 / -1; }
+      colgroup { display: none; }
+      table, tbody { display: block; }
+      thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      tbody tr { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .45rem .65rem; padding: .75rem .1rem; border-top: 1px solid var(--soft-line); }
+      tbody tr[hidden] { display: none; }
+      tbody th, tbody td { padding: 0; border: 0; }
+      tbody td:nth-child(n+3) { grid-column: 1 / -1; }
+      .mobile-label { display: block; font-weight: 720; font-size: .75rem; color: var(--muted); }
+    }
+    @media screen and (max-width: 360px) {
+      .filters { grid-template-columns: 1fr; }
+    }
+    @media print {
+      :root { background: white; font-size: 10pt; }
+      .wrap { width: 100%; max-width: none; }
+      .snapshot { margin-top: .6rem; padding: .6rem 0; background: white; color: var(--ink); }
+      .intro p, .release p { color: var(--muted); }
+      .release strong { background: transparent; padding-left: 0; }
+      .top, header { min-height: auto; padding-bottom: .15rem; }
+      .monogram, .filters, button, .skip { display: none !important; }
+      .priorities { padding: .5rem 0; }
+      .work { padding: .5rem 0; border: 0; }
+      .work-header { padding: 0 0 .35rem; }
+      .metrics { margin-top: .6rem; }
+      .metric dd { font-size: 1.25rem; }
+      h1 { font-size: 1.65rem; }
+      table { font-size: .79rem; }
+      th, td { padding: .35rem .35rem; }
+      tr, .snapshot { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#chantiers">Aller au tableau des chantiers</a>
+  <header>
+    <div class="top wrap">
+      <div class="product"><span class="monogram" aria-hidden="true">K</span>Kermaria VPN</div>
+      <div class="top-right"><span>État au <time datetime="2026-12-02">2 décembre 2026</time></span><button id="print" type="button" hidden>Imprimer</button></div>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="snapshot" aria-labelledby="titre">
+      <div class="intro">
+        <div><h1 id="titre">Tableau d’avancement</h1><p>Priorité au SSL-VPN TLS 1.3/TCP de bout en bout et au client Windows.</p></div>
+        <div class="release"><strong>Serveur 1.0.49 · Client 1.0.14</strong><p>MSI signés pour la recette interne. Qualification du tunnel Windows sur les candidats à réaliser.</p></div>
+      </div>
+      <dl class="metrics">
+        <div class="metric"><dt>Validé dans le périmètre</dt><dd>4</dd></div>
+        <div class="metric"><dt>Disponible à qualifier</dt><dd>3</dd></div>
+        <div class="metric"><dt>Partiel ou en cours</dt><dd>23</dd></div>
+        <div class="metric"><dt>À faire ou reporté</dt><dd>11</dd></div>
+      </dl>
+    </section>
+    <section class="priorities" aria-labelledby="priorites">
+      <h2 id="priorites">Priorités de recette</h2>
+      <ul>
+        <li><a href="#password">Premier accès Password</a><small>Trafic Windows, changement et retrait du droit</small></li>
+        <li><a href="#windows-client">Client Windows simple, avancé et administré</a><small>Parcours standard et restrictions vérifiées par le service</small></li>
+        <li><a href="#tls">Banc Windows isolé</a><small>Accès invité à rétablir avant la recette L2/TAP et L3/Wintun</small></li>
+      </ul>
+    </section>
+    <section class="work" aria-labelledby="chantiers">
+      <div class="work-header">
+        <h2 id="chantiers">Chantiers du projet</h2>
+        <fieldset class="filters" id="filters" disabled>
+          <legend class="visually-hidden">Filtrer les chantiers</legend>
+          <label class="search"><span class="visually-hidden">Rechercher un chantier</span><input id="query" type="search" placeholder="Rechercher un chantier…" autocomplete="off"></label>
+          <label><span class="visually-hidden">Domaine</span><select id="domain"><option value="">Tous les domaines</option><option>Administration</option><option>Client Windows</option><option>Exploitation et disponibilité</option><option>Identité et sécurité</option><option>Livraison</option><option>Protocoles VPN</option><option>Réseau et transport</option></select></label>
+          <label><span class="visually-hidden">État</span><select id="status"><option value="">Tous les états</option><option value="valide">Validé dans le périmètre</option><option value="disponible">À qualifier</option><option value="partiel">Partiel</option><option value="bloque">Bloqué</option><option value="a-faire">À faire</option><option value="reporte">Reporté</option></select></label>
+        </fieldset>
+        <div class="summary"><p id="result-count" role="status" aria-live="polite">41 chantiers</p><button id="reset" class="quiet" type="button" hidden>Effacer les filtres</button></div>
+      </div>
+      <table role="table" aria-labelledby="chantiers">
+        <colgroup><col><col><col><col></colgroup>
+        <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Chantier</th><th scope="col" role="columnheader">État</th><th scope="col" role="columnheader">Dernière preuve</th><th scope="col" role="columnheader">Reste à faire</th></tr></thead>
+        <tbody role="rowgroup">
+          <tr id="livraison-serveur" data-domain="Livraison" data-status="valide" role="row">
+            <th scope="row" role="rowheader"><strong>MSI serveur 1.0.49</strong><small>Livraison · Recette interne · 2 déc. 2026</small></th>
+            <td role="cell"><span class="badge valide">Validé dans le périmètre</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Signature et 2 392 fichiers contrôlés. Mise à niveau 1.0.48 → 1.0.49 sur SRV‑25, code MSI 0. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier l’installation vierge et le cycle complet Windows. La publication commerciale reste soumise à décision.</td>
+          </tr>
+          <tr id="ecoutes" data-domain="Réseau et transport" data-status="valide" role="row">
+            <th scope="row" role="rowheader"><strong>Écoutes TCP existantes</strong><small>Réseau et transport · SRV‑25 · 2 déc. 2026</small></th>
+            <td role="cell"><span class="badge valide">Validé dans le périmètre</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>La console locale répond. TCP 18443 et 2026 étaient joignables depuis le poste de développement. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Exercer sur la version installée l’ajout à chaud, le conflit de port et la continuité d’une session.</td>
+          </tr>
+          <tr id="autorite-locale" data-domain="Identité et sécurité" data-status="valide" role="row">
+            <th scope="row" role="rowheader"><strong>Migration vers l’autorité locale</strong><small>Identité et sécurité · SRV‑25 · 27 nov. 2026</small></th>
+            <td role="cell"><span class="badge valide">Validé dans le périmètre</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>La révision 3 a été observée sur le moteur et le checkpoint. Le renouvellement était configuré après migration. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Observer une exécution planifiée et tester la reprise selon la garde configurée.</td>
+          </tr>
+          <tr id="legacy" data-domain="Exploitation et disponibilité" data-status="valide" role="row">
+            <th scope="row" role="rowheader"><strong>Retrait de l’ancien démon IPsec</strong><small>Exploitation et disponibilité · SRV‑25 · 30 nov. et 2 déc. 2026</small></th>
+            <td role="cell"><span class="badge valide">Validé dans le périmètre</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Service historique, tâches et dossier retirés. Absence du service et du dossier reconfirmée après la mise à niveau. <a class="source" href="context/NATIVE_GATEWAY_REPLACEMENT.md">Dossier IPsec Windows</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Conserver le moteur intégré comme seul fournisseur du site-à-site sur ce serveur.</td>
+          </tr>
+          <tr id="installation" data-domain="Livraison" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>Installation neutre et assistant serveur</strong><small>Livraison · OPS-01 · UX-01</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>L’assistant et le provisionnement explicite existent. Une installation neutre antérieure a été exercée sur un banc Windows. <a class="source" href="PLAN_AVANCEMENT_KERMARIA_VPN.md">Plan d’avancement G0–G8</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Rejouer le parcours avec les MSI courants sur serveur et client neufs, avec refus par défaut.</td>
+          </tr>
+          <tr id="client-msi" data-domain="Livraison" data-status="disponible" role="row">
+            <th scope="row" role="rowheader"><strong>MSI client 1.0.14</strong><small>Livraison · Recette interne · 2 déc. 2026</small></th>
+            <td role="cell"><span class="badge disponible">À qualifier</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Paquet signé et SHA‑256 vérifié. WiX et contrôle des tables d’installation et de retour arrière hors ligne. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Sur Windows 11, tester conserver/réinitialiser, échec et rollback, puis créer une connexion avec un compte standard.</td>
+          </tr>
+          <tr id="desinstallation" data-domain="Livraison" data-status="disponible" role="row">
+            <th scope="row" role="rowheader"><strong>Désinstallation, mise à niveau et retour arrière</strong><small>Livraison · OPS-01 · 30 nov. et 2 déc. 2026</small></th>
+            <td role="cell"><span class="badge disponible">À qualifier</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le nettoyage couvre les ressources attribuées au produit et les objets WFP attestés. La mise à niveau serveur a réussi sur SRV‑25. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Prouver une désinstallation complète, une réinstallation et la restauration des données sur un hôte isolé.</td>
+          </tr>
+          <tr id="signature" data-domain="Livraison" data-status="a-faire" role="row">
+            <th scope="row" role="rowheader"><strong>Signature commerciale et droits de redistribution</strong><small>Livraison · OPS-01 · périmètre commercial</small></th>
+            <td role="cell"><span class="badge a-faire">À faire</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Les paquets observés utilisent la filière de recette interne. Le contrôle historique documente un écart de neutralité. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Établir la chaîne éditeur, vérifier les licences des composants et pilotes, puis qualifier les paquets distribuables.</td>
+          </tr>
+          <tr id="publication" data-domain="Livraison" data-status="a-faire" role="row">
+            <th scope="row" role="rowheader"><strong>Décision de mise en production</strong><small>Livraison · Mandat V1 · P3</small></th>
+            <td role="cell"><span class="badge a-faire">À faire</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le périmètre V1 et ses critères de recette sont documentés. Les preuves existantes couvrent des sous-ensembles. <a class="source" href="SUIVI_MISSION_V1.md">Suivi de la mission V1</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Clore les scénarios V1, démontrer le retour arrière et soumettre le dossier au propriétaire.</td>
+          </tr>
+          <tr id="console" data-domain="Administration" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>Console Web FR/EN et parcours courant</strong><small>Administration · UX-01 · 27 nov. 2026</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Console organisée par fonctions. Les contrats et la présentation Web ont passé 142 contrôles ciblés le 27 novembre. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Rejouer les opérations courantes, leurs échecs et les libellés FR/EN sur les versions livrées.</td>
+          </tr>
+          <tr id="hubs" data-domain="Administration" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>Hubs, groupes et droits réseau</strong><small>Administration · CONF-01 · G3</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le parcours crée et modifie les objets du hub. Une recette dédiée a confirmé sur un moteur 1.0.26 la révision des droits appliquée. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Vérifier depuis le Web que les groupes, VLAN et ACL affectent réellement le trafic sur la version cible.</td>
+          </tr>
+          <tr id="sessions" data-domain="Administration" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>Sessions, déconnexion et diagnostics</strong><small>Administration · UX-01 · CONF-01</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>La console donne accès aux états observables. Le moteur réévalue les droits des comptes locaux. <a class="source" href="SUIVI_MISSION_V1.md">Suivi de la mission V1</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Depuis la console, déconnecter une session réelle et vérifier la fermeture du trafic et l’état relu.</td>
+          </tr>
+          <tr id="droits" data-domain="Administration" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>Application et renouvellement des droits</strong><small>Administration · CONF-01 · CONF-02</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Publication locale et observation du moteur sont implémentées. Le renouvellement délégué existe et a été configuré sur SRV‑25. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Exercer le parcours courant sans passer par les politiques signées. Vérifier expiration, renouvellement planifié et reprise sûre.</td>
+          </tr>
+          <tr id="password" data-domain="Identité et sécurité" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>Password local</strong><small>Identité et sécurité · AUTH-01 à AUTH-03 · priorité P0</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Formulaire sans certificat client obligatoire. Argon2id, compatibilité des anciens comptes et TLS en boucle locale testés à portée limitée. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Sur Windows neuf, créer le hub et le compte, passer du trafic, changer le mot de passe puis désactiver le compte.</td>
+          </tr>
+          <tr id="ad" data-domain="Identité et sécurité" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>Active Directory, comptes et groupes</strong><small>Identité et sécurité · AUTH-04 · pilote du 23 nov. 2026</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Un client AD L2 antérieur a obtenu un bail DHCP et atteint la passerelle. Le courtier et la gestion des groupes existent. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Tester le domaine de confiance, les groupes exclus, la suppression d’un membre et les pannes AD sur la version livrée.</td>
+          </tr>
+          <tr id="radius" data-domain="Identité et sécurité" data-status="reporte" role="row">
+            <th scope="row" role="rowheader"><strong>RADIUS et RadSec</strong><small>Identité et sécurité · AUTH-05</small></th>
+            <td role="cell"><span class="badge reporte">Reporté</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Un client RADIUS/1.1 sur TLS est présent dans le chemin commercial. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier un fournisseur réel, ses refus et la portée du compte. Arbitrer les besoins de challenge et de CoA.</td>
+          </tr>
+          <tr id="certificats" data-domain="Identité et sécurité" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>Types d’authentification par certificat</strong><small>Identité et sécurité · AUTH-05 · certificat individuel, signé et combiné</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Certificat signé exercé en boucle locale. Le mode certificat + mot de passe est prévu dans le parcours. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Exercer chaque type sur serveur installé, dont le certificat individuel seul, les refus et la preuve de possession.</td>
+          </tr>
+          <tr id="pki" data-domain="Identité et sécurité" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>PKI, certificat serveur et révocation</strong><small>Identité et sécurité · SEC-01 · G0</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Chaîne TLS, CRL et accès aux clés Windows ont des preuves ciblées sur des versions et bancs distincts. <a class="source" href="PLAN_AVANCEMENT_KERMARIA_VPN.md">Plan d’avancement G0–G8</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier rotation, indisponibilité, certificats expirés ou révoqués et conservation des clés sur le candidat.</td>
+          </tr>
+          <tr id="confiance" data-domain="Identité et sécurité" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>Signature, anti-rejeu et anti-rollback</strong><small>Identité et sécurité · SEC-01 · CONF-02</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Les contrôles de signature et de révision protègent l’application des droits. Les modes de garde restent distincts. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Rejouer politiques falsifiées, rejeu, révision obsolète, checkpoint divergent et restauration sans droits révoqués.</td>
+          </tr>
+          <tr id="securite-admin" data-domain="Identité et sécurité" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>RBAC, audit et limitation des tentatives</strong><small>Identité et sécurité · SEC-01 · AUTH-02</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Authentification admin, contrôle de portée et traces d’administration présents. L’API site-à-site refuse hors session sur SRV‑25. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Mesurer le verrouillage effectif, vérifier les rôles et contrôler l’absence de secrets dans les journaux.</td>
+          </tr>
+          <tr id="tls" data-domain="Réseau et transport" data-status="bloque" role="row">
+            <th scope="row" role="rowheader"><strong>SSL‑VPN TLS 1.3 sur TCP</strong><small>Réseau et transport · Transport prioritaire · G1</small></th>
+            <td role="cell"><span class="badge bloque">Bloqué</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Les tests Windows en boucle locale font circuler des trames et vérifient ACL, isolation, révocation et refus. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Rétablir l’accès à une VM KVP isolée. Qualifier les MSI installés avec trafic L2/L3, refus et coexistence TCP 443.</td>
+          </tr>
+          <tr id="l2" data-domain="Réseau et transport" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>Ethernet L2, TAP-Windows6 et pont physique</strong><small>Réseau et transport · NET-01 · NET-02 · NET-04</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Commutateur, pont et pilote client sont prévus dans le parcours. Le pilote AD L2 a reçu un bail DHCP en environnement ciblé. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Capturer trames des deux côtés du pont avec le pilote officiel et vérifier ARP, IPv6, diffusion, multicast et isolation.</td>
+          </tr>
+          <tr id="vlan" data-domain="Réseau et transport" data-status="disponible" role="row">
+            <th scope="row" role="rowheader"><strong>VLAN access/trunk, ACL et isolation inter-hubs</strong><small>Réseau et transport · NET-02</small></th>
+            <td role="cell"><span class="badge disponible">À qualifier</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Contrats access et trunk et mécanismes d’admission présents dans le dépôt. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Observer les tags 802.1Q sur une carte physique, les refus de VLAN et l’absence de fuite entre hubs.</td>
+          </tr>
+          <tr id="l3" data-domain="Réseau et transport" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>L3 Windows avec Wintun et routage</strong><small>Réseau et transport · NET-03 · G2</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Agent et profils IPv4 L3 existent. Les essais Wintun ciblés ne démontrent pas le transit produit complet. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Vérifier trafic dans les deux sens, routes, ACL, reconnexion et MTU. Délimiter le support IPv6.</td>
+          </tr>
+          <tr id="dhcp" data-domain="Réseau et transport" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>DHCP, DNS et NAT par hub</strong><small>Réseau et transport · Périmètre L2 initial · suivi V1</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le premier périmètre L2 s’appuie sur le routeur et le DHCP existants. Le routage IPv4 est identifié dans le suivi V1. <a class="source" href="PERIMETRE_L2_ET_REPRISE_20261118.md">Périmètre L2</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier les services intégrés par hub lorsqu’ils entrent dans le périmètre retenu.</td>
+          </tr>
+          <tr id="wss" data-domain="Réseau et transport" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>WSS de données et proxy HTTP CONNECT</strong><small>Réseau et transport · G6</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Transport et échanges sur banc local couverts par des essais ciblés. WSS de données et gestion sont distincts. <a class="source" href="PLAN_AVANCEMENT_KERMARIA_VPN.md">Plan d’avancement G0–G8</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier un profil réel avec admission, trafic, révocation et proxy d’entreprise.</td>
+          </tr>
+          <tr id="quic" data-domain="Réseau et transport" data-status="reporte" role="row">
+            <th scope="row" role="rowheader"><strong>QUIC/UDP du transport Kermaria</strong><small>Réseau et transport · Décision du 13–14 nov. 2026</small></th>
+            <td role="cell"><span class="badge reporte">Reporté</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le code est conservé. TLS 1.3/TCP est le transport prioritaire. <a class="source" href="context/DECISIONS.md">Registre des décisions</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Reprise conditionnée à une décision du propriétaire.</td>
+          </tr>
+          <tr id="interop" data-domain="Protocoles VPN" data-status="reporte" role="row">
+            <th scope="row" role="rowheader"><strong>Interopérabilité OpenVPN et SSTP</strong><small>Protocoles VPN · G8 · OPS-02</small></th>
+            <td role="cell"><span class="badge reporte">Reporté</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Suivi et scénarios distincts identifiés dans le plan. La coexistence avec SSTP/SoftEther reste à démontrer. <a class="source" href="PLAN_AVANCEMENT_KERMARIA_VPN.md">Plan d’avancement G0–G8</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Produire une preuve d’admission et de trafic par protocole avec les cibles prévues.</td>
+          </tr>
+          <tr id="site" data-domain="Protocoles VPN" data-status="reporte" role="row">
+            <th scope="row" role="rowheader"><strong>Site-à-site IKEv1 · Livebox Rue de Nantes</strong><small>Protocoles VPN · SRV‑25 · 2 déc. 2026</small></th>
+            <td role="cell"><span class="badge reporte">Reporté</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Moteur intégré signé et installé avec la 1.0.49. Le brouillon existe. Aucun lancement du tunnel n’était encore observé au dernier relevé. <a class="source" href="context/NATIVE_GATEWAY_REPLACEMENT.md">Dossier IPsec Windows</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Depuis la console, activer le tunnel et contrôler IKE/ESP puis le trafic entre les LAN, sans ouverture Internet.</td>
+          </tr>
+          <tr id="ikev2" data-domain="Protocoles VPN" data-status="reporte" role="row">
+            <th scope="row" role="rowheader"><strong>IKEv2 d’accès distant sous Windows</strong><small>Protocoles VPN · NATIVE-01 · 30 nov. 2026</small></th>
+            <td role="cell"><span class="badge reporte">Reporté</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Courtier, générations de bail, VICI, Wintun et émission UDP raccordés dans le code. Tests ciblés sur Windows. <a class="source" href="context/NATIVE_GATEWAY_REPLACEMENT.md">Dossier IPsec Windows</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Prouver une vraie connexion Windows avec trafic puis révocation sur le réseau privé retenu.</td>
+          </tr>
+          <tr id="l2tp" data-domain="Protocoles VPN" data-status="reporte" role="row">
+            <th scope="row" role="rowheader"><strong>L2TP/IPsec et PPP sous Windows</strong><small>Protocoles VPN · NATIVE-01 · 29–30 nov. 2026</small></th>
+            <td role="cell"><span class="badge reporte">Reporté</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Fournisseur natif, PPP, Wintun et protection WFP exercés par composants sur des bancs Windows. <a class="source" href="context/NATIVE_GATEWAY_REPLACEMENT.md">Dossier IPsec Windows</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier IPsec et PPP avec trafic, deux clients derrière le même NAT et refus en clair. Vérifier le retour arrière.</td>
+          </tr>
+          <tr id="wireguard" data-domain="Protocoles VPN" data-status="reporte" role="row">
+            <th scope="row" role="rowheader"><strong>WireGuard sous Windows</strong><small>Protocoles VPN · NATIVE-01</small></th>
+            <td role="cell"><span class="badge reporte">Reporté</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>WireGuardNT est intégré au paquet de passerelle. La preuve d’exécution sans RRAS reste ouverte. <a class="source" href="context/NATIVE_GATEWAY_REPLACEMENT.md">Dossier IPsec Windows</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier depuis le Web un pair autorisé, le trafic, la révocation et le comportement avec RRAS arrêté sur le banc.</td>
+          </tr>
+          <tr id="rras" data-domain="Protocoles VPN" data-status="reporte" role="row">
+            <th scope="row" role="rowheader"><strong>Remplacement de RRAS et coexistence IPsec</strong><small>Protocoles VPN · Prévol Windows · NATIVE-01</small></th>
+            <td role="cell"><span class="badge reporte">Reporté</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le dernier relevé dédié indiquait RRAS actif. La coexistence des fournisseurs IPsec et l’usage d’UDP 1701 restent à qualifier. <a class="source" href="context/NATIVE_GATEWAY_REPLACEMENT.md">Dossier IPsec Windows</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Confirmer l’état local, la coexistence SSL et site-à-site, puis éprouver la bascule avec un retour arrière.</td>
+          </tr>
+          <tr id="windows-client" data-domain="Client Windows" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>Modes simple, avancé et administré</strong><small>Client Windows · UX-02 · MAN-01</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Mode simple par défaut, ON/OFF et mode avancé. Tests WPF et contrôles de politique du service sur données de recette. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Valider un client installé en compte standard, la distribution GPO/MDM et le démarrage avant ouverture de session.</td>
+          </tr>
+          <tr id="alwayson" data-domain="Client Windows" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>Adaptateurs gérés, enrôlement et Always On</strong><small>Client Windows · G4 · réglages par machine</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le contrôleur gère affectation, retrait et réservations. Certaines transitions ont été éprouvées avec des doubles. <a class="source" href="PLAN_ADAPTATEURS_GERES.md">Plan des adaptateurs gérés</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Observer tunnel avant ouverture de session, coupure, reconnexion et retrait de droits sur un poste enrôlé.</td>
+          </tr>
+          <tr id="profils" data-domain="Client Windows" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>Profils, import et choix L2/L3</strong><small>Client Windows · G2 · UX-01</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Profils L2/L3 et export sont présents. Les éditions gèrent plusieurs chemins d’accès selon le profil. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Exercer création, import, connexion et repli explicite depuis un compte standard sur un client neuf.</td>
+          </tr>
+          <tr id="updates" data-domain="Client Windows" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>Mises à jour et migration client</strong><small>Client Windows · G8 · OPS-01</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le mécanisme de mise à jour et les choix du MSI sont présents. La remise à zéro 1.0.13 a une preuve hors ligne. <a class="source" href="PLAN_AVANCEMENT_KERMARIA_VPN.md">Plan d’avancement G0–G8</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Éprouver installation, migration des profils, échec de mise à jour et reprise sur un client réel.</td>
+          </tr>
+          <tr id="ha" data-domain="Exploitation et disponibilité" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>HA à deux nœuds, VIP et réplication</strong><small>Exploitation et disponibilité · OPS-02 · preuve du 25 nov. 2026</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Cession de VIP, services de gestion et écho TCP ont été exercés sur deux invités Windows. <a class="source" href="SUIVI_MISSION_V1.md">Suivi de la mission V1</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Valider deux installations produit et un client VPN réel, la perte d’hôte, les droits et l’effet sur les sessions.</td>
+          </tr>
+          <tr id="perf" data-domain="Exploitation et disponibilité" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>Débit, MTU, charge et stabilité</strong><small>Exploitation et disponibilité · NET-04 · PERF-01</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Mesures anciennes sur des trajets et transports différents. Des compteurs existent dans le code. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Établir une base L2/L3 bidirectionnelle reproductible, MTU, latence, pertes et reconnexion.</td>
+          </tr>
+          <tr id="supervision" data-domain="Exploitation et disponibilité" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>Supervision, sauvegarde et restauration</strong><small>Exploitation et disponibilité · OPS-01 · OPS-02 · ADM-01</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Sondes, journaux et intégration Zabbix consultative existent. Des reprises locales ont été exercées à portée limitée. <a class="source" href="SUIVI_MISSION_V1.md">Suivi de la mission V1</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Tester les alertes, l’export d’audit, la restauration complète et la conservation des révocations.</td>
+          </tr>
+          <tr id="extensions" data-domain="Exploitation et disponibilité" data-status="reporte" role="row">
+            <th scope="row" role="rowheader"><strong>Modules, connecteurs et licence</strong><small>Exploitation et disponibilité · Mandat V1 · conception</small></th>
+            <td role="cell"><span class="badge reporte">Reporté</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>L’extensibilité et les contrats de licence font partie du suivi. Le périmètre validé reste à établir. <a class="source" href="SUIVI_MISSION_V1.md">Suivi de la mission V1</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Inventorier les contrats livrés et exercer les droits des connecteurs ainsi que le comportement hors ligne.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p id="empty" hidden>Aucun chantier ne correspond aux filtres.</p>
+    </section>
+    <details class="references">
+      <summary>Sources et lecture des états</summary>
+      <div class="notes">
+        <p>Photographie documentaire de <b>main</b> (source client <code>a7d76e03</code>). Les nombres comptent les chantiers du tableau. Une validation couvre la version et l’environnement cités sur la ligne. Les preuves historiques sont indiquées comme telles. La décision de mise en production et la recette complète V1 restent ouvertes.</p>
+        <p><b>À qualifier</b> signale une capacité ou un paquet disponible dont la recette cible reste à faire. <b>Partiel</b> signale une preuve limitée. <b>Bloqué</b> indique un prérequis non levé. Le compteur « Partiel ou en cours » inclut les blocages.</p>
+        <ul><li><a href="context/PROJECT_STATE.md">État du projet</a></li><li><a href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></li><li><a href="context/NATIVE_GATEWAY_REPLACEMENT.md">Dossier IPsec Windows</a></li><li><a href="PLAN_AVANCEMENT_KERMARIA_VPN.md">Plan d’avancement G0–G8</a></li><li><a href="SUIVI_MISSION_V1.md">Suivi de la mission V1</a></li><li><a href="context/DECISIONS.md">Registre des décisions</a></li><li><a href="PLAN_ADAPTATEURS_GERES.md">Plan des adaptateurs gérés</a></li><li><a href="PERIMETRE_L2_ET_REPRISE_20261118.md">Périmètre L2</a></li><li><a href="context/ACCEPTANCE_TESTS.md">Critères de recette</a></li><li><a href="context/REQUIREMENTS.md">Exigences du produit</a></li></ul>
+      </div>
+    </details>
+  </main>
+  <script>
+    const filters = document.querySelector('#filters');
+    const query = document.querySelector('#query');
+    const domain = document.querySelector('#domain');
+    const status = document.querySelector('#status');
+    const result = document.querySelector('#result-count');
+    const empty = document.querySelector('#empty');
+    const reset = document.querySelector('#reset');
+    const print = document.querySelector('#print');
+    const fold = text => text.normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr')
+      .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const rows = [...document.querySelectorAll('tbody tr')].map(element => ({
+      element, domain: element.dataset.domain, status: element.dataset.status,
+      text: fold(element.textContent)
+    }));
+
+    function update() {
+      const keywords = fold(query.value).split(' ').filter(Boolean);
+      let visible = 0;
+      for (const row of rows) {
+        const match = (!domain.value || row.domain === domain.value)
+          && (!status.value || row.status === status.value)
+          && keywords.every(keyword => row.text.includes(keyword));
+        row.element.hidden = !match;
+        visible += Number(match);
+      }
+      result.textContent = visible === rows.length
+        ? `${rows.length} chantiers`
+        : `${visible} chantier${visible > 1 ? 's' : ''} sur ${rows.length}`;
+      empty.hidden = visible !== 0;
+      reset.hidden = !query.value && !domain.value && !status.value;
+    }
+
+    function clear() {
+      query.value = '';
+      domain.value = '';
+      status.value = '';
+      update();
+    }
+
+    filters.disabled = false;
+    print.hidden = false;
+    query.addEventListener('input', update);
+    domain.addEventListener('change', update);
+    status.addEventListener('change', update);
+    reset.addEventListener('click', () => { clear(); query.focus(); });
+    print.addEventListener('click', () => window.print());
+    for (const link of document.querySelectorAll('.priorities a')) {
+      link.addEventListener('click', () => {
+        const target = document.querySelector(link.hash);
+        if (target.hidden) clear();
+        target.tabIndex = -1;
+        target.focus({preventScroll: true});
+      });
+    }
+    update();
+  </script>
+</body>
+</html>

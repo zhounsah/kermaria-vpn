@@ -21,6 +21,7 @@ Statuts : VALIDÉ (exprimé par le propriétaire), ORIENTATION (choix à qualifi
 | 29/11/2026 | VALIDÉ | Tous les moteurs définitifs s’exécutent directement sous Windows sur SRV-24 et SRV-25. L’option d’un invité Linux imbriqué est écartée. IKEv2 et L2TP/IPsec sont pilotés depuis la console, avec recette de vrais clients Windows sur le réseau interne, sans RRAS ni ouverture Internet. |
 | 30/11/2026 | VALIDÉ | Le site-à-site et l’accès distant IPsec doivent relever du démon géré par Kermaria, avec partage des écoutes UDP 500/4500. Le propriétaire autorise le retrait de l’ancien site-à-site installé à part sur SRV‑25, y compris le profil local et ses secrets. |
 | 30/11/2026 | VALIDÉ | Une désinstallation complète du MSI Server doit retirer les ressources appartenant au serveur Kermaria afin de permettre une réinstallation vierge. Une mise à niveau conserve les données du serveur. |
+| 02/12/2026 | VALIDÉ | Priorité au SSL-VPN TLS 1.3/TCP de bout en bout sous Windows et au client Windows simple, avancé et administré. Les travaux IKEv2, L2TP/IPsec, WireGuard, OpenVPN, SSTP et les fonctions commerciales secondaires sont suspendus jusqu’au bilan SSL-VPN. Préserver les services en production et conduire la recette sur des Windows isolés. |
 
 ## Décisions à lire ensemble
 
