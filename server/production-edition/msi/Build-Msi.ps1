@@ -7,10 +7,14 @@ param([Parameter(Mandatory)][string]$Bundle,[Parameter(Mandatory)][string]$Expec
  [Parameter(Mandatory)][string]$WorkDirectory,[Parameter(Mandatory)][string]$WixExe,[string]$CargoCacheDirectory,
  [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$ExpectedBundleSignerCertificateSha256,
  [string[]]$ForbiddenReleaseMarker=@(),[string]$TimestampServer,
- [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$ProductVersion='1.0.11',[switch]$Publish)
+ [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$ProductVersion='1.0.11',[switch]$Publish,
+ [switch]$LabIpsec,[ValidatePattern('^[a-z0-9][a-z0-9-]{5,39}$')][string]$LabBuildId)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
-if((& git -C $root branch --show-current).Trim() -cne 'main'){throw 'Main required'}
+$branch=(& git -C $root branch --show-current).Trim()
+if($LabIpsec){
+ if($branch -cne 'feature/site-to-site' -or $Publish -or $ProductVersion -cne '1.0.56' -or -not $LabBuildId){throw 'IPsec LAB requires its dedicated branch, reserved version, build ID and no official publication'}
+}elseif($branch -cne 'main' -or $LabBuildId){throw 'Main required'}
 $sourcePaths=@('crates','shared/WindowsBootIdentity.cs','shared/Kermaria.Configuration','shared/Kermaria.NetworkAccess','shared/packaging',
  'shared/production-migration/Guard','server/pki/Kermaria.Crl','server/ssl-tls-service-host/Protection.cs','server/ssl-tls-service-host/Job.cs',
  'server/control-api/Kermaria.CommercialHost','server/control-api/Kermaria.ControlApi','server/control-api/prod-standby-package',
@@ -231,8 +235,11 @@ Test-ReleaseNeutrality $maintenanceExe
 Test-ReleaseNeutrality $payload
 & python -B (Join-Path $PSScriptRoot 'payload.py') $payload (Join-Path $work 'Payload.wxs')
 if($LASTEXITCODE){throw 'Server MSI file authoring failed'}
-$out=Join-Path $work "Kermaria-VPN-Server-$ProductVersion-x64.msi"
-& $WixExe build (Join-Path $PSScriptRoot 'Package.wxs') (Join-Path $work 'Payload.wxs') -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -culture fr-FR -d "PayloadDir=$payload" -d "MsiVersion=$ProductVersion" -d "MaintenanceExe=$maintenanceExe" -d "ManifestSha256=$manifestHash" -d "ManifestSignatureSha256=$manifestSignatureHash" -d "ManagementSha256=$managementHash" -o $out
+$out=Join-Path $work $(if($LabIpsec){"Kermaria-VPN-Server-$ProductVersion-LAB-IPSEC-$LabBuildId-x64.msi"}else{"Kermaria-VPN-Server-$ProductVersion-x64.msi"})
+$wixArgs=@('build',(Join-Path $PSScriptRoot 'Package.wxs'),(Join-Path $work 'Payload.wxs'),'-arch','x64','-ext','WixToolset.UI.wixext','-ext','WixToolset.Util.wixext','-culture','fr-FR','-d',"PayloadDir=$payload",'-d',"MsiVersion=$ProductVersion",'-d',"MaintenanceExe=$maintenanceExe",'-d',"ManifestSha256=$manifestHash",'-d',"ManifestSignatureSha256=$manifestSignatureHash",'-d',"ManagementSha256=$managementHash")
+if($LabIpsec){$wixArgs+=@('-d','KermariaLabTarget=IPSEC')}
+$wixArgs+=@('-o',$out)
+& $WixExe @wixArgs
 if($LASTEXITCODE){throw 'Server MSI compilation failed'}
 $signatureArgs=@{LiteralPath=$out;Certificate=$cert;HashAlgorithm='SHA256'}
 if($TimestampServer){$signatureArgs.TimestampServer=$TimestampServer}
@@ -240,7 +247,7 @@ $signature=Set-AuthenticodeSignature @signatureArgs
 if($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $cert.Thumbprint -or
    ($TimestampServer -and $null -eq $signature.TimeStamperCertificate)){throw 'Server MSI signing or requested timestamp failed'}
 Test-ReleaseNeutrality $out
-[ordered]@{
+$provenance=[ordered]@{
  file=[IO.Path]::GetFileName($out);sha256=(Get-FileHash $out).Hash
  baseCrlAndGuardPayloadCommit=$ExpectedPayloadCommit;rebuiltHost=$true;engineApiWebSetupAndHostCommit=$manifest.sourceCommit
  engineSha256=(Get-FileHash $engine).Hash;manifestSha256=(Get-FileHash $manifestPath).Hash;manifestDetachedCms=$true
@@ -248,7 +255,20 @@ Test-ReleaseNeutrality $out
  receiptRequired=$false;domainRequired=$false;serviceStarts='AfterExplicitWizardConfiguration'
  managementStartup='AutomaticAtWindowsBoot';engineStartupAtWindowsBoot='DisabledUntilAuthorized'
  passwordOnCommandLine=$false;nativeGateway=$nativeGatewayManifest;siteToSiteRuntime=$siteIpsecManifest;nativeTestsPerformed=$false
-}|ConvertTo-Json -Depth 5|Set-Content (Join-Path $work 'provenance.json')
+}
+if($LabIpsec){$provenance.deliveryScope='LAB_IPSEC_ONLY';$provenance.labBuildId=$LabBuildId;$provenance.sourceBranch=$branch}
+$provenance|ConvertTo-Json -Depth 5|Set-Content (Join-Path $work 'provenance.json')
+if($LabIpsec){
+ $release=Join-Path $root "Releases/LAB-IPsec/$LabBuildId"
+ if(Test-Path -LiteralPath $release){throw 'LAB destination already exists; preserve prior candidates'}
+ New-Item -ItemType Directory -Path $release -Force|Out-Null
+ $destination=Join-Path $release ([IO.Path]::GetFileName($out))
+ Copy-Item -LiteralPath $out -Destination $destination
+ if((Get-FileHash $destination).Hash -cne (Get-FileHash $out).Hash -or (Get-AuthenticodeSignature $destination).Status -ne 'Valid'){throw 'LAB MSI integrity verification failed'}
+ ((Get-FileHash $destination).Hash+'  '+[IO.Path]::GetFileName($destination))|Set-Content -LiteralPath ($destination+'.sha256')
+ Copy-Item -LiteralPath (Join-Path $work 'provenance.json') -Destination ($destination+'.provenance.json')
+ $destination
+}
 if($Publish){
  $release=Join-Path $root "Releases/Serveur/$ProductVersion";New-Item -ItemType Directory -Force $release|Out-Null
  $destination=Join-Path $release ([IO.Path]::GetFileName($out))
