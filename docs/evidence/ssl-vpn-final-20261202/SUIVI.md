@@ -10,6 +10,10 @@ Le 2 décembre 2026, lecture Hyper-V sur SRV-01 : les trois VM SSL-P0 SERVER, CL
 
 À 16:35:33 UTC, pour permettre de nouvelles recettes, le compte P0 a été réactivé explicitement dans le hub isolé par `Restore-P0TestAccess.ps1`. La revue a vérifié le seul rattachement L2 attendu et la politique signée de révision 5 a été observée appliquée par le moteur : [relevé](p0-test-access-restored.json). Cette réactivation de laboratoire est une nouvelle opération administrateur, pas un retour arrière du journal de révocation. Aucune session ni trafic nouveau ne découle de ce seul état.
 
+À 16:58:41 UTC, le client 1.0.16 connecté sur r5 a renouvelé par `Invoke-CimMethod Win32_NetworkAdapterConfiguration.RenewDHCPLease` le seul TAP P0 identifié par GUID et MAC, média `Up`, adresse et serveur DHCP préalablement vérifiés. L'heure du bail est passée de 16:50:51 à 16:58:41 UTC, avec code 0 : [relevé](p0-dhcp-renew.json). À 17:01:40 UTC, après relecture du même GUID, de la MAC, de l'interface, de l'adresse, du serveur et de cette heure UTC, `Invoke-CimMethod ... ReleaseDHCPLease` a retourné 0 pendant que le média était encore actif. Le relevé immédiat ne contient plus l'IPv4 du VPN, son DNS ni sa route de sous-réseau : [relevé](p0-dhcp-release.json). Une première tentative s'est arrêtée avant toute mutation à cause d'une comparaison PowerShell UTC/heure locale erronée ; la comparaison a été corrigée en chaîne UTC canonique avant cet essai.
+
+À 17:02:39 UTC, `Invoke-P0ClientService.ps1 -Action Disconnect -ExpectedProfileHash 06933B8243B12883CA5F9DF68EC7A99B4101B09C21B6C1742CD667438DA10F20` a retourné `Idle` et `Disconnected` : [relevé](p0-disconnect-after-release.json). Au contrôle suivant, aucune route ou DNS du réseau VPN n'est présent sur le TAP ; une adresse APIPA et ses routes locales subsistent. Le transport privé reste `Up` et TCP 443 répond : [relevé](p0-after-off.json). Ce scénario est un essai **manuel** du mécanisme, pas un correctif ni une qualification de l'automatisation OFF ; il ne prouve pas l'absence de toute autre modification réseau.
+
 | Périmètre | Verdict actuel | Preuve et travaux restants |
 |---|---|---|
 | L2 Password | PARTIAL | La [recette précédente](../ssl-vpn-p0-msi-transaction-20261202/RECETTE.md) montre trafic et révocation sur 1.0.54/1.0.16 ; ON graphique complet, reconnexion et restitution complète restent à prouver. |
@@ -22,3 +26,5 @@ Le 2 décembre 2026, lecture Hyper-V sur SRV-01 : les trois VM SSL-P0 SERVER, CL
 | Coexistence IPsec | NOT RUN | Banc indépendant en préparation ; intégration et recette communes sous responsabilité du superviseur. |
 
 Coordination : le chantier SSL réserve les trois VM et deux commutateurs SSL-P0. Le chantier IPsec prévoit des noms distincts. Aucune modification du tableau SRV-09 sans coordination ; aucun déploiement de production.
+
+Packaging serveur : `server/production-edition/msi/Build-Msi.ps1` exige la branche `main` alors que la mission impose le worktree SSL et réserve l'intégration finale au superviseur. La construction du MSI serveur 1.0.55 est bloquée par cette garde jusqu'à arbitrage du processus commun ; elle n'a pas été contournée. La version client 1.0.17 reste réservée, sans build à ce stade.
