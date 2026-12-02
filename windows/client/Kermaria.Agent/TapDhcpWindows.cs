@@ -129,7 +129,19 @@ internal sealed class TapDhcpProtectedJournal : ITapDhcpJournal
         using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if (input.Length is <= 0 or > 131072) throw new InvalidDataException("tap_dhcp_journal_invalid");
         using var memory = new MemoryStream(); input.CopyTo(memory);
-        byte[] bytes = memory.ToArray();
+        return ParseJournal(memory.ToArray());
+    }
+    // Parsing has no filesystem side effects; Read still performs all of the
+    // directory, reparse-point, ACL and size checks before calling it.
+    internal static TapDhcpJournal ParseJournal(byte[] bytes)
+    {
+        if (bytes is null || bytes.Length is <= 0 or > 131072) throw new InvalidDataException("tap_dhcp_journal_invalid");
+        try { return ParseJournalCore(bytes); }
+        catch (Exception error) when (error is JsonException or System.Text.DecoderFallbackException or InvalidDataException)
+        { throw new InvalidDataException("tap_dhcp_journal_invalid", error); }
+    }
+    private static TapDhcpJournal ParseJournalCore(byte[] bytes)
+    {
         if (bytes[^1] != (byte)'\n') throw new InvalidDataException("tap_dhcp_journal_invalid");
         string text = new System.Text.UTF8Encoding(false, true).GetString(bytes);
         string[] lines = text.Split('\n');
@@ -143,7 +155,7 @@ internal sealed class TapDhcpProtectedJournal : ITapDhcpJournal
             if (!ValidTransition(previous, next)) throw new InvalidDataException("tap_dhcp_journal_invalid");
             previous = next;
         }
-        return previous;
+        return previous ?? throw new InvalidDataException("tap_dhcp_journal_invalid");
     }
     private static bool ValidTransition(TapDhcpJournal? previous, TapDhcpJournal next)
     {
