@@ -12,11 +12,14 @@ param(
  [ValidateSet('ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED','PREPRODUCTION_CANDIDATE')][string]$DeploymentScope='ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED',
  [Parameter(Mandatory)][string]$CertificatePath,
  [string]$ArtifactsDirectory,
+ [string]$SignTool,
  [switch]$CandidateRemoteSigning,
  [switch]$SkipTests
 )
 $ErrorActionPreference = 'Stop'
-if ($AllowDirtyCandidate -or $LabOnly -or $QualificationRebootLabOnly -or $CandidateRemoteSigning) { throw "Production candidate refuses dirty, LAB and remote signing options." }
+if ($AllowDirtyCandidate -or $QualificationRebootLabOnly -or $CandidateRemoteSigning) { throw "Production candidate refuses dirty, reboot and remote signing options." }
+if ($LabOnly -and ($SkipTests -or $ProductVersion -cne '1.0.17' -or $DeploymentScope -cne 'ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED' -or
+    $CertificatePath -notmatch '(?i)^Cert:\\CurrentUser\\My\\77931DA59EA5084AA8538C084B816C2CBFEEA034$')) { throw 'SSL LAB requires version 1.0.17, local qualification certificate and all tests.' }
 if ([version]$ProductVersion -lt [version]"1.0.0") { throw "A non-legacy product version is required." }
 if ($CertificatePath -notmatch '^Cert:\\(CurrentUser|LocalMachine)\\My\\[A-Fa-f0-9]{40}$') { throw 'An explicit code signing certificate in a Windows personal store is required.' }
 if ($LabOnly -and ($CandidateRemoteSigning -or $DeploymentScope -ne 'ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED')) { throw 'Le candidat LAB exige une signature locale et un scope non qualifié.' }
@@ -38,9 +41,14 @@ $sourcePaths += @('shared/Kermaria.Configuration','shared/packaging/NeutralBuild
 $sourcePaths += 'server/control-api/prod-standby-package/Common.ps1'
 function Get-SourceInventory { @($sourcePaths | ForEach-Object { Get-ChildItem -LiteralPath (Join-Path $root $_) -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/](bin|obj|__pycache__)[\\/]' } } | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } }) }
 $sourcePaths += @('shared/packaging/SourceState.ps1','shared/WindowsBootIdentity.cs')
+if ($LabOnly) { $sourcePaths += @('lab/ssl-vpn-p0/Build-LabClient.ps1','lab/ssl-vpn-p0/Test-LabClientMsi.py','server/control-api/prod-standby-package/CodeSigningCertificate.ps1') }
 . (Join-Path $root 'shared/packaging/SourceState.ps1')
+function Get-BuildSourceState {
+    if ($LabOnly) { Get-KermariaSslLabSourceState -RepositoryRoot $root -ExpectedCommit $SourceCommit -SourcePaths $sourcePaths }
+    else { Get-KermariaSourceState -RepositoryRoot $root -ExpectedCommit $SourceCommit -SourcePaths $sourcePaths }
+}
 $initialCommit = (& git -C $root rev-parse HEAD).Trim()
-$initialContext = Get-KermariaSourceState -RepositoryRoot $root -ExpectedCommit $SourceCommit -SourcePaths $sourcePaths
+$initialContext = Get-BuildSourceState
 $initialSources = @(Get-SourceInventory)
 $trackedChanges = @(); $untrackedProduct = @()
 $wintun = (Resolve-Path $WintunDirectory).Path
@@ -61,6 +69,13 @@ $wgSig = Get-AuthenticodeSignature -LiteralPath $wgDll
 if ($wgSig.Status -ne 'Valid' -or $wgSig.SignerCertificate.Thumbprint -ne '1B3AFA5E2A76BB51F00020002DCCADB165689C33' -or $wgSig.SignerCertificate.Subject -notmatch '(^|, )CN=WireGuard LLC(,|$)') { throw 'Signature WireGuard LLC non valide.' }
 $output = [IO.Path]::GetFullPath($OutputDirectory)
 $allowed = [IO.Path]::GetFullPath((Join-Path $root ".codex/builds"))
+if ($LabOnly) {
+    $output=Assert-KermariaSslLabPath -RepositoryRoot $root -Path $OutputDirectory -Kind build
+    $null=Assert-KermariaSslLabPath -RepositoryRoot $root -Path $ArtifactsDirectory -Kind build
+    if (-not $SignTool -or -not (Test-Path -LiteralPath $SignTool -PathType Leaf)) { throw 'SSL LAB requires explicit Microsoft signtool.exe.' }
+    $toolSignature=Get-AuthenticodeSignature -LiteralPath $SignTool
+    if ($toolSignature.Status -ne 'Valid' -or $toolSignature.SignerCertificate.Subject -notmatch 'Microsoft') { throw 'SSL LAB signtool signature invalid.' }
+}
 if (-not $output.StartsWith($allowed + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw "Output must be beneath project .codex/builds." }
 if (-not $ArtifactsDirectory) { throw "ArtifactsDirectory required under project .codex/builds." }
 $artpath = [IO.Path]::GetFullPath($ArtifactsDirectory)
@@ -106,11 +121,26 @@ $maintenanceOutput = Join-Path $output 'msi-maintenance'
 if ($LASTEXITCODE -ne 0) { throw 'Publication de la maintenance MSI client échouée.' }
 $maintenanceExe = Join-Path $maintenanceOutput 'Kermaria.Client.MsiMaintenance.exe'
 & $sign -CertificatePath $CertificatePath -ArtifactPath $maintenanceExe|Out-Null
+if ($LabOnly) {
+    & python -B $auditor $payload --report (Join-Path $output 'payload-signed-neutrality-audit.json')
+    if ($LASTEXITCODE -ne 0) { throw 'SSL LAB signed payload known-value audit failed.' }
+    & python -B $auditor $maintenanceOutput --report (Join-Path $output 'maintenance-signed-neutrality-audit.json')
+    if ($LASTEXITCODE -ne 0) { throw 'SSL LAB maintenance known-value audit failed.' }
+}
 & python (Join-Path $PSScriptRoot 'payload.py') $payload (Join-Path $output 'Payload.wxs')
 if ($LASTEXITCODE -ne 0) { throw 'Inventaire WiX échoué.' }
 $packageWxs = Join-Path $PSScriptRoot 'Package.wxs'
 $rebootInclude = $null
 $msiName = "Kermaria-VPN-Client-$ProductVersion-x64.msi"
+if ($LabOnly) {
+    $originalWxs=$packageWxs
+    $packageWxs=Join-Path $output 'Package.SSL-LAB.wxs'
+    & python -B (Join-Path $root 'lab/ssl-vpn-p0/Test-LabClientMsi.py') --write-wxs $originalWxs $packageWxs
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot generate restricted SSL LAB WiX.' }
+    & python -B (Join-Path $root 'lab/ssl-vpn-p0/Test-LabClientMsi.py') --check-wxs $packageWxs
+    if ($LASTEXITCODE -ne 0) { throw 'SSL LAB WiX condition invalid.' }
+    $msiName="Kermaria-VPN-Client-$ProductVersion-win-x64-LAB_ONLY.msi"
+}
 if ($QualificationRebootLabOnly) {
     $rebootDir = Join-Path $root 'windows/msi/v213-reboot-tests'
     $rebootInclude = Join-Path $rebootDir ("Client{0}.wxi" -f $QualificationRebootAction)
@@ -130,24 +160,58 @@ if (-not $SkipTests) {
  & python -B (Join-Path $PSScriptRoot 'Test-MsiTables.py') $msi $ProductVersion
  if ($LASTEXITCODE -ne 0) { throw 'Contrôle des tables MSI échoué.' }
  if ($LabOnly -and -not $QualificationRebootLabOnly) {
-  & python -B (Join-Path $PSScriptRoot 'Test-Ownership.py') $msi
-  if ($LASTEXITCODE -ne 0) { throw 'Propriété MSI non conforme : paquet refusé.' }
+  & python -B (Join-Path $root 'lab/ssl-vpn-p0/Test-LabClientMsi.py') $msi $ProductVersion
+  if ($LASTEXITCODE -ne 0) { throw 'Marqueur MSI LAB absent : paquet refusé.' }
  }
 }
 $cert=Get-Item -LiteralPath $CertificatePath
-$sig=Set-AuthenticodeSignature -LiteralPath $msi -Certificate $cert -HashAlgorithm SHA256
+if ($LabOnly) {
+    & $SignTool sign /fd SHA256 /sha1 $cert.Thumbprint /s My $msi
+    if ($LASTEXITCODE -ne 0) { throw 'SSL LAB signtool signing failed.' }
+    & $SignTool verify /pa /all $msi
+    if ($LASTEXITCODE -ne 0) { throw 'SSL LAB signtool verification failed.' }
+    $sig=Get-AuthenticodeSignature -LiteralPath $msi
+} else { $sig=Set-AuthenticodeSignature -LiteralPath $msi -Certificate $cert -HashAlgorithm SHA256 }
 $verifiedMsi=Get-AuthenticodeSignature -LiteralPath $msi
 if($sig.Status -ne 'Valid' -or $verifiedMsi.Status -ne 'Valid' -or $verifiedMsi.SignerCertificate.Thumbprint -ne $cert.Thumbprint){throw 'Signature MSI invalide.'}
-$finalContext=Get-KermariaSourceState -RepositoryRoot $root -ExpectedCommit $SourceCommit -SourcePaths $sourcePaths
+$finalContext=Get-BuildSourceState
 if($initialContext.unrelatedWipSha256 -cne $finalContext.unrelatedWipSha256){throw 'Unrelated user WIP changed during release build; preserve and recheck.'}
 $sourceFiles = @(Get-SourceInventory)
 if ((& git -C $root rev-parse HEAD) -cne $initialCommit -or (($initialSources | ConvertTo-Json -Depth 4 -Compress) -cne ($sourceFiles | ConvertTo-Json -Depth 4 -Compress))) { throw 'Sources modifiées pendant la construction : candidat refusé.' }
 $files = @(Get-ChildItem $payload -Recurse -File | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($payload,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } })
+if ($LabOnly) {
+    $export=Join-Path $output 'msi-inspection'
+    & $WixExe msi decompile $msi -o (Join-Path $output 'msi-inspection.wxs') -x $export
+    if ($LASTEXITCODE -ne 0) { throw 'SSL LAB MSI extraction failed.' }
+    $standardTableProof=@(& python -B (Join-Path $PSScriptRoot 'Test-MsiTables.py') $msi $ProductVersion)
+    if ($LASTEXITCODE -ne 0) { throw 'SSL LAB post-signature standard MSI tables invalid.' }
+    $labTableProof=@(& python -B (Join-Path $root 'lab/ssl-vpn-p0/Test-LabClientMsi.py') $msi $ProductVersion)
+    if ($LASTEXITCODE -ne 0) { throw 'SSL LAB post-signature host launch condition invalid.' }
+    $exported=@(Get-ChildItem -LiteralPath (Join-Path $export 'File') -Recurse -File)
+    $expected=@($files | ForEach-Object { $_['sha256'] } | Group-Object | Sort-Object Name | ForEach-Object { $_.Name+':'+$_.Count })
+    $actual=@($exported | ForEach-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash } |
+        Group-Object | Sort-Object Name | ForEach-Object { $_.Name+':'+$_.Count })
+    if($exported.Count -ne $files.Count -or (Compare-Object $expected $actual)){throw 'SSL LAB MSI payload differs from signed manifest.'}
+    if((Get-FileHash -LiteralPath (Join-Path $export 'Binary/ClientMsiMaintenance')).Hash -cne (Get-FileHash -LiteralPath $maintenanceExe).Hash){throw 'SSL LAB MSI maintenance binary differs.'}
+    [ordered]@{schema='kermaria-ssl-lab-msi-inspection-v1'; payloadCount=$files.Count; extractedCount=$exported.Count;
+        payloadHashMultiset='MATCH'; maintenanceBinary='MATCH'; msiSha256=(Get-FileHash -LiteralPath $msi -Algorithm SHA256).Hash;
+        tablesPhase='after_signature_and_extraction'; standardTables=$standardTableProof; labHostCondition=$labTableProof;
+        note='Extraction and hash comparison, not native installation or commercial signature neutrality.'} |
+        ConvertTo-Json | Set-Content -LiteralPath (Join-Path $output 'msi-inspection.json') -Encoding utf8
+    $finalContext=Get-BuildSourceState
+    if($initialContext.unrelatedWipSha256 -cne $finalContext.unrelatedWipSha256 -or
+       (($initialSources | ConvertTo-Json -Depth 4 -Compress) -cne ((@(Get-SourceInventory)) | ConvertTo-Json -Depth 4 -Compress))) {
+        throw 'Sources or unrelated work changed during SSL LAB inspection.'
+    }
+}
 $qualification = if ($QualificationRebootLabOnly) { [ordered]@{ scope='LAB_ONLY'; scenario=$QualificationRebootAction; include_sha256=(Get-FileHash -LiteralPath $rebootInclude -Algorithm SHA256).Hash; generated_package_sha256=(Get-FileHash -LiteralPath $packageWxs -Algorithm SHA256).Hash } } else { $null }
-[ordered]@{ schema=1; productName=$identity.displayName; installRoot=$identity.editions.client.installRoot; newDataRoot=$identity.editions.client.newDataRoot; existingDataRoots=$identity.existingDataRoots; scope='PROD_CANDIDATE'; CandidateShippingState='NO_GO'; testsPerformed=(-not $SkipTests); qualificationStatus='NO_GO'; lab_only=$false; legacy071ProductCode='{54EB92B8-570E-4DC5-B6F8-5502CD44014B}'; guard='RUNTIME_AUTHORIZATION_SEPARATE'; updater='DISABLED_UNQUALIFIED'; installationAuthorization='LOCAL_ADMIN_ONLY'; installationMode='EMPTY'; defaultNetworkObjectsCreated=$false; servicesStartedAutomatically=$false; product_source_clean=$true; build_branch=$finalContext.branch; unrelated_wip_preserved=$true; unrelated_wip_sha256=$finalContext.unrelatedWipSha256; product_version=$ProductVersion; qualification_reboot=$qualification; source_commit=(& git -C $root rev-parse HEAD); source_worktree_dirty=$finalContext.worktreeDirty; tracked_source_dirty=($trackedChanges.Count -gt 0); source_files=$sourceFiles; msi=[IO.Path]::GetFileName($msi); msi_sha256=(Get-FileHash $msi -Algorithm SHA256).Hash; signer=$cert.Thumbprint; files=$files } | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $output 'manifest.json') -Encoding utf8
+$buildScope=if($LabOnly){'LAB_ONLY_NOT_PUBLISHED'}else{'PROD_CANDIDATE'}
+$buildManifest=[ordered]@{ schema=1; productName=$identity.displayName; installRoot=$identity.editions.client.installRoot; newDataRoot=$identity.editions.client.newDataRoot; existingDataRoots=$identity.existingDataRoots; scope=$buildScope; CandidateShippingState='NO_GO'; testsPerformed=(-not $SkipTests); qualificationStatus='NO_GO'; lab_only=[bool]$LabOnly; legacy071ProductCode='{54EB92B8-570E-4DC5-B6F8-5502CD44014B}'; guard='RUNTIME_AUTHORIZATION_SEPARATE'; updater='DISABLED_UNQUALIFIED'; installationAuthorization='LOCAL_ADMIN_ONLY'; installationMode='EMPTY'; defaultNetworkObjectsCreated=$false; servicesStartedAutomatically=$false; product_source_clean=$true; build_branch=$finalContext.branch; unrelated_wip_preserved=$true; unrelated_wip_sha256=$finalContext.unrelatedWipSha256; product_version=$ProductVersion; qualification_reboot=$qualification; source_commit=(& git -C $root rev-parse HEAD); source_worktree_dirty=$finalContext.worktreeDirty; tracked_source_dirty=($trackedChanges.Count -gt 0); source_files=$sourceFiles; msi=[IO.Path]::GetFileName($msi); msi_sha256=(Get-FileHash $msi -Algorithm SHA256).Hash; signer=$cert.Thumbprint; files=$files }
+if($LabOnly){$buildManifest['commercial_signature_neutral']=$false; $buildManifest['product_source_paths']=$sourcePaths}
+$buildManifest | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $output 'manifest.json') -Encoding utf8
 if ($LabOnly -and -not $QualificationRebootLabOnly) {
  Copy-Item -LiteralPath (Join-Path $output 'manifest.json') -Destination (Join-Path $output 'build-manifest.json')
- [ordered]@{ schema='kermaria-lab-edition-v1'; scope='LAB_ONLY_NOT_PUBLISHED'; edition='client'; version=$ProductVersion; targetOS='windows-11-x64'; sourceCommit=$initialCommit; sourceDirty=(($trackedChanges.Count -gt 0) -or ($untrackedProduct.Count -gt 0)); transportPrimary='tls_tcp'; tlsMinimum='1.3'; protocolAdmission='KVP3'; package=$msiName; packageSha256=(Get-FileHash $msi -Algorithm SHA256).Hash; buildManifest='build-manifest.json'; buildManifestSha256=(Get-FileHash (Join-Path $output 'build-manifest.json') -Algorithm SHA256).Hash; signerThumbprint=$cert.Thumbprint; customNdisDriverIncluded=$false; profile='NotDistributed'; prerequisites=@('Windows 11 x64', 'approved client profile and signed policy provisioned separately', 'TLS 1.3 endpoint and trusted certificates', 'native lifecycle and VPN qualification required'); nativeVpnQualified=$false; nativeMsiLifecycleQualified=$false; publicationPerformed=$false } | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $output 'edition-manifest.json') -Encoding utf8
+ [ordered]@{ schema='kermaria-lab-edition-v1'; scope='LAB_ONLY_NOT_PUBLISHED'; edition='client'; version=$ProductVersion; targetOS='windows-11-x64'; sourceCommit=$initialCommit; sourceBranch=$finalContext.branch; sourceDirty=$false; transportPrimary='tls_tcp'; tlsMinimum='1.3'; protocolAdmission='KVP3'; package=$msiName; packageSha256=(Get-FileHash $msi -Algorithm SHA256).Hash; buildManifest='build-manifest.json'; buildManifestSha256=(Get-FileHash (Join-Path $output 'build-manifest.json') -Algorithm SHA256).Hash; signerThumbprint=$cert.Thumbprint; customNdisDriverIncluded=$false; profile='NotDistributed'; prerequisites=@('Windows 11 x64', 'approved client profile and signed policy provisioned separately', 'TLS 1.3 endpoint and trusted certificates', 'native lifecycle and VPN qualification required'); nativeVpnQualified=$false; nativeMsiLifecycleQualified=$false; publicationPerformed=$false } | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $output 'edition-manifest.json') -Encoding utf8
 }
 
-if ($LabOnly -and -not $QualificationRebootLabOnly) { & (Join-Path $PSScriptRoot 'Test-ClientEdition.ps1') -Directory $output -ExpectedVersion $ProductVersion -ExpectedCommit $initialCommit }
+if ($LabOnly -and -not $QualificationRebootLabOnly) { & (Join-Path $root 'shared/packaging/Test-LabEdition.ps1') -Directory $output -ExpectedEdition client -ExpectedVersion $ProductVersion -ExpectedCommit $initialCommit }
