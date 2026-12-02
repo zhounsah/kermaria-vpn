@@ -110,3 +110,30 @@ fn multi_plan_rejects_resource_and_identity_conflicts_without_effects() {
         Err(BackendError::LimitExceeded)
     ));
 }
+
+#[test]
+fn windows_review_accepts_signed_custom_ports_without_enabling_runtime() {
+    let original = tunnel(
+        "site-a",
+        "203.0.113.1",
+        "peer-a.example",
+        "10.1.0.0/24",
+        100,
+        "key-a",
+    );
+    let mut document: serde_json::Value = serde_json::from_slice(&original).unwrap();
+    document["local_ike_port"] = serde_json::json!(55424);
+    document["local_natt_port"] = serde_json::json!(55425);
+    let custom = serde_json::to_vec(&document).unwrap();
+    assert!(validate_windows_site_documents(&[&custom]).is_ok());
+    let parsed = kvp_ipsec::Tunnel::parse(&custom).unwrap();
+    assert!(matches!(
+        parsed.prepare(),
+        Err(kvp_ipsec::Error::UnsupportedLocalPorts)
+    ));
+    document["local_natt_port"] = serde_json::json!(500);
+    assert!(matches!(
+        validate_windows_site_documents(&[&serde_json::to_vec(&document).unwrap()]),
+        Err(BackendError::InvalidInput)
+    ));
+}

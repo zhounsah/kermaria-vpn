@@ -474,7 +474,7 @@ impl Gateway {
                 .map_err(|_| Fault("tunnel_not_authorized"))?;
             let native = tunnel
                 .prepare()
-                .map_err(|_| Fault("invalid_desired_state"))?;
+                .map_err(|error| Fault(crate::linux_plan_error_reason(&error)))?;
             plans.push(Plan {
                 tunnel,
                 native,
@@ -1132,6 +1132,24 @@ pub fn dispatch(args: Vec<OsString>) -> Option<u8> {
 mod tests {
     use super::*;
     use crate::strongswan::ChildAssociation;
+
+    #[test]
+    fn custom_local_ports_are_refused_with_actionable_fault_before_apply() {
+        let document = json!({
+            "tunnel_id":"example", "local_address":"192.0.2.5", "wan_interface":"wan0",
+            "remote_endpoint":"192.0.2.6", "request_id_base":75, "ike_version":"ikev1",
+            "authentication":{"type":"pre_shared_key","credential":"example-key"},
+            "network":{"mode":"policy_based"}, "local_subnets":["10.1.0.0/24"],
+            "remote_subnets":["10.2.0.0/24"], "profile":{"mode":"auto"},
+            "local_ike_port":55424, "local_natt_port":55425
+        });
+        let tunnel = Tunnel::parse(&serde_json::to_vec(&document).unwrap()).unwrap();
+        let error = tunnel.prepare().unwrap_err();
+        assert_eq!(
+            crate::linux_plan_error_reason(&error),
+            "linux_ipsec_local_ports_unsupported"
+        );
+    }
 
     #[test]
     fn native_status_matches_every_expected_esp_association() {

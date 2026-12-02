@@ -14,6 +14,8 @@ export type TunnelConfiguration = {
   local_address: string;
   wan_interface: string;
   remote_endpoint: string;
+  local_ike_port?: number;
+  local_natt_port?: number;
   local_identity: string | null;
   remote_identity: string | null;
   request_id_base: number;

@@ -1,12 +1,14 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Net;
+using Kermaria.NetworkAccess;
 
 internal static class WindowsLocalIpsecTests
 {
     internal static void Run()
     {
-        WindowsLocalIpsecRuntime.Profile Parse(string local, string remote, string version = "ikev1", string profile = "{\"mode\":\"auto\"}", bool allowIkev2 = false)
+        WindowsLocalIpsecRuntime.Profile Parse(string local, string remote, string version = "ikev1", string profile = "{\"mode\":\"auto\"}", bool allowIkev2 = false, string extra = "", bool nat = true)
         {
             string json = $$"""
                 {
@@ -15,11 +17,11 @@ internal static class WindowsLocalIpsecTests
                   "authentication": { "type": "pre_shared_key", "credential": "fixture-psk" },
                   "network": { "mode": "policy_based" },
                   "local_subnets": ["{{local}}"], "remote_subnets": ["{{remote}}"],
-                  "profile": {{profile}}
+                  "profile": {{profile}}{{extra}}
                 }
                 """;
             string digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
-            return WindowsLocalIpsecRuntime.Parse(new("fixture", digest, json, null, true), initiateOnNatPort: true, allowIkev2: allowIkev2);
+            return WindowsLocalIpsecRuntime.Parse(new("fixture", digest, json, null, true), initiateOnNatPort: nat, allowIkev2: allowIkev2);
         }
         void Check(bool condition, string name)
         {
@@ -33,6 +35,25 @@ internal static class WindowsLocalIpsecTests
         }
 
         var host = Parse("192.0.2.10/32", "198.51.100.0/24");
+        var bindingAddress = IPAddress.Parse("10.0.0.1");
+        Check(WindowsPackagedSiteDaemon.HasListenerConflict([new WindowsUdpEndpointOwner(IPAddress.Any, 55424, 1)], bindingAddress, 55424, 55425), "wildcard IKE collision missed");
+        Check(WindowsPackagedSiteDaemon.HasListenerConflict([new WindowsUdpEndpointOwner(IPAddress.IPv6Any, 55425, 1)], bindingAddress, 55424, 55425), "IPv6 wildcard NAT-T collision missed");
+        Check(WindowsPackagedSiteDaemon.HasListenerConflict([new WindowsUdpEndpointOwner(bindingAddress, 55425, 1)], bindingAddress, 55424, 55425), "local NAT-T collision missed");
+        Check(!WindowsPackagedSiteDaemon.HasListenerConflict([new WindowsUdpEndpointOwner(IPAddress.Any, 4500, 1)], bindingAddress, 55424, 55425), "unrelated IKEEXT port incorrectly rejected");
+        string renderedDaemon = WindowsPackagedSiteDaemon.DaemonConfiguration(bindingAddress, 55424, 55425, "unix://C:/fixture/vici.sock");
+        Check(renderedDaemon.Contains("port = 55424") && renderedDaemon.Contains("port_nat_t = 55425") && renderedDaemon.Contains("isolated_probe = yes") && renderedDaemon.Contains("private_bind_address = 10.0.0.1"), "daemon port or isolation configuration changed");
+        Check(host.LocalIkePort == 500 && host.LocalNatTPort == 4500 && host.Connections.Contains("remote_port = 4500"), "legacy ports changed");
+        var alternateNat = Parse("192.0.2.10/32", "198.51.100.0/24", allowIkev2: true, extra: ",\"local_ike_port\":55424,\"local_natt_port\":55425");
+        Check(alternateNat.LocalIkePort == 55424 && alternateNat.LocalNatTPort == 55425 && alternateNat.Connections.Contains("local_port = 55425") && alternateNat.Connections.Contains("remote_port = 4500"), "NAT-T source and destination confused");
+        var alternateIke = Parse("192.0.2.10/32", "198.51.100.0/24", allowIkev2: true, extra: ",\"local_ike_port\":55424,\"local_natt_port\":55425", nat: false);
+        Check(alternateIke.Connections.Contains("local_port = 55424") && !alternateIke.Connections.Contains("remote_port = 55424"), "IKE source port missing");
+        foreach (var ports in new[] { ",\"local_ike_port\":0", ",\"local_ike_port\":4500", ",\"local_natt_port\":500", ",\"local_ike_port\":4500,\"local_natt_port\":55425", ",\"local_ike_port\":55424,\"local_natt_port\":500", ",\"local_ike_port\":65536", ",\"local_natt_port\":\"bad\"" })
+        {
+            try { _ = Parse("192.0.2.10/32", "198.51.100.0/24", allowIkev2: true, extra: ports); throw new InvalidOperationException("invalid ports accepted"); }
+            catch (WindowsLocalIpsecRuntime.Refusal failure) when (failure.Code == "windows_ipsec_local_ports_invalid") { }
+        }
+        try { _ = Parse("192.0.2.10/32", "198.51.100.0/24", extra: ",\"local_ike_port\":55424"); throw new InvalidOperationException("legacy custom ports accepted"); }
+        catch (WindowsLocalIpsecRuntime.Refusal failure) when (failure.Code == "windows_ipsec_local_ports_require_packaged_engine") { }
         Check(!host.RequiresForwarding && host.Child == "kvp-fixture-net-1" &&
             host.Connections.Contains("local_ts = 192.0.2.10/32"), "Original host tunnel changed");
         var network = Parse("192.0.2.0/24", "198.51.100.0/24");

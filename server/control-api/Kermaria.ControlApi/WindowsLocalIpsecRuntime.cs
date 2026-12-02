@@ -27,7 +27,8 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
     internal sealed record MultiIntentState(int SchemaVersion, Intent[] Tunnels);
     internal sealed record Profile(string Name, string Child, string Connections, string LocalId, string RemoteId,
         string LocalSelector, string RemoteSelector, string InterfaceName, IPAddress ServiceAddress, bool RequiresForwarding,
-        string RemoteEndpoint = "", string IkeVersion = "ikev1", uint RequestId = 0);
+        string RemoteEndpoint = "", string IkeVersion = "ikev1", uint RequestId = 0,
+        ushort LocalIkePort = 500, ushort LocalNatTPort = 4500);
     private sealed record Command(int Code, string Output);
     private readonly SemaphoreSlim gate = new(1, 1);
     private string? loadedHash;
@@ -206,7 +207,7 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
             await RequireRouteAsync(profile, stop);
             if (daemon?.Running != true)
             {
-                await daemon!.StartAsync(profile.ServiceAddress, profile.RemoteEndpoint, stop);
+                await daemon!.StartAsync(profile.ServiceAddress, profile.RemoteEndpoint, profile.LocalIkePort, profile.LocalNatTPort, stop);
                 if (!daemon.Running) throw new IOException("Local IPsec daemon not running");
                 loadedHash = null;
             }
@@ -551,6 +552,17 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
             Optional(r, "mtu") || Optional(r, "mss"))
             throw new Refusal("windows_ipsec_profile_unsupported");
         string local = Text(r, "local_address"), remote = Endpoint(Text(r, "remote_endpoint"));
+        static ushort Port(JsonElement document, string name, ushort fallback)
+        {
+            if (!document.TryGetProperty(name, out var value) || value.ValueKind == JsonValueKind.Null) return fallback;
+            if (value.ValueKind != JsonValueKind.Number || !value.TryGetUInt16(out var port) || port == 0)
+                throw new Refusal("windows_ipsec_local_ports_invalid");
+            return port;
+        }
+        ushort ikePort = Port(r, "local_ike_port", 500), nattPort = Port(r, "local_natt_port", 4500);
+        if (ikePort == nattPort || ikePort == 4500 || nattPort == 500) throw new Refusal("windows_ipsec_local_ports_invalid");
+        if (!allowIkev2 && (Optional(r, "local_ike_port") || Optional(r, "local_natt_port")))
+            throw new Refusal("windows_ipsec_local_ports_require_packaged_engine");
         if (!IPAddress.TryParse(local, out var addr) || addr.AddressFamily != AddressFamily.InterNetwork || addr.ToString() != local)
             throw new Refusal("windows_ipsec_profile_unsupported");
         string bind = Text(r, "wan_interface");
@@ -572,7 +584,8 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
         var reqid = r.GetProperty("request_id_base").GetUInt32();
         if (reqid == 0) throw new InvalidDataException("Invalid IPsec request ID");
         string name = "kvp-" + intent.TunnelId, child = name + (ikev2 ? "-net" : "-net-1");
-        string port = initiateOnNatPort ? "local_port = 4500\nremote_port = 4500\nencap = yes\n" : "";
+        string port = initiateOnNatPort ? $"local_port = {nattPort}\nremote_port = 4500\nencap = yes\n" :
+            ikePort == 500 ? "" : $"local_port = {ikePort}\n";
         string versionOptions = ikev2 ? "version = 2\nmobike = no" : "version = 1\naggressive = no\ndpd_timeout = 30s";
         string renewal = ikev2 ? $"rekey_time = {ikeLife - ikeLife / 10}s" : $"reauth_time = {ikeLife - ikeLife / 10}s";
         string jitter = ikev2 ? "" : "rand_time = 0s";
@@ -613,7 +626,7 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
               }
             }
             """) + "\n";
-        return new(name, child, rendered, localId, remoteId, localNetwork.ToString(), remoteNetwork.ToString(), bind, addr, forwarding, remote, version, reqid);
+        return new(name, child, rendered, localId, remoteId, localNetwork.ToString(), remoteNetwork.ToString(), bind, addr, forwarding, remote, version, reqid, ikePort, nattPort);
     }
 
     private static async Task RequireRouteAsync(Profile profile, CancellationToken stop)

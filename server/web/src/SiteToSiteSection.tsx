@@ -11,7 +11,7 @@ type Props = {
 };
 
 type Fields = {
-  id: string; label: string; localAddress: string; wanInterface: string; endpoint: string; localIdentity: string; remoteIdentity: string;
+  id: string; label: string; localAddress: string; wanInterface: string; endpoint: string; localIdentity: string; remoteIdentity: string; localIkePort: string; localNattPort: string;
   ike: IkeVersion; auth: "pre_shared_key" | "certificate"; credential: string; certificate: string; remoteCa: string;
   method: "policy_based" | "route_based"; local: string; remote: string; tunnelAddress: string; manualRoutes: boolean;
   profileMode: "auto" | "manual"; manual: ManualProfile; requestId: string; interfaceId: string; mtu: string; mss: string; mssMode: "auto" | "manual" | "off";
@@ -31,6 +31,7 @@ function formFields(draft?: TunnelDraft): Fields {
   return {
     id: c?.tunnel_id ?? "", label: draft?.label ?? "", localAddress: c?.local_address ?? "", wanInterface: c?.wan_interface ?? "",
     endpoint: c?.remote_endpoint ?? "", localIdentity: c?.local_identity ?? "", remoteIdentity: c?.remote_identity ?? "",
+    localIkePort: c?.local_ike_port == null ? "" : String(c.local_ike_port), localNattPort: c?.local_natt_port == null ? "" : String(c.local_natt_port),
     ike: c?.ike_version ?? "ikev2", auth: c?.authentication.type ?? "pre_shared_key",
     credential: c?.authentication.type === "pre_shared_key" ? c.authentication.credential : "",
     certificate: c?.authentication.type === "certificate" ? c.authentication.certificate : "",
@@ -153,6 +154,7 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
         tunnel_not_authorized: t("Cette révision du tunnel requiert une autorisation signée.", "This tunnel revision requires a signed authorization."),
         deactivate_old_revision_first: t("Désactivez la révision actuellement chargée avant d’activer ce brouillon.", "Deactivate the loaded revision before activating this draft."),
         windows_ipsec_forwarding_required: t("Activez le transfert IPv4 sur l’interface Windows choisie pour acheminer le trafic d’autres hôtes.", "Enable IPv4 forwarding on the selected Windows interface to route other hosts' traffic."),
+        linux_ipsec_local_ports_unsupported: t("Le moteur Linux ne prend pas en charge les ports IKE locaux configurés. Laissez les deux champs vides pour utiliser 500 et 4500.", "The Linux engine does not support configured local IKE ports. Leave both fields empty to use 500 and 4500."),
         windows_ipsec_local_address_unavailable: t("L’adresse IPv4 du service doit être présente sur l’interface Windows choisie.", "The service IPv4 address must be assigned to the selected Windows interface."),
         windows_ipsec_single_prefix_required: t("Sur Windows, indiquez un préfixe IPv4 local et un préfixe IPv4 distant.", "On Windows, specify one local and one remote IPv4 prefix."),
         windows_ipsec_selector_invalid: t("Saisissez l’adresse réseau de chaque préfixe IPv4 en notation CIDR.", "Enter each IPv4 network address in CIDR notation."),
@@ -279,8 +281,15 @@ function TunnelEditor({ draft, networks, disabled, onSave, onCancel }: {
       setError(t("Renseignez les deux listes de préfixes, le nom et le moyen d’authentification.", "Enter both prefix lists, the name and the authentication settings."));
       return;
     }
+    const ikePort = fields.localIkePort ? Number(fields.localIkePort) : 500;
+    const nattPort = fields.localNattPort ? Number(fields.localNattPort) : 4500;
+    if (![ikePort, nattPort].every(port => Number.isInteger(port) && port >= 1 && port <= 65535) || ikePort === nattPort || ikePort === 4500 || nattPort === 500) {
+      setError(t("Les ports locaux doivent être distincts ; 4500 est réservé au NAT-T et 500 à IKE.", "Local ports must be different; 4500 is reserved for NAT-T and 500 for IKE."));
+      return;
+    }
     const configuration: TunnelConfiguration = {
       tunnel_id: fields.id.trim(), local_address: fields.localAddress.trim(), wan_interface: fields.wanInterface.trim(), remote_endpoint: fields.endpoint.trim(),
+      ...(fields.localIkePort ? { local_ike_port: ikePort } : {}), ...(fields.localNattPort ? { local_natt_port: nattPort } : {}),
       local_identity: fields.localIdentity.trim() || null, remote_identity: fields.remoteIdentity.trim() || null, request_id_base: Number(fields.requestId), ike_version: fields.ike,
       authentication: fields.auth === "certificate" ? { type: "certificate", certificate: fields.certificate.trim(), remote_ca: fields.remoteCa.trim() }
         : { type: "pre_shared_key", credential: secret ? `psk-${crypto.randomUUID()}` : fields.credential.trim() },
@@ -303,6 +312,8 @@ function TunnelEditor({ draft, networks, disabled, onSave, onCancel }: {
         <label>{t("Interface WAN", "WAN interface")}<input required maxLength={15} value={fields.wanInterface} onChange={event => setField("wanInterface", event.target.value)} /></label>
         <label>{t("IPv4 locale du service", "Local service IPv4")}<input required maxLength={15} value={fields.localAddress} onChange={event => setField("localAddress", event.target.value)} /></label>
         <label>{t("IP ou nom d’hôte distant", "Remote IP or hostname")}<input required maxLength={253} value={fields.endpoint} onChange={event => setField("endpoint", event.target.value)} /></label>
+        <label>{t("Port IKE local", "Local IKE port")}<input type="number" min={1} max={65535} placeholder="500" value={fields.localIkePort} onChange={event => setField("localIkePort", event.target.value)} /></label>
+        <label>{t("Port NAT-T local", "Local NAT-T port")}<input type="number" min={1} max={65535} placeholder="4500" value={fields.localNattPort} onChange={event => setField("localNattPort", event.target.value)} /></label>
         <label>{t("Version IKE", "IKE version")}<select value={fields.ike} onChange={event => changeIke(event.target.value as IkeVersion)}><option value="ikev2">IKEv2</option><option value="ikev1">IKEv1</option></select></label>
         <label>{t("Identité IKE locale", "Local IKE identity")}<input required={fields.auth === "certificate"} placeholder={t("Auto", "Auto")} value={fields.localIdentity} onChange={event => setField("localIdentity", event.target.value)} /></label>
         <label>{t("Identité IKE distante", "Remote IKE identity")}<input required={fields.auth === "certificate"} placeholder={t("Auto", "Auto")} value={fields.remoteIdentity} onChange={event => setField("remoteIdentity", event.target.value)} /></label>

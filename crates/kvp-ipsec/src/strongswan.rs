@@ -146,10 +146,15 @@ pub fn prepare_windows_site(
     }
     if initiate_on_nat_port {
         config.values.extend([
-            ("local_port".into(), "4500".into()),
+            (
+                "local_port".into(),
+                tunnel.local_natt_port.unwrap_or(4500).to_string(),
+            ),
             ("remote_port".into(), "4500".into()),
             ("encap".into(), "yes".into()),
         ]);
+    } else if let Some(port) = tunnel.local_ike_port {
+        config.values.insert("local_port".into(), port.to_string());
     }
     config.lists.extend([
         ("local_addrs".into(), vec![tunnel.local_address.to_string()]),
@@ -222,7 +227,11 @@ pub fn validate_windows_site_documents(documents: &[&[u8]]) -> Result<(), Backen
         identity_owners.insert(local);
         identity_owners.insert(remote);
         let tunnel = crate::Tunnel::parse(document).map_err(|_| BackendError::InvalidInput)?;
-        plans.push(tunnel.prepare().map_err(|_| BackendError::InvalidInput)?);
+        plans.push(
+            tunnel
+                .prepare_windows_review()
+                .map_err(|_| BackendError::InvalidInput)?,
+        );
     }
     crate::validate_plan_set(&plans).map_err(|_| BackendError::Rejected)
 }
@@ -2722,7 +2731,18 @@ mod tests {
         assert_eq!(profile.child, "kvp-fixture-net-1");
         assert_eq!(profile.configuration.values["version"], "1");
         assert_eq!(profile.configuration.values["local_port"], "4500");
+        assert_eq!(profile.configuration.values["remote_port"], "4500");
         assert_eq!(profile.configuration.values["encap"], "yes");
+        let custom = String::from_utf8(document.to_vec()).unwrap().replace(
+            "\"request_id_base\":100",
+            "\"local_ike_port\":55424,\"local_natt_port\":55425,\"request_id_base\":100",
+        );
+        let custom_nat = prepare_windows_site(custom.as_bytes(), true).unwrap();
+        assert_eq!(custom_nat.configuration.values["local_port"], "55425");
+        assert_eq!(custom_nat.configuration.values["remote_port"], "4500");
+        let custom_ike = prepare_windows_site(custom.as_bytes(), false).unwrap();
+        assert_eq!(custom_ike.configuration.values["local_port"], "55424");
+        assert!(!custom_ike.configuration.values.contains_key("remote_port"));
         assert_eq!(profile.configuration.lists["local_addrs"], ["192.0.2.10"]);
         assert_eq!(
             profile.configuration.lists["remote_addrs"],

@@ -17,6 +17,8 @@ const MAX_SELECTOR_PAIRS: usize = 64;
 pub enum Error {
     #[error("invalid site-to-site configuration document")]
     Document,
+    #[error("custom local IKE ports unsupported by Linux backend")]
+    UnsupportedLocalPorts,
     #[error("invalid site-to-site configuration field: {0}")]
     Field(&'static str),
     #[error("local or remote network selectors overlap")]
@@ -27,6 +29,29 @@ pub enum Error {
     GatewayOverlap,
     #[error("tunnels share a reserved resource: {0}")]
     Conflict(&'static str),
+}
+
+#[cfg(any(test, target_os = "linux"))]
+fn linux_plan_error_reason(error: &Error) -> &'static str {
+    match error {
+        Error::UnsupportedLocalPorts => "linux_ipsec_local_ports_unsupported",
+        _ => "invalid_desired_state",
+    }
+}
+
+#[cfg(test)]
+mod linux_plan_error_tests {
+    #[test]
+    fn unsupported_ports_have_explicit_fault_and_other_errors_remain_generic() {
+        assert_eq!(
+            super::linux_plan_error_reason(&super::Error::UnsupportedLocalPorts),
+            "linux_ipsec_local_ports_unsupported"
+        );
+        assert_eq!(
+            super::linux_plan_error_reason(&super::Error::Document),
+            "invalid_desired_state"
+        );
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -137,6 +162,8 @@ pub struct Tunnel {
     local_address: Ipv4Addr,
     wan_interface: String,
     remote_endpoint: String,
+    local_ike_port: Option<u16>,
+    local_natt_port: Option<u16>,
     local_identity: Option<String>,
     remote_identity: Option<String>,
     request_id_base: u32,
@@ -252,6 +279,16 @@ impl Tunnel {
         if !endpoint(&self.remote_endpoint) {
             return Err(Error::Field("remote_endpoint"));
         }
+        let ike_port = self.local_ike_port.unwrap_or(500);
+        let natt_port = self.local_natt_port.unwrap_or(4500);
+        if ike_port == 0
+            || natt_port == 0
+            || ike_port == natt_port
+            || ike_port == 4500
+            || natt_port == 500
+        {
+            return Err(Error::Field("local IKE ports"));
+        }
         for id in [&self.local_identity, &self.remote_identity]
             .into_iter()
             .flatten()
@@ -344,6 +381,14 @@ impl Tunnel {
     }
 
     pub fn prepare(&self) -> Result<ProvisioningPlan, Error> {
+        if self.local_ike_port.is_some() || self.local_natt_port.is_some() {
+            return Err(Error::UnsupportedLocalPorts);
+        }
+        self.prepare_windows_review()
+    }
+
+    // Review-only planning: never use this to configure a Linux gateway.
+    pub(crate) fn prepare_windows_review(&self) -> Result<ProvisioningPlan, Error> {
         let (ike, esp, ike_lifetime, esp_lifetime) = proposal(&self.profile, self.ike_version)?;
         let name = format!("kvp-{}", self.tunnel_id);
         let mut config = format!("connections {{\n  {name} {{\n");

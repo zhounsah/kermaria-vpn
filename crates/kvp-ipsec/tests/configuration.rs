@@ -30,6 +30,30 @@ fn parse(value: &Value) -> Result<Tunnel, Error> {
 }
 
 #[test]
+fn local_ports_validate_and_linux_plan_refuses_explicit_settings() {
+    let mut value = document();
+    value["local_ike_port"] = json!(55424);
+    value["local_natt_port"] = json!(55425);
+    let parsed = parse(&value).expect("valid signed port settings");
+    assert!(matches!(
+        parsed.prepare(),
+        Err(Error::UnsupportedLocalPorts)
+    ));
+    for (ike, natt) in [
+        (0, 4500),
+        (500, 500),
+        (4500, 55425),
+        (55424, 500),
+        (65536, 4500),
+    ] {
+        value["local_ike_port"] = json!(ike);
+        value["local_natt_port"] = json!(natt);
+        assert!(parse(&value).is_err());
+    }
+    assert!(parse(&document()).unwrap().prepare().is_ok());
+}
+
+#[test]
 fn policy_based_ikev1_emits_each_pair_with_exact_proposals_and_no_secret() {
     let plan = parse(&document()).unwrap().prepare().unwrap();
     assert_eq!(plan.children.len(), 4);

@@ -11,7 +11,6 @@ using Microsoft.Win32.SafeHandles;
 
 internal sealed class WindowsPackagedSiteDaemon(string dataRoot) : IDisposable
 {
-    private const ushort IkePort = 500, NatPort = 4500;
     private readonly object gate = new();
     private Instance? instance;
     private bool disposed;
@@ -22,10 +21,35 @@ internal sealed class WindowsPackagedSiteDaemon(string dataRoot) : IDisposable
     internal bool Running { get { lock (gate) return IsAlive(instance); } }
     internal string Generation { get { lock (gate) return IsAlive(instance) ? Path.GetFileName(instance!.Socket) : throw new IOException("Local IPsec daemon not running."); } }
 
-    internal async Task StartAsync(IPAddress localAddress, string remoteEndpoint, CancellationToken stop)
+    internal static bool HasListenerConflict(IEnumerable<WindowsUdpEndpointOwner> bindings, IPAddress localAddress, ushort ikePort, ushort natPort) =>
+        bindings.Any(binding => (binding.Port == ikePort || binding.Port == natPort) &&
+            (binding.Address.Equals(localAddress) || binding.Address.Equals(IPAddress.Any) || binding.Address.Equals(IPAddress.IPv6Any)));
+
+    internal static string DaemonConfiguration(IPAddress address, ushort ikePort, ushort natPort, string uri) => $$"""
+        charon-svc {
+          threads = 8
+          port = {{ikePort}}
+          port_nat_t = {{natPort}}
+          load = nonce! openssl! kernel-wfp! kernel-iph! socket-win! vici! counters
+          plugins {
+            socket-win {
+              private_bind_address = {{address}}
+            }
+            kernel-wfp {
+              isolated_probe = yes
+            }
+            vici {
+              socket = "{{uri}}"
+            }
+          }
+        }
+        """;
+
+    internal async Task StartAsync(IPAddress localAddress, string remoteEndpoint, ushort ikePort, ushort natPort, CancellationToken stop)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
         stop.ThrowIfCancellationRequested();
+        if (ikePort == 0 || natPort == 0 || ikePort == natPort || ikePort == 4500 || natPort == 500) throw new InvalidDataException("Invalid local IKE ports.");
         if (localAddress.GetAddressBytes() is not ([10, _, _, _] or [172, >= 16 and <= 31, _, _] or [192, 168, _, _]))
             throw new InvalidDataException("Site IPsec requires one specific private IPv4 listener.");
         IPAddress[] peers = (await Dns.GetHostAddressesAsync(remoteEndpoint, AddressFamily.InterNetwork, stop)).Distinct().ToArray();
@@ -38,12 +62,11 @@ internal sealed class WindowsPackagedSiteDaemon(string dataRoot) : IDisposable
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            if (IsAlive(instance) && instance!.Address.Equals(localAddress) && instance.Peer.Equals(peer)) return;
+            if (IsAlive(instance) && instance!.Address.Equals(localAddress) && instance.Peer.Equals(peer) && instance.IkePort == ikePort && instance.NatPort == natPort) return;
             StopCore();
-            if (WindowsUdpEndpointOwners.Read().Any(binding => binding.Port is IkePort or NatPort &&
-                (binding.Address.Equals(localAddress) || binding.Address.Equals(IPAddress.Any) || binding.Address.Equals(IPAddress.IPv6Any))))
+            if (HasListenerConflict(WindowsUdpEndpointOwners.Read(), localAddress, ikePort, natPort))
                 throw new IOException("An existing process owns the required IKE listener.");
-            value = Create(localAddress, peer);
+            value = Create(localAddress, peer, ikePort, natPort);
             instance = value;
         }
 
@@ -56,10 +79,10 @@ internal sealed class WindowsPackagedSiteDaemon(string dataRoot) : IDisposable
                 timeout.Token.ThrowIfCancellationRequested();
                 if (!IsAlive(value)) throw new IOException("The packaged IPsec process exited before readiness.");
                 var listeners = WindowsUdpEndpointOwners.Read().Where(binding => binding.ProcessId == value.Process.Id).ToArray();
-                if (listeners.Any(binding => !binding.Address.Equals(localAddress) || binding.Port is not (IkePort or NatPort)))
+                if (listeners.Any(binding => !binding.Address.Equals(localAddress) || (binding.Port != ikePort && binding.Port != natPort)))
                     throw new UnauthorizedAccessException("The packaged IPsec process has an unexpected UDP listener.");
                 if (File.Exists(value.Socket) && listeners.Length == 2 &&
-                    listeners.Select(binding => binding.Port).ToHashSet().SetEquals([IkePort, NatPort]))
+                    listeners.Select(binding => binding.Port).ToHashSet().SetEquals([ikePort, natPort]))
                 {
                     var ready = await RunAsync(timeout.Token, "--stats");
                     if (ready.ExitCode != 0) throw new IOException("The packaged IPsec control socket did not respond.");
@@ -80,7 +103,7 @@ internal sealed class WindowsPackagedSiteDaemon(string dataRoot) : IDisposable
     }
 
     [SupportedOSPlatform("windows")]
-    private Instance Create(IPAddress address, IPAddress peer)
+    private Instance Create(IPAddress address, IPAddress peer, ushort ikePort, ushort natPort)
     {
         StorageSecurity.EnsurePrivateDirectory(StateDirectory, machineOwned: true);
         var id = Guid.NewGuid().ToString("N")[..10];
@@ -94,33 +117,15 @@ internal sealed class WindowsPackagedSiteDaemon(string dataRoot) : IDisposable
         WindowsIkeIngressFence? fence = null;
         try
         {
-            fence = WindowsIkeIngressFence.Open(address, peer, IkePort, NatPort);
+            fence = WindowsIkeIngressFence.Open(address, peer, ikePort, natPort);
             using (var file = new FileInfo(configuration).Create(FileMode.CreateNew,
                 System.Security.AccessControl.FileSystemRights.FullControl, FileShare.None, 4096,
                 FileOptions.WriteThrough, StorageSecurity.CreateMachineCredentialSecurity()))
             using (var writer = new StreamWriter(file, new UTF8Encoding(false)))
-                writer.Write($$"""
-                    charon-svc {
-                      threads = 8
-                      port = {{IkePort}}
-                      port_nat_t = {{NatPort}}
-                      load = nonce! openssl! kernel-wfp! kernel-iph! socket-win! vici! counters
-                      plugins {
-                        socket-win {
-                          private_bind_address = {{address}}
-                        }
-                        kernel-wfp {
-                          isolated_probe = yes
-                        }
-                        vici {
-                          socket = "{{uri}}"
-                        }
-                      }
-                    }
-                    """);
+                writer.Write(DaemonConfiguration(address, ikePort, natPort, uri));
             job = Job.Create();
             var process = Job.Start(job, assets.Daemon, Path.GetDirectoryName(assets.Daemon)!, "STRONGSWAN_CONF", configuration);
-            return new(address, peer, configuration, socket, assets, job, process, fence);
+            return new(address, peer, ikePort, natPort, configuration, socket, assets, job, process, fence);
         }
         catch
         {
@@ -233,7 +238,7 @@ internal sealed class WindowsPackagedSiteDaemon(string dataRoot) : IDisposable
 
     public void Dispose() { lock (gate) { disposed = true; StopCore(); } }
 
-    private sealed record Instance(IPAddress Address, IPAddress Peer, string Configuration, string Socket,
+    private sealed record Instance(IPAddress Address, IPAddress Peer, ushort IkePort, ushort NatPort, string Configuration, string Socket,
         EngineProvisionApi.SiteIpsecAssets Assets, SafeFileHandle Job, Process Process, WindowsIkeIngressFence Fence);
 }
 
