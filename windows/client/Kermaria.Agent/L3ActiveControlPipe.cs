@@ -35,6 +35,18 @@ internal sealed record L3ActiveControlResponse(int Version, string Mode, string 
 
 internal static class L3ActiveControlPipe
 {
+    internal static void RequireAutomaticProfile(string selected, ClientPresentationPolicy policy)
+    {
+        if (policy.ForcedProfileId is not null && policy.ForcedProfileId != selected)
+            throw new UnauthorizedAccessException("Profil automatique interdit par la politique");
+    }
+    internal static bool StopAutomaticIfDisallowed(bool automatic, string? selected, ClientPresentationPolicy? policy, L3ControllerLab controller)
+    {
+        if (!automatic || policy is not null && (policy.ForcedProfileId is null || policy.ForcedProfileId == selected)) return false;
+        if (controller.Status is L3ControlState.Connecting or L3ControlState.Connected)
+            controller.Execute("Disconnect", true);
+        return true;
+    }
     internal static async Task RunDirectWithStatusAsync(string hub, string? subject,
         Action<ActiveSessionStatus> publish, Func<Action<string>, Task> run, CancellationToken stop)
     {
@@ -180,6 +192,7 @@ internal static class L3ActiveControlPipe
         DirectoryCredentialInput? selectedCredentials = null;
         PasswordReconnectIntent? passwordReconnect = null;
         bool passwordIntent = false;
+        bool automaticAttempt = false;
         DirectEthernetConnection? selectedDirect = null;
         string selectedProtocol = Kermaria.ServiceProtocol.VpnProtocols.Kermaria;
         string? selectedSubject = null;
@@ -200,7 +213,7 @@ internal static class L3ActiveControlPipe
         var controller = new L3ControllerLab(async (ready, token) => {
             WindowsIdentity? caller;string profile, protocol; int layer; Guid? ethernetAdapter; DirectoryCredentialInput? input; string? expectedProfileHash;
             DirectEthernetConnection? direct;
-            string? subject; bool passwordAttempt;
+            string? subject; bool passwordAttempt, isAutomaticAttempt;
             lock (intentGate)
             {
                 direct = selectedDirect; subject = selectedSubject;
@@ -209,6 +222,7 @@ internal static class L3ActiveControlPipe
                 ethernetAdapter = selectedEthernetAdapter; expectedProfileHash = selectedExpectedProfileHash;
                 input = selectedCredentials; selectedCredentials = null;
                 passwordAttempt = passwordIntent;
+                isAutomaticAttempt = automaticAttempt;
                 retryable = false;
             }
             using var identity=caller;
@@ -243,7 +257,14 @@ internal static class L3ActiveControlPipe
             var status=new ActiveSessionStatus(configured.Id,protocol,configured.Organization,configured.Hub,selectedSubject);
             Volatile.Write(ref sessionStatus,status);
             Exception? failure=null;
-            try{ActiveProtocolSelection.RequireSelected(configured.Protocol,protocol);await L3ActiveSession.RunAsync(profile,ready,token,identity, value => { Volatile.Write(ref actualTransport,value); if(value is not null) Audit("transport",value); },observe: status.Observe,selectedProtocol:protocol,directoryCredential:credential,layer:(byte)layer,ethernetAdapter:ethernetAdapter,expectedProfileHash:expectedProfileHash);}
+            void AuthorizeAutomatic()
+            {
+                token.ThrowIfCancellationRequested();
+                if (isAutomaticAttempt && L3ActiveSession.RequirePolicyService)
+                    RequireAutomaticProfile(profile, ActiveConnectionPolicy.Load().EffectivePresentationPolicy);
+            }
+            void GuardedReady(bool value) { if (value) AuthorizeAutomatic(); ready(value); }
+            try{ActiveProtocolSelection.RequireSelected(configured.Protocol,protocol);await L3ActiveSession.RunAsync(profile,GuardedReady,token,identity, value => { Volatile.Write(ref actualTransport,value); if(value is not null) Audit("transport",value); },observe: status.Observe,selectedProtocol:protocol,directoryCredential:credential,layer:(byte)layer,ethernetAdapter:ethernetAdapter,expectedProfileHash:expectedProfileHash,reconnectAuthorization:AuthorizeAutomatic,isAutomaticReconnect:isAutomaticAttempt);}
             catch(Exception e){failure=e;throw;}
             finally {status.End(failure,token.IsCancellationRequested);Volatile.Write(ref actualTransport,null);}
             }
@@ -277,9 +298,11 @@ internal static class L3ActiveControlPipe
                 ActiveConnectionPolicy currentRuntime;
                 try { currentRuntime = L3ActiveSession.RequirePolicyService ? ActiveConnectionPolicy.Load() : new ActiveConnectionPolicy("kermaria-service-runtime-v1", Reconnect: false); currentPolicy = currentRuntime.EffectivePresentationPolicy; }
                 catch (Exception error) when (ActiveConnectionPolicy.IsUnavailable(error))
-                { lock (intentGate) { if (passwordIntent) { desired = false; ClearPasswordIntent(); } } Audit("policy", "policy_unavailable"); await Task.Delay(TimeSpan.FromSeconds(1), stop); continue; }
+                { lock (intentGate) { if (StopAutomaticIfDisallowed(automaticAttempt, selected, null, controller) || passwordIntent) { desired = false; ClearPasswordIntent(); } } Audit("policy", "policy_unavailable"); await Task.Delay(TimeSpan.FromSeconds(1), stop); continue; }
                 lock(intentGate) {
                     runtime = currentRuntime;
+                    if (StopAutomaticIfDisallowed(automaticAttempt, selected, currentPolicy, controller))
+                    { desired = false; ClearPasswordIntent(); }
                     if (passwordIntent && (!PasswordReconnectIntent.RetentionAllowed(L3ActiveSession.RequirePolicyService, runtime) ||
                         currentPolicy.ForcedProfileId is not null && selected != currentPolicy.ForcedProfileId || L3ActiveMaintenance.IsBlocked()))
                     { desired = false; ClearPasswordIntent(); }
@@ -287,7 +310,7 @@ internal static class L3ActiveControlPipe
                     if(desired&&controller.Status is L3ControlState.Idle or L3ControlState.Faulted) {
                         if((currentPolicy.ForcedProfileId is not null && selected != currentPolicy.ForcedProfileId) ||
                             (controller.Status==L3ControlState.Faulted&&(!runtime.Reconnect||!retryable||retries>=runtime.MaximumRetries))||L3ActiveMaintenance.IsBlocked()){desired=false;ClearPasswordIntent();Audit("reconnect","suspended");}
-                        else if(DateTimeOffset.UtcNow>=retryAt){try{controller.Execute("Connect",true);retries++;Audit("reconnect","attempt");}catch(InvalidOperationException){ }}
+                        else if(DateTimeOffset.UtcNow>=retryAt){try{automaticAttempt=true;controller.Execute("Connect",true);retries++;Audit("reconnect","attempt");}catch(InvalidOperationException){ automaticAttempt=false; }}
                     }
                 }
                 await Task.Delay(TimeSpan.FromSeconds(1),stop);
@@ -377,6 +400,7 @@ internal static class L3ActiveControlPipe
                                         controller.Execute("Connect", true);
                                         desired = false; retryable = false;
                                         ClearPasswordIntent(); ClearPendingCredential(); passwordIntent = false;
+                                        automaticAttempt = false;
                                         selectedDirect = request.Direct; selectedSubject = sid;
                                         selectedIdentity?.Dispose(); selectedIdentity = null;
                                         selectedCredentials = request.Credentials;
@@ -582,6 +606,7 @@ internal static class L3ActiveControlPipe
                             try
                             {
                             ClearPasswordIntent(); ClearPendingCredential(); passwordIntent = false;
+                            automaticAttempt = false;
                             selected = request.ProfileId;
                             selectedDirect = null;
                             selectedLayer = request.Layer ?? 3;

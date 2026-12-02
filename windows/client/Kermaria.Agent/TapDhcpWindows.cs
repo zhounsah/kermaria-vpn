@@ -2,6 +2,8 @@ using System.Management;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Win32;
@@ -107,12 +109,86 @@ internal sealed class TapDhcpProtectedJournal : ITapDhcpJournal
         if (!OperatingSystem.IsWindows() || interfaceId == Guid.Empty || !Path.IsPathFullyQualified(root) ||
             root.StartsWith(@"\\", StringComparison.Ordinal) || new DriveInfo(Path.GetPathRoot(root)!).DriveType != DriveType.Fixed)
             throw new InvalidDataException("tap_dhcp_journal_path_invalid");
-        directory = new DirectoryInfo(Path.GetFullPath(root)); CheckDirectory();
+        directory = new DirectoryInfo(Path.GetFullPath(root));
+        PrepareRoot(directory.FullName, L3ActiveProfiles.DirectoryPath, Directory.Exists, CreateCanonicalRoot, _ => CheckDirectory());
         path = Path.Combine(directory.FullName, "tap-dhcp-" + interfaceId.ToString("N") + ".json");
         string lockPath = Path.Combine(directory.FullName, "tap-dhcp-" + interfaceId.ToString("N") + ".lock");
         CheckFile(lockPath);
         heldLock = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.WriteThrough);
         try { CheckFile(lockPath); } catch { heldLock.Dispose(); throw; }
+    }
+    internal static void PrepareRoot(string root, string canonical, Func<string, bool> exists,
+        Action<string> create, Action<string> validate)
+    {
+        if (!exists(root))
+        {
+            if (!string.Equals(Path.GetFullPath(root), Path.GetFullPath(canonical), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("tap_dhcp_journal_path_invalid");
+            create(root);
+        }
+        // Never repair or replace an existing directory with a bad ACL.
+        validate(root);
+    }
+    private static void CreateCanonicalRoot(string root)
+    {
+        string common = Path.GetFullPath(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
+        string relative = Path.GetRelativePath(common, root);
+        if (Path.IsPathRooted(relative) || relative == "." || relative == ".." ||
+            relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            throw new InvalidDataException("tap_dhcp_journal_path_invalid");
+        var baseDirectory = new DirectoryInfo(common);
+        RequireSafeAncestors(baseDirectory);
+        var security = new DirectorySecurity();
+        security.SetAccessRuleProtection(true, false);
+        security.SetOwner(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null));
+        foreach (var kind in new[] { WellKnownSidType.LocalSystemSid, WellKnownSidType.BuiltinAdministratorsSid })
+            security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(kind, null), FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        var current = baseDirectory;
+        foreach (string part in relative.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part is "." or "..") throw new InvalidDataException("tap_dhcp_journal_path_invalid");
+            var next = new DirectoryInfo(Path.Combine(current.FullName, part));
+            bool created = false;
+            if (!next.Exists)
+            {
+                if (Path.Exists(next.FullName)) throw new InvalidDataException("tap_dhcp_journal_path_invalid");
+                next.Create(security);
+                created = true;
+            }
+            // A newly created directory must already satisfy the product's
+            // strict profile ACL. Existing ancestors retain the established
+            // ancestor policy and are never repaired here.
+            if (created || string.Equals(next.FullName, root, StringComparison.OrdinalIgnoreCase))
+            {
+                PilotProfilesLab.CheckDirectory(next);
+                L3ServiceLab.RequireDacl(next.GetAccessControl());
+            }
+            else RequireSafeAncestors(next);
+            current = next;
+        }
+    }
+    private static void RequireSafeAncestors(DirectoryInfo start)
+    {
+        var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+        var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+        var installer = new SecurityIdentifier("S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464");
+        bool Trusted(SecurityIdentifier? sid) => sid == system || sid == admins || sid == installer;
+        for (DirectoryInfo? item = start; item is not null; item = item.Parent)
+        {
+            item.Refresh();
+            if (!item.Exists || (item.Attributes & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("tap_dhcp_journal_path_invalid");
+            var acl = item.GetAccessControl();
+            L3ServiceLab.RequireDacl(acl);
+            if (!Trusted(acl.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier))
+                throw new InvalidDataException("tap_dhcp_journal_path_invalid");
+            foreach (FileSystemAccessRule rule in acl.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+                if ((rule.PropagationFlags & PropagationFlags.InheritOnly) == 0 && rule.AccessControlType == AccessControlType.Allow &&
+                    (rule.FileSystemRights & (FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles |
+                        FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership)) != 0 && !Trusted((SecurityIdentifier)rule.IdentityReference))
+                    throw new InvalidDataException("tap_dhcp_journal_path_invalid");
+        }
     }
     private void CheckDirectory() { PilotProfilesLab.CheckDirectory(directory); L3ServiceLab.RequireDacl(directory.GetAccessControl()); }
     private static void CheckFile(string file)

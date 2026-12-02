@@ -31,8 +31,11 @@ internal interface ITapDhcpJournal : IDisposable
 
 // The journal exists before media is raised. A crash or uncertain release
 // leaves it in place and blocks reuse; it is never auto-reconciled by guess.
-internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJournal journal) : IDisposable
+internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJournal journal, TimeProvider? clock = null) : IDisposable
 {
+    private static readonly TimeSpan AcquisitionTimeout = TimeSpan.FromSeconds(30);
+    private readonly TimeProvider time = clock ?? TimeProvider.System;
+    private long acquisitionStarted;
     private TapDhcpJournal? state;
 
     private async Task<TapDhcpSnapshot> CaptureAsync(TapWindows6Binding binding, int index, CancellationToken stop)
@@ -54,6 +57,7 @@ internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJou
         binding.Validate();
         if (admittedSession.Length != 16 || admittedSession.Span.IndexOfAnyExcept((byte)0) < 0) throw new InvalidDataException("tap_dhcp_session_invalid");
         if (index <= 0 || state is not null || journal.Read() is not null) throw new InvalidDataException("tap_dhcp_previous_journal_unresolved");
+        var started = time.GetTimestamp();
         var baseline = await CaptureAsync(binding, index, stop).ConfigureAwait(false);
         stop.ThrowIfCancellationRequested();
         RequireIdentity(baseline, binding, index);
@@ -61,6 +65,7 @@ internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJou
             throw new InvalidDataException("tap_dhcp_existing_configuration");
         state = new(Guid.NewGuid(), Convert.ToHexString(admittedSession.Span), binding, index, now.ToUnixTimeSeconds(), "prepared", baseline, null);
         journal.Save(state);
+        acquisitionStarted = started;
     }
 
     internal async Task ObserveAsync(DateTimeOffset now, CancellationToken stop)
@@ -68,11 +73,25 @@ internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJou
         var current = state ?? throw new InvalidOperationException("tap_dhcp_not_started");
         if (current.Lease is not null) return;
         var observed = await CaptureAsync(current.Binding, current.Index, stop).ConfigureAwait(false);
+        // The capture crosses OS and registry reads and can finish in a later
+        // second than the caller's poll. Validate against completion time.
+        var observedAt = time.GetUtcNow();
         stop.ThrowIfCancellationRequested();
         RequireIdentity(observed, current.Binding, current.Index);
+        RequireAcquisitionTime();
         if (!observed.MediaUp) return;
-        if (CleanAddressing(observed)) return;
-        RequireLease(observed, current.Started, now.ToUnixTimeSeconds());
+        if (CleanAddressing(observed))
+        {
+            if (!OnlySafeBaselineRoutes(observed)) throw new InvalidDataException("tap_dhcp_existing_configuration");
+            return;
+        }
+        if (IncompleteLease(observed))
+        {
+            if (observed.Address == "" ? !OnlySafeBaselineRoutes(observed) : observed.Routes.Any(route => !SafeRoute(route, observed)))
+                throw new InvalidDataException("tap_dhcp_existing_configuration");
+            return;
+        }
+        RequireLease(observed, current.Started, observedAt.ToUnixTimeSeconds());
         state = current with { Phase = "owned", Lease = observed };
         journal.Save(state);
     }
@@ -142,6 +161,25 @@ internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJou
     }
 
     public void Dispose() => journal.Dispose();
+    private void RequireAcquisitionTime()
+    {
+        if (time.GetElapsedTime(acquisitionStarted, time.GetTimestamp()) >= AcquisitionTimeout)
+            throw new TimeoutException("tap_dhcp_acquisition_timeout");
+    }
+    private static bool IncompleteLease(TapDhcpSnapshot value)
+    {
+        // Only wait on missing or inconsistent pieces. An explicitly static
+        // origin remains an immediate refusal; no partial state is owned.
+        if (value.Origin is not ("" or "Dhcp")) return false;
+        if (value.Address != "" && (!IPAddress.TryParse(value.Address, out var address) ||
+            address.AddressFamily != AddressFamily.InterNetwork)) return false;
+        if (value.RegistryAddress is not ("" or "0.0.0.0") &&
+            (!IPAddress.TryParse(value.RegistryAddress, out var registry) || registry.AddressFamily != AddressFamily.InterNetwork)) return false;
+        _ = EffectiveIpv4Dns(value.Dns);
+        return value.Address == "" || value.Origin == "" || value.Prefix is < 1 or > 30 || value.RegistryAddress is "" or "0.0.0.0" ||
+            value.RegistryAddress != value.Address || value.Server is "" or "0.0.0.0" or "255.255.255.255" ||
+            value.Obtained <= 0 || value.Expires <= 0 || value.Expires <= value.Obtained || !HasLeaseRoutes(value);
+    }
     private static string[] EffectiveIpv4Dns(string[] dns)
     {
         if (dns is null || dns.Any(value => !IPAddress.TryParse(value, out _)))
@@ -171,7 +209,7 @@ internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJou
             !IPAddress.TryParse(s.Server, out var server) || server.AddressFamily != AddressFamily.InterNetwork ||
             server.Equals(IPAddress.Any) || server.Equals(IPAddress.Broadcast) ||
             s.Obtained < started - 5 || s.Obtained > now || s.Expires <= now || s.Expires <= s.Obtained ||
-            !ValidApipa(s) || s.Routes.Any(route => !SafeRoute(route, s)))
+            !ValidApipa(s) || !HasLeaseRoutes(s) || s.Routes.Any(route => !SafeRoute(route, s)))
             throw new InvalidDataException("tap_dhcp_lease_not_attributed");
         _ = EffectiveIpv4Dns(s.Dns);
     }
@@ -216,4 +254,7 @@ internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJou
         return (destination == (address & networkMask) && routeMask == networkMask) ||
             ((destination == address || destination == (address | ~networkMask)) && routeMask == uint.MaxValue);
     }
+    private static bool HasLeaseRoutes(TapDhcpSnapshot snapshot) => snapshot.Routes
+        .Where(route => route.Protocol == 2 && route.NextHop == "0.0.0.0" && LeaseRoute(route, snapshot))
+        .Select(route => (route.Destination, route.Mask)).Distinct().Count() == 3;
 }

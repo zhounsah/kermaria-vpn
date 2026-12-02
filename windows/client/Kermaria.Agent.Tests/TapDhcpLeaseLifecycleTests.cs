@@ -5,6 +5,16 @@ using Kermaria.Agent;
 
 internal static class TapDhcpLeaseLifecycleTests
 {
+    private sealed class FixtureClock(DateTimeOffset start) : TimeProvider
+    {
+        private DateTimeOffset utc = start;
+        private long ticks;
+        public override DateTimeOffset GetUtcNow() => utc;
+        public override long GetTimestamp() => ticks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        internal void Advance(TimeSpan by) { utc += by; ticks += by.Ticks; }
+        internal void ShiftUtc(TimeSpan by) { utc += by; }
+    }
     private sealed class Journal : ITapDhcpJournal
     {
         internal TapDhcpJournal? Value;
@@ -20,6 +30,7 @@ internal static class TapDhcpLeaseLifecycleTests
         internal TapDhcpSnapshot After = after;
         internal uint Result;
         internal int Calls;
+        internal Action? OnCapture;
         internal ManualResetEventSlim? CaptureBlock, ReleaseBlock;
         internal readonly TaskCompletionSource CaptureEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource CaptureFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -27,6 +38,7 @@ internal static class TapDhcpLeaseLifecycleTests
         internal readonly TaskCompletionSource ReleaseFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TapDhcpSnapshot Capture(TapWindows6Binding binding, int index)
         {
+            OnCapture?.Invoke();
             if (CaptureBlock is not null) { CaptureEntered.TrySetResult(); CaptureBlock.Wait(); CaptureFinished.TrySetResult(); }
             return Current;
         }
@@ -58,6 +70,116 @@ internal static class TapDhcpLeaseLifecycleTests
                 new("192.0.2.255", "255.255.255.255", "0.0.0.0", 2), .. common] };
         var cleared = clean with { MediaUp = true };
         byte[] session = Enumerable.Repeat((byte)1, 16).ToArray();
+        string canonicalRoot = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "tap-dhcp-canonical-fixture"));
+        int creates = 0, checks = 0;
+        TapDhcpProtectedJournal.PrepareRoot(canonicalRoot, canonicalRoot, _ => false,
+            path => { if (path != canonicalRoot) throw new InvalidOperationException("wrong directory"); creates++; }, _ => checks++);
+        if (creates != 1 || checks != 1) throw new InvalidOperationException("missing canonical root not prepared and validated");
+        try
+        {
+            TapDhcpProtectedJournal.PrepareRoot(canonicalRoot + "-foreign", canonicalRoot, _ => false, _ => creates++, _ => checks++);
+            throw new InvalidOperationException("noncanonical missing root created");
+        }
+        catch (InvalidDataException error) when (error.Message == "tap_dhcp_journal_path_invalid") { }
+        if (creates != 1 || checks != 1) throw new InvalidOperationException("foreign root triggered filesystem action");
+        try
+        {
+            TapDhcpProtectedJournal.PrepareRoot(canonicalRoot, canonicalRoot, _ => true, _ => creates++,
+                _ => throw new InvalidDataException("fixture untrusted ACL"));
+            throw new InvalidOperationException("existing untrusted directory accepted");
+        }
+        catch (InvalidDataException error) when (error.Message == "fixture untrusted ACL") { }
+        if (creates != 1) throw new InvalidOperationException("existing untrusted root repaired automatically");
+        // The captured lease may be acquired after the caller sampled its clock.
+        var clock = new FixtureClock(DateTimeOffset.FromUnixTimeSeconds(now));
+        var clockJournal = new Journal(); var clockBackend = new Backend(clockJournal, clean, cleared);
+        using (var life = new TapDhcpLeaseLifecycle(clockBackend, clockJournal, clock))
+        {
+            await life.BeginAsync(binding, 11, session, clock.GetUtcNow(), CancellationToken.None);
+            clockBackend.Current = lease with { Obtained = now + 1 };
+            clockBackend.OnCapture = () => clock.Advance(TimeSpan.FromSeconds(2));
+            await life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            if (clockJournal.Value?.Phase != "owned") throw new InvalidOperationException("post-capture clock did not establish the lease");
+        }
+        Console.WriteLine("PASS post-capture DHCP clock");
+        // Windows address and registry observations are not an atomic snapshot.
+        var settlingJournal = new Journal(); var settlingBackend = new Backend(settlingJournal, clean, cleared);
+        using (var life = new TapDhcpLeaseLifecycle(settlingBackend, settlingJournal))
+        {
+            await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            settlingBackend.Current = cleared with { RegistryAddress = lease.Address };
+            await life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            if (settlingJournal.Value?.Phase != "prepared" || settlingBackend.Calls != 0) throw new InvalidOperationException("partial observation was claimed");
+            settlingBackend.Current = lease;
+            await life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            if (settlingJournal.Value?.Phase != "owned") throw new InvalidOperationException("stable lease not claimed after convergence");
+        }
+        Console.WriteLine("PASS bounded DHCP convergence");
+        var routesJournal = new Journal(); var routesBackend = new Backend(routesJournal, clean, cleared);
+        using (var life = new TapDhcpLeaseLifecycle(routesBackend, routesJournal))
+        {
+            await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            routesBackend.Current = lease with { Routes = common };
+            await life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            if (routesJournal.Value?.Phase != "prepared") throw new InvalidOperationException("lease claimed before connected routes converged");
+            routesBackend.Current = lease;
+            await life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            if (routesJournal.Value?.Phase != "owned") throw new InvalidOperationException("complete lease was not observed");
+        }
+        var timeoutClock = new FixtureClock(DateTimeOffset.FromUnixTimeSeconds(now));
+        var timeoutJournal = new Journal(); var timeoutBackend = new Backend(timeoutJournal, clean, cleared);
+        using (var life = new TapDhcpLeaseLifecycle(timeoutBackend, timeoutJournal, timeoutClock))
+        {
+            await life.BeginAsync(binding, 11, session, timeoutClock.GetUtcNow(), CancellationToken.None);
+            timeoutBackend.Current = cleared with { RegistryAddress = lease.Address };
+            timeoutClock.Advance(TimeSpan.FromSeconds(31));
+            await ExpectFailure(() => life.ObserveAsync(timeoutClock.GetUtcNow(), CancellationToken.None), "tap_dhcp_acquisition_timeout");
+            if (timeoutJournal.Value?.Phase != "prepared" || timeoutBackend.Calls != 0) throw new InvalidOperationException("timeout touched the lease");
+        }
+        var rollbackClock = new FixtureClock(DateTimeOffset.FromUnixTimeSeconds(now));
+        var rollbackJournal = new Journal(); var rollbackBackend = new Backend(rollbackJournal, clean, cleared);
+        using (var life = new TapDhcpLeaseLifecycle(rollbackBackend, rollbackJournal, rollbackClock))
+        {
+            await life.BeginAsync(binding, 11, session, rollbackClock.GetUtcNow(), CancellationToken.None);
+            rollbackBackend.Current = cleared with { RegistryAddress = lease.Address };
+            rollbackClock.Advance(TimeSpan.FromSeconds(31)); rollbackClock.ShiftUtc(TimeSpan.FromHours(-1));
+            await ExpectFailure(() => life.ObserveAsync(rollbackClock.GetUtcNow(), CancellationToken.None), "tap_dhcp_acquisition_timeout");
+            if (rollbackBackend.Calls != 0 || rollbackJournal.Value?.Phase != "prepared") throw new InvalidOperationException("wall-clock rollback defeated convergence timeout");
+        }
+        foreach (bool mediaUp in new[] { false, true })
+        {
+            var lateClock = new FixtureClock(DateTimeOffset.FromUnixTimeSeconds(now));
+            var lateJournal = new Journal(); var lateBackend = new Backend(lateJournal, clean, cleared);
+            using var life = new TapDhcpLeaseLifecycle(lateBackend, lateJournal, lateClock);
+            await life.BeginAsync(binding, 11, session, lateClock.GetUtcNow(), CancellationToken.None);
+            lateBackend.Current = mediaUp ? lease : clean;
+            lateClock.Advance(TimeSpan.FromSeconds(31));
+            await ExpectFailure(() => life.ObserveAsync(lateClock.GetUtcNow(), CancellationToken.None), "tap_dhcp_acquisition_timeout");
+            if (lateJournal.Value?.Phase != "prepared" || lateBackend.Calls != 0) throw new InvalidOperationException("late state was attributed");
+        }
+        var foreignDuringJournal = new Journal(); var foreignDuringBackend = new Backend(foreignDuringJournal, clean, cleared);
+        using (var life = new TapDhcpLeaseLifecycle(foreignDuringBackend, foreignDuringJournal))
+        {
+            await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            foreignDuringBackend.Current = cleared with { RegistryAddress = lease.Address, Routes = [new("203.0.113.0", "255.255.255.0", "0.0.0.0", 2)] };
+            await ExpectFailure(() => life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None), "tap_dhcp_existing_configuration");
+            if (foreignDuringBackend.Calls != 0 || foreignDuringJournal.Value?.Phase != "prepared") throw new InvalidOperationException("foreign route accepted during acquisition");
+        }
+        // A matching renewal-shaped change without a trustworthy provenance
+        // remains ambiguous and must never trigger release.
+        var renewalJournal = new Journal(); var renewalBackend = new Backend(renewalJournal, clean, cleared);
+        using (var life = new TapDhcpLeaseLifecycle(renewalBackend, renewalJournal))
+        {
+            await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now - 5), CancellationToken.None);
+            renewalBackend.Current = lease with { Obtained = now - 2 };
+            await life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            renewalBackend.Current = lease with { Obtained = now - 1, Expires = now + 3660 };
+            await life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            if (renewalJournal.Value?.Lease?.Obtained != now - 2) throw new InvalidOperationException("ambiguous renewal was attributed");
+            await ExpectFailure(() => life.CleanupAsync(CancellationToken.None), "tap_dhcp_lease_changed");
+            if (renewalBackend.Calls != 0 || renewalJournal.Value?.Phase != "owned") throw new InvalidOperationException("ambiguous renewal released");
+        }
+        Console.WriteLine("PASS unproven DHCP renewal remains fenced");
         TapDhcpWindowsBackend.RequireNoStaticDns([null, "", "  "]);
         foreach (object setting in new object[] { "192.0.2.53", "fec0:0:0:ffff::1", new[] { "192.0.2.53" } })
         {
