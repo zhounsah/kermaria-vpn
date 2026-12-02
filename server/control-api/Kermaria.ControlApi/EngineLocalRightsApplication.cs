@@ -125,7 +125,9 @@ public static partial class EngineProvisionApi
                 var request = new TransitionRequest(pending.OrganizationId, pending.AuthorityId, pending.Reason,
                     ExpectedPolicySha256: pending.PolicySha256,
                     StartWhenStopped: pending.StartWhenStopped || binding?.RestartPriorRunningEngine == true);
-                var transition = await PrepareTransitionPlan(request, store, root, pending.Actor, pending.Scope, stop);
+                bool ordinaryLocalRights = pending.DirectoryRefresh is null && pending.Renewal is null;
+                var transition = await PrepareTransitionPlan(request, store, root, pending.Actor, pending.Scope, stop,
+                    ordinaryLocalRights: ordinaryLocalRights);
                 if (transition.Revision != pending.Revision || !Equal(Hash(transition.OldEngine), owner.EngineConfigSha256))
                     throw new Refusal("confirmed_rights_application_scope_changed");
                 string id = Path.GetFileName(transition.Directory)["transition-".Length..];

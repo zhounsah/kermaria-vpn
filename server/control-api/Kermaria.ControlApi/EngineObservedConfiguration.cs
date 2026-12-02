@@ -7,6 +7,28 @@ using Kermaria.Configuration;
 
 public static partial class EngineProvisionApi
 {
+    internal static string? RuntimeObservationTokenFile(string root, string organization, int port, string controlTokenFile)
+    {
+        if (!OperatingSystem.IsWindows() || !File.Exists(Marker(root))) return null;
+        try
+        {
+            var owner = Owner(root);
+            byte[] configured = Read(EngineConfig(root), 65536, true);
+            if (!Equal(Hash(configured), owner.EngineConfigSha256)) return null;
+            using var document = JsonDocument.Parse(configured);
+            var config = document.RootElement;
+            ConfigurationStore.Unique(config);
+            var administration = config.GetProperty("administration");
+            string readTokenFile = administration.GetProperty("read_token_file").GetString() ?? "";
+            string installedControlTokenFile = administration.GetProperty("control_token_file").GetString() ?? "";
+            return config.GetProperty("policy_organization").GetString() == organization &&
+                administration.GetProperty("port").GetInt32() == port &&
+                Equal(installedControlTokenFile, controlTokenFile) && Local(readTokenFile) &&
+                !Equal(readTokenFile, controlTokenFile) ? readTokenFile : null;
+        }
+        catch (Exception error) when (Known(error)) { return null; }
+    }
+
     private sealed record OwnedEngineConfiguration(Owned Ownership, byte[] Engine, byte[] Host, byte[] Marker);
     private sealed record ObservedEngineConfigurationChange(string Kind, string Operation, OwnedEngineConfiguration Previous,
         Payload Package, EngineObservationScope Before, EngineObservationScope After, byte[] Candidate,

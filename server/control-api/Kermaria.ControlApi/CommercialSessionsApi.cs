@@ -400,13 +400,23 @@ public static class CommercialSessionsApi
         return await Task.WhenAll(ids.Select(async org => {
             if (!connections.Organizations.TryGetValue(org, out var connection)) return new RuntimeOrganization(org,"unconfigured",null);
             try { await gate.WaitAsync(deadline.Token); } catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { return new RuntimeOrganization(org,"unavailable",null); }
-            try { var data = await FetchRuntime(connection,org,listeners,deadline.Token); cancellation.ThrowIfCancellationRequested(); return new RuntimeOrganization(org,data is null?"unavailable":"observed",data); } finally { gate.Release(); }
+            try { var data = await FetchRuntime(RuntimeObservationConnection(directory, org, connection),org,listeners,deadline.Token); cancellation.ThrowIfCancellationRequested(); return new RuntimeOrganization(org,data is null?"unavailable":"observed",data); } finally { gate.Release(); }
         }));
     }
+
+    private static Connection RuntimeObservationConnection(string root, string organization, Connection connection)
+    {
+        // Commercial status and listeners authenticate with the read credential.
+        // Reuse it only for the exact protected binding of the locally owned engine.
+        string? token = EngineProvisionApi.RuntimeObservationTokenFile(root, organization, connection.Port, connection.ControlTokenFile);
+        return token is null ? connection : connection with { ControlTokenFile = token };
+    }
+
     internal static async Task<StatusBridge[]?> ReadBridgeObservations(string root, string organization, CancellationToken stop)
     {
         var connection = new ConnectionStore(root).Get(organization);
-        return connection is null ? null : (await FetchRuntime(connection, organization, listeners: false, stop) as PortRuntime)?.Bridges;
+        return connection is null ? null :
+            (await FetchRuntime(RuntimeObservationConnection(root, organization, connection), organization, listeners: false, stop) as PortRuntime)?.Bridges;
     }
     // Reuse the same protected connection store, bearer token and strict engine response validation as the hub API.
     internal static async Task<AdministrationOrganization[]> ReadAdministrationSessions(ConfigurationStore store, string directory, CancellationToken cancellation)

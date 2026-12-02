@@ -1483,7 +1483,7 @@ pub struct RevisionStore {
     fault: TestStoreFault,
 }
 
-/// Authenticated snapshot held under an exclusive lock on an existing journal.
+/// Authenticated snapshot of an existing journal, held against writers.
 /// This view cannot commit policies and never opens the file for writing.
 pub struct ReadOnlyRevisionStore(RevisionStore);
 
@@ -1540,6 +1540,17 @@ fn open_locked_journal_read_only(path: &Path) -> Result<File, Error> {
 }
 
 #[cfg(windows)]
+fn open_shared_journal_read_only(path: &Path) -> Result<File, Error> {
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    let file = OpenOptions::new().read(true).share_mode(1)
+        .custom_flags(0x0020_0000).open(path).map_err(|_| Error::Store)?;
+    if file.metadata().map_err(|_| Error::Store)?.file_attributes() & 0x400 != 0 {
+        return Err(Error::Store);
+    }
+    Ok(file)
+}
+
+#[cfg(windows)]
 fn open_locked_journal(path: &Path) -> Result<File, Error> {
     use std::os::windows::fs::OpenOptionsExt;
     // share_mode(0) refuse les autres accès en lecture/écriture et le
@@ -1579,7 +1590,7 @@ impl RevisionStore {
         key: &[u8],
         journal_secret: &[u8],
     ) -> Result<Self, Error> {
-        Self::open_internal(path, organization, key, journal_secret, false)
+        Self::open_internal(path, organization, key, journal_secret, false, false)
     }
 
     /// Authenticate an existing journal without creating or writing any file.
@@ -1591,7 +1602,14 @@ impl RevisionStore {
         key: &[u8],
         journal_secret: &[u8],
     ) -> Result<ReadOnlyRevisionStore, Error> {
-        Self::open_internal(path, organization, key, journal_secret, true).map(ReadOnlyRevisionStore)
+        Self::open_internal(path, organization, key, journal_secret, true, false).map(ReadOnlyRevisionStore)
+    }
+
+    /// Windows read-only lease allowing other readers while excluding writers and deletion.
+    #[cfg(windows)]
+    pub fn open_read_only_shared(path: &Path, organization: &str, key: &[u8], journal_secret: &[u8])
+        -> Result<ReadOnlyRevisionStore, Error> {
+        Self::open_internal(path, organization, key, journal_secret, true, true).map(ReadOnlyRevisionStore)
     }
 
     #[cfg(not(any(unix, windows)))]
@@ -1611,6 +1629,7 @@ impl RevisionStore {
         key: &[u8],
         journal_secret: &[u8],
         read_only: bool,
+        shared: bool,
     ) -> Result<Self, Error> {
         if !valid_id(organization)
             || key.is_empty()
@@ -1620,7 +1639,16 @@ impl RevisionStore {
         {
             return Err(Error::Store);
         }
-        let mut file = if read_only {
+        #[cfg(windows)]
+        let mut file = if shared {
+            open_shared_journal_read_only(path)?
+        } else if read_only {
+            open_locked_journal_read_only(path)?
+        } else {
+            open_locked_journal(path)?
+        };
+        #[cfg(unix)]
+        let mut file = if read_only && !shared {
             open_locked_journal_read_only(path)?
         } else {
             open_locked_journal(path)?
@@ -2463,6 +2491,24 @@ mod revision_store_tests {
         std::fs::remove_file(&path.0).unwrap();
         assert!(RevisionStore::open_read_only(&path.0, "org_lab", &[1; 32], &[2; 32]).is_err());
         assert!(!path.0.exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn shared_read_only_revision_store_blocks_writers() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let path = TestFile::new();
+        let mut writer = open(&path.0);
+        writer.commit(1, b"policy", b"signer").unwrap();
+        drop(writer);
+        let lease = OpenOptions::new().read(true).share_mode(1).open(&path.0).unwrap();
+        let reader = RevisionStore::open_read_only_shared(&path.0, "org_lab", &[1; 32], &[2; 32]).unwrap();
+        assert!(reader.matches_current_policy(1, b"policy"));
+        assert!(RevisionStore::open(&path.0, "org_lab", &[1; 32], &[2; 32]).is_err());
+        drop(reader);
+        assert!(RevisionStore::open(&path.0, "org_lab", &[1; 32], &[2; 32]).is_err());
+        drop(lease);
+        assert!(RevisionStore::open(&path.0, "org_lab", &[1; 32], &[2; 32]).is_ok());
     }
 
     #[cfg(windows)]

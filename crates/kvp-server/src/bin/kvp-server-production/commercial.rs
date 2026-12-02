@@ -680,6 +680,10 @@ fn verify_expired_configured_policy(files: &ProductionPolicyFiles, organization:
 pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Result<(), Failure> {
     let c = Config::parse(bytes)?;
     protected_paths(path, &c)?;
+    if (operation == "--check-local-rights-preflight" || operation == "--check-local-rights-journal") &&
+        (c.production_authority.publication_directory.is_some() || c.startup_checkpoint_custodian.is_some()) {
+        return Err("ordinary local authority required".into());
+    }
     if operation == "--verify-administration-journal" {
         let review = review_administration_journal(&c.administration.journal_file, &c.policy_organization)?;
         println!("{}", serde_json::to_string(&review)?);
@@ -706,7 +710,7 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     let signature = read_file(&c.policy_signature, 1, 4096)?;
     let key = read_file(&c.policy_public_key, 32, 256)?;
     let journal_key = read_file(&c.policy_journal_key, 32, 32)?;
-    if operation != "--check-listener-config" {
+    if operation != "--check-listener-config" && operation != "--check-local-rights-preflight" {
         let _ = read_file(&c.policy_state, 0, 16 * 1024 * 1024)?;
         let _ = read_file(&c.administration.journal_file, 0, 16 * 1024 * 1024)?;
     }
@@ -753,7 +757,8 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     let (verified, expired) = match verify_configured_policy(&c.production_authority, &c.policy_organization, &policy, &signature, &key, now) {
         Ok(policy) => (Some(policy), None),
         Err(kvp_policy::production::Error::Time) if operation != "--check-config" && operation != "--check-package-rebind" &&
-            operation != "--check-package-rebind-target" =>
+            operation != "--check-package-rebind-target" && operation != "--check-local-rights-preflight" &&
+            operation != "--check-local-rights-journal" =>
             (None, Some(verify_expired_configured_policy(&c.production_authority, &c.policy_organization, &policy, &signature, &key, now)?)),
         Err(error) => return Err(error.into()),
     };
@@ -768,11 +773,14 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
         }
         return Ok(());
     }
-    if operation == "--check-package-rebind" || operation == "--check-package-rebind-target" {
+    if operation == "--check-package-rebind" || operation == "--check-package-rebind-target" || operation == "--check-local-rights-journal" {
         let current = verified.ok_or("unexpired configured policy required")?;
-        let store = kvp_policy::RevisionStore::open_read_only(
-            &c.policy_state, &c.policy_organization, &key, &journal_key)?;
-        let consistent = if operation == "--check-package-rebind-target" {
+        let store = if operation == "--check-local-rights-journal" {
+            kvp_policy::RevisionStore::open_read_only_shared(&c.policy_state, &c.policy_organization, &key, &journal_key)?
+        } else {
+            kvp_policy::RevisionStore::open_read_only(&c.policy_state, &c.policy_organization, &key, &journal_key)?
+        };
+        let consistent = if operation == "--check-package-rebind-target" || operation == "--check-local-rights-journal" {
             c.production_authority.rebind_target_matches_journal(&current, &store)?
         } else {
             store.matches_current_policy(current.policy().revision, current.document())
@@ -783,7 +791,7 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
         println!("commercial signed policy and authenticated revision journal match; no listener started");
         return Ok(());
     }
-    if operation == "--check-config" || operation == "--check-listener-config" {
+    if operation == "--check-config" || operation == "--check-listener-config" || operation == "--check-local-rights-preflight" {
         println!("commercial listener configuration and signed policy identity verified; no listener started");
         return Ok(());
     }
