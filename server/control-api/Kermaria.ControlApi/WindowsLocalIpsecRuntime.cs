@@ -348,19 +348,29 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
 
     internal static string Observe(string sas, Profile profile, bool enabled)
     {
-        bool ike = false, child = false, pending = false, installed = false, local = false;
+        bool ike = false, observedIke = false, child = false, pending = false, installed = false, local = false;
         foreach (var line in sas.Split('\n'))
         {
             if (line.StartsWith(profile.Name + ":", StringComparison.Ordinal))
             {
                 pending = true;
                 ike = line.Contains(", ESTABLISHED, IKEv1,", StringComparison.Ordinal);
+                observedIke |= ike;
                 installed = local = false;
+            }
+            else if (line.Length > 0 && !char.IsWhiteSpace(line[0]))
+            {
+                // A top-level IKE header ends the previous association's scope.
+                ike = installed = local = false;
             }
             else if (line.TrimStart().StartsWith(profile.Child + ":", StringComparison.Ordinal))
             {
                 installed = ike && line.Contains(", INSTALLED, TUNNEL", StringComparison.Ordinal);
                 local = false;
+            }
+            else if (Regex.IsMatch(line, @"^\s+\S+: #\d+,", RegexOptions.CultureInvariant))
+            {
+                installed = local = false;
             }
             else if (installed)
             {
@@ -369,7 +379,7 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
                 if (local && field == "remote " + profile.RemoteSelector) child = true;
             }
         }
-        return child ? "established" : ike ? "partial" : enabled || pending ? "negotiating" : "inactive";
+        return child ? "established" : observedIke ? "partial" : enabled || pending ? "negotiating" : "inactive";
     }
 
     internal static Profile Parse(Intent intent, bool initiateOnNatPort = false)

@@ -51,6 +51,28 @@ internal static class WindowsLocalIpsecTests
             "Exact subnet not observed as established");
         Check(WindowsLocalIpsecRuntime.Observe(Sa("192.0.2.10/32"), network, true) == "partial",
             "Narrowed child falsely reported as established for the subnet");
+        string unrelatedAssociation = """
+            kvp-fixture: #1, ESTABLISHED, IKEv1, example
+            kvp-other: #2, ESTABLISHED, IKEv1, example
+              kvp-fixture-net-1: #2, reqid 100, INSTALLED, TUNNEL, ESP
+                local  192.0.2.0/24
+                remote 198.51.100.0/24
+            """;
+        Check(WindowsLocalIpsecRuntime.Observe(unrelatedAssociation, network, true) != "established",
+            "Child under another IKE association falsely reported as established");
+        string unrelatedChild = """
+            kvp-fixture: #1, ESTABLISHED, IKEv1, example
+              kvp-fixture-net-1: #1, reqid 100, INSTALLED, TUNNEL, ESP
+                local  192.0.2.0/24
+              unrelated-child: #2, reqid 101, INSTALLED, TUNNEL, ESP
+                remote 198.51.100.0/24
+            """;
+        Check(WindowsLocalIpsecRuntime.Observe(unrelatedChild, network, true) != "established",
+            "Selectors from different children falsely reported as established");
+        Check(WindowsLocalIpsecRuntime.Observe(Sa("192.0.2.0/24") + "\nkvp-other: #2, ESTABLISHED, IKEv1, example\n", network, true) == "established",
+            "An unrelated following IKE association hid an established child");
+        Check(WindowsLocalIpsecRuntime.Observe("kvp-fixture: #1, ESTABLISHED, IKEv1, example\nkvp-other: #2, ESTABLISHED, IKEv1, example\n", network, false) == "partial",
+            "An unrelated following association hid the matching IKE association");
         Console.WriteLine("Windows IPsec subnet fixtures passed");
     }
 }

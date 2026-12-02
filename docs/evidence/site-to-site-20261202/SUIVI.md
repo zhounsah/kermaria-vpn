@@ -17,3 +17,9 @@ Le banc envisagé comporte `KVP-IPSEC-S2S-WINDOWS`, `KVP-IPSEC-S2S-LINUX` et les
 Le chantier SSL a confirmé l'absence de conflit identifié sur ces noms et son accord de coordination pour le budget initial de 6 Gio, sous réserve d'un prévol réel. Des ISO Windows Server et Ubuntu existent sur SRV-01 ; leur intégrité, l'installation Linux hors ligne, les licences et les accès invités restent à vérifier. Les supports d'anciens laboratoires identifiés ne sont pas promus en images de ce banc.
 
 Les essais historiques et les exigences ne sont pas assimilés à une qualification actuelle. Aucun changement de production, de Livebox, de V213 ni de checkpoint n'est autorisé par cette campagne.
+
+## Observation d'associations : défaut corrigé sur fixture
+
+Le parseur de sortie `--list-sas` pouvait associer l'en-tête IKE d'un tunnel avec un enfant d'un autre, ou des sélecteurs répartis entre deux enfants. Deux fixtures ont d'abord échoué en signalant à tort l'état « établi ». Le correctif borne l'analyse à l'association IKE et à l'enfant courants ; les deux refus et les cas positifs ont ensuite réussi dans `CommercialPolicyAuthoring.Tests` (build sans erreur ni avertissement, exécution exit 0). Cette vérification utilise des textes de fixture ; la sortie du démon et les associations réelles restent à qualifier sur le banc.
+
+Le calcul SHA-256 du média Windows sur SRV-01 a dépassé le délai de la passerelle ; aucun résultat n'a été reçu. L'intégrité du média demeure donc non vérifiée pour cette campagne.
