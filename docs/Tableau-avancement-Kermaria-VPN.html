@@ -165,7 +165,7 @@
     <section class="snapshot" aria-labelledby="titre">
       <div class="intro">
         <div><h1 id="titre">Tableau d’avancement</h1><p>Priorité au SSL-VPN TLS 1.3/TCP de bout en bout et au client Windows.</p></div>
-        <div class="release"><strong>Serveur 1.0.49 · Client 1.0.14</strong><p>MSI signés pour la recette interne. Qualification du tunnel Windows sur les candidats à réaliser.</p></div>
+        <div class="release"><strong>Serveur 1.0.49 · Client 1.0.14</strong><p>Installés sur le banc P0. Le rattachement du moteur a bloqué la mise à niveau vers la 1.0.50 signée.</p></div>
       </div>
       <dl class="metrics">
         <div class="metric"><dt>Validé dans le périmètre</dt><dd>4</dd></div>
@@ -179,7 +179,7 @@
       <ul>
         <li><a href="#password">Premier accès Password</a><small>Trafic Windows, changement et retrait du droit</small></li>
         <li><a href="#windows-client">Client Windows simple, avancé et administré</a><small>Parcours standard et restrictions vérifiées par le service</small></li>
-        <li><a href="#tls">Banc Windows isolé</a><small>Accès invité à rétablir avant la recette L2/TAP et L3/Wintun</small></li>
+        <li><a href="#tls">Banc Windows P0 sur SRV-01</a><small>Trois invités accessibles et checkpoints Windows propres</small></li>
       </ul>
     </section>
     <section class="work" aria-labelledby="chantiers">
@@ -224,13 +224,13 @@
           <tr id="installation" data-domain="Livraison" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Installation neutre et assistant serveur</strong><small>Livraison · OPS-01 · UX-01</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>L’assistant et le provisionnement explicite existent. Une installation neutre antérieure a été exercée sur un banc Windows. <a class="source" href="PLAN_AVANCEMENT_KERMARIA_VPN.md">Plan d’avancement G0–G8</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Rejouer le parcours avec les MSI courants sur serveur et client neufs, avec refus par défaut.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Les MSI serveur 1.0.49 et client 1.0.14 se sont installés avec le code 0 sur Windows propres. L’assistant a initialisé l’administration locale. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Terminer la recette des transitions MSI et réseau sur le banc.</td>
           </tr>
           <tr id="client-msi" data-domain="Livraison" data-status="disponible" role="row">
             <th scope="row" role="rowheader"><strong>MSI client 1.0.14</strong><small>Livraison · Recette interne · 2 déc. 2026</small></th>
             <td role="cell"><span class="badge disponible">À qualifier</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Paquet signé et SHA‑256 vérifié. WiX et contrôle des tables d’installation et de retour arrière hors ligne. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Installation et signature validées sur Windows 11. Le client vierge a refusé un profil inconnu et ouvert le mode simple déconnecté. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Sur Windows 11, tester conserver/réinitialiser, échec et rollback, puis créer une connexion avec un compte standard.</td>
           </tr>
           <tr id="desinstallation" data-domain="Livraison" data-status="disponible" role="row">
@@ -278,8 +278,8 @@
           <tr id="password" data-domain="Identité et sécurité" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Password local</strong><small>Identité et sécurité · AUTH-01 à AUTH-03 · priorité P0</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Formulaire sans certificat client obligatoire. Argon2id, compatibilité des anciens comptes et TLS en boucle locale testés à portée limitée. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Sur Windows neuf, créer le hub et le compte, passer du trafic, changer le mot de passe puis désactiver le compte.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le hub P0, le compte Password et le VLAN 61 sont enregistrés. La publication vise la révision 2 et le moteur 1.0.49 observe la révision 1. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Traiter le reçu de garde locale conservé après le refus MSI 1603, puis relire les droits moteur et vérifier l’admission et la révocation.</td>
           </tr>
           <tr id="ad" data-domain="Identité et sécurité" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Active Directory, comptes et groupes</strong><small>Identité et sécurité · AUTH-04 · pilote du 23 nov. 2026</small></th>
@@ -320,8 +320,8 @@
           <tr id="tls" data-domain="Réseau et transport" data-status="bloque" role="row">
             <th scope="row" role="rowheader"><strong>SSL‑VPN TLS 1.3 sur TCP</strong><small>Réseau et transport · Transport prioritaire · G1</small></th>
             <td role="cell"><span class="badge bloque">Bloqué</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Les tests Windows en boucle locale font circuler des trames et vérifient ACL, isolation, révocation et refus. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Rétablir l’accès à une VM KVP isolée. Qualifier les MSI installés avec trafic L2/L3, refus et coexistence TCP 443.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le moteur démarre et son écoute TCP 443 sur le réseau de transport privé est confirmée. L’accès PowerShell Direct aux trois invités et la séparation des deux segments sont vérifiés. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Rétablir la transition des droits locaux puis mesurer le trafic L2 et L3, la révocation, la reconnexion et la restauration réseau.</td>
           </tr>
           <tr id="l2" data-domain="Réseau et transport" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Ethernet L2, TAP-Windows6 et pont physique</strong><small>Réseau et transport · NET-01 · NET-02 · NET-04</small></th>
@@ -450,7 +450,7 @@
     <details class="references">
       <summary>Sources et lecture des états</summary>
       <div class="notes">
-        <p>Photographie documentaire de <b>main</b> (source client <code>a7d76e03</code>). Les nombres comptent les chantiers du tableau. Une validation couvre la version et l’environnement cités sur la ligne. Les preuves historiques sont indiquées comme telles. La décision de mise en production et la recette complète V1 restent ouvertes.</p>
+        <p>Photographie documentaire de <b>main</b> après création du banc P0 et correctif serveur <code>9aa3a685</code>. Les nombres comptent les chantiers du tableau. Une validation couvre la version et l’environnement cités sur la ligne. Les preuves historiques sont indiquées comme telles. La décision de mise en production et la recette complète V1 restent ouvertes.</p>
         <p><b>À qualifier</b> signale une capacité ou un paquet disponible dont la recette cible reste à faire. <b>Partiel</b> signale une preuve limitée. <b>Bloqué</b> indique un prérequis non levé. Le compteur « Partiel ou en cours » inclut les blocages.</p>
         <ul><li><a href="context/PROJECT_STATE.md">État du projet</a></li><li><a href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></li><li><a href="context/NATIVE_GATEWAY_REPLACEMENT.md">Dossier IPsec Windows</a></li><li><a href="PLAN_AVANCEMENT_KERMARIA_VPN.md">Plan d’avancement G0–G8</a></li><li><a href="SUIVI_MISSION_V1.md">Suivi de la mission V1</a></li><li><a href="context/DECISIONS.md">Registre des décisions</a></li><li><a href="PLAN_ADAPTATEURS_GERES.md">Plan des adaptateurs gérés</a></li><li><a href="PERIMETRE_L2_ET_REPRISE_20261118.md">Périmètre L2</a></li><li><a href="context/ACCEPTANCE_TESTS.md">Critères de recette</a></li><li><a href="context/REQUIREMENTS.md">Exigences du produit</a></li></ul>
       </div>

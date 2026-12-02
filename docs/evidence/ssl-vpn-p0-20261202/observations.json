@@ -1,0 +1,429 @@
+{
+  "bench-confirmed": {
+    "utc": "2026-12-02T13:22:30.6051964+01:00",
+    "host": "KERMARIA-SRV-01",
+    "newVms": [
+      {
+        "name": "KVP-SSL-P0-CLIENT",
+        "id": "6ea7a841-899e-4635-be76-39f0795ee371",
+        "state": "Running",
+        "fixedRamGiB": 6,
+        "vcpu": 2,
+        "cleanCheckpoint": "4858e2a2-114b-4777-8b4a-76c7fd1798a4",
+        "switches": [
+          "KVP-SSL-P0-TRANSPORT"
+        ]
+      },
+      {
+        "name": "KVP-SSL-P0-PEER",
+        "id": "af6eee36-b2de-4ea6-a02c-b0b7497f7280",
+        "state": "Running",
+        "fixedRamGiB": 4,
+        "vcpu": 2,
+        "cleanCheckpoint": "968fe374-9004-4f88-a6a8-e20c2dfaaa37",
+        "switches": [
+          "KVP-SSL-P0-LAN"
+        ]
+      },
+      {
+        "name": "KVP-SSL-P0-SERVER",
+        "id": "fde67366-90b7-412e-a5ed-c056b5071df2",
+        "state": "Running",
+        "fixedRamGiB": 4,
+        "vcpu": 2,
+        "cleanCheckpoint": "02ed459c-2270-422f-8aaf-92bd42c211da",
+        "switches": [
+          "KVP-SSL-P0-LAN",
+          "KVP-SSL-P0-TRANSPORT"
+        ]
+      }
+    ],
+    "priorV213": [
+      {
+        "Name": "KVP-V213-CLIENT-CLEAN-20261108",
+        "Id": "f63fc396-0141-4d39-b064-9f852637a7c1",
+        "State": "Off"
+      },
+      {
+        "Name": "KVP-V213-PEER-CLEAN-20261108",
+        "Id": "8d20670f-46b5-4164-9754-2a13cd67e28c",
+        "State": "Off"
+      },
+      {
+        "Name": "KVP-V213-SERVER-CLEAN-20261108",
+        "Id": "5e5f9cc6-3c44-47db-b4b4-80926b87e78d",
+        "State": "Off"
+      }
+    ],
+    "freeRamGiB": 64.1,
+    "freeDiskGiB": 3951.56,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "75dc7132-d669-4380-9822-839b6f401744",
+    "PSShowComputerName": true
+  },
+  "baseline-Server": {
+    "os": {
+      "computer": "KVP-P0-SERVER",
+      "build": "26100",
+      "version": "10.0.26100",
+      "windows": "Microsoft Windows Server 2025 Standard",
+      "imageState": "IMAGE_STATE_COMPLETE",
+      "domainJoined": false,
+      "secureBoot": true,
+      "tpm": true,
+      "hvciRunning": false,
+      "productPresent": false,
+      "builtInAdministratorEnabled": false,
+      "clearedAnswerFiles": 1,
+      "PSShowComputerName": true,
+      "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+      "RunspaceId": "2cb71004-ad2b-4293-ada6-5e28ddb0074f"
+    },
+    "checkpoint": {
+      "vm": "KVP-SSL-P0-SERVER",
+      "vmId": "fde67366-90b7-412e-a5ed-c056b5071df2",
+      "checkpoint": "SSL-P0-WINDOWS-CLEAN",
+      "checkpointId": "02ed459c-2270-422f-8aaf-92bd42c211da",
+      "createdAt": "2026-12-02T12:19:06.554619+01:00",
+      "state": "Running",
+      "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+      "RunspaceId": "3f597a56-988d-4286-b45e-267971032f0e",
+      "PSShowComputerName": true
+    }
+  },
+  "baseline-Client": {
+    "os": {
+      "computer": "KVP-P0-CLIENT",
+      "build": "26200",
+      "version": "10.0.26200",
+      "windows": "Microsoft Windows 11 Professionnel",
+      "imageState": "IMAGE_STATE_COMPLETE",
+      "domainJoined": false,
+      "secureBoot": true,
+      "tpm": true,
+      "hvciRunning": false,
+      "productPresent": false,
+      "builtInAdministratorEnabled": false,
+      "clearedAnswerFiles": 1,
+      "PSShowComputerName": true,
+      "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+      "RunspaceId": "771c81a5-a01f-4fec-b28f-f8604c61298a"
+    },
+    "checkpoint": {
+      "vm": "KVP-SSL-P0-CLIENT",
+      "vmId": "6ea7a841-899e-4635-be76-39f0795ee371",
+      "checkpoint": "SSL-P0-WINDOWS-CLEAN",
+      "checkpointId": "4858e2a2-114b-4777-8b4a-76c7fd1798a4",
+      "createdAt": "2026-12-02T12:31:01.993622+01:00",
+      "state": "Running",
+      "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+      "RunspaceId": "67e205f1-f0d1-49fb-967e-0574b9b47c30",
+      "PSShowComputerName": true
+    }
+  },
+  "baseline-Peer": {
+    "os": {
+      "computer": "KVP-P0-PEER",
+      "build": "26100",
+      "version": "10.0.26100",
+      "windows": "Microsoft Windows Server 2025 Standard",
+      "imageState": "IMAGE_STATE_COMPLETE",
+      "domainJoined": false,
+      "secureBoot": true,
+      "tpm": true,
+      "hvciRunning": false,
+      "productPresent": false,
+      "builtInAdministratorEnabled": false,
+      "clearedAnswerFiles": 1,
+      "PSShowComputerName": true,
+      "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+      "RunspaceId": "bba91651-bd25-47fb-9b99-6116b11dfff5"
+    },
+    "checkpoint": {
+      "vm": "KVP-SSL-P0-PEER",
+      "vmId": "af6eee36-b2de-4ea6-a02c-b0b7497f7280",
+      "checkpoint": "SSL-P0-WINDOWS-CLEAN",
+      "checkpointId": "968fe374-9004-4f88-a6a8-e20c2dfaaa37",
+      "createdAt": "2026-12-02T12:34:04.360436+01:00",
+      "state": "Running",
+      "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+      "RunspaceId": "a612b28e-698a-4807-921f-ed6362caaf7c",
+      "PSShowComputerName": true
+    }
+  },
+  "msi-Server": {
+    "utc": "2026-12-02T12:24:33.105063+01:00",
+    "computer": "KVP-P0-SERVER",
+    "role": "Server",
+    "msiSha256": "3A3E0A5E476ADEF3534530C667600C92B0633334D748C30BD63714D700AF980E",
+    "authenticode": "Valid",
+    "exitCode": 0,
+    "installed": [
+      {
+        "DisplayName": "Kermaria VPN Server",
+        "DisplayVersion": "1.0.49"
+      }
+    ],
+    "log": "C:\\Kermaria-P0-Staging\\msiexec-Server-1.0.49.log",
+    "services": [
+      {
+        "Name": "KermariaVpnServerManagement",
+        "State": "Stopped"
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "721ba078-4109-4ea2-904b-f594b6619c76"
+  },
+  "msi-Client": {
+    "utc": "2026-12-02T12:34:16.3865434+01:00",
+    "computer": "KVP-P0-CLIENT",
+    "role": "Client",
+    "msiSha256": "ABF6CF4124D18F82D046B1B0035E30BA4AD6FB93A84DCDFA0D210D55139CC017",
+    "authenticode": "Valid",
+    "exitCode": 0,
+    "installed": [
+      {
+        "DisplayName": "Kermaria VPN",
+        "DisplayVersion": "1.0.14"
+      }
+    ],
+    "log": "C:\\Kermaria-P0-Staging\\msiexec-Client-1.0.14.log",
+    "services": [
+      {
+        "Name": "KermariaVpnClientPolicy",
+        "State": "Running"
+      },
+      {
+        "Name": "KermariaVpnClientService",
+        "State": "Running"
+      },
+      {
+        "Name": "KermariaVpnClientTrayManager",
+        "State": "Running"
+      },
+      {
+        "Name": "KermariaVpnClientTunnel",
+        "State": "Running"
+      },
+      {
+        "Name": "KermariaVpnClientUpdater",
+        "State": "Stopped"
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "142d9fa3-81db-4206-a0af-9c0e9ab21552"
+  },
+  "isolation-before-vpn": [
+    {
+      "computer": "KVP-P0-SERVER",
+      "positiveAddress": "198.51.100.2",
+      "reachable": true,
+      "directClientToPeer": null,
+      "ipv4DefaultRoutes": 0,
+      "ipv4Forwarding": 0,
+      "PSShowComputerName": true,
+      "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+      "RunspaceId": "b138bd79-2170-410c-9583-aa303c60511d"
+    },
+    {
+      "computer": "KVP-P0-CLIENT",
+      "positiveAddress": "192.0.2.1",
+      "reachable": true,
+      "directClientToPeer": false,
+      "ipv4DefaultRoutes": 0,
+      "ipv4Forwarding": 0,
+      "PSShowComputerName": true,
+      "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+      "RunspaceId": "5955f1ea-1201-4bdb-8692-e4d4324f3119"
+    }
+  ],
+  "empty-client-and-crl": {
+    "computer": "KVP-P0-CLIENT",
+    "emptyClient": {
+      "emptyProfiles": true,
+      "unknownProfileDenied": true,
+      "state": "Idle"
+    },
+    "crlHttp": 200,
+    "crlSha256": "16CF59198E1881BE78722379C8EC79BD63CFEFC9652BCFE48C6BAE2D2965223A",
+    "wintunPresent": true,
+    "wintunSignature": "Valid",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "a90957b1-7006-48d0-8d85-8a1346c3709f"
+  },
+  "traffic-peer": {
+    "computer": "KVP-P0-PEER",
+    "dhcpScope": "198.51.100.0",
+    "dhcpState": "Active",
+    "dhcpFirst": "198.51.100.100",
+    "dhcpLast": "198.51.100.149",
+    "dnsName": "peer.ssl-p0.test",
+    "dnsAnswer": "198.51.100.2",
+    "dhcpService": "Running",
+    "dnsService": "Running",
+    "installedFeatureCodes": [
+      {
+        "Name": "DHCP",
+        "Success": true
+      },
+      {
+        "Name": "DNS",
+        "Success": true
+      },
+      {
+        "Name": "RSAT",
+        "Success": true
+      },
+      {
+        "Name": "RSAT-DHCP",
+        "Success": true
+      },
+      {
+        "Name": "RSAT-DNS-Server",
+        "Success": true
+      },
+      {
+        "Name": "RSAT-Role-Tools",
+        "Success": true
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "3bf7a537-6642-45c7-91d5-9cc12c6ee299"
+  },
+  "tap-Client": {
+    "computer": "KVP-P0-CLIENT",
+    "exitCode": 0,
+    "signature": "Valid",
+    "devices": [
+      {
+        "DeviceName": "TAP-Windows Adapter V9",
+        "DriverVersion": "9.27.0.0",
+        "IsSigned": true,
+        "InfName": "oem1.inf",
+        "DeviceID": "ROOT\\NET\\0000"
+      }
+    ],
+    "openVpnServices": [],
+    "tapAdapters": [
+      {
+        "Name": "OpenVPN TAP-Windows6",
+        "InterfaceDescription": "TAP-Windows Adapter V9",
+        "Status": "Disconnected"
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "07aa61d9-5290-4add-bf44-6894e12e0f38"
+  },
+  "signing-chain-before": {
+    "computer": "KVP-P0-SERVER",
+    "chainOk": false,
+    "chainStatuses": [
+      "RevocationStatusUnknown",
+      "OfflineRevocation"
+    ],
+    "online": true,
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "c1b1573c-e70c-4ade-a68a-3f9fa7dfab6d"
+  },
+  "signing-chain-after": {
+    "computer": "KVP-P0-SERVER",
+    "chainOk": true,
+    "chainStatuses": [],
+    "online": true,
+    "crls": [
+      {
+        "file": "signing-certificateRevocationList-0.crl",
+        "sha": "17B414ED5A5562DADEB72848191C31D1006FE199C85578DD95124C3B03EE7BED",
+        "nextUpdate": "2027-02-14T21:19:00"
+      },
+      {
+        "file": "signing-deltaRevocationList-1.crl",
+        "sha": "1A3AB943562187D77C1F038951C23CB4014CFA80E36F0525EF964FF53D0F0D14",
+        "nextUpdate": "2026-12-14T21:19:00"
+      }
+    ],
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "dfcf5bfd-df72-43cc-9ed4-075726e9eb6d"
+  },
+  "local-engine": [
+    {
+      "step": "Hub",
+      "computer": "KVP-P0-SERVER",
+      "organization": "ssl-p0-org",
+      "hub": "ssl-p0-hub",
+      "revision": 1,
+      "confirmed": true,
+      "PSShowComputerName": true,
+      "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+      "RunspaceId": "ace6aec0-a89d-49c7-b8be-e50898d50614"
+    },
+    {
+      "step": "Engine",
+      "computer": "KVP-P0-SERVER",
+      "organization": "ssl-p0-org",
+      "bind": "192.0.2.1:443",
+      "installState": "Running",
+      "engineVerified": true,
+      "observedService": "Running",
+      "pkISelected": "79d5ac2f2f019e1d0c56b7cc40e0ebf70f4d7b77712df072c95aa6d17d9f8978",
+      "policy": null,
+      "PSShowComputerName": true,
+      "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+      "RunspaceId": "ace6aec0-a89d-49c7-b8be-e50898d50614"
+    }
+  ],
+  "local-password": [
+    {
+      "step": "Hub",
+      "computer": "KVP-P0-SERVER",
+      "organization": "ssl-p0-org",
+      "hub": "ssl-p0-hub",
+      "revision": 1,
+      "confirmed": true,
+      "PSShowComputerName": true,
+      "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+      "RunspaceId": "4e6ce0c5-3bc1-4739-8231-db0a7140920b"
+    },
+    {
+      "step": "Password",
+      "computer": "KVP-P0-SERVER",
+      "hub": "ssl-p0-hub",
+      "enabled": true,
+      "mode": "l2",
+      "accountRevision": "1",
+      "configuredVlan": 61,
+      "applicationState": "pending",
+      "applicationReason": "signed_rights_differ",
+      "observedPolicyRevision": "1",
+      "PSShowComputerName": true,
+      "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+      "RunspaceId": "4e6ce0c5-3bc1-4739-8231-db0a7140920b"
+    }
+  ],
+  "upgrade-Server-1.0.50": {
+    "computer": "KVP-P0-SERVER",
+    "msiSha256": "A0299C145136945F58C1AB9C0D7FA42CBA8D2F4C65D2DDABAB5E7EBA3171A641",
+    "signature": "Valid",
+    "exitCode": 1603,
+    "installedVersion": [
+      "1.0.49"
+    ],
+    "receiptRevision": 2,
+    "receiptPolicySha256": "46aff1a3b8a087e29c726f5e220a350424a342e3ffcdc1d74dee1264f6d77688",
+    "receiptBeforeSha256": "F5148B3A423AE331169BA473A21B985AB357A841463DDD0F26D1C2761BAF059A",
+    "receiptAfterSha256": "F5148B3A423AE331169BA473A21B985AB357A841463DDD0F26D1C2761BAF059A",
+    "receiptStillBound": true,
+    "receiptOutcome": null,
+    "managementService": "Running",
+    "PSShowComputerName": true,
+    "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+    "RunspaceId": "7c069744-b9d1-4f02-9c3c-ec04ecd62bf7"
+  }
+}

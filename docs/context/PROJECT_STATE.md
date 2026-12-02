@@ -1,5 +1,13 @@
 # État du projet — 27 novembre 2026
 
+## Banc permanent de recette SSL-VPN P0 — 2 décembre 2026
+
+Trois invités Windows isolés sur SRV-01 disposent chacun d’un accès PowerShell Direct et d’un checkpoint Windows propre. Les deux commutateurs privés séparent le client de l’invité de trafic. L’absence de trajet direct et la joignabilité sur chacun des deux segments ont été exercées avant tunnel. [Banc et preuves natives](../evidence/ssl-vpn-p0-20261202/RECETTE.md)
+
+Les MSI serveur 1.0.49 et client 1.0.14 se sont installés avec le code 0 et une signature valide dans les invités. L’assistant a initialisé l’administration locale. Le client vierge a refusé une demande sans profil connu. TAP-Windows6 9.27.0.0 est installé et signé. La CRL de recette est joignable depuis le client.
+
+Après apport des CRL de signature dans le banc privé, le contrôle Windows avec révocation active a réussi. Le moteur confirme son démarrage sur TCP 443. Le hub et le compte Password L2 sont enregistrés avec le VLAN 61. La 1.0.49 publie la révision 2, puis le décodeur ne parvient pas à relire le reçu de garde locale. Le défaut a été reproduit par composant. Le correctif `9aa3a685` passe les tests du reçu et a été empaqueté dans le MSI signé 1.0.50. La mise à niveau P0 a retourné 1603 à la suite de l’erreur 1722 sur `BindInstalledServerEnginePackage`, avec conservation du reçu et de la version 1.0.49. L’application des droits, l’import du profil, le trafic L2/L3 et les transitions de session restent ouverts. [Bilan P0](../evidence/ssl-vpn-p0-20261202/RECETTE.md)
+
 ## SSL-VPN et client Windows — 2 décembre 2026
 
 Le commit `a7d76e03` ouvre le client réel en mode simple et conserve le mode avancé dans la même application. Le service vérifie le profil imposé, les permissions de modification et de déconnexion et l’accès avancé. Il fournit l’heure de début de session lorsqu’elle est déterminée, ainsi que l’indication d’une reprise locale programmée. Les tests de politique, de sélection et les contrôles WPF passent sur Windows avec des données de recette. L’installation MSI et l’usage en compte standard dans un banc isolé restent à qualifier. [Recette Windows](../evidence/ssl-vpn-20261202/QUALIFICATION_WINDOWS.md)
