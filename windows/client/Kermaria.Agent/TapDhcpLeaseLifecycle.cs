@@ -42,6 +42,10 @@ internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJou
     private TapDhcpSnapshot? emptyDnsCandidate;
     private TapDhcpJournal? state;
     private bool observationUncertain;
+    private readonly object observationGate = new();
+    private readonly HashSet<Task<TapDhcpSnapshot>> outstandingObservations = [];
+    private int activeObservations;
+    private bool observationsClosed;
     private int leaseAttributed;
     private readonly object attributionGate = new();
     private bool attributionClosed;
@@ -94,6 +98,100 @@ internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJou
         { throw new TimeoutException("tap_dhcp_observation_timeout", error); }
     }
 
+    // Task.Run cannot cancel a Windows capture. Retain every abandoned read
+    // until it has finished and its result has been checked under this gate.
+    private async Task<TapDhcpSnapshot> CaptureObservationAsync(TapDhcpJournal current, CancellationToken stop)
+    {
+        stop.ThrowIfCancellationRequested();
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        limit.CancelAfter(TimeSpan.FromSeconds(8));
+        Task<TapDhcpSnapshot> capture = Task.Run(() => backend.Capture(current.Binding, current.Index), CancellationToken.None);
+        lock (observationGate) outstandingObservations.Add(capture);
+        try
+        {
+            var snapshot = await capture.WaitAsync(limit.Token).ConfigureAwait(false);
+            // Validate an owned snapshot even when cancellation races the
+            // completion. A discarded divergent result is still uncertainty.
+            if (current.Lease is not null) RequireUnchangedObservation(current, snapshot);
+            stop.ThrowIfCancellationRequested();
+            lock (observationGate) outstandingObservations.Remove(capture);
+            return snapshot;
+        }
+        catch (OperationCanceledException error)
+        {
+            _ = capture.ContinueWith(completed => FinishAbandonedObservation(current, completed), CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            if (!stop.IsCancellationRequested) throw new TimeoutException("tap_dhcp_observation_timeout", error);
+            throw;
+        }
+        catch
+        {
+            lock (observationGate)
+            {
+                MarkObservationUncertain();
+                outstandingObservations.Remove(capture);
+            }
+            throw;
+        }
+    }
+
+    private void RequireUnchangedObservation(TapDhcpJournal current, TapDhcpSnapshot snapshot)
+    {
+        RequireIdentity(snapshot, current.Binding, current.Index);
+        if (current.Lease is null)
+        {
+            if (!CleanAddressing(snapshot) || !OnlySafeBaselineRoutes(snapshot))
+                throw new InvalidDataException("tap_dhcp_unattributed_lease");
+            return;
+        }
+        if (!SameLease(current.Lease, snapshot)) throw new InvalidDataException("tap_dhcp_lease_changed");
+        RequireLease(snapshot, current.Started, time.GetUtcNow().ToUnixTimeSeconds());
+    }
+
+    private void MarkObservationUncertain()
+    {
+        Volatile.Write(ref observationUncertain, true);
+        CloseAttribution();
+    }
+
+    private void FinishAbandonedObservation(TapDhcpJournal current, Task<TapDhcpSnapshot> capture)
+    {
+        lock (observationGate)
+        {
+            try { RequireUnchangedObservation(current, capture.GetAwaiter().GetResult()); }
+            catch { MarkObservationUncertain(); }
+            finally { outstandingObservations.Remove(capture); }
+        }
+    }
+
+    private async Task DrainObservationsAsync(CancellationToken stop)
+    {
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+        try
+        {
+            while (true)
+            {
+                stop.ThrowIfCancellationRequested();
+                lock (observationGate)
+                {
+                    if (Volatile.Read(ref observationUncertain)) throw new InvalidDataException("tap_dhcp_observation_unconfirmed");
+                    if (outstandingObservations.Count == 0 && activeObservations == 0) return;
+                }
+                if (System.Diagnostics.Stopwatch.GetElapsedTime(start) >= TimeSpan.FromSeconds(1))
+                {
+                    lock (observationGate) if (outstandingObservations.Count != 0 || activeObservations != 0) MarkObservationUncertain();
+                    throw new InvalidDataException("tap_dhcp_observation_unconfirmed");
+                }
+                await Task.Delay(TimeSpan.FromMilliseconds(10), stop).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            lock (observationGate) if (outstandingObservations.Count != 0 || activeObservations != 0) MarkObservationUncertain();
+            throw;
+        }
+    }
+
     internal async Task BeginAsync(TapWindows6Binding binding, int index, ReadOnlyMemory<byte> admittedSession, DateTimeOffset now, CancellationToken stop)
     {
         binding.Validate();
@@ -110,6 +208,24 @@ internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJou
 
     internal async Task ObserveAsync(DateTimeOffset now, CancellationToken stop)
     {
+        lock (observationGate)
+        {
+            if (observationsClosed) throw new InvalidDataException("tap_dhcp_observation_unconfirmed");
+            activeObservations++;
+        }
+        try { await ObserveCoreAsync(now, stop).ConfigureAwait(false); }
+        catch (InvalidDataException)
+        {
+            // A later matching state cannot erase a configuration divergence
+            // already observed, including before ownership was established.
+            MarkObservationUncertain();
+            throw;
+        }
+        finally { lock (observationGate) activeObservations--; }
+    }
+
+    private async Task ObserveCoreAsync(DateTimeOffset now, CancellationToken stop)
+    {
         var current = state ?? throw new InvalidOperationException("tap_dhcp_not_started");
         if (current.Lease is not null)
         {
@@ -119,7 +235,7 @@ internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJou
             if (Volatile.Read(ref observationUncertain)) throw new InvalidDataException("tap_dhcp_observation_unconfirmed");
             try
             {
-                var owned = await CaptureAsync(current.Binding, current.Index, stop).ConfigureAwait(false);
+                var owned = await CaptureObservationAsync(current, stop).ConfigureAwait(false);
                 stop.ThrowIfCancellationRequested();
                 RequireIdentity(owned, current.Binding, current.Index);
                 if (!SameLease(current.Lease, owned)) throw new InvalidDataException("tap_dhcp_lease_changed");
@@ -132,16 +248,20 @@ internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJou
                 // A later matching sample cannot prove what changed in between.
                 // Keep the durable owned journal and forbid this process from
                 // releasing a lease after any uncertain owned observation.
-                Volatile.Write(ref observationUncertain, true);
-                CloseAttribution();
+                MarkObservationUncertain();
                 throw;
             }
         }
-        var observed = await CaptureAsync(current.Binding, current.Index, stop).ConfigureAwait(false);
+        var observed = await CaptureObservationAsync(current, stop).ConfigureAwait(false);
         // The capture crosses OS and registry reads and can finish in a later
         // second than the caller's poll. Validate against completion time.
         var observedAt = time.GetUtcNow();
-        stop.ThrowIfCancellationRequested();
+        if (stop.IsCancellationRequested)
+        {
+            try { RequireUnchangedObservation(current, observed); }
+            catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException) { MarkObservationUncertain(); }
+            stop.ThrowIfCancellationRequested();
+        }
         RequireIdentity(observed, current.Binding, current.Index);
         if (!observed.MediaUp)
         {
@@ -193,8 +313,9 @@ internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJou
     internal async Task CleanupAsync(CancellationToken stop)
     {
         var current = state ?? throw new InvalidOperationException("tap_dhcp_not_started");
+        lock (observationGate) observationsClosed = true;
         CloseAttribution();
-        if (Volatile.Read(ref observationUncertain)) throw new InvalidDataException("tap_dhcp_observation_unconfirmed");
+        await DrainObservationsAsync(stop).ConfigureAwait(false);
         var durable = journal.Read();
         if (durable is null || JsonSerializer.Serialize(durable) != JsonSerializer.Serialize(current))
             throw new InvalidDataException("tap_dhcp_journal_changed");

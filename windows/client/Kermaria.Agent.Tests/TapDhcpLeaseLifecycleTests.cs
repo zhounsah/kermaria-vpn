@@ -32,6 +32,7 @@ internal static class TapDhcpLeaseLifecycleTests
         internal uint Result;
         internal int Calls;
         internal Action? OnCapture;
+        internal Action? OnCaptureAfterWait;
         internal ManualResetEventSlim? CaptureBlock, ReleaseBlock;
         internal readonly TaskCompletionSource CaptureEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource CaptureFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -40,7 +41,12 @@ internal static class TapDhcpLeaseLifecycleTests
         public TapDhcpSnapshot Capture(TapWindows6Binding binding, int index)
         {
             OnCapture?.Invoke();
-            if (CaptureBlock is not null) { CaptureEntered.TrySetResult(); CaptureBlock.Wait(); CaptureFinished.TrySetResult(); }
+            if (CaptureBlock is not null)
+            {
+                CaptureEntered.TrySetResult(); CaptureBlock.Wait();
+                try { OnCaptureAfterWait?.Invoke(); return Current; }
+                finally { CaptureFinished.TrySetResult(); }
+            }
             return Current;
         }
         public uint Release(TapWindows6Binding binding, int index, TapDhcpSnapshot expected, CancellationToken stop)
@@ -251,6 +257,93 @@ internal static class TapDhcpLeaseLifecycleTests
             await life.CleanupAsync(CancellationToken.None);
             if (ownedCancelBackend.Calls != 1) throw new InvalidOperationException("confirmed cleanup failed after ordinary cancellation");
         }
+        foreach (string late in new[] { "divergence", "exception", "pending", "timeout" })
+        {
+            var lateJournal = new Journal(); var lateBackend = new Backend(lateJournal, clean, cleared);
+            using var life = new TapDhcpLeaseLifecycle(lateBackend, lateJournal);
+            using var cancel = new CancellationTokenSource();
+            using var blocked = new ManualResetEventSlim();
+            await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            lateBackend.Current = lease;
+            await life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            lateBackend.CaptureBlock = blocked;
+            Task observation = life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), cancel.Token);
+            await lateBackend.CaptureEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            if (late == "timeout")
+                await ExpectFailure(() => observation.WaitAsync(TimeSpan.FromSeconds(12)), "tap_dhcp_observation_timeout");
+            else
+            {
+                cancel.Cancel();
+                try { await observation; throw new InvalidOperationException("late capture did not cancel its wait"); }
+                catch (OperationCanceledException) { }
+            }
+            if (late == "pending" || late == "timeout")
+            {
+                await ExpectFailure(() => life.CleanupAsync(CancellationToken.None), "tap_dhcp_observation_unconfirmed");
+                if (lateBackend.Calls != 0 || lateJournal.Value?.Phase != "owned") throw new InvalidOperationException("undrained observation released");
+            }
+            if (late == "divergence") lateBackend.Current = lease with { Expires = lease.Expires + 1 };
+            if (late == "exception") lateBackend.OnCaptureAfterWait = () => throw new IOException("late capture failure");
+            blocked.Set();
+            await lateBackend.CaptureFinished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            lateBackend.Current = lease; lateBackend.OnCaptureAfterWait = null; lateBackend.CaptureBlock = null;
+            await ExpectFailure(() => life.CleanupAsync(CancellationToken.None), "tap_dhcp_observation_unconfirmed");
+            if (lateBackend.Calls != 0 || lateJournal.Value?.Phase != "owned") throw new InvalidOperationException("late uncertainty released or erased journal");
+        }
+        foreach (bool cancelDrain in new[] { false, true })
+        {
+            var concurrentJournal = new Journal(); var concurrentBackend = new Backend(concurrentJournal, clean, cleared);
+            using var life = new TapDhcpLeaseLifecycle(concurrentBackend, concurrentJournal);
+            using var blocked = new ManualResetEventSlim();
+            using var cleanupStop = new CancellationTokenSource();
+            await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            concurrentBackend.Current = lease;
+            await life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            concurrentBackend.CaptureBlock = blocked;
+            Task observation = life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            await concurrentBackend.CaptureEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Task cleanup = life.CleanupAsync(cleanupStop.Token);
+            await ExpectFailure(() => life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None), "tap_dhcp_observation_unconfirmed");
+            if (cleanup.IsCompleted || concurrentBackend.Calls != 0) throw new InvalidOperationException("cleanup passed an active observation");
+            if (cancelDrain)
+            {
+                cleanupStop.Cancel();
+                try { await cleanup; throw new InvalidOperationException("cleanup ignored cancellation"); }
+                catch (OperationCanceledException) { }
+            }
+            blocked.Set();
+            await observation.WaitAsync(TimeSpan.FromSeconds(5));
+            concurrentBackend.CaptureBlock = null;
+            if (cancelDrain)
+            {
+                await ExpectFailure(() => life.CleanupAsync(CancellationToken.None), "tap_dhcp_observation_unconfirmed");
+                if (concurrentBackend.Calls != 0 || concurrentJournal.Value?.Phase != "owned") throw new InvalidOperationException("cancelled drain released");
+            }
+            else
+            {
+                await cleanup.WaitAsync(TimeSpan.FromSeconds(5));
+                if (concurrentBackend.Calls != 1) throw new InvalidOperationException("completed observation did not allow cleanup");
+            }
+        }
+        var preparedLateJournal = new Journal(); var preparedLateBackend = new Backend(preparedLateJournal, clean, cleared);
+        using (var life = new TapDhcpLeaseLifecycle(preparedLateBackend, preparedLateJournal))
+        using (var cancel = new CancellationTokenSource())
+        using (var blocked = new ManualResetEventSlim())
+        {
+            await life.BeginAsync(binding, 11, session, DateTimeOffset.FromUnixTimeSeconds(now), CancellationToken.None);
+            preparedLateBackend.Current = cleared; preparedLateBackend.CaptureBlock = blocked;
+            Task observation = life.ObserveAsync(DateTimeOffset.FromUnixTimeSeconds(now), cancel.Token);
+            await preparedLateBackend.CaptureEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            cancel.Cancel();
+            try { await observation; throw new InvalidOperationException("prepared observation ignored cancellation"); }
+            catch (OperationCanceledException) { }
+            preparedLateBackend.Current = lease; blocked.Set();
+            await preparedLateBackend.CaptureFinished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            preparedLateBackend.Current = cleared; preparedLateBackend.CaptureBlock = null;
+            await ExpectFailure(() => life.CleanupAsync(CancellationToken.None), "tap_dhcp_observation_unconfirmed");
+            if (preparedLateBackend.Calls != 0 || preparedLateJournal.Value?.Phase != "prepared")
+                throw new InvalidOperationException("late unattributed lease was forgotten");
+        }
         var activationClock = new FixtureClock(DateTimeOffset.FromUnixTimeSeconds(now));
         var activationJournal = new Journal(); var activationBackend = new Backend(activationJournal, clean, cleared);
         activationBackend.OnCapture = () => activationClock.Advance(TimeSpan.FromSeconds(20));
@@ -288,7 +381,7 @@ internal static class TapDhcpLeaseLifecycleTests
             catch (OperationCanceledException) { }
             await ExpectFailure(() => life.CleanupAsync(CancellationToken.None), "tap_dhcp_unattributed_lease");
             uncertainBackend.Current = lease with { Dns = [], Address = "192.0.2.11", RegistryAddress = "192.0.2.11" };
-            await ExpectFailure(() => life.ObserveAsync(uncertainClock.GetUtcNow(), CancellationToken.None), "tap_dhcp_lease_changed");
+            await ExpectFailure(() => life.ObserveAsync(uncertainClock.GetUtcNow(), CancellationToken.None), "tap_dhcp_observation_unconfirmed");
             if (uncertainBackend.Calls != 0 || uncertainJournal.Value?.Phase != "prepared") throw new InvalidOperationException("uncertain state released");
         }
         var afterQuietClock = new FixtureClock(DateTimeOffset.FromUnixTimeSeconds(now));
