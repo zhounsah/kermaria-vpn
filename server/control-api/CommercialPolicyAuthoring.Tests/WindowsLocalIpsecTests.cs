@@ -8,6 +8,7 @@ internal static class WindowsLocalIpsecTests
 {
     internal static void Run()
     {
+        MultiTunnelMigrationBoundaryTests.Run();
         WindowsLocalIpsecRuntime.Profile Parse(string local, string remote, string version = "ikev1", string profile = "{\"mode\":\"auto\"}", bool allowIkev2 = false, string extra = "", bool nat = true)
         {
             string json = $$"""
