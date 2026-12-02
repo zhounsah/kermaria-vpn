@@ -51,7 +51,7 @@ Les observations du banc 1.0.54 sont documentées dans [SUIVI.md](SUIVI.md) et d
 | Q09 | Refuser un paquet ou une configuration falsifiés | NOT RUN | N/R |
 | Q10 | Vérifier signatures et révocation sans affaiblissement | PARTIAL | Chaîne du MSI historique vérifiée avec CRL base et delta authentiques ; candidat N/R |
 | Q11 | Exécuter le scénario VPN avec Secure Boot actif | PARTIAL | Secure Boot observé actif sur le banc ; VPN N/R |
-| Q12 | Exécuter le scénario VPN avec HVCI actif | NOT RUN | HVCI inactive dans l'image initiale ; activation et recette non réalisées |
+| Q12 | Exécuter le scénario VPN avec HVCI actif | PARTIAL | 1.0.57 LAB, 2 décembre 20:33 UTC : VBS et HVCI observés actifs après redémarrage, Secure Boot actif ; SA et trafic VPN N/R. Preuve privée `windows-hvci-after-restart-1.0.57.json` |
 | Q13 | Qualifier la coexistence avec SSL-VPN | NOT RUN | À coordonner avec SSL |
 | Q14 | Vérifier signature, empreinte et provenance du MSI LAB | PASS | 1.0.57 LAB build 04 signé, source `75bef7b9`, SHA-256 `1351584784A31743285162DA98F3FD793FA677B2387D80D5E44541EC54F06A43` ; 2 394 fichiers extraits vérifiés par ID et empreinte, condition LAB observée. Contrôle statique, sans installation ni trafic |
 | Q15 | Fournir procédure de recette et de mise en production | PARTIAL | Suivi et scripts de banc ; procédure complète N/R |
