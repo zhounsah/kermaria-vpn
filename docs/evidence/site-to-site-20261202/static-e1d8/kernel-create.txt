@@ -15,14 +15,14 @@ Disassembly of section .text:
    1400d87db:	53                   	push   %rbx
    1400d87dc:	48 81 ec d8 00 00 00 	sub    $0xd8,%rsp
    1400d87e3:	0f 29 b4 24 b0 00 00 	movaps %xmm6,0xb0(%rsp)
-   1400d87ea:	00 
+   1400d87ea:	00
    1400d87eb:	0f 29 bc 24 c0 00 00 	movaps %xmm7,0xc0(%rsp)
-   1400d87f2:	00 
+   1400d87f2:	00
    1400d87f3:	48 8b 35 66 fe 04 00 	mov    0x4fe66(%rip),%rsi        # 140128660 <.refptr.lib>
    1400d87fa:	45 31 c0             	xor    %r8d,%r8d
    1400d87fd:	66 0f ef ff          	pxor   %xmm7,%xmm7
    1400d8801:	f3 0f 7e 35 67 c5 04 	movq   0x4c567(%rip),%xmm6        # 140124d70 <.rdata+0x700>
-   1400d8808:	00 
+   1400d8808:	00
    1400d8809:	48 8d 05 60 c4 04 00 	lea    0x4c460(%rip),%rax        # 140124c70 <.rdata+0x600>
    1400d8810:	48 8b 16             	mov    (%rsi),%rdx
    1400d8813:	66 48 0f 6e c8       	movq   %rax,%xmm1
@@ -35,12 +35,12 @@ Disassembly of section .text:
    1400d8834:	b9 10 01 00 00       	mov    $0x110,%ecx
    1400d8839:	0f 29 7c 24 60       	movaps %xmm7,0x60(%rsp)
    1400d883e:	48 c7 84 24 a0 00 00 	movq   $0x0,0xa0(%rsp)
-   1400d8845:	00 00 00 00 00 
+   1400d8845:	00 00 00 00 00
    1400d884a:	89 c3                	mov    %eax,%ebx
    1400d884c:	0f 29 bc 24 80 00 00 	movaps %xmm7,0x80(%rsp)
-   1400d8853:	00 
+   1400d8853:	00
    1400d8854:	0f 29 bc 24 90 00 00 	movaps %xmm7,0x90(%rsp)
-   1400d885b:	00 
+   1400d885b:	00
    1400d885c:	0f 29 74 24 70       	movaps %xmm6,0x70(%rsp)
    1400d8861:	e8 12 82 01 00       	call   1400f0a78 <malloc>
    1400d8866:	ba 02 00 00 00       	mov    $0x2,%edx
@@ -82,7 +82,7 @@ Disassembly of section .text:
    1400d8923:	e8 20 83 01 00       	call   1400f0c48 <memset>
    1400d8928:	48 8d 05 a1 ca ff ff 	lea    -0x355f(%rip),%rax        # 1400d53d0 <get_spi>
    1400d892f:	f3 0f 7e 05 41 c4 04 	movq   0x4c441(%rip),%xmm0        # 140124d78 <.rdata+0x708>
-   1400d8936:	00 
+   1400d8936:	00
    1400d8937:	48 8d 15 f2 cf ff ff 	lea    -0x300e(%rip),%rdx        # 1400d5930 <destroy>
    1400d893e:	66 48 0f 6e d0       	movq   %rax,%xmm2
    1400d8943:	48 89 55 70          	mov    %rdx,0x70(%rbp)
@@ -95,7 +95,7 @@ Disassembly of section .text:
    1400d896a:	0f 11 45 00          	movups %xmm0,0x0(%rbp)
    1400d896e:	66 48 0f 6e e0       	movq   %rax,%xmm4
    1400d8973:	f3 0f 7e 05 05 c4 04 	movq   0x4c405(%rip),%xmm0        # 140124d80 <.rdata+0x710>
-   1400d897a:	00 
+   1400d897a:	00
    1400d897b:	48 8d 05 4e b8 ff ff 	lea    -0x47b2(%rip),%rax        # 1400d41d0 <flush_sas>
    1400d8982:	66 48 0f 6e e8       	movq   %rax,%xmm5
    1400d8987:	48 8d 05 52 dd ff ff 	lea    -0x22ae(%rip),%rax        # 1400d66e0 <query_policy>
@@ -108,7 +108,7 @@ Disassembly of section .text:
    1400d89b1:	0f 11 45 10          	movups %xmm0,0x10(%rbp)
    1400d89b5:	66 48 0f 6e d0       	movq   %rax,%xmm2
    1400d89ba:	f3 0f 7e 05 c6 c3 04 	movq   0x4c3c6(%rip),%xmm0        # 140124d88 <.rdata+0x718>
-   1400d89c1:	00 
+   1400d89c1:	00
    1400d89c2:	48 8d 05 17 b8 ff ff 	lea    -0x47e9(%rip),%rax        # 1400d41e0 <enable_udp_decap>
    1400d89c9:	66 48 0f 6e d8       	movq   %rax,%xmm3
    1400d89ce:	48 8b 44 24 38       	mov    0x38(%rsp),%rax
@@ -117,29 +117,29 @@ Disassembly of section .text:
    1400d89de:	4c 89 a5 98 00 00 00 	mov    %r12,0x98(%rbp)
    1400d89e5:	0f 11 45 20          	movups %xmm0,0x20(%rbp)
    1400d89e9:	f3 0f 7e 05 9f c3 04 	movq   0x4c39f(%rip),%xmm0        # 140124d90 <.rdata+0x720>
-   1400d89f0:	00 
+   1400d89f0:	00
    1400d89f1:	48 89 85 b0 00 00 00 	mov    %rax,0xb0(%rbp)
    1400d89f8:	48 b8 2e ae cd 59 bb 	movabs $0x4c09f6bb59cdae2e,%rax
-   1400d89ff:	f6 09 4c 
+   1400d89ff:	f6 09 4c
    1400d8a02:	66 0f 6c c5          	punpcklqdq %xmm5,%xmm0
    1400d8a06:	48 89 85 c0 00 00 00 	mov    %rax,0xc0(%rbp)
    1400d8a0d:	48 b8 a9 59 9d 91 ac 	movabs $0x19f9afac919d59a9,%rax
-   1400d8a14:	af f9 19 
+   1400d8a14:	af f9 19
    1400d8a17:	0f 11 45 30          	movups %xmm0,0x30(%rbp)
    1400d8a1b:	f3 0f 7e 05 75 c3 04 	movq   0x4c375(%rip),%xmm0        # 140124d98 <.rdata+0x728>
-   1400d8a22:	00 
+   1400d8a22:	00
    1400d8a23:	48 89 85 c8 00 00 00 	mov    %rax,0xc8(%rbp)
    1400d8a2a:	48 8b 06             	mov    (%rsi),%rax
    1400d8a2d:	66 0f 6c c1          	punpcklqdq %xmm1,%xmm0
    1400d8a31:	48 89 bd a8 00 00 00 	mov    %rdi,0xa8(%rbp)
    1400d8a38:	0f 11 45 40          	movups %xmm0,0x40(%rbp)
    1400d8a3c:	f3 0f 7e 05 5c c3 04 	movq   0x4c35c(%rip),%xmm0        # 140124da0 <.rdata+0x730>
-   1400d8a43:	00 
+   1400d8a43:	00
    1400d8a44:	0f 11 b5 d0 00 00 00 	movups %xmm6,0xd0(%rbp)
    1400d8a4b:	66 0f 6c c2          	punpcklqdq %xmm2,%xmm0
    1400d8a4f:	0f 11 45 50          	movups %xmm0,0x50(%rbp)
    1400d8a53:	f3 0f 7e 05 4d c3 04 	movq   0x4c34d(%rip),%xmm0        # 140124da8 <.rdata+0x738>
-   1400d8a5a:	00 
+   1400d8a5a:	00
    1400d8a5b:	66 0f 6c c3          	punpcklqdq %xmm3,%xmm0
    1400d8a5f:	0f 11 45 60          	movups %xmm0,0x60(%rbp)
    1400d8a63:	48 8b 40 38          	mov    0x38(%rax),%rax
@@ -170,7 +170,7 @@ Disassembly of section .text:
    1400d8abe:	84 c0                	test   %al,%al
    1400d8ac0:	0f 84 b0 00 00 00    	je     1400d8b76 <kernel_wfp_ipsec_create+0x3a6>
    1400d8ac6:	c7 84 24 80 00 00 00 	movl   $0x1,0x80(%rsp)
-   1400d8acd:	01 00 00 00 
+   1400d8acd:	01 00 00 00
    1400d8ad1:	45 31 c0             	xor    %r8d,%r8d
    1400d8ad4:	31 c9                	xor    %ecx,%ecx
    1400d8ad6:	4c 8d 4c 24 60       	lea    0x60(%rsp),%r9
@@ -211,9 +211,9 @@ Disassembly of section .text:
    1400d8b79:	e8 b2 cd ff ff       	call   1400d5930 <destroy>
    1400d8b7e:	31 c0                	xor    %eax,%eax
    1400d8b80:	0f 28 b4 24 b0 00 00 	movaps 0xb0(%rsp),%xmm6
-   1400d8b87:	00 
+   1400d8b87:	00
    1400d8b88:	0f 28 bc 24 c0 00 00 	movaps 0xc0(%rsp),%xmm7
-   1400d8b8f:	00 
+   1400d8b8f:	00
    1400d8b90:	48 81 c4 d8 00 00 00 	add    $0xd8,%rsp
    1400d8b97:	5b                   	pop    %rbx
    1400d8b98:	5e                   	pop    %rsi

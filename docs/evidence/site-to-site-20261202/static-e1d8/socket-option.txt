@@ -5,4 +5,4 @@ Contents of section .rdata:
  140115090 65742066 61696c65 643a2025 64000000  et failed: %d...
  1401150a0 25732e70 6c756769 6e732e73 6f636b65  %s.plugins.socke
  1401150b0 742d7769 6e2e6c6f 6f706261 636b5f70  t-win.loopback_p
- 1401150c0 726f6265 00                          robe.           
+ 1401150c0 726f6265 00                          robe.

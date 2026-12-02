@@ -12,7 +12,7 @@ Disassembly of section .text:
    14006f0f5:	53                   	push   %rbx
    14006f0f6:	48 81 ec a0 00 00 00 	sub    $0xa0,%rsp
    14006f0fd:	0f 29 b4 24 90 00 00 	movaps %xmm6,0x90(%rsp)
-   14006f104:	00 
+   14006f104:	00
    14006f105:	b9 70 00 00 00       	mov    $0x70,%ecx
    14006f10a:	66 0f ef f6          	pxor   %xmm6,%xmm6
    14006f10e:	e8 65 19 08 00       	call   1400f0a78 <malloc>
@@ -56,7 +56,7 @@ Disassembly of section .text:
    14006f1b8:	48 8d 15 e1 f5 ff ff 	lea    -0xa1f(%rip),%rdx        # 14006e7a0 <supported_families>
    14006f1bf:	89 43 58             	mov    %eax,0x58(%rbx)
    14006f1c2:	f3 0f 7e 05 fe 60 0a 	movq   0xa60fe(%rip),%xmm0        # 1401152c8 <.rdata+0x378>
-   14006f1c9:	00 
+   14006f1c9:	00
    14006f1ca:	66 48 0f 6e d2       	movq   %rdx,%xmm2
    14006f1cf:	48 8b 16             	mov    (%rsi),%rdx
    14006f1d2:	48 8d 0d c7 fe ff ff 	lea    -0x139(%rip),%rcx        # 14006f0a0 <destroy>
@@ -65,7 +65,7 @@ Disassembly of section .text:
    14006f1e1:	48 89 4b 20          	mov    %rcx,0x20(%rbx)
    14006f1e5:	0f 11 03             	movups %xmm0,(%rbx)
    14006f1e8:	f3 0f 7e 05 e0 60 0a 	movq   0xa60e0(%rip),%xmm0        # 1401152d0 <.rdata+0x380>
-   14006f1ef:	00 
+   14006f1ef:	00
    14006f1f0:	0f 11 73 30          	movups %xmm6,0x30(%rbx)
    14006f1f4:	66 0f 6c c2          	punpcklqdq %xmm2,%xmm0
    14006f1f8:	40 88 7b 28          	mov    %dil,0x28(%rbx)
@@ -117,22 +117,22 @@ Disassembly of section .text:
    14006f2b4:	0f 11 74 24 7c       	movups %xmm6,0x7c(%rsp)
    14006f2b9:	ff 15 a1 bf 0d 00    	call   *0xdbfa1(%rip)        # 14014b260 <__imp_htons>
    14006f2bf:	c7 44 24 60 1c 00 00 	movl   $0x1c,0x60(%rsp)
-   14006f2c6:	00 
+   14006f2c6:	00
    14006f2c7:	45 31 c9             	xor    %r9d,%r9d
    14006f2ca:	41 b8 11 00 00 00    	mov    $0x11,%r8d
    14006f2d0:	66 89 44 24 72       	mov    %ax,0x72(%rsp)
    14006f2d5:	ba 02 00 00 00       	mov    $0x2,%edx
    14006f2da:	b9 17 00 00 00       	mov    $0x17,%ecx
    14006f2df:	c7 44 24 64 00 00 00 	movl   $0x0,0x64(%rsp)
-   14006f2e6:	00 
+   14006f2e6:	00
    14006f2e7:	c7 44 24 68 01 00 00 	movl   $0x1,0x68(%rsp)
-   14006f2ee:	00 
+   14006f2ee:	00
    14006f2ef:	c7 44 24 6c 01 00 00 	movl   $0x1,0x6c(%rsp)
-   14006f2f6:	00 
+   14006f2f6:	00
    14006f2f7:	c7 44 24 28 00 00 00 	movl   $0x0,0x28(%rsp)
-   14006f2fe:	00 
+   14006f2fe:	00
    14006f2ff:	c7 44 24 20 00 00 00 	movl   $0x0,0x20(%rsp)
-   14006f306:	00 
+   14006f306:	00
    14006f307:	ff 15 d3 be 0d 00    	call   *0xdbed3(%rip)        # 14014b1e0 <__imp_WSASocketA>
    14006f30d:	48 89 c6             	mov    %rax,%rsi
    14006f310:	48 83 f8 ff          	cmp    $0xffffffffffffffff,%rax
@@ -142,13 +142,13 @@ Disassembly of section .text:
    14006f325:	89 c1                	mov    %eax,%ecx
    14006f327:	89 c5                	mov    %eax,%ebp
    14006f329:	c7 44 24 20 04 00 00 	movl   $0x4,0x20(%rsp)
-   14006f330:	00 
+   14006f330:	00
    14006f331:	ba ff ff 00 00       	mov    $0xffff,%edx
    14006f336:	e8 e5 cf fb ff       	call   14002c320 <windows_setsockopt>
    14006f33b:	83 f8 ff             	cmp    $0xffffffff,%eax
    14006f33e:	0f 84 dc 03 00 00    	je     14006f720 <socket_win_socket_create+0x630>
    14006f344:	c7 44 24 20 04 00 00 	movl   $0x4,0x20(%rsp)
-   14006f34b:	00 
+   14006f34b:	00
    14006f34c:	4c 8d 4c 24 64       	lea    0x64(%rsp),%r9
    14006f351:	41 b8 1b 00 00 00    	mov    $0x1b,%r8d
    14006f357:	89 f1                	mov    %esi,%ecx
@@ -160,11 +160,11 @@ Disassembly of section .text:
    14006f370:	74 1d                	je     14006f38f <socket_win_socket_create+0x29f>
    14006f372:	ba ff ff ff ff       	mov    $0xffffffff,%edx
    14006f377:	c6 84 24 84 00 00 00 	movb   $0x7f,0x84(%rsp)
-   14006f37e:	7f 
+   14006f37e:	7f
    14006f37f:	66 89 94 24 82 00 00 	mov    %dx,0x82(%rsp)
-   14006f386:	00 
+   14006f386:	00
    14006f387:	c6 84 24 87 00 00 00 	movb   $0x1,0x87(%rsp)
-   14006f38e:	01 
+   14006f38e:	01
    14006f38f:	80 7b 29 00          	cmpb   $0x0,0x29(%rbx)
    14006f393:	0f 85 a7 01 00 00    	jne    14006f540 <socket_win_socket_create+0x450>
    14006f399:	44 8b 44 24 60       	mov    0x60(%rsp),%r8d
@@ -189,7 +189,7 @@ Disassembly of section .text:
    14006f3ec:	41 b8 13 00 00 00    	mov    $0x13,%r8d
    14006f3f2:	89 e9                	mov    %ebp,%ecx
    14006f3f4:	c7 44 24 20 04 00 00 	movl   $0x4,0x20(%rsp)
-   14006f3fb:	00 
+   14006f3fb:	00
    14006f3fc:	e8 1f cf fb ff       	call   14002c320 <windows_setsockopt>
    14006f401:	83 f8 ff             	cmp    $0xffffffff,%eax
    14006f404:	0f 84 5e 05 00 00    	je     14006f968 <socket_win_socket_create+0x878>
@@ -226,11 +226,11 @@ Disassembly of section .text:
    14006f494:	4c 8d 05 65 88 08 00 	lea    0x88865(%rip),%r8        # 1400f7d00 <WSASendMsgGUID>
    14006f49b:	ba 06 00 00 c8       	mov    $0xc8000006,%edx
    14006f4a0:	48 c7 44 24 40 00 00 	movq   $0x0,0x40(%rsp)
-   14006f4a7:	00 00 
+   14006f4a7:	00 00
    14006f4a9:	48 c7 44 24 38 00 00 	movq   $0x0,0x38(%rsp)
-   14006f4b0:	00 00 
+   14006f4b0:	00 00
    14006f4b2:	c7 44 24 28 08 00 00 	movl   $0x8,0x28(%rsp)
-   14006f4b9:	00 
+   14006f4b9:	00
    14006f4ba:	48 89 44 24 20       	mov    %rax,0x20(%rsp)
    14006f4bf:	ff d6                	call   *%rsi
    14006f4c1:	85 c0                	test   %eax,%eax
@@ -239,21 +239,21 @@ Disassembly of section .text:
    14006f4cd:	48 8b 4b 38          	mov    0x38(%rbx),%rcx
    14006f4d1:	41 b9 10 00 00 00    	mov    $0x10,%r9d
    14006f4d7:	48 c7 44 24 40 00 00 	movq   $0x0,0x40(%rsp)
-   14006f4de:	00 00 
+   14006f4de:	00 00
    14006f4e0:	48 c7 44 24 38 00 00 	movq   $0x0,0x38(%rsp)
-   14006f4e7:	00 00 
+   14006f4e7:	00 00
    14006f4e9:	4c 8d 05 20 88 08 00 	lea    0x88820(%rip),%r8        # 1400f7d10 <WSARecvMsgGUID>
    14006f4f0:	ba 06 00 00 c8       	mov    $0xc8000006,%edx
    14006f4f5:	4c 89 64 24 30       	mov    %r12,0x30(%rsp)
    14006f4fa:	c7 44 24 28 08 00 00 	movl   $0x8,0x28(%rsp)
-   14006f501:	00 
+   14006f501:	00
    14006f502:	48 89 44 24 20       	mov    %rax,0x20(%rsp)
    14006f507:	ff d6                	call   *%rsi
    14006f509:	85 c0                	test   %eax,%eax
    14006f50b:	0f 85 47 01 00 00    	jne    14006f658 <socket_win_socket_create+0x568>
    14006f511:	48 89 d8             	mov    %rbx,%rax
    14006f514:	0f 28 b4 24 90 00 00 	movaps 0x90(%rsp),%xmm6
-   14006f51b:	00 
+   14006f51b:	00
    14006f51c:	48 81 c4 a0 00 00 00 	add    $0xa0,%rsp
    14006f523:	5b                   	pop    %rbx
    14006f524:	5e                   	pop    %rsi
@@ -267,7 +267,7 @@ Disassembly of section .text:
    14006f53a:	66 0f 1f 44 00 00    	nopw   0x0(%rax,%rax,1)
    14006f540:	b8 ff ff ff ff       	mov    $0xffffffff,%eax
    14006f545:	66 89 84 24 82 00 00 	mov    %ax,0x82(%rsp)
-   14006f54c:	00 
+   14006f54c:	00
    14006f54d:	8b 43 29             	mov    0x29(%rbx),%eax
    14006f550:	89 84 24 84 00 00 00 	mov    %eax,0x84(%rsp)
    14006f557:	e9 3d fe ff ff       	jmp    14006f399 <socket_win_socket_create+0x2a9>
@@ -317,7 +317,7 @@ Disassembly of section .text:
    14006f61e:	0f 85 f0 fd ff ff    	jne    14006f414 <socket_win_socket_create+0x324>
    14006f624:	eb a0                	jmp    14006f5c6 <socket_win_socket_create+0x4d6>
    14006f626:	66 2e 0f 1f 84 00 00 	cs nopw 0x0(%rax,%rax,1)
-   14006f62d:	00 00 00 
+   14006f62d:	00 00 00
    14006f630:	48 8b 05 f9 8c 0b 00 	mov    0xb8cf9(%rip),%rax        # 140128330 <.refptr.chunk_empty>
    14006f637:	48 83 78 08 04       	cmpq   $0x4,0x8(%rax)
    14006f63c:	0f 85 16 02 00 00    	jne    14006f858 <socket_win_socket_create+0x768>
@@ -417,7 +417,7 @@ Disassembly of section .text:
    14006f7d6:	e9 30 ff ff ff       	jmp    14006f70b <socket_win_socket_create+0x61b>
    14006f7db:	0f 1f 44 00 00       	nopl   0x0(%rax,%rax,1)
    14006f7e0:	c7 44 24 20 04 00 00 	movl   $0x4,0x20(%rsp)
-   14006f7e7:	00 
+   14006f7e7:	00
    14006f7e8:	4c 8d 4c 24 6c       	lea    0x6c(%rsp),%r9
    14006f7ed:	41 b8 13 00 00 00    	mov    $0x13,%r8d
    14006f7f3:	89 e9                	mov    %ebp,%ecx
@@ -429,7 +429,7 @@ Disassembly of section .text:
    14006f80c:	0f 84 58 fd ff ff    	je     14006f56a <socket_win_socket_create+0x47a>
    14006f812:	e9 fd fb ff ff       	jmp    14006f414 <socket_win_socket_create+0x324>
    14006f817:	66 0f 1f 84 00 00 00 	nopw   0x0(%rax,%rax,1)
-   14006f81e:	00 00 
+   14006f81e:	00 00
    14006f820:	48 8b 2d e9 8a 0b 00 	mov    0xb8ae9(%rip),%rbp        # 140128310 <.refptr.charon>
    14006f827:	48 8b 45 00          	mov    0x0(%rbp),%rax
    14006f82b:	48 8b 40 58          	mov    0x58(%rax),%rax
@@ -488,7 +488,7 @@ Disassembly of section .text:
    14006f920:	75 dd                	jne    14006f8ff <socket_win_socket_create+0x80f>
    14006f922:	e9 93 fd ff ff       	jmp    14006f6ba <socket_win_socket_create+0x5ca>
    14006f927:	66 0f 1f 84 00 00 00 	nopw   0x0(%rax,%rax,1)
-   14006f92e:	00 00 
+   14006f92e:	00 00
    14006f930:	48 8b 2d d9 89 0b 00 	mov    0xb89d9(%rip),%rbp        # 140128310 <.refptr.charon>
    14006f937:	48 8b 45 00          	mov    0x0(%rbp),%rax
    14006f93b:	48 8b 40 58          	mov    0x58(%rax),%rax

@@ -59,4 +59,4 @@ Disassembly of section .text:
    1400d5a0c:	48 8b 8b b8 00 00 00 	mov    0xb8(%rbx),%rcx
    1400d5a13:	e9 79 ff ff ff       	jmp    1400d5991 <destroy+0x61>
    1400d5a18:	0f 1f 84 00 00 00 00 	nopl   0x0(%rax,%rax,1)
-   1400d5a1f:	00 
+   1400d5a1f:	00
