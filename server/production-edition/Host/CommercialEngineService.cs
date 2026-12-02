@@ -111,6 +111,7 @@ internal sealed class CommercialEngineService(HostConfigurationPath path,IHostAp
             var c=CommercialHostConfig.Load(path.Path);c.VerifyManifest();
             binary=VerifiedBinary.Open(c.EnginePath,c.EngineSha256,c.SignerSha256);
             config=VerifiedBinary.OpenHash(c.EngineConfig,c.EngineConfigSha256);
+            RequireRightsCutoverBeforeStarting(path.Path);
             using(var doc=JsonDocument.Parse(config)){
                 if(doc.RootElement.GetProperty("mode").GetString()!="COMMERCIAL")throw new InvalidDataException("Commercial mode required");
                 string dataRoot=Path.GetDirectoryName(Path.GetDirectoryName(path.Path)!)
@@ -136,6 +137,27 @@ internal sealed class CommercialEngineService(HostConfigurationPath path,IHostAp
             await ready.Task;monitor=Monitor(exit);
         }catch{job?.Dispose();if(child is not null){try{await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2));}catch{}}Cleanup();throw;}
     }
+
+    // Restart Manager or SCM can start the host independently of the console.
+    // An MSI rebind changes software ownership, but still points at the previous
+    // policy. Only the verified rights cutover moves ownership away from that
+    // binding and permits the engine to start.
+    private static void RequireRightsCutoverBeforeStarting(string hostConfiguration)
+    {
+        string directory = Path.GetDirectoryName(hostConfiguration)
+            ?? throw new InvalidDataException("Engine data directory required");
+        if (!string.Equals(Path.GetFileName(directory), "engine-provision", StringComparison.OrdinalIgnoreCase)) return;
+        using var owner = JsonDocument.Parse(IngressConfiguration.ReadProtected(Path.Combine(directory, "ownership.json")));
+        string? operation = owner.RootElement.GetProperty("OperationId").GetString();
+        if (!Guid.TryParseExact(operation, "N", out _))
+            throw new InvalidDataException("Engine ownership operation invalid");
+        string carried = Path.Combine(directory, "transition-" + operation, "rights-rebind.json");
+        try { _ = File.GetAttributes(carried); }
+        catch (FileNotFoundException) { return; }
+        catch (DirectoryNotFoundException) { return; }
+        throw new InvalidOperationException("The carried rights must be applied before restarting the engine.");
+    }
+
     private static FileStream Log(string directory,string name)
     {
         string file=Path.Combine(directory,name);if(File.Exists(file))Protection.File(file,true);

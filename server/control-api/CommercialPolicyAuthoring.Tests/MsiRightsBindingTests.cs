@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text.Json;
 
 internal static class MsiRightsBindingTests
 {
@@ -41,6 +43,42 @@ internal static class MsiRightsBindingTests
         Check(!Accept(valid, key, id, scope, new('3', 64), marker, manifest), "A different engine configuration reused the proof.");
         Check(!Accept(valid, key, id, scope, engine, new('3', 64), manifest), "A different ownership marker reused the proof.");
         Check(!Accept(valid, key, id, scope, engine, marker, new('3', 64)), "A different installed manifest reused the proof.");
+        checks += CheckInterruptedRebind();
         Console.WriteLine($"PASS : {checks} MSI rights continuity binding checks");
+    }
+
+    private static int CheckInterruptedRebind()
+    {
+        const string operation = "00112233445566778899aabbccddeeff";
+        var rollback = typeof(EngineProvisionApi).GetMethod("ReadMsiRestorePlan", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var paths = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["engine.json"] = "engine.json", ["host.json"] = "host.json", ["ownership.json"] = "ownership.json"
+        };
+        var original = paths.Keys.ToDictionary(name => name, name => System.Text.Encoding.UTF8.GetBytes("before " + name));
+        var next = paths.Keys.ToDictionary(name => name, name => System.Text.Encoding.UTF8.GetBytes("after " + name));
+        string Digest(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
+        byte[] receipt = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            schema = "kermaria-engine-package-refresh-v1", operation, installerManaged = true, replayJournalsMustNotBeRestored = true,
+            files = paths.Keys.Select(name => new { name, oldSha256 = Digest(original[name]), newSha256 = Digest(next[name]) })
+        });
+        var current = new Dictionary<string, byte[]>(original)
+        {
+            ["engine.json"] = next["engine.json"], ["host.json"] = next["host.json"]
+        };
+        object[] Plan() => ((System.Collections.IEnumerable)rollback.Invoke(null, [receipt, operation, paths,
+            (Func<string, byte[]>)(name => original[name]), (Func<string, byte[]>)(path => current[path])])!).Cast<object>().ToArray();
+        var interrupted = Plan();
+        var names = interrupted.Select(item => (string)item.GetType().GetProperty("Path")!.GetValue(item)!).ToArray();
+        if (!names.SequenceEqual(["engine.json", "host.json"]))
+            throw new InvalidDataException("A mixed binding may restore exactly the files the MSI already replaced.");
+        foreach (string name in names) current[name] = original[name];
+        if (Plan().Length != 0) throw new InvalidDataException("Repeated rollback of the same binding must be a no-op.");
+        current["ownership.json"] = [42];
+        try { _ = Plan(); }
+        catch (TargetInvocationException error) when (error.InnerException?.Message == "msi_package_rollback_current_changed")
+        { return 3; }
+        throw new InvalidDataException("An unreviewed ownership state must block rollback.");
     }
 }

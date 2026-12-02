@@ -215,7 +215,8 @@ public static partial class EngineProvisionApi
             pending.PolicySha256, stop, pending.RenewalTarget, pending.Renewal?.RecoverAfterExpiry == true);
         using var service = new ServiceController(ServiceName);
         service.Refresh();
-        if (!File.Exists(resolved) && !File.Exists(startAttempted))
+        if (!File.Exists(resolved) &&
+            (!File.Exists(startAttempted) || receipt.RestartAuthorized && service.Status == ServiceControllerStatus.Stopped))
         {
             if (service.Status != ServiceControllerStatus.Stopped)
                 throw new Refusal("policy_transition_recovery_required");
@@ -231,7 +232,8 @@ public static partial class EngineProvisionApi
                 return false;
             }
             stop.ThrowIfCancellationRequested();
-            Write(startAttempted, JsonSerializer.SerializeToUtf8Bytes(new { at = DateTimeOffset.UtcNow }));
+            if (!File.Exists(startAttempted))
+                Write(startAttempted, JsonSerializer.SerializeToUtf8Bytes(new { at = DateTimeOffset.UtcNow }));
             service.Start();
             await Wait(service, ServiceControllerStatus.Running);
         }

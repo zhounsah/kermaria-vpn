@@ -64,10 +64,26 @@ public static partial class EngineProvisionApi
         // cutover. Other kinds keep their existing maintenance guard.
         if (!pending.LocalCustody || pending.DirectoryRefresh is not null || pending.Renewal is not null ||
             LoadIndexedPolicyChange(root) is { Completed: false } ||
-            pending.Scope != AdmissionScope(owner.OperationId, owner.EngineConfigSha256, pending.OrganizationId) ||
             AdministratorAccess.Load(root)?.AdministratorId != pending.Actor ||
             !HasStandaloneRenewalAuthority(root, new ConfigurationStore(root)))
             throw new Refusal("msi_pending_rights_unsupported");
+
+        MsiRightsBinding? previousBinding = null;
+        if (pending.Scope != AdmissionScope(owner.OperationId, owner.EngineConfigSha256, pending.OrganizationId))
+        {
+            byte[] host = Read(HostConfig(root), 16384, true);
+            if (!Equal(Hash(host), owner.HostConfigSha256))
+                throw new Refusal("msi_pending_rights_scope_changed");
+            using var configuration = JsonDocument.Parse(host);
+            var oldManifest = configuration.RootElement.GetProperty("manifestSha256").GetString()
+                ?? throw new Refusal("msi_pending_rights_scope_changed");
+            // The currently installed files are already those of the new MSI.
+            // Verify the previous committed link against the immutable ownership
+            // and manifest pin in the old host binding before extending it.
+            previousBinding = ReadMsiRightsBinding(root, pending, owner, Read(EngineConfig(root), 65536, true),
+                Read(Marker(root), 8192, true), oldManifest);
+            if (previousBinding is null) throw new Refusal("msi_pending_rights_scope_changed");
+        }
 
         string receiptPath = RightsApplicationPath(root);
         byte[] receipt = Read(receiptPath, 262144, true);
@@ -87,9 +103,11 @@ public static partial class EngineProvisionApi
             source.TrustPath, source.TrustSha256, source.ProfileSha256, source.CheckpointPath, source.CheckpointBytes,
             Dir(root), RunPolicyAuthority, deadline.Token);
         if (target.PolicySha256 != pending.PolicySha256 || target.PublicationSha256 != head.PublicationSha256 ||
-            target.Revision != pending.Revision)
+            target.Revision != pending.Revision || previousBinding is not null &&
+            previousBinding.TargetPublicationSha256 != target.PublicationSha256)
             throw new Refusal("msi_pending_rights_publication_changed");
-        return new(pending, receipt, target.PublicationSha256, restartPriorRunningEngine);
+        return new(pending, receipt, target.PublicationSha256,
+            restartPriorRunningEngine || previousBinding?.RestartPriorRunningEngine == true);
     }
 
     private static byte[] ReadMsiRightsMacKey(byte[] engine)

@@ -60,7 +60,19 @@ internal sealed class CommercialAutomaticRenewalService(string root, Configurati
             {
                 // Audit the operation separately. Do not include its paths, certificate references or payloads in logs.
                 if (!failed)
-                    logger.LogWarning("Background VPN policy work could not proceed ({ErrorType}).", error.GetType().Name);
+                {
+                    // Report bounded method names, never exception messages, arguments or paths.
+                    string[] frames = new System.Diagnostics.StackTrace(error, false).GetFrames()
+                        .Select(frame => frame.GetMethod())
+                        .Select(method => method?.Name == "MoveNext" ? method.DeclaringType?.Name : method?.Name)
+                        .OfType<string>()
+                        .Select(name => name.StartsWith('<') && name.IndexOf('>') is > 1 and var end
+                            ? name[1..end] : name)
+                        .Where(name => name.Length <= 80 && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_'))
+                        .Take(8).ToArray();
+                    logger.LogWarning("Background VPN policy work could not proceed ({ErrorType}, {Stages}).",
+                        error.GetType().Name, string.Join(" > ", frames));
+                }
                 failed = true;
             }
         }
