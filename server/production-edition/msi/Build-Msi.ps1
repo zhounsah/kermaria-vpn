@@ -13,7 +13,7 @@ $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $branch=(& git -C $root branch --show-current).Trim()
 if($LabIpsec){
- if($branch -cne 'feature/site-to-site' -or $Publish -or $ProductVersion -cnotin @('1.0.56','1.0.57','1.0.58') -or -not $LabBuildId){throw 'IPsec LAB requires its dedicated branch, reserved version, build ID and no official publication'}
+ if($branch -cne 'feature/site-to-site' -or $Publish -or $ProductVersion -cnotin @('1.0.56','1.0.57','1.0.58','1.0.59') -or -not $LabBuildId){throw 'IPsec LAB requires its dedicated branch, reserved version, build ID and no official publication'}
 }elseif($branch -cne 'main' -or $LabBuildId){throw 'Main required'}
 $sourcePaths=@('crates','shared/WindowsBootIdentity.cs','shared/Kermaria.Configuration','shared/Kermaria.NetworkAccess','shared/packaging',
  'shared/production-migration/Guard','server/pki/Kermaria.Crl','server/ssl-tls-service-host/Protection.cs','server/ssl-tls-service-host/Job.cs',
