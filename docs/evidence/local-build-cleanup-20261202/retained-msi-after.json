@@ -1,0 +1,14 @@
+[
+  {
+    "Path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\Releases\\Client\\1.0.16\\Recette-interne\\Kermaria-VPN-Client-1.0.16-x64.msi",
+    "Bytes": 180494336,
+    "SHA256": "07B0212D3E1E198C8046FDA37047FB17309910ECEC29A2FDAD9D091D6AE6FE64",
+    "SignatureStatus": "Valid"
+  },
+  {
+    "Path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\Releases\\Serveur\\1.0.54\\Recette-interne\\Kermaria-VPN-Server-1.0.54-x64.msi",
+    "Bytes": 292462592,
+    "SHA256": "1D2B774034F3442A724ABA9650EC52AD27093E2F6B1E24BD15AAF1FFF300844C",
+    "SignatureStatus": "Valid"
+  }
+]

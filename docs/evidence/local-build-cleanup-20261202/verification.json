@@ -1,0 +1,22 @@
+{
+  "utc": "2026-12-02T23:06:57.261250+00:00",
+  "deleted_directories": 215,
+  "deleted_files": 178698,
+  "deleted_logical_bytes": 79377260961,
+  "initial_free_bytes": 112959315968,
+  "final_free_bytes": 188548153344,
+  "net_free_gain_bytes": 75588837376,
+  "GB_reclaimed": 75.588837376,
+  "GiB_reclaimed": 70.39759063720703,
+  "unexpected_deleted_paths": [],
+  "duplicate_deleted_entries": 0,
+  "deleted_paths_still_present": [],
+  "missing_protected_paths": [],
+  "modified_file_mismatches": [],
+  "release_file_mismatches": [],
+  "preserved_release_files": 289,
+  "remaining_candidates": 0,
+  "git_head": "36b3bb79b021f836e56eccc1bb1f8b0c4daeca5f",
+  "git_status": " M AGENTS.md\n M docs/context/PROJECT_STATE.md\n M docs/evidence/srv25-1028-wan-20261123/PREPARATION.md\n M lab/ingress-vip-handoff/Invoke-Speed8VipHandoff.ps1\n M lab/ingress-vip-handoff/LabPki.cs\n?? .tmp/\n?? Kermaria_VPN_Cahier_des_charges_Codex_V1.0.md\n?? docs/evidence/local-build-cleanup-20261202/\n?? graphify-out/\n?? lab/ingress-vip-handoff/ExternalReceiptFixture.cs\n?? ops/project-dashboard/\n?? server/control-api/CommercialAuth.Tests/.tmp/\n?? shared/Kermaria.Configuration.Tests/.test-artifacts/\n",
+  "worktrees": "worktree C:/Users/zhounsah/Documents/Dev/Kermaria VPN\nHEAD 36b3bb79b021f836e56eccc1bb1f8b0c4daeca5f\nbranch refs/heads/main\n\nworktree C:/Users/zhounsah/Documents/Dev/Kermaria VPN IPsec\nHEAD c418d4147bac41746087b688a6276ddf279cd076\nbranch refs/heads/feature/site-to-site\n\nworktree C:/Users/zhounsah/Documents/Dev/Kermaria VPN SSL\nHEAD 661adc9378ddfba3baa67f184550205fe5cf1a68\nbranch refs/heads/qualification/ssl-vpn-final\n\n"
+}

@@ -1,0 +1,11 @@
+Deleted 20 directories; logical bytes 22426833048
+Deleted 40 directories; logical bytes 36184909358
+Deleted 60 directories; logical bytes 41225429894
+Deleted 80 directories; logical bytes 44699208174
+Deleted 100 directories; logical bytes 47739991517
+Deleted 120 directories; logical bytes 50658981567
+Deleted 140 directories; logical bytes 52946180437
+Deleted 160 directories; logical bytes 54781403740
+Deleted 180 directories; logical bytes 56488883748
+Deleted 200 directories; logical bytes 57793708315
+{"execute":true,"validated":214,"deleted":214,"deleted_logical_bytes":57805648656,"free_before":131549249536,"free_after":188562735104,"net_free_gain":57013485568,"allowlist_sha256":"ca85e809c4534ee5f095aa462e2232e5e15e06ffc847c25d5046613f7bd7c356"}

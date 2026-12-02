@@ -1,0 +1,6 @@
+# Detailed discovery inputs are retained locally, outside the compact Git evidence.
+inventory.json
+tracked-paths.txt
+all-directories.txt
+active-processes.json
+build-processes-check.json

@@ -1,0 +1,1 @@
+{"execute":true,"validated":1,"deleted":1,"deleted_logical_bytes":21571612305,"free_before":112934731776,"free_after":132113805312,"net_free_gain":19179073536,"allowlist_sha256":"ca85e809c4534ee5f095aa462e2232e5e15e06ffc847c25d5046613f7bd7c356"}

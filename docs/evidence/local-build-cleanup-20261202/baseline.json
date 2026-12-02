@@ -1,0 +1,12 @@
+{
+  "utc": "2026-12-02T22:54:48.413674+00:00",
+  "root": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN",
+  "disk": {
+    "total": 1023060996096,
+    "used": 910101680128,
+    "free": 112959315968
+  },
+  "head": "36b3bb79b021f836e56eccc1bb1f8b0c4daeca5f",
+  "status": " M AGENTS.md\n M docs/context/PROJECT_STATE.md\n M docs/evidence/srv25-1028-wan-20261123/PREPARATION.md\n M lab/ingress-vip-handoff/Invoke-Speed8VipHandoff.ps1\n M lab/ingress-vip-handoff/LabPki.cs\n?? .tmp/\n?? Kermaria_VPN_Cahier_des_charges_Codex_V1.0.md\n?? docs/evidence/local-build-cleanup-20261202/\n?? graphify-out/\n?? lab/ingress-vip-handoff/ExternalReceiptFixture.cs\n?? ops/project-dashboard/\n?? server/control-api/CommercialAuth.Tests/.tmp/\n?? shared/Kermaria.Configuration.Tests/.test-artifacts/\n",
+  "worktrees": "worktree C:/Users/zhounsah/Documents/Dev/Kermaria VPN\nHEAD 36b3bb79b021f836e56eccc1bb1f8b0c4daeca5f\nbranch refs/heads/main\n\nworktree C:/Users/zhounsah/Documents/Dev/Kermaria VPN IPsec\nHEAD 1356d2d37d0050e8f4fbe2d538ca41050854ffe5\nbranch refs/heads/feature/site-to-site\n\nworktree C:/Users/zhounsah/Documents/Dev/Kermaria VPN SSL\nHEAD 989de3301992b205c87ca280fbb2af91b0158612\nbranch refs/heads/qualification/ssl-vpn-final\n\n"
+}

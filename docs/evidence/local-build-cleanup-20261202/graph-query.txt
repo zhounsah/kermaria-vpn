@@ -1,0 +1,32 @@
+Graph: graphify-out/graph.json (22898 nodes) | Traversal: BFS depth=2 | Start: ['StrongSwan', 'Manifest', 'build()', 'cached_authenticode()', 'Génère un inventaire indicatif Cargo et npm, sans conclusion juridique.', 'MsiProductRecord', 'Payload', 'release()'] | 291 nodes found
+
+[!] TRUNCATED: showing 27 of 291 nodes (~900-token budget). The answer may be among the 264 cut nodes — raise the token budget (CLI: --budget) or narrow the query (e.g. context_filter=['call'], or get_node for a specific symbol).
+
+NODE StrongSwan [src=crates/kvp-ipsec/src/strongswan.rs loc=L54 community=None]
+NODE Manifest [src=crates/kvp-server/src/bin/kvp-crl-host-lab.rs loc=L23 community=None]
+NODE build() [src=lab/core-v0.1/pki/build_machine_manifest.py loc=L44 community=None]
+NODE cached_authenticode() [src=crates/kvp-openvpn/src/windows_image.rs loc=L221 community=None]
+NODE Génère un inventaire indicatif Cargo et npm, sans conclusion juridique. [src=scripts/license_inventory.py loc=L1 community=None]
+NODE MsiProductRecord [src=shared/production-migration/Guard/NativeMsiInventory.cs loc=L12 community=None]
+NODE Payload [src=server/control-api/Kermaria.ControlApi/IngressProvisioning.cs loc=L104 community=None]
+NODE release() [src=windows/driver/tests/ndis_identity_test.c loc=L14 community=None]
+NODE ValueError [src= loc= community=None]
+NODE strongswan.rs [src=crates/kvp-ipsec/src/strongswan.rs loc=L1 community=None]
+NODE .VerifyPayload() [src=server/control-api/Kermaria.ControlApi/EngineProvisionApi.cs loc=L253 community=None]
+NODE Gateway [src=crates/kvp-ipsec/src/appliance.rs loc=L97 community=None]
+NODE .RefreshInstalledPackage() [src=server/control-api/Kermaria.ControlApi/EnginePackageRefresh.cs loc=L55 community=None]
+NODE .RestoreCertificateConfiguration() [src=server/control-api/Kermaria.ControlApi/EngineCertificateActivation.cs loc=L162 community=None]
+NODE windows_image.rs [src=crates/kvp-openvpn/src/windows_image.rs loc=L1 community=None]
+NODE .load_credential() [src=crates/kvp-ipsec/src/strongswan.rs loc=L504 community=None]
+NODE .action() [src=crates/kvp-ipsec/src/strongswan.rs loc=L567 community=None]
+NODE check_deadline() [src=crates/kvp-openvpn/src/windows_image.rs loc=L16 community=None]
+NODE PinnedFile [src=crates/kvp-openvpn/src/windows_image.rs loc=L31 community=None]
+NODE prepare_community_held() [src=crates/kvp-openvpn/src/windows_preflight.rs loc=L154 community=None]
+NODE .VerifyRefreshJournal() [src=server/control-api/Kermaria.ControlApi/EnginePackageRefresh.cs loc=L264 community=None]
+NODE .list_vici() [src=crates/kvp-ipsec/src/strongswan.rs loc=L600 community=None]
+NODE pin_dependencies() [src=crates/kvp-openvpn/src/windows_community_held.rs loc=L74 community=None]
+NODE .ReadRestartPackage() [src=server/control-api/Kermaria.ControlApi/EngineRestart.cs loc=L109 community=None]
+NODE ndis_identity_test.c [src=windows/driver/tests/ndis_identity_test.c loc=L1 community=None]
+NODE .CheckTransitionCandidate() [src=server/control-api/Kermaria.ControlApi/EnginePolicyTransitionApi.cs loc=L201 community=None]
+NODE .get_connections() [src=crates/kvp-ipsec/src/strongswan.rs loc=L543 community=None]
+... (truncated — 264 more nodes cut by ~900-token budget. Narrow with context_filter=['call'] or use get_node for a specific symbol)

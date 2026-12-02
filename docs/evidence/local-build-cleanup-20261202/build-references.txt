@@ -1,0 +1,3 @@
+lab\tester-admin-moteur.ps1:5:$serverBin = Join-Path $root 'target/debug/kvp-server-lab.exe'
+lab\tester-admin-moteur.ps1:6:$probeBin = Join-Path $root 'target/debug/kvp-probe-lab.exe'
+lab\interop\run.ps1:22:    & dotnet run --project 'lab/interop/Interop.csproj' -c Release -- (Join-Path $root 'target\debug\interop_server.exe')
