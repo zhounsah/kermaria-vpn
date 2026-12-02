@@ -2,6 +2,8 @@
 
 Statut : **BLOCKED, aucune action VM ou staging exécutée**. La validation humaine de la généralisation SID/TPM/DPAPI est en attente. L'indicateur `-HumanIdentityConfirmed` constitue une attestation explicite de l'opérateur, pas une preuve cryptographique de l'indépendance TPM/DPAPI. La personne habilitée doit déterminer le nouveau hash du SID machine, confirmer qu'il diffère de la source et attester l'absence de confiance transversale avant toute exécution. Le simple renommage ne généralise pas Windows.
 
+Au relevé Hyper-V du 2 décembre à 23:45:32 UTC, le clone est `Running` et son unique carte n'est raccordée à aucun switch ; la VM source et le checkpoint propre restent présents. Cette lecture ne constate pas l'identité de l'invité ni une éventuelle généralisation : [preuve](clone-isolated-20261202T234532Z.json).
+
 Le seul candidat est `Releases/Client/1.0.17/LAB_ONLY/run-fde2f19596cb4bb88cf61af5045e1cce/Kermaria-VPN-Client-1.0.17-win-x64-LAB_ONLY.msi`, SHA-256 `2BB4F3E05B295023343C0E0EA2BB859778A8D9CC36BE26002679552BAF513CB6`, signataire `77931DA59EA5084AA8538C084B816C2CBFEEA034`, ProductCode `{C8C9B14F-A6A1-4D19-BEF0-63910750AB6F}`, source `7a77a757eded55e27dfc8412449c6e7ca507c864`. L'ancien run `a7e0…` n'est pas retenu. Les 1 118 IDs, chemins et hashes extraits ont été contrôlés indépendamment par le superviseur ; les scripts ci-dessous compareront les 1 118 fichiers après installation. Le manifeste local est épinglé par hash comme donnée de vérification ; il ne remplace ni la signature du MSI ni la preuve d'extraction.
 
 ## Scripts et préparation
