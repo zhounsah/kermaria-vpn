@@ -8,7 +8,7 @@ if ($vm.Name -cne 'KVP-IPSEC-S2S-WINDOWS' -or $vm.State -ne 'Running') { throw '
 $adapters=@(Get-VMNetworkAdapter -VM $vm)
 if($adapters.Count -ne 2 -or @($adapters|Where-Object { (Get-VMSwitch -Id $_.SwitchId).SwitchType -ne 'Private' -or $_.SwitchName -notin @('KVP-IPSEC-S2S-WAN','KVP-IPSEC-S2S-LAN-A') }).Count){throw 'NETWORK_SCOPE_MISMATCH'}
 if(@(Get-VMSnapshot -VM $vm -Name 'IPSEC-S2S-WINDOWS-CLEAN'|Where-Object Id -eq 'd860b5c2-6a38-4fe7-90d8-f140a698e5e7').Count -ne 1){throw 'CLEAN_CHECKPOINT_UNCONFIRMED'}
-$name='Kermaria-VPN-Server-1.0.56-LAB-IPSEC-ipsec-20261202-01-x64.msi'
+$name='Kermaria-VPN-Server-1.0.56-LAB-IPSEC-ipsec-20261202-02-x64.msi'
 $msi=Join-Path $root $name
 if((Get-FileHash -LiteralPath $msi).Hash -ine $ExpectedSha256){throw 'HOST_MSI_HASH_MISMATCH'}
 $credential=Import-Clixml -LiteralPath (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'KermariaQualification-IPsec-S2S\Server.cred.xml')

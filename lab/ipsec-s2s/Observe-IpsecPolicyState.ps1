@@ -17,7 +17,12 @@ $result=Invoke-Command -VMId $vm.Id -Credential $guest -ArgumentList $admin -Scr
     try {
         $state=Invoke-RestMethod -Uri "$origin/api/v1/policy-authoring/state" -Headers $headers -WebSession $labSession -TimeoutSec 60
         $context=Invoke-RestMethod -Uri "$origin/api/v1/policy-authoring/context" -Method Post -Headers $headers -WebSession $labSession -ContentType 'application/json' -Body '{}' -TimeoutSec 10
-        [pscustomobject]@{state=$state;context=$context;utc=[datetime]::UtcNow.ToString('o')}
+        $recovery=Invoke-RestMethod -Uri "$origin/api/v1/engine-setup/policy/recovery" -Headers $headers -WebSession $labSession -TimeoutSec 10
+        $engine=Invoke-RestMethod -Uri "$origin/api/v1/engine-setup/provision/info" -Headers $headers -WebSession $labSession -TimeoutSec 15
+        $engineConfig=Get-Content -LiteralPath 'C:\ProgramData\KermariaVPN\Server\engine-provision\engine.json' -Raw | ConvertFrom-Json
+        $policy=Get-Content -LiteralPath $engineConfig.policy_document -Raw | ConvertFrom-Json
+        $disk=[pscustomobject]@{organization=$policy.organization_id;revision=$policy.revision;expiresAt=$policy.expires_at;policySha256=(Get-FileHash -LiteralPath $engineConfig.policy_document).Hash.ToLowerInvariant()}
+        [pscustomobject]@{state=$state;context=$context;recovery=$recovery;engine=$engine;diskPolicy=$disk;utc=[datetime]::UtcNow.ToString('o')}
     } finally { try { Invoke-RestMethod -Uri "$origin/api/v1/admin/logout" -Method Post -Headers $headers -WebSession $labSession -TimeoutSec 10 | Out-Null } catch {} }
 }
-$result|ConvertTo-Json -Depth 30|Set-Content -LiteralPath (Join-Path $root 'windows-policy-state.json') -Encoding UTF8
+$result|ConvertTo-Json -Depth 30|Set-Content -LiteralPath (Join-Path $root 'windows-policy-state-after-apply-v4.json') -Encoding UTF8

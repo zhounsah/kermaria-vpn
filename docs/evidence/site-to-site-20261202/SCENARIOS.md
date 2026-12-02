@@ -1,8 +1,8 @@
 # Recette site-à-site — scénarios élémentaires
 
-Référence de comptage : **50 scénarios** ci-dessous, numérotés durablement. Un `PASS` exige la preuve complète du scénario sur le candidat identifié : native pour les scénarios d'exécution, statique pour la vérification d'artefact Q14. `PARTIAL` indique une preuve limitée ; un résultat du MSI historique 1.0.54 ne qualifie pas le 1.0.56. Au 2 décembre : **1 PASS / 50**, soit **2 %**, uniquement pour l'artefact Q14 ; **aucun scénario VPN d'exécution n'est encore PASS**. Les fixtures Rust/C# et les compilations sont des preuves de composants, pas des PASS natifs de cette matrice. N/R signifie non réalisé.
+Référence de comptage : **50 scénarios** ci-dessous, numérotés durablement. Un `PASS` exige la preuve complète du scénario sur le candidat identifié : native pour les scénarios d'exécution, statique pour la vérification d'artefact Q14. `PARTIAL` indique une preuve limitée ; un résultat du MSI historique 1.0.54 ne qualifie pas le 1.0.56. Au 2 décembre : **1 PASS / 50**, soit **2 %**, uniquement pour l'artefact statique Q14 ; **aucun scénario VPN d'exécution n'est encore PASS**. Les fixtures Rust/C# et les compilations sont des preuves de composants, pas des PASS natifs de cette matrice. N/R signifie non réalisé.
 
-Les observations du banc 1.0.54 sont documentées dans [SUIVI.md](SUIVI.md) et dans les fichiers privés `F:\KermariaVPN\VM\IPSEC-S2S-20261202` sur SRV-01. Le MSI LAB 1.0.56 est issu du commit `5f313855`, avec code moteur `09a7eae3` ; son empreinte est `D5DD4ECCDB93F1124E8D38E48FD843F59EF57928AC0A6177B75DC16D16F8E1DF`.
+Les observations du banc 1.0.54 sont documentées dans [SUIVI.md](SUIVI.md) et dans les fichiers privés `F:\KermariaVPN\VM\IPSEC-S2S-20261202` sur SRV-01. Le premier MSI LAB 1.0.56 est conservé sans installation ; le candidat corrigé build 02, issu de `68883ad4`, a pour SHA-256 `55E8BEF5A628AC00B0B3411BA2E0EC6CA8DE0B84D3EDA0B1009263F1841AAAC4`.
 
 | ID | Scénario élémentaire | Verdict | Preuve et portée au 2 décembre |
 |---|---|---|---|
@@ -53,6 +53,6 @@ Les observations du banc 1.0.54 sont documentées dans [SUIVI.md](SUIVI.md) et d
 | Q11 | Exécuter le scénario VPN avec Secure Boot actif | PARTIAL | Secure Boot observé actif sur le banc ; VPN N/R |
 | Q12 | Exécuter le scénario VPN avec HVCI actif | NOT RUN | HVCI inactive dans l'image initiale ; activation et recette non réalisées |
 | Q13 | Qualifier la coexistence avec SSL-VPN | NOT RUN | À coordonner avec SSL |
-| Q14 | Vérifier signature, empreinte et provenance du MSI LAB | PASS | 1.0.56 LAB, signature interne valide, provenance `5f313855`, SHA-256 ci-dessus ; 2 394 fichiers extraits concordent par empreintes et condition LAB présente. Contrôle statique, sans installation ni trafic |
+| Q14 | Vérifier signature, empreinte et provenance du MSI LAB | PASS | 1.0.56 LAB build 02 signé, empreinte et provenance ci-dessus ; 2 394 fichiers extraits vérifiés individuellement par chemin/ID/empreinte, condition LAB corrigée. Contrôle statique, sans installation ni trafic |
 | Q15 | Fournir procédure de recette et de mise en production | PARTIAL | Suivi et scripts de banc ; procédure complète N/R |
 | Q16 | Vérifier licences et droits de redistribution | PARTIAL | Textes strongSwan/OpenSSL identifiés ; revue complète des obligations et composants requise |
