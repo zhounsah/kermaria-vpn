@@ -1,0 +1,5 @@
+{
+  "utc": "2026-12-02T17:38:35.3072507+00:00",
+  "type": "System.Management.Automation.RemoteException",
+  "message": "PROBE_INCOMPLETE:InvalidOperationException"
+}
