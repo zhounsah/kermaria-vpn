@@ -45,7 +45,7 @@ Les observations du banc 1.0.54 sont documentées dans [SUIVI.md](SUIVI.md) et d
 | Q03 | Désinstaller et vérifier les ressources du candidat | NOT RUN | N/R |
 | Q04 | Restaurer après échec de mise à niveau | NOT RUN | N/R |
 | Q05 | Redémarrer et vérifier l'état des tunnels | NOT RUN | N/R |
-| Q06 | Restaurer la configuration et vérifier le moteur | PARTIAL | Publication/checkpoint 2 conservés après mise à niveau, mais API observe moteur en révision 1 et `applicationState=error` ; restauration non établie |
+| Q06 | Restaurer la configuration et vérifier le moteur | PARTIAL | Après mise à niveau, checkpoint 2 et moteur observé en 1 ; publication de reprise 3 signée et revue sans placement. Fraîcheur indépendante du journal moteur non établie ; aucune restauration ni application prouvée |
 | Q07 | Conserver le trafic à travers un renouvellement de SA | NOT RUN | N/R |
 | Q08 | Reprendre après interruption du service ou du réseau | NOT RUN | N/R |
 | Q09 | Refuser un paquet ou une configuration falsifiés | NOT RUN | N/R |
