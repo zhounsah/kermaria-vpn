@@ -60,3 +60,7 @@ Le 2 décembre à 20:20 UTC, après vérification de la session WinRM `HOME\zhou
 À 20:21 UTC, la continuité après mise à niveau 1.0.57 relit la configuration révision 2, le brouillon et son empreinte inchangés, la présence de PSK, publication et checkpoint 2, et aucune reprise manuelle demandée. `engine-policy` observe toujours révision 1 et `applicationState=error` : la publication 2 n'est pas appliquée. IKEEXT et Secure Boot restent actifs. Preuve privée `windows-msi-lab-continuity-1.0.57.json`.
 
 À 20:21 UTC, deux GET sans session sur l'API site-à-site et son état runtime renvoient chacun HTTP 401 sur le MSI 1.0.57. Preuve privée `windows-unauthenticated-read-1.0.57.json`. Les rôles insuffisants et autres opérations ne sont pas qualifiés ; scénario A14 PARTIAL, comptage inchangé.
+
+À 20:23 UTC, l'observation Device Guard de l'invitée 1.0.57 rapporte Secure Boot actif, VBS `0`, services de sécurité configurés et en cours `[0]` : HVCI n'est pas active. `ExposeVirtualizationExtensions` est `False` pour cette VM. Preuve privée `windows-hvci-observation-1.0.57.json`. La recette HVCI reste NOT RUN ; aucune protection n'a été désactivée pour les essais.
+
+Après coordination SSL, la phrase IPsec seule du tableau SRV-09 a été actualisée sur la base `987C4D84694CFF4A2E74B22B235C785FEA09F671F3A6E7B08D1BC704F920A03D`. Tous les autres octets ont été vérifiés inchangés. Sauvegarde `Tableau-avancement-Kermaria-VPN.html.before-ipsec-157-installed-20261202.bak` ; HTTP RDC-07 200, SHA-256 `EE2C8BAA1A38D86B453C6AF6990D2E23217C96CFE6EE1478597360E24F12F23B`. Créneau rendu.
