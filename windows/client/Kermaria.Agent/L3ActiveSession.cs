@@ -102,7 +102,8 @@ internal static class L3ActiveSession
         failures.ThrowIfAny();
     }
     internal static async Task ReceiveAsync(Func<CancellationToken, ValueTask<byte[]?>> read, Action check,
-        Func<byte[], byte[]> decode, Func<byte[], bool> write, bool discardInvalidFrames, CancellationToken stop)
+        Func<byte[], byte[]> decode, Func<byte[], bool> write, bool discardInvalidFrames, CancellationToken stop,
+        Func<byte[], CancellationToken, ValueTask<bool>>? handleControl = null)
     {
         await Task.Yield();
         while (true)
@@ -112,6 +113,8 @@ internal static class L3ActiveSession
             stop.ThrowIfCancellationRequested();
             if (frame is null) throw new EndOfStreamException();
             check();
+            if (handleControl is not null && await handleControl(frame, stop).ConfigureAwait(false)) continue;
+            stop.ThrowIfCancellationRequested();
             byte[] packet;
             try { packet = decode(frame); }
             catch (InvalidDataException) when (discardInvalidFrames) { continue; }
@@ -120,6 +123,42 @@ internal static class L3ActiveSession
             stop.ThrowIfCancellationRequested();
             if (!write(packet)) throw new IOException("Anneau Wintun plein");
         }
+    }
+
+    // The server router resolves its explicitly configured L3 neighbor by
+    // ARP. Wintun cannot answer Ethernet frames, so reply only to the exact
+    // configured router identity and exact local address, on this admission.
+    internal static byte[]? CreateRouterArpReply(byte[] frame, byte[] localMac, byte[] routerMac, IPAddress local, IPAddress router)
+    {
+        if (frame.Length != 60 || localMac.Length != 6 || routerMac.Length != 6 ||
+            local.AddressFamily != AddressFamily.InterNetwork || router.AddressFamily != AddressFamily.InterNetwork ||
+            !frame.AsSpan(0, 6).SequenceEqual(new byte[] { 255, 255, 255, 255, 255, 255 }) ||
+            !frame.AsSpan(6, 6).SequenceEqual(routerMac) ||
+            !frame.AsSpan(12, 10).SequenceEqual(new byte[] { 8, 6, 0, 1, 8, 0, 6, 4, 0, 1 }) ||
+            !frame.AsSpan(22, 6).SequenceEqual(routerMac) ||
+            !frame.AsSpan(28, 4).SequenceEqual(router.GetAddressBytes()) ||
+            frame.AsSpan(32, 6).IndexOfAnyExcept((byte)0) >= 0 ||
+            !frame.AsSpan(38, 4).SequenceEqual(local.GetAddressBytes()) ||
+            frame.AsSpan(42).IndexOfAnyExcept((byte)0) >= 0)
+            return null;
+        byte[] reply = new byte[60];
+        routerMac.CopyTo(reply, 0); localMac.CopyTo(reply, 6);
+        new byte[] { 8, 6, 0, 1, 8, 0, 6, 4, 0, 2 }.CopyTo(reply, 12);
+        localMac.CopyTo(reply, 22); local.GetAddressBytes().CopyTo(reply, 28);
+        routerMac.CopyTo(reply, 32); router.GetAddressBytes().CopyTo(reply, 38);
+        return reply;
+    }
+
+    internal static async ValueTask<bool> TryReplyRouterArpAsync(byte[] frame, byte[] localMac, byte[] routerMac,
+        IPAddress local, IPAddress router, Action check, Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask> write, CancellationToken stop)
+    {
+        stop.ThrowIfCancellationRequested();
+        byte[]? reply = CreateRouterArpReply(frame, localMac, routerMac, local, router);
+        if (reply is null) return false;
+        check();
+        stop.ThrowIfCancellationRequested();
+        await write(reply, stop).ConfigureAwait(false);
+        return true;
     }
     internal static void ValidateAddressingLayer(L3ActiveProfile profile, byte layer)
     {
@@ -209,7 +248,7 @@ internal static class L3ActiveSession
             PasswordReconnectIntent.RequireExplicitRetryBinding(isAutomaticReconnect, p.AutomaticTransportBinding,
                 () => ActiveTransportBinding.IsAssigned(lip, interfaceAlias));
         if (IPAddress.Any.Equals(lip) || IPAddress.Any.Equals(rip) || IPAddress.IsLoopback(lip) || IPAddress.IsLoopback(rip) || p.TransportRemotePort == 0 || p.Port == 0 || p.Vlan is < 1 or > 4094 || p.Revision == 0 || !L3ActiveProfiles.ValidId(p.Organization) || !L3ActiveProfiles.ValidId(p.Hub) || string.IsNullOrWhiteSpace(p.ServerName) || string.IsNullOrWhiteSpace(p.AdapterName) || p.AdapterName.Length > 127 || p.AdapterName.Any(char.IsControl)) throw new InvalidDataException("Configuration invalide");
-        byte[] mac = Hex(p.LocalMac, 6); var codec = new IpOverEthernetAdapter(mac, Hex(p.PeerMac, 6), local, peer);
+        byte[] mac = Hex(p.LocalMac, 6), peerMac = Hex(p.PeerMac, 6); var codec = new IpOverEthernetAdapter(mac, peerMac, local, peer);
         using X509Certificate2 root = ProfileTrustRoot.Load(p);
         using X509Certificate2? client = string.IsNullOrEmpty(p.ClientSha256) && directoryCredential is not null ? null : LabServiceCertificates.Find(StoreName.My, Hex(p.ClientSha256, 32), true);
         if (client is not null && !client.HasPrivateKey) throw new AuthenticationException("Clé client absente");
@@ -311,7 +350,11 @@ internal static class L3ActiveSession
             }
         }
         Task Rx() => ReceiveAsync(token => PasswordReconnectIntent.ReadTransportAsync(transport, token), CheckAdmission, frame => network?.Decode(frame) ?? codec.DecodeFrame(frame),
-            device.TryWritePacket, network is null, linked.Token);
+            device.TryWritePacket, network is null, linked.Token,
+            network is null && (directoryCredential is not null || p.Authentication == "CommercialCertificate")
+                ? (frame, token) => TryReplyRouterArpAsync(frame, mac, peerMac, local, peer, CheckAdmission,
+                    (reply, cancellation) => PasswordReconnectIntent.WriteBatchAsync(transport, [reply], cancellation), token)
+                : null);
          void Publish()
         {
             if (observe is null) return;
