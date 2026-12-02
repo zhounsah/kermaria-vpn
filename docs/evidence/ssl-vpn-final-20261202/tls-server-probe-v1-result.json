@@ -1,0 +1,14 @@
+{
+  "computer": "KVP-P0-SERVER",
+  "utc": "2026-12-02T21:03:58.0172363Z",
+  "sha256": "6C2AC2C90F679CA5FAAA5FEAEA205CA38A742C260A99306B45473AB499B1D688",
+  "signature": "Valid",
+  "exitCode": 1,
+  "output": [
+    "{\"computer\":\"KVP-P0-SERVER\",\"utc\":\"2026-12-02T21:03:57.9229645+00:00\",\"scope\":\"LAB_ONLY_TLS_NO_VPN\",\"before\":{},\"tls12\":{},\"wrongPin\":{},\"wrongName\":{},\"after\":{},\"positive\":false,\"tls12Refused\":true,\"wrongPinRefused\":false,\"wrongNameRefused\":false}"
+  ],
+  "extraction": "C:\\Kermaria-P0-Staging\\TlsServerProbe-Extract-6C2AC2C90F679CA5",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "d7ce8c0f-a8b1-4283-a62f-0349df8e815f"
+}

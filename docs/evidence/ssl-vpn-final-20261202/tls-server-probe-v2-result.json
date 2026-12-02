@@ -1,0 +1,14 @@
+{
+  "computer": "KVP-P0-SERVER",
+  "utc": "2026-12-02T21:09:28.9874414Z",
+  "sha256": "041F6A44FF0DC7F9DED5F83A0D36ECFA1C8F6624829A43B0730CD524B30C737F",
+  "signature": "Valid",
+  "exitCode": 1,
+  "output": [
+    "{\"computer\":\"KVP-P0-SERVER\",\"utc\":\"2026-12-02T21:09:28.9223198+00:00\",\"scope\":\"LAB_ONLY_TLS_NO_VPN\",\"before\":{\"Item1\":false,\"Item2\":false,\"Item3\":false,\"Item4\":false,\"Item5\":\"\",\"Item6\":\"\",\"Item7\":\"tls:IOException\"},\"tls12\":{\"Item1\":false,\"Item2\":false,\"Item3\":false,\"Item4\":false,\"Item5\":\"\",\"Item6\":\"\",\"Item7\":\"tls:IOException\"},\"wrongPin\":{\"Item1\":false,\"Item2\":false,\"Item3\":false,\"Item4\":false,\"Item5\":\"\",\"Item6\":\"\",\"Item7\":\"tls:IOException\"},\"wrongName\":{\"Item1\":false,\"Item2\":false,\"Item3\":false,\"Item4\":false,\"Item5\":\"\",\"Item6\":\"\",\"Item7\":\"tls:IOException\"},\"after\":{\"Item1\":false,\"Item2\":false,\"Item3\":false,\"Item4\":false,\"Item5\":\"\",\"Item6\":\"\",\"Item7\":\"tls:IOException\"},\"positive\":false,\"tls12Refused\":true,\"wrongPinRefused\":false,\"wrongNameRefused\":false}"
+  ],
+  "extraction": "C:\\Kermaria-P0-Staging\\TlsServerProbe-Extract-041F6A44FF0DC7F9",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "b0946bfa-7510-443b-830d-d05c09390390"
+}
