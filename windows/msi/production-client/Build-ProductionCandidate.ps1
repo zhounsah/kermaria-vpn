@@ -48,7 +48,7 @@ $sourcePaths += @('shared/Kermaria.Configuration','shared/packaging/NeutralBuild
 $sourcePaths += 'server/control-api/prod-standby-package/Common.ps1'
 function Get-SourceInventory { @($sourcePaths | ForEach-Object { Get-ChildItem -LiteralPath (Join-Path $root $_) -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/](bin|obj|__pycache__)[\\/]' } } | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } }) }
 $sourcePaths += @('shared/packaging/SourceState.ps1','shared/WindowsBootIdentity.cs')
-if ($LabOnly) { $sourcePaths += @('lab/ssl-vpn-p0/Build-LabClient.ps1','lab/ssl-vpn-p0/Test-LabClientMsi.py','lab/ssl-vpn-p0/AuditSignatureVerify.ps1','lab/ssl-vpn-p0/AuditSignatureTests.py','server/control-api/prod-standby-package/CodeSigningCertificate.ps1') }
+if ($LabOnly) { $sourcePaths += @('lab/ssl-vpn-p0/Build-LabClient.ps1','lab/ssl-vpn-p0/Test-LabClientMsi.py','lab/ssl-vpn-p0/AuditSignatureVerify.ps1','lab/ssl-vpn-p0/AuditSignatureTests.py','lab/ssl-vpn-p0/AuditDetachedSignatureVerify.ps1','lab/ssl-vpn-p0/AuditDetachedSignatureTests.py','server/control-api/prod-standby-package/CodeSigningCertificate.ps1') }
 . (Join-Path $root 'shared/packaging/SourceState.ps1')
 function Get-BuildSourceState {
     if ($LabOnly) { Get-KermariaSslLabSourceState -RepositoryRoot $root -ExpectedCommit $SourceCommit -SourcePaths $sourcePaths }
