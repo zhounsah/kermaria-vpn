@@ -661,11 +661,11 @@ fn check_indexed_policy_material(files: &ProductionPolicyFiles, history: &Path) 
     Ok(())
 }
 
-fn verify_configured_policy(files: &ProductionPolicyFiles, organization: &str, document: &[u8], signature: &[u8], key: &[u8], now: u64) -> Result<(), authority::Error> {
+fn verify_configured_policy(files: &ProductionPolicyFiles, organization: &str, document: &[u8], signature: &[u8], key: &[u8], now: u64) -> Result<kvp_policy::VerifiedPolicy, authority::Error> {
     if files.publication_directory.is_some() {
-        files.verify_identity(key, organization, now, |history| check_indexed_policy_material(files, history)).map(|_| ())
+        files.verify_identity(key, organization, now, |history| check_indexed_policy_material(files, history))
     } else {
-        files.verify_bound(document, signature, key, organization, now).map(|_| ())
+        files.verify_bound(document, signature, key, organization, now)
     }
 }
 
@@ -750,10 +750,10 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs();
-    let expired = match verify_configured_policy(&c.production_authority, &c.policy_organization, &policy, &signature, &key, now) {
-        Ok(_) => None,
-        Err(kvp_policy::production::Error::Time) if operation != "--check-config" =>
-            Some(verify_expired_configured_policy(&c.production_authority, &c.policy_organization, &policy, &signature, &key, now)?),
+    let (verified, expired) = match verify_configured_policy(&c.production_authority, &c.policy_organization, &policy, &signature, &key, now) {
+        Ok(policy) => (Some(policy), None),
+        Err(kvp_policy::production::Error::Time) if operation != "--check-config" && operation != "--check-package-rebind" =>
+            (None, Some(verify_expired_configured_policy(&c.production_authority, &c.policy_organization, &policy, &signature, &key, now)?)),
         Err(error) => return Err(error.into()),
     };
     let startup_checkpoint = if let Some(settings) = &c.startup_checkpoint_custodian {
@@ -765,6 +765,16 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
         if !store.matches_current_policy(info.revision, &policy) {
             return Err("authority migration predecessor differs from the authenticated policy journal".into());
         }
+        return Ok(());
+    }
+    if operation == "--check-package-rebind" {
+        let current = verified.ok_or("unexpired configured policy required")?;
+        let store = kvp_policy::RevisionStore::open_read_only(
+            &c.policy_state, &c.policy_organization, &key, &journal_key)?;
+        if !store.matches_current_policy(current.policy().revision, current.document()) {
+            return Err("configured policy differs from authenticated revision journal".into());
+        }
+        println!("commercial signed policy and authenticated revision journal match; no listener started");
         return Ok(());
     }
     if operation == "--check-config" || operation == "--check-listener-config" {

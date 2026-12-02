@@ -6,6 +6,11 @@ if (args.Contains("--confirmed-rights-receipt", StringComparer.Ordinal))
     ConfirmedRightsReceiptTests.Run();
     return;
 }
+if (args.Contains("--msi-rights-binding", StringComparer.Ordinal))
+{
+    MsiRightsBindingTests.Run();
+    return;
+}
 
 // Pure component fixtures: no SCM, installed service, real policy or network.
 const string Organization="fixture-org";

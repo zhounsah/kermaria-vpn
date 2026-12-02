@@ -69,6 +69,7 @@
     <Compile Include="../Kermaria.ControlApi/EngineRightsApplication.cs" Link="EngineRightsApplication.cs" />
     <Compile Include="../Kermaria.ControlApi/EngineLocalRightsApplication.cs" Link="EngineLocalRightsApplication.cs" />
     <Compile Include="../Kermaria.ControlApi/EnginePackageRefresh.cs" Link="EnginePackageRefresh.cs" />
+    <Compile Include="../Kermaria.ControlApi/EngineMsiRightsContinuity.cs" Link="EngineMsiRightsContinuity.cs" />
     <Compile Include="../Kermaria.ControlApi/EngineProvisionApi.cs" Link="EngineProvisionApi.cs" />
     <Compile Include="../Kermaria.ControlApi/EngineAutomaticStartup.cs" Link="EngineAutomaticStartup.cs" />
     <Compile Include="../Kermaria.ControlApi/EngineRestart.cs" Link="EngineRestart.cs" />

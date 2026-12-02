@@ -45,6 +45,8 @@ internal static class UpgradeServiceStop
         string path = JournalPath(product);
         if (!File.Exists(path)) return;
         var journal = ReadJournal(path, root);
+        if (File.Exists(BindingRollbackPath(product)))
+            throw new InvalidOperationException("The engine binding rollback is unconfirmed. The installer will not restart the services.");
         var failures = new List<Exception>();
         foreach (var entry in journal.Running.Reverse())
         {
@@ -75,13 +77,44 @@ internal static class UpgradeServiceStop
         File.Delete(path);
     }
 
-    internal static Guid? EngineBindingOperation(string root, Guid product, bool rollback)
+    internal static (Guid Operation, bool EngineWasRunning)? EngineBindingOperation(string root, Guid product, bool allowMissing)
     {
         string path = JournalPath(product);
-        if (rollback && !File.Exists(path)) return null;
+        if (allowMissing && !File.Exists(path)) return null;
         var journal = ReadJournal(path, root);
-        return journal.EngineProvisioned ? journal.Operation : null;
+        return journal.EngineProvisioned ?
+            (journal.Operation, journal.Running.Any(service => service.Name == ExplicitServiceGuard.Engine)) : null;
     }
+
+    internal static void BeginBindingRollback(Guid product) =>
+        WriteMaintenanceRecord(BindingRollbackPath(product), new { phase = "binding-rollback-started" });
+
+    internal static void CompleteBindingRollback(Guid product) => File.Delete(BindingRollbackPath(product));
+
+    internal static void RecordBindingDiagnostic(Guid product, Guid operation, string action, string code)
+    {
+        string directory = Path.GetDirectoryName(JournalPath(product))!;
+        try
+        {
+            WriteMaintenanceRecord(Path.Combine(directory, $"{operation:N}-{action}.diagnostic.json"),
+                new { operation, action, code, utc = DateTimeOffset.UtcNow });
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            Console.Error.WriteLine("Kermaria Server MSI: diagnostic storage unavailable.");
+        }
+    }
+
+    private static void WriteMaintenanceRecord<T>(string path, T record)
+    {
+        using var file = new FileInfo(path).Create(FileMode.CreateNew,
+            System.Security.AccessControl.FileSystemRights.FullControl, FileShare.None, 4096,
+            FileOptions.WriteThrough, StorageSecurity.CreateMachineCredentialSecurity());
+        JsonSerializer.Serialize(file, record);
+        file.Flush(true);
+    }
+
+    private static string BindingRollbackPath(Guid product) => JournalPath(product) + ".binding-rollback";
 
     private static ServiceController OpenOwned(string root, ExplicitServiceGuard.OwnedService entry)
     {

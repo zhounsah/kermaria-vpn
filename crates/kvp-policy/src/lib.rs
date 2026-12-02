@@ -1483,6 +1483,16 @@ pub struct RevisionStore {
     fault: TestStoreFault,
 }
 
+/// Authenticated snapshot held under an exclusive lock on an existing journal.
+/// This view cannot commit policies and never opens the file for writing.
+pub struct ReadOnlyRevisionStore(RevisionStore);
+
+impl ReadOnlyRevisionStore {
+    pub fn matches_current_policy(&self, revision: u64, document: &[u8]) -> bool {
+        self.0.matches_current_policy(revision, document)
+    }
+}
+
 #[cfg(test)]
 #[derive(Clone, Copy, Default)]
 enum TestStoreFault {
@@ -1517,6 +1527,18 @@ fn open_locked_journal(path: &Path) -> Result<File, Error> {
     Ok(file)
 }
 
+#[cfg(unix)]
+fn open_locked_journal_read_only(path: &Path) -> Result<File, Error> {
+    use std::os::{fd::AsRawFd, unix::fs::OpenOptionsExt};
+    let file = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW)
+        .open(path).map_err(|_| Error::Store)?;
+    // SAFETY: the live descriptor holds the lock until the file is dropped.
+    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+        return Err(Error::Store);
+    }
+    Ok(file)
+}
+
 #[cfg(windows)]
 fn open_locked_journal(path: &Path) -> Result<File, Error> {
     use std::os::windows::fs::OpenOptionsExt;
@@ -1534,6 +1556,17 @@ fn open_locked_journal(path: &Path) -> Result<File, Error> {
     Ok(file)
 }
 
+#[cfg(windows)]
+fn open_locked_journal_read_only(path: &Path) -> Result<File, Error> {
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    let file = OpenOptions::new().read(true).share_mode(0)
+        .custom_flags(0x0020_0000).open(path).map_err(|_| Error::Store)?;
+    if file.metadata().map_err(|_| Error::Store)?.file_attributes() & 0x400 != 0 {
+        return Err(Error::Store);
+    }
+    Ok(file)
+}
+
 impl RevisionStore {
     pub fn matches_current_policy(&self, revision: u64, document: &[u8]) -> bool {
         !self.poisoned && revision == self.revision && fingerprint(document) == self.hash
@@ -1546,6 +1579,39 @@ impl RevisionStore {
         key: &[u8],
         journal_secret: &[u8],
     ) -> Result<Self, Error> {
+        Self::open_internal(path, organization, key, journal_secret, false)
+    }
+
+    /// Authenticate an existing journal without creating or writing any file.
+    /// The exclusive lock is held for the lifetime of the returned view.
+    #[cfg(any(unix, windows))]
+    pub fn open_read_only(
+        path: &Path,
+        organization: &str,
+        key: &[u8],
+        journal_secret: &[u8],
+    ) -> Result<ReadOnlyRevisionStore, Error> {
+        Self::open_internal(path, organization, key, journal_secret, true).map(ReadOnlyRevisionStore)
+    }
+
+    #[cfg(not(any(unix, windows)))]
+    pub fn open_read_only(
+        _path: &Path,
+        _organization: &str,
+        _key: &[u8],
+        _journal_secret: &[u8],
+    ) -> Result<ReadOnlyRevisionStore, Error> {
+        Err(Error::Store)
+    }
+
+    #[cfg(any(unix, windows))]
+    fn open_internal(
+        path: &Path,
+        organization: &str,
+        key: &[u8],
+        journal_secret: &[u8],
+        read_only: bool,
+    ) -> Result<Self, Error> {
         if !valid_id(organization)
             || key.is_empty()
             || key.len() > 256
@@ -1554,7 +1620,11 @@ impl RevisionStore {
         {
             return Err(Error::Store);
         }
-        let mut file = open_locked_journal(path)?;
+        let mut file = if read_only {
+            open_locked_journal_read_only(path)?
+        } else {
+            open_locked_journal(path)?
+        };
         let scope = organization.to_owned();
         let metadata = file.metadata().map_err(|_| Error::Store)?;
         if !metadata.is_file() || metadata.len() > MAX_JOURNAL_BYTES {
@@ -2359,6 +2429,58 @@ mod revision_store_tests {
     }
     fn open(path: &Path) -> RevisionStore {
         RevisionStore::open(path, "org_lab", &[1; 32], &[2; 32]).unwrap()
+    }
+
+    #[test]
+    fn read_only_revision_store_authenticates_and_preserves_existing_journal() {
+        let path = TestFile::new();
+        let mut writer = open(&path.0);
+        writer.commit(1, b"first", b"signer").unwrap();
+        writer.commit(2, b"second", b"signer").unwrap();
+        drop(writer);
+        let original = std::fs::read(&path.0).unwrap();
+        let modified = std::fs::metadata(&path.0).unwrap().modified().unwrap();
+
+        let reader = RevisionStore::open_read_only(&path.0, "org_lab", &[1; 32], &[2; 32]).unwrap();
+        assert!(reader.matches_current_policy(2, b"second"));
+        assert!(!reader.matches_current_policy(1, b"first"));
+        assert!(!reader.matches_current_policy(2, b"different"));
+        assert!(RevisionStore::open_read_only(&path.0, "org_lab", &[1; 32], &[2; 32]).is_err());
+        assert!(RevisionStore::open(&path.0, "org_lab", &[1; 32], &[2; 32]).is_err());
+        drop(reader);
+        assert_eq!(std::fs::read(&path.0).unwrap(), original);
+        assert_eq!(std::fs::metadata(&path.0).unwrap().modified().unwrap(), modified);
+        assert!(RevisionStore::open_read_only(&path.0, "org_lab", &[1; 32], &[3; 32]).is_err());
+        assert!(RevisionStore::open_read_only(&path.0, "other", &[1; 32], &[2; 32]).is_err());
+
+        let mut altered = original.clone();
+        altered[0] ^= 1;
+        std::fs::write(&path.0, &altered).unwrap();
+        assert!(RevisionStore::open_read_only(&path.0, "org_lab", &[1; 32], &[2; 32]).is_err());
+        assert_eq!(std::fs::read(&path.0).unwrap(), altered);
+        std::fs::write(&path.0, &original[..original.len() - 1]).unwrap();
+        assert!(RevisionStore::open_read_only(&path.0, "org_lab", &[1; 32], &[2; 32]).is_err());
+        std::fs::remove_file(&path.0).unwrap();
+        assert!(RevisionStore::open_read_only(&path.0, "org_lab", &[1; 32], &[2; 32]).is_err());
+        assert!(!path.0.exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn read_only_revision_store_accepts_read_only_file() {
+        let path = TestFile::new();
+        let mut writer = open(&path.0);
+        writer.commit(1, b"policy", b"signer").unwrap();
+        drop(writer);
+        let mut permissions = std::fs::metadata(&path.0).unwrap().permissions();
+        permissions.set_readonly(true);
+        std::fs::set_permissions(&path.0, permissions).unwrap();
+        let result = RevisionStore::open_read_only(&path.0, "org_lab", &[1; 32], &[2; 32]);
+        assert!(result.as_ref().is_ok_and(|store| store.matches_current_policy(1, b"policy")));
+        drop(result);
+        let mut permissions = std::fs::metadata(&path.0).unwrap().permissions();
+        permissions.set_readonly(false);
+        std::fs::set_permissions(&path.0, permissions).unwrap();
     }
 
     #[test]

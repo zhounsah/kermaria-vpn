@@ -27,9 +27,12 @@ try
         UpgradeServiceStop.Restore(root, restoreId);
     else if (args is ["clear-service-journal", _, var clearProduct] && Guid.TryParseExact(clearProduct, "B", out var clearId))
         UpgradeServiceStop.Clear(root, clearId);
-    else if (args is [("rebind-engine" or "restore-engine-binding") and var binding, _, var bindingProduct, var managementSha256] &&
+    else if (args is [("rebind-engine" or "restore-engine-binding" or "commit-engine-binding") and var binding, _, var bindingProduct, var managementSha256] &&
         Guid.TryParseExact(bindingProduct, "B", out var bindingId))
-        RunEngineBinding(root, bindingId, managementSha256, binding == "restore-engine-binding");
+    {
+        RunEngineBinding(root, bindingId, managementSha256, binding);
+        if (binding == "commit-engine-binding") UpgradeServiceStop.Clear(root, bindingId);
+    }
     else if (args is ["prepare-uninstall", _, var removeProduct] && Guid.TryParseExact(removeProduct, "B", out var removeId))
         ServerUninstall.Prepare(root, removeId);
     else if (args is ["restore-uninstall", _, var restoreUninstallProduct] && Guid.TryParseExact(restoreUninstallProduct, "B", out var restoreUninstallId))
@@ -107,10 +110,12 @@ static void VerifyInstalledFiles(string root, string expectedManifest, string ex
     RequireDigest(signature, expectedSignature, "manifest.p7s");
 }
 
-static void RunEngineBinding(string root, Guid product, string expectedManagementHash, bool rollback)
+static void RunEngineBinding(string root, Guid product, string expectedManagementHash, string action)
 {
-    Guid? operation = UpgradeServiceStop.EngineBindingOperation(root, product, rollback);
-    if (operation is null) return;
+    bool rollback = action == "restore-engine-binding";
+    var transition = UpgradeServiceStop.EngineBindingOperation(root, product, allowMissing: action != "rebind-engine");
+    if (transition is not { } binding) return;
+    if (rollback) UpgradeServiceStop.BeginBindingRollback(product);
 
     const string relative = "api/Kermaria.ControlApi.exe";
     string executable = Path.Combine(root, "api", "Kermaria.ControlApi.exe");
@@ -118,12 +123,28 @@ static void RunEngineBinding(string root, Guid product, string expectedManagemen
     using var pinned = OpenInstalledFile(root, relative);
     RequireDigest(pinned, expectedManagementHash, relative);
 
-    var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = root };
-    start.ArgumentList.Add(rollback ? "--restore-msi-engine-package" : "--refresh-msi-engine-package");
-    start.ArgumentList.Add(operation.Value.ToString("N"));
+    var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = root,
+        RedirectStandardError = true };
+    start.ArgumentList.Add(action switch
+    {
+        "commit-engine-binding" => "--commit-msi-engine-package",
+        "restore-engine-binding" => "--restore-msi-engine-package",
+        _ => "--refresh-msi-engine-package"
+    });
+    start.ArgumentList.Add(binding.Operation.ToString("N"));
+    if (action == "rebind-engine")
+        start.ArgumentList.Add(binding.EngineWasRunning ? "running" : "stopped");
     using var process = Process.Start(start) ?? throw new IOException("Could not start the installed package maintenance.");
+    string diagnostic = "msi_engine_binding_failed";
+    const string prefix = "KERMARIA_MSI_DIAGNOSTIC=";
+    while (process.StandardError.ReadLine() is { } line)
+        if (line.StartsWith(prefix, StringComparison.Ordinal) && line.Length <= prefix.Length + 80 &&
+            line[prefix.Length..].All(c => char.IsAsciiLetterLower(c) || c == '_'))
+            diagnostic = line[prefix.Length..];
     process.WaitForExit();
-    if (process.ExitCode != 0) throw new InvalidOperationException("The engine package binding could not be updated or restored.");
+    UpgradeServiceStop.RecordBindingDiagnostic(product, binding.Operation, action, process.ExitCode == 0 ? "ok" : diagnostic);
+    if (process.ExitCode != 0) throw new InvalidOperationException("Engine package binding failed: " + diagnostic);
+    if (rollback) UpgradeServiceStop.CompleteBindingRollback(product);
 }
 
 static FileStream OpenInstalledFile(string root, string relative)

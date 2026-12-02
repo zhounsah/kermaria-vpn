@@ -34,26 +34,33 @@ public static partial class EngineProvisionApi
     private static string OfflinePackageRoot() =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "Server");
 
-    internal static async Task RefreshPackageOffline(string reason, Guid? installerOperation = null)
+    internal static async Task RefreshPackageOffline(string reason, Guid? installerOperation = null,
+        bool restartPriorRunningEngine = false)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
         RequireLocalSystemForPackageMaintenance();
         RequireStoppedPackageServices();
         var package = VerifyPayload();
         string root = OfflinePackageRoot();
-        EnsureNoPendingPolicyTransition(root);
+        var pending = installerOperation.HasValue ? LoadRightsApplication(root) : null;
+        bool carryRights = pending is { Pending: true, LocalCustody: true };
+        if (carryRights)
+            RequireMsiRightsMaintenance(installerOperation!.Value, restartPriorRunningEngine);
+        EnsureNoPendingPolicyTransition(root, allowIndexedPolicyChange: carryRights);
         var owner = Owner(root);
+        var carried = await PrepareMsiPendingRights(root, owner, pending, restartPriorRunningEngine);
         string operation = (installerOperation ?? Guid.NewGuid()).ToString("N");
         string reviewedReason = Reason(new Input(null, reason));
         Audit(root, operation, "prepared", "LocalSystem", reviewedReason);
         using var engine = new ServiceController(ServiceName);
         bool refreshed = await RefreshInstalledPackage(root, owner, package, engine, operation, "LocalSystem",
-            reviewedReason, installerOperation.HasValue);
+            reviewedReason, installerOperation.HasValue, carried);
         Console.WriteLine(JsonSerializer.Serialize(new { operationId = operation, packageRefreshed = refreshed }));
     }
 
     private static async Task<bool> RefreshInstalledPackage(string root, Owned owner, Payload package,
-        ServiceController service, string operation, string actor, string reason, bool installerManaged = false)
+        ServiceController service, string operation, string actor, string reason, bool installerManaged = false,
+        MsiPendingRights? carried = null)
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException();
@@ -74,7 +81,7 @@ public static partial class EngineProvisionApi
             Equal(oldBinding.RootElement.GetProperty("engineSha256").GetString()!, package.EngineHash) &&
             nextEngine.AsSpan().SequenceEqual(oldEngine) && pipe is null)
             return false;
-        if (HasPendingIndexedPolicyChange(root)) throw new Refusal("indexed_policy_change_pending");
+        if (carried is null && HasPendingIndexedPolicyChange(root)) throw new Refusal("indexed_policy_change_pending");
         host["engineConfigSha256"] = Hash(nextEngine);
         byte[] nextHost = JsonSerializer.SerializeToUtf8Bytes(host);
 
@@ -101,8 +108,11 @@ public static partial class EngineProvisionApi
         StorageSecurity.EnsurePrivateDirectory(directory, machineOwned: true);
         // MSI replaces software and verifies the owned package binding. Policy,
         // certificates and journal contents belong to the engine activation path.
-        using var journalLease = installerManaged ? null :
-            await ValidatePackageActivation(package, root, directory, service, oldEngine, nextEngine);
+        using var journalLease = installerManaged && carried is null ? null :
+            await ValidatePackageActivation(package, root, directory, service, oldEngine, nextEngine, carried is not null);
+        byte[] nextMarker = files.Single(file => file.Path == Marker(root)).Next;
+        if (carried is not null)
+            WriteMsiRightsBinding(root, directory, operation, package, carried, nextEngine, nextMarker);
         foreach (var file in files)
             Write(Path.Combine(directory, Path.GetFileNameWithoutExtension(file.Path) + ".previous.json"), file.Previous);
 
@@ -132,7 +142,8 @@ public static partial class EngineProvisionApi
             if (Owner(root) != nextOwner)
                 throw new Refusal("package_refresh_not_verified");
             Audit(root, operation, "package-refreshed", actor, reason);
-            Write(Path.Combine(directory, "resolved.json"), JsonSerializer.SerializeToUtf8Bytes(new { phase = "package-refreshed" }));
+            if (carried is null)
+                Write(Path.Combine(directory, "resolved.json"), JsonSerializer.SerializeToUtf8Bytes(new { phase = "package-refreshed" }));
             return true;
         }
         catch (Exception failure) when (Known(failure))
@@ -155,11 +166,13 @@ public static partial class EngineProvisionApi
 
     [SupportedOSPlatform("windows")]
     private static async Task<PackageJournalLease> ValidatePackageActivation(Payload package, string root, string directory,
-        ServiceController service, byte[] oldEngine, byte[] nextEngine)
+        ServiceController service, byte[] oldEngine, byte[] nextEngine, bool checkPolicyJournal = false)
     {
         string candidate = Path.Combine(directory, "engine.candidate.json");
         Write(candidate, nextEngine);
         await CheckTransitionCandidate(package, candidate, root, null);
+        if (checkPolicyJournal)
+            await CheckEngineConfiguration(package, candidate, "--check-package-rebind");
         service.Refresh();
         if (service.Status != ServiceControllerStatus.Stopped)
             throw new Refusal("package_refresh_preconditions_changed");
@@ -177,6 +190,13 @@ public static partial class EngineProvisionApi
         string pending = Path.Combine(directory, "pending.json");
         if (!File.Exists(pending)) return;
         RequireStoppedPackageServices();
+        if (File.Exists(Path.Combine(directory, MsiRightsBindingFile)) &&
+            File.Exists(Path.Combine(directory, "resolved.json")))
+        {
+            using var completion = JsonDocument.Parse(Read(Path.Combine(directory, "resolved.json"), 8192, true));
+            if (completion.RootElement.GetProperty("phase").GetString() == "package-refreshed")
+                throw new Refusal("msi_pending_rights_already_committed");
+        }
 
         var allowed = new Dictionary<string, string>(StringComparer.Ordinal)
         {

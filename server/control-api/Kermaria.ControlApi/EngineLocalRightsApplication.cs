@@ -71,15 +71,23 @@ public static partial class EngineProvisionApi
         var source = ReadInstalledLocalRightsSource(root, pending.OrganizationId, pending.AuthorityId, pending.TrustSha256, owner)
             ?? throw new Refusal("confirmed_rights_application_scope_changed");
         var work = DecideRightsApplication(pending, head, now);
+        MsiRightsBinding? binding = null;
         if (pending.Scope != AdmissionScope(owner.OperationId, owner.EngineConfigSha256, pending.OrganizationId))
         {
-            var receipt = ReadInstalledLocalTransition(root, pending, owner, source);
-            if (work != RightsApplicationWork.Apply || receipt is null || source.Floor.PublicationSha256 != head.PublicationSha256)
-                throw new Refusal("confirmed_rights_application_scope_changed");
-            if (await ObserveLocalRightsTransition(root, pending, owner, source, receipt, stop) &&
-                await ObserveCompletedDirectoryRefreshBridges(root, pending, stop))
-                CompleteLocalRightsApplication(root, store, pending);
-            return true;
+            binding = ReadMsiRightsBinding(root, pending, owner, Read(EngineConfig(root), 65536, true),
+                Read(Marker(root), 8192, true), VerifyPayload().ManifestHash);
+            if (binding is null)
+            {
+                var receipt = ReadInstalledLocalTransition(root, pending, owner, source);
+                if (work != RightsApplicationWork.Apply || receipt is null || source.Floor.PublicationSha256 != head.PublicationSha256)
+                    throw new Refusal("confirmed_rights_application_scope_changed");
+                if (await ObserveLocalRightsTransition(root, pending, owner, source, receipt, stop) &&
+                    await ObserveCompletedDirectoryRefreshBridges(root, pending, stop))
+                    CompleteLocalRightsApplication(root, store, pending);
+                return true;
+            }
+            if (work != RightsApplicationWork.Apply || binding.TargetPublicationSha256 != head.PublicationSha256)
+                throw new Refusal("msi_pending_rights_publication_changed");
         }
 
         EnsureNoPendingPolicyTransition(root, allowIndexedPolicyChange: true);
@@ -110,7 +118,8 @@ public static partial class EngineProvisionApi
                     pending.TrustSha256, source.ProfileSha256, source.CheckpointPath, source.CheckpointBytes, Dir(root),
                     pending.Actor, RunPolicyAuthority, stop, pending.RenewalTarget, pending.Renewal?.RecoverAfterExpiry == true);
                 var request = new TransitionRequest(pending.OrganizationId, pending.AuthorityId, pending.Reason,
-                    ExpectedPolicySha256: pending.PolicySha256, StartWhenStopped: pending.StartWhenStopped);
+                    ExpectedPolicySha256: pending.PolicySha256,
+                    StartWhenStopped: pending.StartWhenStopped || binding?.RestartPriorRunningEngine == true);
                 var transition = await PrepareTransitionPlan(request, store, root, pending.Actor, pending.Scope, stop);
                 if (transition.Revision != pending.Revision || !Equal(Hash(transition.OldEngine), owner.EngineConfigSha256))
                     throw new Refusal("confirmed_rights_application_scope_changed");
@@ -172,7 +181,6 @@ public static partial class EngineProvisionApi
             intent.GetProperty("policyRevision").GetUInt64() == application.Revision &&
             intent.GetProperty("policySha256").GetString() == application.PolicySha256 &&
             intent.GetProperty("replayJournalsMustNotBeRestored").GetBoolean() &&
-            intent.GetProperty("startWhenStopped").GetBoolean() == application.StartWhenStopped &&
             Equal(intent.GetProperty("oldMarkerSha256").GetString() ?? "", Hash(previousMarker)) &&
             Equal(intent.GetProperty("oldEngineSha256").GetString() ?? "", Hash(previousEngine)) &&
             Equal(intent.GetProperty("oldHostSha256").GetString() ?? "", Hash(previousHost)) &&
@@ -180,9 +188,17 @@ public static partial class EngineProvisionApi
             Equal(previous.HostConfigSha256, Hash(previousHost)) &&
             Equal(intent.GetProperty("newMarkerSha256").GetString() ?? "", Hash(Read(Marker(root), 8192, true))) &&
             Equal(intent.GetProperty("newEngineSha256").GetString() ?? "", owner.EngineConfigSha256) &&
-            Equal(intent.GetProperty("newHostSha256").GetString() ?? "", owner.HostConfigSha256) &&
-            AdmissionScope(previous.OperationId, previous.EngineConfigSha256, application.OrganizationId) == application.Scope;
-        return matches ? new(directory, intent.GetProperty("wasRunning").GetBoolean() || application.StartWhenStopped) : null;
+            Equal(intent.GetProperty("newHostSha256").GetString() ?? "", owner.HostConfigSha256);
+        if (!matches) return null;
+        bool startWhenStopped = application.StartWhenStopped;
+        if (AdmissionScope(previous.OperationId, previous.EngineConfigSha256, application.OrganizationId) != application.Scope)
+        {
+            var origin = ReadMsiRightsBinding(root, application, previous, previousEngine, previousMarker, VerifyPayload().ManifestHash);
+            if (origin is null || origin.TargetPublicationSha256 != source.Floor.PublicationSha256) return null;
+            startWhenStopped |= origin.RestartPriorRunningEngine;
+        }
+        return intent.GetProperty("startWhenStopped").GetBoolean() == startWhenStopped ?
+            new(directory, intent.GetProperty("wasRunning").GetBoolean() || startWhenStopped) : null;
     }
 
     private static async Task<bool> ObserveLocalRightsTransition(string root, ConfirmedRightsApplication pending,

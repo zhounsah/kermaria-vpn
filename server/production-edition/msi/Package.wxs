@@ -36,7 +36,7 @@
                   ExeCommand="stop-services &quot;[SERVERFOLDER].&quot; [ProductCode]"
                   Execute="deferred" Impersonate="no" Return="check" />
     <CustomAction Id="ClearServerServiceJournal" BinaryRef="ServerMsiMaintenance"
-                  ExeCommand="clear-service-journal &quot;[SERVERFOLDER].&quot; [ProductCode]"
+                  ExeCommand="commit-engine-binding &quot;[SERVERFOLDER].&quot; [ProductCode] $(var.ManagementSha256)"
                   Execute="commit" Impersonate="no" Return="ignore" />
     <CustomAction Id="VerifyInstalledServerFiles" BinaryRef="ServerMsiMaintenance"
                   ExeCommand="verify &quot;[SERVERFOLDER].&quot; $(var.ManifestSha256) $(var.ManifestSignatureSha256)"

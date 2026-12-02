@@ -18,14 +18,18 @@ if (args is [("--review-local-authority-migration" or "--migrate-local-authority
     await EngineProvisionApi.MigrateLocalAuthority(expectedPredecessor, apply: migration == "--migrate-local-authority");
     return;
 }
-if (args is [("--refresh-msi-engine-package" or "--restore-msi-engine-package") and var operation, var transaction])
+if (args is ["--refresh-msi-engine-package", var refreshTransaction, ("running" or "stopped") and var engineState])
+{
+    if (!Guid.TryParseExact(refreshTransaction, "N", out var id) || id == Guid.Empty)
+        throw new ArgumentException("An MSI transaction identity is required.");
+    Environment.ExitCode = await EngineProvisionApi.RunMsiPackageMaintenance(args[0], id, engineState == "running");
+    return;
+}
+if (args is [("--commit-msi-engine-package" or "--restore-msi-engine-package") and var maintenance, var transaction])
 {
     if (!Guid.TryParseExact(transaction, "N", out var id) || id == Guid.Empty)
         throw new ArgumentException("An MSI transaction identity is required.");
-    if (operation == "--refresh-msi-engine-package")
-        await EngineProvisionApi.RefreshPackageOffline("Server MSI upgrade", id);
-    else
-        EngineProvisionApi.RestoreMsiPackageOffline(id);
+    Environment.ExitCode = await EngineProvisionApi.RunMsiPackageMaintenance(maintenance, id, restartPriorRunningEngine: false);
     return;
 }
 if (args is ["--adopt-local-ipsec", "--data-dir", var localIpsecData])

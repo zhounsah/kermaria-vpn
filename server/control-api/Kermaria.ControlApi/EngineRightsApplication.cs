@@ -41,10 +41,12 @@ public static partial class EngineProvisionApi
         catch (FileNotFoundException) { return null; }
         catch (DirectoryNotFoundException) { return null; }
         VerifyAutomaticRenewalMachineStorage(root, path);
-        var application = JsonSerializer.Deserialize<ConfirmedRightsApplication>(Read(path, 262144, true), CommercialCheckpointClient.Json);
-        if (application is not { Valid: true }) throw new Refusal("confirmed_rights_application_invalid");
-        return application;
+        return ReadRightsApplicationBytes(Read(path, 262144, true));
     }
+
+    private static ConfirmedRightsApplication ReadRightsApplicationBytes(byte[] bytes) =>
+        JsonSerializer.Deserialize<ConfirmedRightsApplication>(bytes, CommercialCheckpointClient.Json)
+            is { Valid: true } application ? application : throw new Refusal("confirmed_rights_application_invalid");
 
     internal static bool IsDirectoryGroupRefreshPending(string root, string organization, string hub) =>
         LoadRightsApplication(root) is { Pending: true, DirectoryRefresh: { } refresh } pending &&
@@ -151,6 +153,7 @@ public static partial class EngineProvisionApi
         try
         {
             if (LoadRightsApplication(root) is not { Pending: true } pending) return false;
+            if (MsiServerMaintenancePending()) return true;
             if (administrator != pending.Actor || !HasStandaloneRenewalAuthority(root, store))
                 throw new Refusal("confirmed_rights_application_scope_changed");
             if (pending.Renewal is { } renewal && LoadAutomaticRenewalSettings(root) != renewal)
