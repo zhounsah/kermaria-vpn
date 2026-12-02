@@ -15,7 +15,7 @@ public static partial class EngineProvisionApi
     sealed record DirectoryTransition(string TokenCandidate,string TokenSha256,byte[] PipeConfig,ulong ConfigurationRevision);
     sealed record PipeRepin(byte[] Previous,byte[] Next);
     sealed record Transition(string Actor,string Session,DateTimeOffset Expires,string Root,string Directory,string Digest,
-        byte[] OldEngine,byte[] OldHost,byte[] OldMarker,byte[] NewEngine,byte[] NewHost,byte[] NewMarker,ulong Revision,string PolicySha256,string OrganizationId,string AuthorityId,string Reason,DirectoryTransition? DirectoryAuth,Guid? PreparedRebindId,bool StartWhenStopped,Payload Package,PipeRepin? BrokerPipe, bool LocalAuthorityMigration = false, bool OrdinaryLocalRights = false);
+        byte[] OldEngine,byte[] OldHost,byte[] OldMarker,byte[] NewEngine,byte[] NewHost,byte[] NewMarker,ulong Revision,string PolicySha256,string OrganizationId,string AuthorityId,string Reason,DirectoryTransition? DirectoryAuth,Guid? PreparedRebindId,bool StartWhenStopped,Payload Package,PipeRepin? BrokerPipe, bool LocalAuthorityMigration = false, bool OrdinaryLocalRights = false, bool LiveLocalPreflight = false);
     static readonly ConcurrentDictionary<string,Transition> Transitions=new();
     const int CommercialPolicyDocumentLimit = 1_048_576;
     static string SessionBinding(HttpContext context,string who){string value=context.Request.Cookies["kermaria_admin"]??context.Request.Headers.Authorization.ToString();if(string.IsNullOrWhiteSpace(who)||string.IsNullOrWhiteSpace(value))throw new InvalidDataException();return Hash(Encoding.UTF8.GetBytes(who+"\0"+value));}
@@ -211,6 +211,21 @@ public static partial class EngineProvisionApi
         Write(checkPath,JsonSerializer.SerializeToUtf8Bytes(check));
         try{await Check(payload,checkPath);}
         finally{File.Delete(checkPath);}
+    }
+
+    // The existing Rust command retains policy/signature/time checks but omits
+    // two journals held exclusively by a live engine. It refuses indexed and
+    // independent-custodian configurations; do not broaden that contract.
+    internal static bool SupportsLiveLocalTransitionPreflight(byte[] candidate)
+    {
+        using var document = JsonDocument.Parse(candidate);
+        ConfigurationStore.Unique(document.RootElement);
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("mode", out var mode) || mode.ValueKind != JsonValueKind.String || mode.GetString() != "COMMERCIAL" ||
+            !root.TryGetProperty("production_authority", out var authority) || authority.ValueKind != JsonValueKind.Object)
+            return false;
+        return (!authority.TryGetProperty("publication_directory", out var publication) || publication.ValueKind == JsonValueKind.Null) &&
+            (!root.TryGetProperty("startup_checkpoint_custodian", out var custodian) || custodian.ValueKind == JsonValueKind.Null);
     }
     static void RemoveExactIfPresent(string path,string expected)
     {
@@ -457,6 +472,7 @@ public static partial class EngineProvisionApi
             brokerPipe=PrepareBrokerPipeRepin(root,oldEngine,oldHost,owner,payload);
         }
         string candidate=Path.Combine(directory,"engine.candidate.json");Write(candidate,next);
+        bool liveLocalPreflight = false;
         if (ordinaryLocalRights)
         {
             if (!OperatingSystem.IsWindows()) throw new Refusal("windows_required");
@@ -465,6 +481,18 @@ public static partial class EngineProvisionApi
                 await CheckEngineConfiguration(payload, candidate, "--check-local-rights-preflight");
             else
                 await CheckTransitionCandidate(payload,candidate,root,directoryAuth);
+        }
+        else if (!localAuthorityMigration && directoryAuth is null && input.PreparedRebindId is null && SupportsLiveLocalTransitionPreflight(next))
+        {
+            if (!OperatingSystem.IsWindows()) throw new Refusal("windows_required");
+            using var service = new ServiceController(ServiceName); service.Refresh();
+            if (service.Status == ServiceControllerStatus.Running)
+            {
+                _ = EngineSource(candidate, root);
+                await CheckEngineConfiguration(payload, candidate, "--check-local-rights-preflight");
+                liveLocalPreflight = true;
+            }
+            else await CheckTransitionCandidate(payload,candidate,root,directoryAuth);
         }
         else await CheckTransitionCandidate(payload,candidate,root,directoryAuth);
         CheckPolicyLifetime(next);
@@ -476,7 +504,7 @@ public static partial class EngineProvisionApi
         });
         string digest=Hash(Encoding.UTF8.GetBytes("KERMARIA-ENGINE-POLICY-TRANSITION-V3\0"+session+"\0"+Hash(oldEngine)+Hash(oldHost)+Hash(oldMarker)+Hash(next)+Hash(nextHost)+Hash(nextMarker)+policySha256+(input.StartWhenStopped?"1":"0")+input.Reason));
         Write(Path.Combine(directory,"review.json"),JsonSerializer.SerializeToUtf8Bytes(new{actor=who,reason=input.Reason,at=DateTimeOffset.UtcNow,revision,policySha256,oldConfigSha256=Hash(oldEngine),newConfigSha256=Hash(next),confirmationSha256=digest,serviceInterruptionRequired=true}));
-        return new(who,session,DateTimeOffset.UtcNow.AddMinutes(2),root,directory,digest,oldEngine,oldHost,oldMarker,next,nextHost,nextMarker,revision,policySha256,input.OrganizationId,input.AuthorityId,input.Reason,directoryAuth,input.PreparedRebindId,input.StartWhenStopped,payload,brokerPipe,localAuthorityMigration,ordinaryLocalRights);
+        return new(who,session,DateTimeOffset.UtcNow.AddMinutes(2),root,directory,digest,oldEngine,oldHost,oldMarker,next,nextHost,nextMarker,revision,policySha256,input.OrganizationId,input.AuthorityId,input.Reason,directoryAuth,input.PreparedRebindId,input.StartWhenStopped,payload,brokerPipe,localAuthorityMigration,ordinaryLocalRights,liveLocalPreflight);
     }
 
     private static async Task<IResult> ApplyTransitionPlan(Transition plan, string id, CancellationToken stop, bool confirmedLocalRights = false)
@@ -517,7 +545,7 @@ public static partial class EngineProvisionApi
                 await CheckEngineConfiguration(plan.Package, EngineConfig(root), "--check-authority-migration-source");
             using (var preflightService = new ServiceController(ServiceName))
             {
-                if (plan.OrdinaryLocalRights && preflightService.Status == ServiceControllerStatus.Running)
+                if ((plan.OrdinaryLocalRights || plan.LiveLocalPreflight) && preflightService.Status == ServiceControllerStatus.Running)
                     await CheckEngineConfiguration(plan.Package, candidate, "--check-local-rights-preflight");
                 else
                     await CheckTransitionCandidate(plan.Package,candidate,root,plan.DirectoryAuth);
@@ -530,7 +558,7 @@ public static partial class EngineProvisionApi
             Write(Path.Combine(plan.Directory,"pending.json"),JsonSerializer.SerializeToUtf8Bytes(new{schema="kermaria-policy-transition-intent-v1",reviewId=id,actor=who,wasRunning,startWhenStopped=plan.StartWhenStopped,at=DateTimeOffset.UtcNow,oldEngineSha256=Hash(plan.OldEngine),newEngineSha256=Hash(plan.NewEngine),oldHostSha256=Hash(plan.OldHost),newHostSha256=Hash(plan.NewHost),oldMarkerSha256=Hash(plan.OldMarker),newMarkerSha256=Hash(plan.NewMarker),oldPipeSha256=plan.BrokerPipe is null?null:Hash(plan.BrokerPipe.Previous),newPipeSha256=plan.BrokerPipe is null?null:Hash(plan.BrokerPipe.Next),confirmedLocalRights,policyRevision=plan.Revision,policySha256=plan.PolicySha256,replayJournalsMustNotBeRestored=true}));
             intentWritten=true;
             if(wasRunning){service.Stop();stopRequested=true;await Wait(service,ServiceControllerStatus.Stopped);}
-            if (plan.OrdinaryLocalRights)
+            if (plan.OrdinaryLocalRights || plan.LiveLocalPreflight)
             {
                 using var oldConfig = JsonDocument.Parse(plan.OldEngine);
                 using var nextConfig = JsonDocument.Parse(plan.NewEngine);

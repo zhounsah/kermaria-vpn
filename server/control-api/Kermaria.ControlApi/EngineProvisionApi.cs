@@ -329,16 +329,52 @@ public static partial class EngineProvisionApi
     private static Task Check(Payload payload,string config, bool allowExpiredListeners = false) =>
         CheckEngineConfiguration(payload, config, allowExpiredListeners ? "--check-listener-config" : "--check-config");
 
+    // Only stable, explicitly recognized classes leave this boundary. Paths,
+    // tokens and arbitrary child output are never returned or logged.
+    internal static string ClassifyEngineCheckDiagnostic(ReadOnlySpan<byte> output, bool truncated)
+    {
+        if (truncated || output.IsEmpty) return "engine_config_rejected";
+        while (!output.IsEmpty && (output[^1] == (byte)'\r' || output[^1] == (byte)'\n')) output = output[..^1];
+        ReadOnlySpan<byte> prefix = "Kermaria VPN startup refused: "u8;
+        if (!output.StartsWith(prefix)) return "engine_config_rejected";
+        var message = output[prefix.Length..];
+        if (message.Contains((byte)'\r') || message.Contains((byte)'\n')) return "engine_config_rejected";
+        if (message.EndsWith(" (os error 32)"u8) || message.EndsWith(" (os error 33)"u8)) return "engine_check_sharing_violation";
+        if (message.EndsWith(" (os error 5)"u8)) return "engine_check_access_denied";
+        if (message.SequenceEqual("expired or future document; ordinary renewal requires a current base"u8)) return "engine_check_policy_time_invalid";
+        if (message.SequenceEqual("checkpoint, revision or chain replay/equivocation"u8)) return "engine_check_policy_chain_invalid";
+        if (message.SequenceEqual("production signature invalid"u8)) return "engine_check_policy_signature_invalid";
+        return "engine_config_rejected";
+    }
+
+    internal static async Task<string> CaptureEngineCheckDiagnostic(Stream stream)
+    {
+        byte[] chunk = new byte[4096], captured = new byte[8192];
+        int count = 0; bool truncated = false;
+        try
+        {
+            int read;
+            while ((read = await stream.ReadAsync(chunk)) != 0)
+            {
+                int copy = Math.Min(read, captured.Length - count);
+                chunk.AsSpan(0, copy).CopyTo(captured.AsSpan(count)); count += copy;
+                if (copy != read) truncated = true;
+            }
+            return ClassifyEngineCheckDiagnostic(captured.AsSpan(0, count), truncated);
+        }
+        finally { CryptographicOperations.ZeroMemory(chunk); CryptographicOperations.ZeroMemory(captured); }
+    }
+
     private static async Task CheckEngineConfiguration(Payload payload, string config, string command)
     {
         var p=new ProcessStartInfo(payload.Engine){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=Path.GetDirectoryName(config)!};
         foreach(string key in p.Environment.Keys.Where(k=>k.StartsWith("KVPN_",StringComparison.OrdinalIgnoreCase)).ToArray())p.Environment.Remove(key);
         p.ArgumentList.Add(command);p.ArgumentList.Add(config);using var child=Process.Start(p)??throw new Refusal("engine_check_unavailable");
         static async Task Drain(Stream stream){byte[] buffer=new byte[4096];while(await stream.ReadAsync(buffer)!=0){}}
-        var stdout=Drain(child.StandardOutput.BaseStream);var stderr=Drain(child.StandardError.BaseStream);
+        var stdout=Drain(child.StandardOutput.BaseStream);var stderr=CaptureEngineCheckDiagnostic(child.StandardError.BaseStream);
         try{await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));await Task.WhenAll(stdout,stderr).WaitAsync(TimeSpan.FromSeconds(2));}
         catch{try{child.Kill(true);}catch{}throw new Refusal("engine_check_timeout");}
-        if(child.ExitCode!=0)throw new Refusal("engine_config_rejected");
+        if(child.ExitCode!=0)throw new Refusal(await stderr);
     }
     private static async Task Wait(ServiceController service,ServiceControllerStatus status)
     {

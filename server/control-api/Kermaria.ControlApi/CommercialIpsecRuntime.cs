@@ -99,12 +99,23 @@ internal static class CommercialIpsecRuntime
                 Audit(root, operationId, "refused", actor(), reason, request, tunnelId, action, error.Code);
                 return Results.Conflict(new { error = error.Code });
             }
+            catch (CommercialPolicyAuthoringApi.LocalIpsecPolicyExpiredException)
+            {
+                const string code = "site_ipsec_policy_expired";
+                return ExpiredPolicyRefusal(() => Audit(root, operationId, "refused", actor(), reason, request, tunnelId, action, code));
+            }
             catch (Exception error) when (Known(error, context.RequestAborted))
             {
                 // The request audit remains durable if SSH went away before a receipt.
                 return Results.Json(new { error = "appliance_command_unconfirmed" }, statusCode: 503);
             }
         });
+    }
+
+    internal static IResult ExpiredPolicyRefusal(Action audit)
+    {
+        audit();
+        return Results.Conflict(new { error = "site_ipsec_policy_expired" });
     }
 
     private static Connection? Find(string root, string organization)

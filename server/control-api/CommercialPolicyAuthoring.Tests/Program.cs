@@ -1,6 +1,12 @@
 using System.Text;
 using System.Text.Json;
 
+if (args.Contains("--engine-preflight-diagnostics", StringComparer.Ordinal))
+{
+    EnginePreflightDiagnosticsTests.Run();
+    return;
+}
+
 if (args.Contains("--confirmed-rights-receipt", StringComparer.Ordinal))
 {
     ConfirmedRightsReceiptTests.Run();

@@ -756,11 +756,29 @@ public static partial class CommercialPolicyAuthoringApi
         string tunnelId,string configurationSha256,Func<byte[],CancellationToken,Task<byte[]>> runner,CancellationToken stop)
     {
         var state=await InspectAuthority(root,authorityId,runner,stop);
-        _=ResolveEnginePolicySnapshot(state,organizationId,authorityId);
+        RequireLocalIpsecAuthority(state, organizationId, authorityId);
         var publication=JsonSerializer.SerializeToElement(state.LatestPublication);
         if(!publication.GetProperty("policyAvailable").GetBoolean())return false;
         var policy=publication.GetProperty("policy").Deserialize<Policy>()??throw new InvalidDataException("Signed policy is unavailable");
         return policy.IpsecTunnels?.Any(grant=>grant.TunnelId==tunnelId&&grant.ConfigurationSha256==configurationSha256)==true;
+    }
+
+    internal sealed class LocalIpsecPolicyExpiredException() : IOException("site_ipsec_policy_expired");
+
+    private static void RequireLocalIpsecAuthority(AuthorityState state, string organizationId, string authorityId)
+    {
+        if (state.IndependentTrust is not null)
+        {
+            var trust = JsonSerializer.SerializeToElement(state.IndependentTrust);
+            if (trust.ValueKind == JsonValueKind.Object && trust.TryGetProperty("expired", out var expired) && expired.ValueKind == JsonValueKind.True)
+            {
+                // This only identifies a verified expired state for refusal.
+                // The returned material is never used to authorize the tunnel.
+                _ = ResolveEnginePolicySnapshot(state, organizationId, authorityId, allowExpired: true);
+                throw new LocalIpsecPolicyExpiredException();
+            }
+        }
+        _ = ResolveEnginePolicySnapshot(state, organizationId, authorityId);
     }
     static Dictionary<string,string> ResolveEnginePolicySnapshot(AuthorityState state,string organizationId,string authorityId,
         bool allowExpired = false)
