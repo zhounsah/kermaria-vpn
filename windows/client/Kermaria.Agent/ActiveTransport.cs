@@ -162,19 +162,26 @@ internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocation
                     if (!AcceptServerCertificate(certificate, root, errors, serverCertificateSha256, additionalServerCertificateSha256)) return false;
                     server?.Dispose(); server = new X509Certificate2(certificate!); return true;
                 } };
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
-            deadline.CancelAfter(TimeSpan.FromSeconds(5));
-            try { await tls.AuthenticateAsClientAsync(options, deadline.Token).ConfigureAwait(false); }
-            catch (Exception e) when (!stop.IsCancellationRequested) { throw new AuthenticationException("Négociation TLS/TCP refusée ou indéterminée", e); }
+            using (var handshakeDeadline = CancellationTokenSource.CreateLinkedTokenSource(stop))
+            {
+                handshakeDeadline.CancelAfter(TimeSpan.FromSeconds(5));
+                try { await tls.AuthenticateAsClientAsync(options, handshakeDeadline.Token).ConfigureAwait(false); }
+                catch (Exception e) when (!stop.IsCancellationRequested) { throw new AuthenticationException("Négociation TLS/TCP refusée ou indéterminée", e); }
+            }
             if (tls.SslProtocol != SslProtocols.Tls13 || tls.NegotiatedApplicationProtocol != alpn || server is null)
                 throw new AuthenticationException("TLS ou ALPN invalide");
             if (fresh is not null) await fresh.CheckAsync(client, server, root, stop).ConfigureAwait(false);
+            // Admission has its own deadline after TLS and revocation have completed.
+            using var admissionDeadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            admissionDeadline.CancelAfter(TimeSpan.FromSeconds(5));
             QuicAdmissionV3Lab admission;
             try { admission = commercialCertificate
-                    ? await CertificateAdmissionV5.AdmitAsync(tls, org, hub, layer, client!.RawData, deadline.Token).ConfigureAwait(false)
+                    ? await CertificateAdmissionV5.AdmitAsync(tls, org, hub, layer, client!.RawData, admissionDeadline.Token).ConfigureAwait(false)
                     : directoryCredential is null
-                    ? await QuicAdmissionV3Lab.AdmitAsync(tls, org, hub, client!.RawData, deadline.Token).ConfigureAwait(false)
-                    : await DirectoryAdmissionV4.AdmitAsync(tls, org, hub, layer, directoryCredential, deadline.Token).ConfigureAwait(false); }
+                    ? await QuicAdmissionV3Lab.AdmitAsync(tls, org, hub, client!.RawData, admissionDeadline.Token).ConfigureAwait(false)
+                    : await DirectoryAdmissionV4.AdmitAsync(tls, org, hub, layer, directoryCredential, admissionDeadline.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException e) when (!stop.IsCancellationRequested && admissionDeadline.IsCancellationRequested)
+            { throw new AuthenticationException("Délai de réponse à l’admission dépassé", e); }
             catch (Exception e) when (!stop.IsCancellationRequested) { throw new AuthenticationException("Admission refusée ou indéterminée", e); }
             return new(socket, tls, server, root, client, admission, fresh);
         }
