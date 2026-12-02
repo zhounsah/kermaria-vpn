@@ -96,7 +96,7 @@ public static class CommercialSiteToSiteApi
                 }
                 if (!body.TryGetProperty("organizationId", out var orgField) || orgField.ValueKind != JsonValueKind.String || !Exists(orgField.GetString())) return Results.NotFound();
                 string org = orgField.GetString()!;
-                if (!body.TryGetProperty("revision", out var rev) || !rev.TryGetUInt64(out ulong revision) || !body.TryGetProperty("label", out var labelField) || labelField.ValueKind != JsonValueKind.String ||
+                if (!body.TryGetProperty("revision", out var rev) || rev.ValueKind != JsonValueKind.Number || !rev.TryGetUInt64(out ulong revision) || !body.TryGetProperty("label", out var labelField) || labelField.ValueKind != JsonValueKind.String ||
                    !body.TryGetProperty("configuration", out var config) || config.ValueKind != JsonValueKind.Object) return Results.BadRequest();
                 string label = labelField.GetString() ?? ""; if (string.IsNullOrWhiteSpace(label) || label.Length > 256 || label.Any(char.IsControl)) return Results.BadRequest();
                 string? secret = null; if (body.TryGetProperty("preSharedKey", out var key)) { if (key.ValueKind != JsonValueKind.String) return Results.BadRequest(); secret = key.GetString(); if (string.IsNullOrEmpty(secret) || secret.Length > 4096) return Results.BadRequest(); }

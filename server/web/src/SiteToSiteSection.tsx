@@ -50,7 +50,7 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
   const { t } = useLanguage();
   const [organization, setOrganization] = useState(() => organizations.length === 1 ? organizations[0].id : "");
   const [refresh, setRefresh] = useState(0);
-  const [read, setRead] = useState<{ organization: string; refresh: number; snapshot: TunnelSnapshot | null }>();
+  const [read, setRead] = useState<{ organization: string; token: string; refresh: number; snapshot: TunnelSnapshot | null }>();
   const [edit, setEdit] = useState<{ data?: TunnelDraft; revision: number }>();
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -59,7 +59,7 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
   const runtimeRequest = useRef<AbortController | null>(null);
   const runtimeCommandPending = useRef(false);
   const activeOrganization = organizations.some(org => org.id === organization) ? organization : "";
-  const current = read?.organization === activeOrganization && read.refresh === refresh ? read.snapshot : undefined;
+  const current = read?.organization === activeOrganization && read.token === token && read.refresh === refresh ? read.snapshot : undefined;
   const runtime = runtimeRead?.organization === activeOrganization && runtimeRead.token === token ? runtimeRead.snapshot : undefined;
   const runtimeTunnels = runtime?.available ? runtime.tunnels : [];
   const options = networks.filter(network => network.organizationId === activeOrganization && /^\d+(\.\d+){3}\/[1-9]\d?$/.test(network.prefix));
@@ -68,9 +68,9 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
     if (!activeOrganization) return;
     const controller = new AbortController();
     void readTunnelDrafts(token, activeOrganization, controller.signal).then(snapshot => {
-      if (!controller.signal.aborted) setRead({ organization: activeOrganization, refresh, snapshot });
+      if (!controller.signal.aborted) setRead({ organization: activeOrganization, token, refresh, snapshot });
     }).catch(() => {
-      if (!controller.signal.aborted) setRead({ organization: activeOrganization, refresh, snapshot: null });
+      if (!controller.signal.aborted) setRead({ organization: activeOrganization, token, refresh, snapshot: null });
     });
     return () => controller.abort();
   }, [activeOrganization, refresh, token]);
@@ -108,17 +108,18 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
   }
 
   async function save(label: string, configuration: TunnelConfiguration, secret?: string) {
-    if (!edit || !current || !activeOrganization || busy || disabled) return;
+    if (!edit || !current || !activeOrganization || busy || disabled) return false;
     const reason = edit.data
       ? t("Modification d’un brouillon de tunnel IPsec", "Edited an IPsec tunnel draft")
       : t("Création d’un brouillon de tunnel IPsec", "Created an IPsec tunnel draft");
     setBusy(true); setNotice("");
     try {
       const snapshot = await saveTunnelDraft(token, activeOrganization, edit.revision, label, configuration, reason, edit.data?.configurationSha256 ?? null, secret);
-      setRead({ organization: activeOrganization, refresh, snapshot });
+      setRead({ organization: activeOrganization, token, refresh, snapshot });
       setEdit(undefined); onEditingChange(false);
       setNotice(t("Brouillon enregistré. L’autorisation se prépare dans les politiques signées.", "Draft saved. Prepare its authorization under Signed policies."));
-    } catch (error) { setNotice(fail(error)); }
+      return true;
+    } catch (error) { setNotice(fail(error)); return false; }
     finally { setBusy(false); }
   }
 
@@ -129,7 +130,7 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
     setBusy(true); setNotice("");
     try {
       const snapshot = await deleteTunnelDraft(token, activeOrganization, current.revision, draft.configuration.tunnel_id, reason.trim());
-      setRead({ organization: activeOrganization, refresh, snapshot });
+      setRead({ organization: activeOrganization, token, refresh, snapshot });
       setNotice(t("Brouillon supprimé.", "Draft deleted."));
     } catch (error) { setNotice(fail(error)); }
     finally { setBusy(false); }
@@ -243,7 +244,7 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
 
 function TunnelEditor({ draft, networks, disabled, onSave, onCancel }: {
   draft?: TunnelDraft; networks: LocalNetwork[]; disabled: boolean;
-  onSave: (label: string, config: TunnelConfiguration, secret?: string) => Promise<void>; onCancel: () => void;
+  onSave: (label: string, config: TunnelConfiguration, secret?: string) => Promise<boolean>; onCancel: () => void;
 }) {
   const { t } = useLanguage();
   const [fields, setFields] = useState(() => formFields(draft));
@@ -287,8 +288,7 @@ function TunnelEditor({ draft, networks, disabled, onSave, onCancel }: {
       mtu: fields.mtu ? Number(fields.mtu) : null, mss: fields.mssMode === "off" ? 0 : fields.mssMode === "manual" ? Number(fields.mss) : null,
     };
     const suppliedSecret = fields.auth === "pre_shared_key" && secret ? secret : undefined;
-    setSecret("");
-    await onSave(fields.label.trim(), configuration, suppliedSecret);
+    if (await onSave(fields.label.trim(), configuration, suppliedSecret)) setSecret("");
   }
 
   return <form className="s2s-editor" onSubmit={event => void submit(event)}>
