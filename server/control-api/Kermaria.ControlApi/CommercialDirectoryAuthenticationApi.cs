@@ -273,11 +273,20 @@ public static class CommercialDirectoryAuthenticationApi
         { return UnavailableAuthorization(); }
     }
 
-    internal static async Task<byte[]> VerifyAuthorizationRequestAsync(byte[] body, ConfigurationStore product, string root,
-        Func<HaRoleLease?>? authority, CancellationToken cancellation)
+    internal static Task<byte[]> VerifyAuthorizationRequestAsync(byte[] body, ConfigurationStore product, string root,
+        Func<HaRoleLease?>? authority, CancellationToken cancellation) =>
+        VerifyAuthorizationRequestCoreAsync(body, product, root, authority, cancellation,
+            (organization, subject, group, stop) => CommercialAdPolicyMembershipCore.ResolveAsync(organization, subject, group, product, root, stop));
+
+    // The injected directory resolver permits deterministic concurrency tests;
+    // the production entry point above always supplies the real implementation.
+    internal static async Task<byte[]> VerifyAuthorizationRequestCoreAsync(byte[] body, ConfigurationStore product, string root,
+        Func<HaRoleLease?>? authority, CancellationToken cancellation,
+        Func<string, string, string?, CancellationToken, Task<CommercialAdPolicyMembershipCore.Decision>> directoryResolve)
     {
         try
         {
+            cancellation.ThrowIfCancellationRequested();
             if (body.Length is < 1 or > 49152) return UnavailableAuthorization();
             using var doc = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = 8 });
             ConfigurationStore.Unique(doc.RootElement);
@@ -293,27 +302,43 @@ public static class CommercialDirectoryAuthenticationApi
                 request.Checks.Any(check => !config.Hubs.Any(hub => hub.OrganizationId == request.OrganizationId && hub.Id == check.HubId)))
                 return UnavailableAuthorization();
             var allowed = new bool[request.Checks.Length];
+            var localChecks = new List<ConfigurationStore.LocalAuthorizationCheck>();
+            var localIndices = new List<int>();
             for (int i = 0; i < request.Checks.Length; i++)
             {
                 var check = request.Checks[i];
                 if (LocalHubAccounts.ValidSubjectId(check.SubjectId))
                 {
                     if (check.RequiredGroupSid is not null) return UnavailableAuthorization();
-                    var lease = product.RequiresAuthority() ? authority?.Invoke() : null;
-                    allowed[i] = product.CheckLocalAuthorizations(request.OrganizationId,
-                        [new ConfigurationStore.LocalAuthorizationCheck(check.HubId, check.SubjectId, check.Layer, check.SessionEpoch ?? "")],
-                        lease, () => VerifyToken(root, request.Token))[0];
+                    localIndices.Add(i);
+                    localChecks.Add(new ConfigurationStore.LocalAuthorizationCheck(check.HubId, check.SubjectId, check.Layer, check.SessionEpoch ?? ""));
                 }
                 else
                 {
                     if (check.SessionEpoch is not null) return UnavailableAuthorization();
-                    var decision = await CommercialAdPolicyMembershipCore.ResolveAsync(request.OrganizationId,
-                        check.SubjectId, check.RequiredGroupSid, product, root, cancellation);
+                    var decision = await directoryResolve(request.OrganizationId,
+                        check.SubjectId, check.RequiredGroupSid, cancellation);
                     if (decision == CommercialAdPolicyMembershipCore.Decision.Unavailable) return UnavailableAuthorization();
                     allowed[i] = decision == CommercialAdPolicyMembershipCore.Decision.Allowed;
                 }
             }
-            if (!VerifyToken(root, request.Token)) return UnavailableAuthorization();
+            cancellation.ThrowIfCancellationRequested();
+            var latest = product.Read();
+            if (!latest.Organizations.Any(org => org.Id == request.OrganizationId) ||
+                request.Checks.Any(check => !latest.Hubs.Any(hub => hub.OrganizationId == request.OrganizationId && hub.Id == check.HubId)))
+                return UnavailableAuthorization();
+            // Directory queries can block while local Password/RADIUS rights or
+            // provider revisions change. Evaluate all local checks together,
+            // after external waits, under the same locks used by their writers.
+            if (localChecks.Count != 0)
+            {
+                var lease = product.RequiresAuthority() ? authority?.Invoke() : null;
+                bool[] localAllowed = product.CheckLocalAuthorizations(request.OrganizationId, [.. localChecks], lease,
+                    () => VerifyToken(root, request.Token));
+                for (int i = 0; i < localIndices.Count; i++) allowed[localIndices[i]] = localAllowed[i];
+            }
+            else if (!VerifyToken(root, request.Token)) return UnavailableAuthorization();
+            cancellation.ThrowIfCancellationRequested();
             return JsonSerializer.SerializeToUtf8Bytes(new { available = true, allowed });
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }

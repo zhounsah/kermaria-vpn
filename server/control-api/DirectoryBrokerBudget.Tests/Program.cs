@@ -127,6 +127,7 @@ Parallel.For(0, 100, i => { if (concurrentGlobal.TryReserve("account-" + i, now)
 if (accepted != 60) throw new Exception("global reservation is not atomic");
 BrokerWireCompatibility.Run();
 await BrokerScopeIntegration.RunAsync(fixtureParent);
+await BrokerMixedRevocationTests.Run(fixtureParent);
 Console.WriteLine("PASS directory broker account/global quotas and concurrent reservation");
 
 sealed class FixtureBudget
