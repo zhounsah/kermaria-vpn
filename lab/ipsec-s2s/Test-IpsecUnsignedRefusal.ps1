@@ -30,3 +30,4 @@ $result=Invoke-Command -VMId $vm.Id -Credential $guest -ArgumentList $admin,$dra
     } finally { try { Invoke-RestMethod -Uri "$origin/api/v1/admin/logout" -Method Post -Headers $headers -WebSession $labSession -TimeoutSec 10 | Out-Null } catch {} }
 }
 $result|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $root 'windows-unsigned-refusal.json') -Encoding UTF8
+if ($result.httpStatus -ne 409 -or $result.error -cne 'tunnel_not_authorized' -or $result.siteProcesses -ne 0) { throw 'EXPECTED_DENIAL_NOT_CONFIRMED' }
