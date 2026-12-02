@@ -1,6 +1,6 @@
 # Recette site-à-site — scénarios élémentaires
 
-Référence de comptage : **50 scénarios** ci-dessous, numérotés durablement. Un `PASS` exige la preuve complète du scénario sur le candidat identifié : native pour les scénarios d'exécution, statique pour la vérification d'artefact Q14. `PARTIAL` indique une preuve limitée ; un résultat du MSI historique 1.0.54 ne qualifie pas le 1.0.56. Au 2 décembre : **1 PASS / 50**, soit **2 %**, uniquement pour l'artefact statique Q14 ; **aucun scénario VPN d'exécution n'est encore PASS**. Les fixtures Rust/C# et les compilations sont des preuves de composants, pas des PASS natifs de cette matrice. N/R signifie non réalisé.
+Référence de comptage : **50 scénarios** ci-dessous, numérotés durablement. Un `PASS` exige la preuve complète du scénario sur le candidat identifié : native pour les scénarios d'exécution, statique pour la vérification d'artefact Q14. `PARTIAL` indique une preuve limitée ; un résultat du MSI historique 1.0.54 ne qualifie pas le 1.0.56. Au 2 décembre : **2 PASS / 50**, soit **4 %** : un scénario natif de maintenance (Q02) et un contrôle statique d'artefact (Q14). **Aucun scénario VPN avec SA ou trafic n'est encore PASS**. Les fixtures Rust/C# et les compilations sont des preuves de composants, pas des PASS natifs de cette matrice. N/R signifie non réalisé.
 
 Les observations du banc 1.0.54 sont documentées dans [SUIVI.md](SUIVI.md) et dans les fichiers privés `F:\KermariaVPN\VM\IPSEC-S2S-20261202` sur SRV-01. Le premier MSI LAB 1.0.56 est conservé sans installation ; le candidat corrigé build 02, issu de `68883ad4`, a pour SHA-256 `55E8BEF5A628AC00B0B3411BA2E0EC6CA8DE0B84D3EDA0B1009263F1841AAAC4`.
 
@@ -41,7 +41,7 @@ Les observations du banc 1.0.54 sont documentées dans [SUIVI.md](SUIVI.md) et d
 | A13 | Refuser une activation non autorisée | PARTIAL | MSI 1.0.54 : 409 `tunnel_not_authorized`, aucun processus site-à-site ; candidat N/R |
 | A14 | Refuser les opérations sans session ou droits requis | NOT RUN | N/R |
 | Q01 | Installer le candidat signé sur Windows vierge | NOT RUN | N/R ; 1.0.54 historique installé |
-| Q02 | Mettre à niveau depuis 1.0.54 | NOT RUN | N/R |
+| Q02 | Mettre à niveau depuis 1.0.54 | PASS | 1.0.56 LAB build 02 : MSI signé, code 0, version 1.0.56 et deux services `Running` ; API relit brouillon, PSK présente, publication/checkpoint 2 et absence de reprise manuelle. Révision effectivement chargée par le moteur non observée ; preuve distincte requise pour Q06 |
 | Q03 | Désinstaller et vérifier les ressources du candidat | NOT RUN | N/R |
 | Q04 | Restaurer après échec de mise à niveau | NOT RUN | N/R |
 | Q05 | Redémarrer et vérifier l'état des tunnels | NOT RUN | N/R |
