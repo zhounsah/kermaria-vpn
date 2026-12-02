@@ -13,6 +13,8 @@
   "hostConditionScope": "Operational guard only; installation also requires independent Hyper-V GUID, isolation and authorization checks",
   "signedPayloadLabAudit": "PASS",
   "commercialDistribution": "NOT_AUTHORIZED",
+  "selectedForInstallation": false,
+  "selectionReason": "Host condition permits maintenance outside the designated clone; a stricter build is required",
   "extractedFileIdPathAndHash": "1118/1118 MATCH",
   "installedOrNativeQualified": false
 }
