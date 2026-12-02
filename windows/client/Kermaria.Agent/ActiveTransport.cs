@@ -173,7 +173,9 @@ internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocation
             if (fresh is not null) await fresh.CheckAsync(client, server, root, stop).ConfigureAwait(false);
             // Admission has its own deadline after TLS and revocation have completed.
             using var admissionDeadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
-            admissionDeadline.CancelAfter(TimeSpan.FromSeconds(5));
+            // The Password/Directory broker can take up to 20 seconds. The
+            // server still needs time to send its response on the TLS stream.
+            admissionDeadline.CancelAfter(TimeSpan.FromSeconds(directoryCredential is null ? 5 : 25));
             QuicAdmissionV3Lab admission;
             try { admission = commercialCertificate
                     ? await CertificateAdmissionV5.AdmitAsync(tls, org, hub, layer, client!.RawData, admissionDeadline.Token).ConfigureAwait(false)
