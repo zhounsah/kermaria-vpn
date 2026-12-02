@@ -46,6 +46,8 @@ Le composant tunnel Windows issu du commit `dad24c3c6080fb4a8826a3a5565f483184c4
 
 Le composant tunnel issu du commit `9d0f5c76c0369e9f69a566bcddf28a77162b4b47` a aussi compilé avec la même commande `dotnet publish`, en utilisant `.tmp/ssl-lead/current-component-artifacts` et `.tmp/ssl-lead/current-component-publish`. Sortie 0 ; [inventaire des 199 fichiers et empreintes](component-provenance-9d0f5c76.json). Il n'est ni signé ni installé ; aucun retest natif n'en découle.
 
+Le composant tunnel issu du commit `b43a0736cb88a0539c3f24e880cfe84c63631c3f` a compilé avec la même commande en utilisant `.tmp/ssl-lead/current-b43-artifacts` et `.tmp/ssl-lead/current-b43-publish`. Sortie 0 ; [inventaire des 199 fichiers et empreintes](component-provenance-b43a0736.json). Cette sortie n'est ni signée ni installée, et ne constitue pas un MSI ni une qualification native.
+
 Prévol des dépendances de build : les archives locales des SDK Wintun et WireGuardNT contiennent les DLL et licences dont les SHA-256 correspondent aux constantes du script client ; leurs signatures Authenticode fournisseur sont `Valid` au relevé du 2 décembre. Ce contrôle d'intégrité ne constitue ni une vérification des droits de redistribution ni un build du produit.
 
 Le 2 décembre, `dotnet run --project server/control-api/Kermaria.Commercial.Tests/Tests.csproj -c Release --artifacts-path .tmp/ssl-lead/radsec-check -p:UseSharedCompilation=false -- --radsec-fixture` réussit : TLS 1.3 en boucle locale, cadrage des identifiants, acceptation, refus, challenge et refus de négociation. Cette fixture ne qualifie ni RADIUS/RadSec avec un serveur réel ni le parcours VPN natif.
