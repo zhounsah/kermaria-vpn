@@ -38,7 +38,7 @@ Les observations du banc 1.0.54 sont documentées dans [SUIVI.md](SUIVI.md) et d
 | A10 | Afficher un diagnostic exploitable | NOT RUN | N/R |
 | A11 | Vérifier protection et non-divulgation de la PSK | PARTIAL | L'API 1.0.54 rapporte une PSK présente ; contrôle complet N/R |
 | A12 | Gérer chaque tunnel sans modifier les autres | NOT RUN | N/R |
-| A13 | Refuser une activation non autorisée | PARTIAL | MSI 1.0.54 : 409 `tunnel_not_authorized` ; 1.0.57, brouillon LAB non autorisé : 503 `appliance_command_unconfirmed`, aucun processus site-à-site, résultat 409 attendu non confirmé. Preuve privée `windows-custom-port-refusal-157.json` |
+| A13 | Refuser une activation non autorisée | PARTIAL | 1.0.54 : 409 `tunnel_not_authorized` ; 1.0.57 : 503 indéterminé ; 1.0.58 sous HVCI : 409 `site_ipsec_policy_expired`, aucun processus site-à-site. Refus du hash non autorisé avec politique valide encore N/R. Preuve privée `windows-custom-expired-refusal-158.json` |
 | A14 | Refuser les opérations sans session ou droits requis | PARTIAL | 1.0.57 LAB, 2 décembre 20:21 UTC : GET site-to-site et runtime sans session refusés 401 ; autres opérations et rôle insuffisant N/R. Preuve privée `windows-unauthenticated-read-1.0.57.json` |
 | Q01 | Installer le candidat signé sur Windows vierge | NOT RUN | N/R ; 1.0.54 historique installé |
 | Q02 | Mettre à niveau depuis 1.0.54 | PASS | 1.0.56 LAB build 02 : MSI signé, code 0, version 1.0.56 et deux services `Running` ; API relit brouillon, PSK présente, publication/checkpoint 2 et absence de reprise manuelle. Une lecture ultérieure observe le moteur en révision 1 : application de 2 non établie, traitée séparément en Q06 |
