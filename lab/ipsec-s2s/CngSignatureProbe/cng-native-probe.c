@@ -55,7 +55,19 @@ int main(void)
     if (status != NTE_BAD_SIGNATURE) {
         fprintf(stderr, "Unexpected wrong key result: 0x%08lx\n", (unsigned long)status); goto done;
     }
-    puts("PASS: native CNG adapter P-256 ephemeral key, export policy zero, signature and five refusals.");
+    {
+        const BYTE message[] = "Kermaria CNG bridge fixture";
+        BYTE expected_digest[32] = {0xf8,0x64,0x29,0x60,0x0b,0xce,0x2f,0xe9,
+            0x1f,0xc9,0xb3,0x89,0x27,0xd4,0xf1,0xab,0x9a,0x1c,0xfb,0x69,
+            0xec,0x2a,0x5a,0x20,0x33,0xd1,0xb0,0x34,0x9b,0xd3,0xb0,0xde};
+        CHECK(kvp_cng_sign_p256_message(key, message, sizeof(message) - 1,
+                                        signature, sizeof(signature), &signature_length));
+        CHECK(NCryptVerifySignature(key, NULL, expected_digest, sizeof(expected_digest), signature, signature_length, 0));
+        expected_digest[0] ^= 1;
+        status = NCryptVerifySignature(key, NULL, expected_digest, sizeof(expected_digest), signature, signature_length, 0);
+        if (status != NTE_BAD_SIGNATURE) { fprintf(stderr, "Altered message digest not refused\n"); goto done; }
+    }
+    puts("PASS: native CNG adapter P-256 ephemeral key, digest and message signatures, six refusals.");
     puts("SCOPE: local component only; no strongSwan, revocation, IKE SA or traffic tested.");
     result = 0;
 done:
