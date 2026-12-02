@@ -1,0 +1,58 @@
+# Recette site-à-site — scénarios élémentaires
+
+Référence de comptage : **50 scénarios** ci-dessous, numérotés durablement. Un `PASS` exige la preuve complète du scénario sur le candidat identifié : native pour les scénarios d'exécution, statique pour la vérification d'artefact Q14. `PARTIAL` indique une preuve limitée ; un résultat du MSI historique 1.0.54 ne qualifie pas le 1.0.56. Au 2 décembre : **1 PASS / 50**, soit **2 %**, uniquement pour l'artefact Q14 ; **aucun scénario VPN d'exécution n'est encore PASS**. Les fixtures Rust/C# et les compilations sont des preuves de composants, pas des PASS natifs de cette matrice. N/R signifie non réalisé.
+
+Les observations du banc 1.0.54 sont documentées dans [SUIVI.md](SUIVI.md) et dans les fichiers privés `F:\KermariaVPN\VM\IPSEC-S2S-20261202` sur SRV-01. Le MSI LAB 1.0.56 est issu du commit `5f313855`, avec code moteur `09a7eae3` ; son empreinte est `D5DD4ECCDB93F1124E8D38E48FD843F59EF57928AC0A6177B75DC16D16F8E1DF`.
+
+| ID | Scénario élémentaire | Verdict | Preuve et portée au 2 décembre |
+|---|---|---|---|
+| M01 | Établir une SA IKEv1 Windows | NOT RUN | N/R |
+| M02 | Établir une SA IKEv2 Windows | NOT RUN | N/R ; code et fixtures `09a7eae3` |
+| M03 | Authentifier un pair par PSK et établir la SA | NOT RUN | Brouillon PSK historique créé, aucune SA |
+| M04 | Authentifier un pair par certificat valide | NOT RUN | N/R |
+| M05 | Refuser un certificat expiré | NOT RUN | N/R |
+| M06 | Refuser un certificat révoqué | NOT RUN | N/R |
+| M07 | Observer l'installation et le retrait des protections WFP | NOT RUN | Prévol composant en cours |
+| M08 | Charger et retirer un profil VICI sans toucher aux autres | PARTIAL | Fixtures locales `09a7eae3` ; preuve native en cours |
+| M09 | Établir IPsec avec NAT-T | NOT RUN | N/R |
+| M10 | Détecter un pair indisponible par DPD | NOT RUN | N/R |
+| M11 | Renouveler une SA IKE/CHILD sans interruption indue | NOT RUN | N/R |
+| M12 | Maintenir deux tunnels simultanés indépendants | NOT RUN | Migration préparatoire sur fixture, runtime absent |
+| N01 | Isoler deux LAN et un WAN simulé | PARTIAL | Trois switches privés et deux VM créés ; clients LAN distincts non qualifiés |
+| N02 | Négocier Windows avec un pair Linux strongSwan | NOT RUN | SSH épinglé et strongSwan Linux actifs ; aucune négociation |
+| N03 | Vérifier les sélecteurs exacts des deux pairs | NOT RUN | N/R |
+| N04 | Transporter des paquets dans les deux sens entre LAN | NOT RUN | N/R |
+| N05 | Comparer les paramètres documentés Livebox sur pair simulé | NOT RUN | Aucun changement de Livebox réelle |
+| N06 | Couper le WAN simulé et observer la reconnexion | NOT RUN | N/R |
+| N07 | Refuser le trafic hors sélecteurs et isoler les tunnels | NOT RUN | N/R |
+| N08 | Vérifier MTU et fragmentation du trafic protégé | NOT RUN | N/R |
+| A01 | Vérifier une installation neuve sans tunnel ni objet métier | PARTIAL | MSI historique 1.0.54 : révision 0, zéro organisation/hub ; candidat N/R |
+| A02 | Créer et authentifier l'administrateur local | PARTIAL | Assistant et API 1.0.54 observés ; candidat N/R |
+| A03 | Créer un brouillon site-à-site par l'API | PARTIAL | MSI 1.0.54 : révision 1 et hash relus ; candidat N/R |
+| A04 | Modifier un brouillon avec contrôle de révision | NOT RUN | N/R |
+| A05 | Supprimer un brouillon | NOT RUN | N/R |
+| A06 | Activer un tunnel explicitement autorisé | NOT RUN | Publication signée de fixture créée ; application non confirmée |
+| A07 | Désactiver un tunnel et confirmer son retrait | NOT RUN | N/R |
+| A08 | Afficher un état fondé sur la SA réelle | NOT RUN | N/R |
+| A09 | Afficher des compteurs cohérents avec le trafic | NOT RUN | N/R |
+| A10 | Afficher un diagnostic exploitable | NOT RUN | N/R |
+| A11 | Vérifier protection et non-divulgation de la PSK | PARTIAL | L'API 1.0.54 rapporte une PSK présente ; contrôle complet N/R |
+| A12 | Gérer chaque tunnel sans modifier les autres | NOT RUN | N/R |
+| A13 | Refuser une activation non autorisée | PARTIAL | MSI 1.0.54 : 409 `tunnel_not_authorized`, aucun processus site-à-site ; candidat N/R |
+| A14 | Refuser les opérations sans session ou droits requis | NOT RUN | N/R |
+| Q01 | Installer le candidat signé sur Windows vierge | NOT RUN | N/R ; 1.0.54 historique installé |
+| Q02 | Mettre à niveau depuis 1.0.54 | NOT RUN | N/R |
+| Q03 | Désinstaller et vérifier les ressources du candidat | NOT RUN | N/R |
+| Q04 | Restaurer après échec de mise à niveau | NOT RUN | N/R |
+| Q05 | Redémarrer et vérifier l'état des tunnels | NOT RUN | N/R |
+| Q06 | Restaurer la configuration et vérifier le moteur | NOT RUN | N/R |
+| Q07 | Conserver le trafic à travers un renouvellement de SA | NOT RUN | N/R |
+| Q08 | Reprendre après interruption du service ou du réseau | NOT RUN | N/R |
+| Q09 | Refuser un paquet ou une configuration falsifiés | NOT RUN | N/R |
+| Q10 | Vérifier signatures et révocation sans affaiblissement | PARTIAL | Chaîne du MSI historique vérifiée avec CRL base et delta authentiques ; candidat N/R |
+| Q11 | Exécuter le scénario VPN avec Secure Boot actif | PARTIAL | Secure Boot observé actif sur le banc ; VPN N/R |
+| Q12 | Exécuter le scénario VPN avec HVCI actif | NOT RUN | HVCI inactive dans l'image initiale ; activation et recette non réalisées |
+| Q13 | Qualifier la coexistence avec SSL-VPN | NOT RUN | À coordonner avec SSL |
+| Q14 | Vérifier signature, empreinte et provenance du MSI LAB | PASS | 1.0.56 LAB, signature interne valide, provenance `5f313855`, SHA-256 ci-dessus ; 2 394 fichiers extraits concordent par empreintes et condition LAB présente. Contrôle statique, sans installation ni trafic |
+| Q15 | Fournir procédure de recette et de mise en production | PARTIAL | Suivi et scripts de banc ; procédure complète N/R |
+| Q16 | Vérifier licences et droits de redistribution | PARTIAL | Textes strongSwan/OpenSSL identifiés ; revue complète des obligations et composants requise |
