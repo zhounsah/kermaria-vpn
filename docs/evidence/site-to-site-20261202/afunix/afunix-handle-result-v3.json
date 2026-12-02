@@ -1,0 +1,64 @@
+{
+  "scenario": "two_local_af_unix_processes",
+  "socket_path": "C:\\Users\\zhounsah\\AppData\\Local\\Temp\\kvp-afunix-7c4e92\\probe5.sock",
+  "socket_path_exists": true,
+  "fixtures": [
+    {
+      "pid": 4280,
+      "socket_handle": 2384,
+      "role": "bound",
+      "discovery": {
+        "file_type_candidates": 127,
+        "exact_path_matches": [
+          2384
+        ],
+        "errors": {
+          "NtQueryObject:3221225529": 2
+        },
+        "timed_out_handles": [
+          480
+        ],
+        "matched_ground_truth": true
+      },
+      "system_inventory_matches": 1,
+      "object_type_index": 42,
+      "object_name_status": "0x00000000",
+      "object_name": "\\Device\\Afd",
+      "object_type_status": "0x00000000",
+      "object_type": "File",
+      "final_path": null,
+      "final_path_error": 1,
+      "getsockname_result": 0,
+      "getsockname_error": 0,
+      "getsockname_raw_hex": "0100433a5c55736572735c7a686f756e7361685c417070446174615c4c6f63616c5c54656d705c6b76702d6166756e69782d3763346539325c70726f6265352e736f636b00"
+    },
+    {
+      "socket_handle": 2400,
+      "role": "other",
+      "pid": 20188,
+      "discovery": {
+        "file_type_candidates": 127,
+        "exact_path_matches": [],
+        "errors": {
+          "NtQueryObject:3221225529": 2,
+          "getsockname:10022": 1
+        },
+        "timed_out_handles": [
+          492
+        ],
+        "matched_ground_truth": false
+      },
+      "system_inventory_matches": 1,
+      "object_type_index": 42,
+      "object_name_status": "0x00000000",
+      "object_name": "\\Device\\Afd",
+      "object_type_status": "0x00000000",
+      "object_type": "File",
+      "final_path": null,
+      "final_path_error": 1,
+      "getsockname_result": -1,
+      "getsockname_error": 10022
+    }
+  ],
+  "interpretation": "Socket handle values supplied by fixtures as ground truth; no ownership inference from ACL."
+}
