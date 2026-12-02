@@ -16,6 +16,8 @@ if ($receipt.name -cne $name -or $receipt.computer -cne $computer -or
     -not [guid]::TryParse($receipt.id, [ref]$id) -or $id -eq [guid]::Empty) {
     throw 'Reçu de création de VM invalide.'
 }
+. (Join-Path $PSScriptRoot 'CloneConnectMembership.ps1')
+Assert-CloneConnectRole $Role $id $receipt.name $receipt.computer
 $privateRoot = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'KermariaQualification-SSL-P0'
 $credentialPath = Join-Path $privateRoot "$Role.cred.xml"
 foreach ($path in @($privateRoot, $credentialPath)) {
@@ -37,11 +39,13 @@ $invocation = @{
     source = if ($ScriptBlock) { $ScriptBlock.ToString() } else { $null }
     arguments = $ArgumentList
     files = $HostFile
+    membershipGuard = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'CloneConnectMembership.ps1'))
 }
 Invoke-Command -ComputerName $hostname -ArgumentList $invocation,$credential -ScriptBlock {
     param($request, $credential)
     $ErrorActionPreference = 'Stop'
     if ($env:COMPUTERNAME -ne 'KERMARIA-SRV-01') { throw 'Hôte Hyper-V différent.' }
+    . ([scriptblock]::Create($request.membershipGuard))
     $vm = Get-VM -Id $request.id
     if ($vm.Name -cne $request.name -or $vm.State -ne 'Running') { throw 'VM de recette non confirmée ou arrêtée.' }
     $expected = switch ($request.role) {
@@ -50,16 +54,13 @@ Invoke-Command -ComputerName $hostname -ArgumentList $invocation,$credential -Sc
         default { @('KVP-SSL-P0-LAN','KVP-SSL-P0-TRANSPORT') }
     }
     $adapters = @(Get-VMNetworkAdapter -VM $vm)
-    if (Compare-Object @($expected | Sort-Object) @($adapters.SwitchName | Sort-Object)) {
+    if ($adapters.Count -ne $expected.Count -or (Compare-Object @($expected | Sort-Object) @($adapters.SwitchName | Sort-Object))) {
         throw 'Interfaces Hyper-V différentes du banc prévu.'
     }
     foreach ($adapter in $adapters) {
         $switch = Get-VMSwitch -Id $adapter.SwitchId
-        if ($switch.SwitchType -ne 'Private' -or
-            @(Get-VMNetworkAdapter -All | Where-Object { $_.SwitchId -eq $switch.Id -and
-                $_.VMName -notin @('KVP-SSL-P0-CLIENT','KVP-SSL-P0-SERVER','KVP-SSL-P0-PEER') }).Count) {
-            throw 'Isolation du commutateur non confirmée.'
-        }
+        $members=@(Get-CloneConnectVerifiedMembers $switch.Id {Get-VMNetworkAdapter -All} {param($id) Get-VM -Id $id -ErrorAction Stop})
+        Assert-CloneConnectSwitch $switch $members ([guid]$request.id)
     }
     $session = New-PSSession -VMId $vm.Id -Credential $credential
     try {
