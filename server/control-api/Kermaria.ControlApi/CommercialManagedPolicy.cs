@@ -640,7 +640,11 @@ public static partial class CommercialPolicyAuthoringApi
             if (coordinatesChanged || neighborChanged || !oldModes.SequenceEqual(enabled) || authenticationChanged)
             {
                 changed++;
-                resetPorts.Add(port);
+                // Dropping L3 while retaining the same L2 endpoint does not
+                // revoke its existing Ethernet rules to the router or peers.
+                bool l3OnlyWithdrawal = !coordinatesChanged && !neighborChanged && !authenticationChanged &&
+                    oldModes.Contains("l2") && oldModes.Contains("l3") && enabled.Length == 1 && enabled[0] == "l2";
+                if (!l3OnlyWithdrawal) resetPorts.Add(port);
             }
             if (identity.Kind == "certificate")
             {
@@ -658,12 +662,11 @@ public static partial class CommercialPolicyAuthoringApi
             var priorCertificate = priorCertificates.GetValueOrDefault(port);
             var previousMac = priorSubject?.SourceMac ?? priorCertificate!.SourceMac;
             ushort previousVlan = priorSubject?.VlanId ?? priorCertificate!.VlanId;
-            var actual = subjects.Where(item => item.HubId == hub && item.PortId == port).Select(item => (item.VlanId, item.SourceMac, item.AllowedModes))
-                .Concat(certificates.Where(item => item.HubId == hub && item.PortId == port).Select(item => (item.VlanId, item.SourceMac,
-                    modes.Single(grant => grant.HubId == hub && grant.CertificateSha256 == ports[port].CertificateSha256).AllowedModes))).ToArray();
             if (!active.Contains(port)) { removed++; resetPorts.Add(port); }
-            if (actual.Length > 0 && actual[0].VlanId == previousVlan && actual[0].SourceMac.SequenceEqual(previousMac) &&
-                actual[0].AllowedModes.Contains("l3")) continue;
+            // A remaining L2 binding can still route Ethernet frames through
+            // this neighbor. Its provenance is not tracked, so preserve it.
+            if (subjects.Any(item => item.HubId == hub && item.VlanId == previousVlan && item.SourceMac.SequenceEqual(previousMac)) ||
+                certificates.Any(item => item.HubId == hub && item.VlanId == previousVlan && item.SourceMac.SequenceEqual(previousMac))) continue;
             for (int i = 0; i < routes.Length; i++)
                 if (routes[i].HubId == hub && routes[i].VlanId == previousVlan)
                     routes[i] = routes[i] with { Neighbors = routes[i].Neighbors.Where(neighbor => !neighbor.Mac.SequenceEqual(previousMac)).ToArray() };

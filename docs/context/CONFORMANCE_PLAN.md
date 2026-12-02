@@ -2,6 +2,8 @@
 
 Établi le 27 novembre 2026 sur `0836d285`. Les identifiants renvoient aux [scénarios de recette](ACCEPTANCE_TESTS.md). L’[état du projet](PROJECT_STATE.md) porte les résultats datés. Chaque lot se termine par des verdicts rattachés aux versions effectivement testées. Le périmètre V1 doit être qualifié avant la décision de mise en production.
 
+Le suivi de la [qualification SSL finale](../evidence/ssl-vpn-final-20261202/SUIVI.md) maintient les verdicts et les preuves propres à ce chantier. La restitution TAP et la qualification L3 native restent ouvertes ; la correction du planificateur L3 dispose de tests sur fixtures seulement.
+
 ## Écarts entre la cible et l’état observé
 
 | Recette | Implémentation ou preuve disponible | Écart et preuve attendue |
