@@ -1,0 +1,21 @@
+{
+  "scope": "LAB_ONLY_NOT_PUBLISHED",
+  "version": "1.0.17",
+  "sourceCommit": "7a77a757eded55e27dfc8412449c6e7ca507c864",
+  "sourceBranch": "qualification/ssl-vpn-final",
+  "msi": "Releases/Client/1.0.17/LAB_ONLY/run-fde2f19596cb4bb88cf61af5045e1cce/Kermaria-VPN-Client-1.0.17-win-x64-LAB_ONLY.msi",
+  "sha256": "2BB4F3E05B295023343C0E0EA2BB859778A8D9CC36BE26002679552BAF513CB6",
+  "authenticode": "Valid",
+  "signerThumbprint": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+  "chainOnlineExcludeRoot": "PASS",
+  "timestampPresent": false,
+  "hostCondition": "ComputerName = KVP-P0-CLONE1",
+  "hostConditionScope": "Operational guard only; installation also requires independent Hyper-V GUID, isolation and authorization checks",
+  "signedPayloadLabAudit": "PASS",
+  "commercialAuditAfterSigning": "FAIL as expected; 50 signer-chain metadata findings",
+  "commercialDistribution": "NOT_AUTHORIZED",
+  "extractedFileIdPathAndHash": "1118/1118 MATCH",
+  "selectedForLab": true,
+  "installedOrNativeQualified": false,
+  "wixLauncherAuthenticode": "NotSigned; not established as Microsoft-signed"
+}
