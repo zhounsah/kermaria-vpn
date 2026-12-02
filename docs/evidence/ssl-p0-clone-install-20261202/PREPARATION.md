@@ -30,6 +30,22 @@ Les scripts n'effacent ni staging, ni journaux, ni données, ni checkpoints. Un 
 
 Avant `msiexec`, les valeurs `DisableRollback` présentes dans les clés inspectées doivent être nulles ; cette lecture ne garantit pas à elle seule tous les effets du rollback Windows Installer. L'installateur conserve son rollback transactionnel normal. En cas d'échec, `3010`, délai dépassé, divergence ou perte de réponse : conserver les journaux, confirmer si `msiexec` tourne encore et l'état réel du produit ; ne pas relancer, effacer ou désinstaller automatiquement. Une désinstallation standard ciblée avec le ProductCode exact n'est envisageable qu'après preuve de propriété, inventaire de l'état et accord sur ses effets ; elle ne garantit pas la restitution des données ou ACL étrangères.
 
+## TAP 9.27 — contrat éditeur bloquant
+
+Le 3 décembre, le MSI éditeur `OpenVPN-2.7.8-I002-amd64.msi` retrouvé sous la racine officielle a été relu localement : SHA-256 `33104DD02C48CBA172612882B1AF6276422B1B4340D4C9C84DD2AFB4B356FE9F`, Authenticode `Valid`, signataire OpenVPN `32BF9F103192726DAA416FEF348066E5F2D831CF` et chaîne Windows `Online/ExcludeRoot` acceptée. Les propriétés `tap0901_Version=9.27.0` et les fonctionnalités `Drivers` et `Drivers.TAPWindows6` sont présentes. Cette vérification ne prouve ni installation native ni droits de redistribution.
+
+L'inspection des tables rend cependant le contrat d'installation et de retour arrière **incomplet** : la propriété MSI `DISABLEROLLBACK` vaut `yes` ; la table `Condition` contient `Drivers.OvpnDco`, niveau `1`, condition `WIN102004` ; les actions `ConfigureOpenVPNService`, `PublishActiveSetup` et `SetACL` restent planifiées avec respectivement `NOT Installed OR REINSTALL`, une condition vide et `NOT Installed`. Ces observations ne démontrent pas à elles seules quels effets ces actions produiraient sur le clone, ni que `ADDLOCAL` neutralise toutes les autres fonctionnalités. Elles ne permettent donc pas d'affirmer que seul TAP sera modifié ou que le rollback protège l'état préexistant.
+
+`CloneTapContract.ps1` est un **contrôle local qui refuse** ce paquet avec le code `2` : il ne le transfère pas et ne lance pas Windows Installer. `CloneTapGuards.ps1` et `CloneTapGuardTests.ps1` préparent et testent sur doubles les refus GUID/SID/switch/TPM/Secure Boot, client 1.0.17 et absence de patrimoine OpenVPN/TAP. Ces gardes ne sont raccordées à aucun transfert ni installateur : aucune voie d'installation n'est livrée tant que le contrat éditeur et le retour arrière ne sont pas établis. La commande de sélection `ADDLOCAL` envisagée dans l'ancienne préparation ne constitue pas une autorisation d'installation.
+
+Commande de contrôle **locale uniquement**, sans VM ni mutation du MSI :
+
+```powershell
+.\lab\ssl-vpn-p0\CloneTapContract.ps1 -TapMsi 'C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\builds\ssl-p0-20261202-evidence\OpenVPN-2.7.8-I002-amd64.msi'
+```
+
+Résultat constaté : `BLOCKED`, code `2`. Résoudre la sémantique du rollback, des conditions de fonctionnalités et des actions éditeur sur un support isolé et vérifiable avant de concevoir une opération de transfert ou d'installation ; ne modifier ni confiance, ni product codes, ni ACL de tiers pour forcer le résultat.
+
 ## Validation de cette préparation
 
 La lecture locale du MSI retenu a confirmé le hash, la signature `Valid`, la chaîne `Online/ExcludeRoot`, les tables et le manifeste de 1 118 fichiers. `CloneGuardTests.ps1` passe ses fixtures d'identité/réseau/confirmation et aucune session distante n'a été ouverte. Les scripts WinRM, PowerShell Direct, transfert, installation et rollback n'ont pas été exécutés ni qualifiés sur une VM. Aucun mot de passe, clé privée ou contenu du coffre n'est stocké dans ces preuves.
