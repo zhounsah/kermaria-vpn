@@ -2,12 +2,13 @@
 #include <ncrypt.h>
 #include <stdio.h>
 #include <string.h>
+#include "../../../ops/ipsec-windows/cng_ecdsa_sign.h"
 
 /* LAB component probe only: ephemeral CNG keys; no key material is exported. */
 int main(void)
 {
     NCRYPT_PROV_HANDLE provider = 0;
-    NCRYPT_KEY_HANDLE key = 0, other = 0;
+    NCRYPT_KEY_HANDLE key = 0, other = 0, wrong_algorithm = 0;
     DWORD policy = 0, usage = NCRYPT_ALLOW_SIGNING_FLAG, actual = ~0u;
     DWORD length = 0, signature_length = 0;
     BYTE digest[32] = { 0x4b, 0x56, 0x50, 0x2d, 0x4c, 0x41, 0x42 };
@@ -25,7 +26,14 @@ int main(void)
     CHECK(NCryptFinalizeKey(key, 0));
     CHECK(NCryptGetProperty(key, NCRYPT_EXPORT_POLICY_PROPERTY, (PBYTE)&actual, sizeof(actual), &length, 0));
     if (length != sizeof(actual) || actual != 0) { fprintf(stderr, "Unexpected export policy\n"); goto done; }
-    CHECK(NCryptSignHash(key, NULL, digest, sizeof(digest), signature, sizeof(signature), &signature_length, 0));
+    status = kvp_cng_sign_p256_sha256(key, digest, sizeof(digest) - 1, signature, sizeof(signature), &signature_length);
+    if (status != NTE_INVALID_PARAMETER || signature_length != 0) { fprintf(stderr, "Invalid digest length not refused\n"); goto done; }
+    CHECK(NCryptCreatePersistedKey(provider, &wrong_algorithm, NCRYPT_ECDSA_P384_ALGORITHM, NULL, 0, 0));
+    CHECK(NCryptSetProperty(wrong_algorithm, NCRYPT_EXPORT_POLICY_PROPERTY, (PBYTE)&policy, sizeof(policy), 0));
+    CHECK(NCryptFinalizeKey(wrong_algorithm, 0));
+    status = kvp_cng_sign_p256_sha256(wrong_algorithm, digest, sizeof(digest), signature, sizeof(signature), &signature_length);
+    if (status != NTE_BAD_ALGID || signature_length != 0) { fprintf(stderr, "Wrong algorithm not refused\n"); goto done; }
+    CHECK(kvp_cng_sign_p256_sha256(key, digest, sizeof(digest), signature, sizeof(signature), &signature_length));
     if (signature_length != 64) { fprintf(stderr, "Unexpected P-256 signature size\n"); goto done; }
     CHECK(NCryptVerifySignature(key, NULL, digest, sizeof(digest), signature, signature_length, 0));
     digest[0] ^= 1;
@@ -42,11 +50,12 @@ int main(void)
     if (status != NTE_BAD_SIGNATURE) {
         fprintf(stderr, "Unexpected wrong key result: 0x%08lx\n", (unsigned long)status); goto done;
     }
-    puts("PASS: native NCrypt P-256 ephemeral key, export policy zero, signature and two refusals.");
+    puts("PASS: native CNG adapter P-256 ephemeral key, export policy zero, signature and four refusals.");
     puts("SCOPE: local component only; no strongSwan, revocation, IKE SA or traffic tested.");
     result = 0;
 done:
     SecureZeroMemory(signature, sizeof(signature));
+    if (wrong_algorithm) NCryptFreeObject(wrong_algorithm);
     if (other) NCryptFreeObject(other);
     if (key) NCryptFreeObject(key);
     if (provider) NCryptFreeObject(provider);
