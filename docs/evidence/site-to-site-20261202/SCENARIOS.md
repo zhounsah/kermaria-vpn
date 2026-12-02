@@ -39,7 +39,7 @@ Les observations du banc 1.0.54 sont documentées dans [SUIVI.md](SUIVI.md) et d
 | A11 | Vérifier protection et non-divulgation de la PSK | PARTIAL | L'API 1.0.54 rapporte une PSK présente ; contrôle complet N/R |
 | A12 | Gérer chaque tunnel sans modifier les autres | NOT RUN | N/R |
 | A13 | Refuser une activation non autorisée | PARTIAL | MSI 1.0.54 : 409 `tunnel_not_authorized`, aucun processus site-à-site ; candidat N/R |
-| A14 | Refuser les opérations sans session ou droits requis | NOT RUN | N/R |
+| A14 | Refuser les opérations sans session ou droits requis | PARTIAL | 1.0.57 LAB, 2 décembre 20:21 UTC : GET site-to-site et runtime sans session refusés 401 ; autres opérations et rôle insuffisant N/R. Preuve privée `windows-unauthenticated-read-1.0.57.json` |
 | Q01 | Installer le candidat signé sur Windows vierge | NOT RUN | N/R ; 1.0.54 historique installé |
 | Q02 | Mettre à niveau depuis 1.0.54 | PASS | 1.0.56 LAB build 02 : MSI signé, code 0, version 1.0.56 et deux services `Running` ; API relit brouillon, PSK présente, publication/checkpoint 2 et absence de reprise manuelle. Une lecture ultérieure observe le moteur en révision 1 : application de 2 non établie, traitée séparément en Q06 |
 | Q03 | Désinstaller et vérifier les ressources du candidat | NOT RUN | N/R |
