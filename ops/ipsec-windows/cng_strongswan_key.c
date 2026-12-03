@@ -10,6 +10,7 @@ typedef struct {
     refcount_t refs;
     kvp_cng_machine_signer signer;
     public_key_t *pubkey;
+    certificate_t *cert;
 } cng_key_t;
 
 METHOD(private_key_t, key_type, key_type_t, cng_key_t *this) { return KEY_ECDSA; }
@@ -50,7 +51,8 @@ METHOD(private_key_t, sign_data, bool, cng_key_t *this, signature_scheme_t schem
     BYTE raw[64] = {0}; DWORD len = 0; SECURITY_STATUS status;
     if (!out) return FALSE;
     *out = chunk_empty;
-    if ((scheme != SIGN_ECDSA_256 && scheme != SIGN_ECDSA_WITH_SHA256_DER) || params || !data.ptr || data.len > 1048576) return FALSE;
+    if ((scheme != SIGN_ECDSA_256 && scheme != SIGN_ECDSA_WITH_SHA256_DER) || params || !data.ptr || data.len > 1048576 ||
+        !this->cert || !this->cert->get_validity(this->cert, NULL, NULL, NULL)) return FALSE;
     status = kvp_cng_sign_p256_message(this->signer.key, data.ptr, (DWORD)data.len, raw, sizeof(raw), &len);
     if (status != ERROR_SUCCESS || len != sizeof(raw)) { SecureZeroMemory(raw, sizeof(raw)); return FALSE; }
     if (scheme == SIGN_ECDSA_WITH_SHA256_DER) {
@@ -65,7 +67,7 @@ METHOD(private_key_t, sign_data, bool, cng_key_t *this, signature_scheme_t schem
 }
 METHOD(private_key_t, get_ref, private_key_t*, cng_key_t *this) { ref_get(&this->refs); return &this->public; }
 METHOD(private_key_t, destroy, void, cng_key_t *this) {
-    if (ref_put(&this->refs)) { if (this->pubkey) this->pubkey->destroy(this->pubkey); kvp_cng_close_machine_signer(&this->signer); free(this); }
+    if (ref_put(&this->refs)) { if (this->pubkey) this->pubkey->destroy(this->pubkey); if (this->cert) this->cert->destroy(this->cert); kvp_cng_close_machine_signer(&this->signer); free(this); }
 }
 
 static bool exact_certificate_pin(certificate_t *cert, const BYTE pin[32]) {
@@ -98,6 +100,8 @@ private_key_t *kvp_cng_strongswan_key_create(const WCHAR *name, size_t name_len,
         .equals = private_key_equals, .belongs_to = private_key_belongs_to,
         .get_fingerprint = _fingerprint, .has_fingerprint = private_key_has_fingerprint,
         .get_encoding = _encode, .get_ref = _get_ref, .destroy = _destroy };
+    this->cert = cert->get_ref(cert);
+    if (!this->cert) goto done;
     this->pubkey = cert->get_public_key(cert);
     if (!this->pubkey || this->pubkey->get_type(this->pubkey) != KEY_ECDSA ||
         this->pubkey->get_keysize(this->pubkey) != 256 ||

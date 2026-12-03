@@ -8,7 +8,7 @@
 #include <string.h>
 
 static NCRYPT_KEY_HANDLE fixture_key, other_key;
-static int opens, mismatch, expired;
+static int opens, mismatch, expired, cert_refs;
 chunk_t chunk_empty = { NULL, 0 };
 void memwipe_noinline(void *ptr, size_t length) { SecureZeroMemory(ptr, length); }
 bool private_key_equals(private_key_t *a, private_key_t *b) { return a == b; }
@@ -49,13 +49,15 @@ static public_key_t pub = { .get_type=pub_type, .get_keysize=pub_size, .get_ref=
 static certificate_type_t cert_type(certificate_t *c) { (void)c; return CERT_X509; }
 static public_key_t *cert_key(certificate_t *c) { (void)c; return &pub; }
 static bool cert_valid(certificate_t *c, time_t *when, time_t *before, time_t *after) { (void)c;(void)when;(void)before;(void)after; return !expired; }
+static certificate_t *cert_ref(certificate_t *c) { cert_refs++; return c; }
+static void cert_destroy(certificate_t *c) { (void)c; cert_refs--; }
 static const BYTE fake_der[] = { 0x30, 0x03, 0x02, 0x01, 0x01 }; /* Deliberately not a real certificate. */
 static bool cert_encoding(certificate_t *c, cred_encoding_type_t type, chunk_t *out) {
     (void)c; if (type != CERT_ASN1_DER) return FALSE;
     out->ptr = malloc(sizeof(fake_der)); if (!out->ptr) return FALSE;
     memcpy(out->ptr, fake_der, sizeof(fake_der)); out->len = sizeof(fake_der); return TRUE;
 }
-static certificate_t cert = { .get_type=cert_type, .get_public_key=cert_key, .get_validity=cert_valid, .get_encoding=cert_encoding };
+static certificate_t cert = { .get_type=cert_type, .get_public_key=cert_key, .get_validity=cert_valid, .get_encoding=cert_encoding, .get_ref=cert_ref, .destroy=cert_destroy };
 /* Independent, deliberately strict DER reader used only by the fixture. */
 static int der_to_raw(chunk_t der, BYTE raw[64]) {
     size_t i, p = 2;
@@ -88,10 +90,15 @@ int main(void) {
     mismatch=1; CHECK(!kvp_cng_strongswan_key_create(L"fixture",7,&cert,pin)); mismatch=0;
     CHECK(!kvp_cng_strongswan_key_create(L"other",5,&cert,pin));
     key=kvp_cng_strongswan_key_create(L"fixture",7,&cert,pin); CHECK(key);
+    CHECK(cert_refs==1);
     CHECK(key->get_type(key)==KEY_ECDSA && key->get_keysize(key)==256);
     CHECK(!key->get_encoding(key,PRIVKEY_ASN1_DER,&encoded) && !encoded.ptr);
     CHECK(!key->sign(key,SIGN_ECDSA_WITH_SHA384_DER,NULL,data,&sig) && !sig.ptr);
     CHECK(!key->sign(key,SIGN_ECDSA_WITH_SHA256_DER,(void*)1,data,&sig) && !sig.ptr);
+    expired=1;
+    CHECK(!key->sign(key,SIGN_ECDSA_256,NULL,data,&sig) && !sig.ptr);
+    CHECK(!key->sign(key,SIGN_ECDSA_WITH_SHA256_DER,NULL,data,&sig) && !sig.ptr);
+    expired=0;
 #ifdef KVP_CNG_FIXTURE
     {
         BYTE input[64] = {0}, decoded[64] = {0};
@@ -125,7 +132,7 @@ int main(void) {
     CHECK(key->sign(key,SIGN_ECDSA_256,NULL,data,&sig) && sig.len==64);
     CHECK(pub_verify(&pub,SIGN_ECDSA_256,NULL,data,sig)); msg[0]^=1;
     CHECK(!pub_verify(&pub,SIGN_ECDSA_256,NULL,data,sig)); free(sig.ptr);
-    key->destroy(key); NCryptFreeObject(other_key); NCryptFreeObject(other_provider);
+    key->destroy(key); CHECK(cert_refs==0); NCryptFreeObject(other_key); NCryptFreeObject(other_provider);
     puts("PASS: isolated bridge fixture; pin/expiry/mismatch/refusals and 128 native ephemeral P-256 DER signatures verified");
     puts("LIMIT: fake certificate/public-key objects; no machine key, real X509 chain, revocation, charon or IKE tested");
     return 0;
