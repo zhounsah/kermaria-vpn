@@ -6,7 +6,7 @@ $root='F:\KermariaVPN\VM\IPSEC-S2S-20261202'
 $vm=Get-VM -Id '85e509cf-fc64-42de-92bd-f7aa3da20516'
 if ($vm.Name -cne 'KVP-IPSEC-S2S-WINDOWS' -or $vm.State -ne 'Running') { throw 'VM_SCOPE_MISMATCH' }
 $adapters=@(Get-VMNetworkAdapter -VM $vm)
-if($adapters.Count -ne 2 -or @($adapters|Where-Object { (Get-VMSwitch -Id $_.SwitchId).SwitchType -ne 'Private' -or $_.SwitchName -notin @('KVP-IPSEC-S2S-WAN','KVP-IPSEC-S2S-LAN-A') }).Count){throw 'NETWORK_SCOPE_MISMATCH'}
+if($adapters.Count -ne 2 -or @($adapters|Where-Object { (Get-VMSwitch -Id $_.SwitchId).SwitchType -ne 'Private' -or $_.SwitchName -notin @('KVP-IPSEC-S2S-WAN','KVP-IPSEC-S2S-LAN-A') }).Count -or @($adapters.SwitchName|Sort-Object -Unique).Count -ne 2){throw 'NETWORK_SCOPE_MISMATCH'}
 if(@(Get-VMSnapshot -VM $vm -Name 'IPSEC-S2S-WINDOWS-CLEAN'|Where-Object Id -eq 'd860b5c2-6a38-4fe7-90d8-f140a698e5e7').Count -ne 1){throw 'CLEAN_CHECKPOINT_UNCONFIRMED'}
 if(@(Get-VMSnapshot -VM $vm -Name 'IPSEC-S2S-PRE-UPGRADE-1.0.58'|Where-Object Id -eq '49c3fc71-ae50-48cd-b3de-af4c31fc2efb').Count -ne 1){throw 'UPGRADE_CHECKPOINT_UNCONFIRMED'}
 $name='Kermaria-VPN-Server-1.0.60-LAB-IPSEC-ipsec-20261203-02-x64.msi'
