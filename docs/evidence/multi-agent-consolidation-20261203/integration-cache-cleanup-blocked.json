@@ -1,0 +1,10 @@
+{
+  "status": "BLOCKED_BY_EXECUTION_POLICY",
+  "target": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\builds\\integration-20261203-ca759b1f",
+  "target_still_exists": true,
+  "logical_bytes": 7767467101,
+  "reason": "blocked by policy; rejected before process creation; no detailed rule supplied",
+  "alternate_channel_attempted": false,
+  "human_request_sent": true,
+  "current_free_bytes": 150831099904
+}

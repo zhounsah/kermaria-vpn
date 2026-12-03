@@ -1,0 +1,15 @@
+{
+  "target": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\builds\\integration-20261203-ca759b1f",
+  "logical_bytes": 7767467101,
+  "files": 18776,
+  "reparse": [],
+  "free_before": 150834987008,
+  "evidence_archived": [
+    "preservation-after.json",
+    "server-signed-internal-audit.json.gz",
+    "client-signed-internal-audit.json.gz",
+    "server-extraction-verification.json.gz",
+    "client-extraction-verification.json",
+    "dashboard-verification.json"
+  ]
+}

@@ -49,3 +49,13 @@ Réponses déjà demandées au propriétaire : préparer le clone Windows/TAP ; 
 Après réponse : recontrôler identité/isolation, reprendre par les parcours autorisés, installer les candidats appropriés, puis observer OFF/restitution/reconnexion SSL et IKEv1/CHILD + trafic LAN-A↔LAN-B + refus. Certificats, multi-tunnels, renouvellements, résilience, maintenance complète et coexistence gardent leurs critères propres.
 
 Les worktrees restent nécessaires aux WIP et à la reprise de qualification ; ils ne sont pas supprimés. Les cinq modifications locales de main ont été préservées dans le stash nommé supervisor-preserve-main-preexisting-20261203 avant fusion ; leur remise en place et le nettoyage des caches sont contrôlés séparément. La production, les Livebox, les V213 et les services VPN tiers ne sont pas modifiés par l'intégration.
+
+## Contrôle de fin de lot
+
+Les cinq modifications utilisateur sont réappliquées : comparaison des ajouts/retraits de chaque patch identique à l'état préservé. Les quatre fichiers hors PROJECT_STATE retrouvent leur SHA-256 initial ; deux fins de ligne ont été remises dans leur format original après normalisation Git. PROJECT_STATE inclut également les nouvelles sections commitées de consolidation. Le stash reste conservé comme recours. Voir preservation-after.json.
+
+Le tableau SRV-09 et sa source publiée sur le chemin déjà autorisé retournent HTTP 200 depuis RDC-07. SHA-256 servi : ede9f2d72dbe428b9c1f9e9f9b6aa6773254fdcfd28fccde01a6c08bc49258d8. Les lignes étrangères aux deux chantiers sont préservées ; aucun port ni configuration d'accès nginx n'est modifié. Un lien de bilan non servi par l'allowlist existante a été remplacé par le lien de source déjà autorisé, sans élargir cette allowlist.
+
+Les audits commerciaux stricts relèvent 50 correspondances client et 86 serveur, uniquement de catégories personal_domain et personal_host. Les audits internes des mêmes octets passent avec zéro écart après vérification des zones cryptographiques autorisées ; aucun PASS commercial n'est revendiqué.
+
+Le retrait du cache propre à cette consolidation, 7 767 467 101 octets logiques / 18 776 fichiers, a été rejeté avant lancement par le contrôle automatique avec le seul motif « blocked by policy ». Il reste sous .codex/builds/integration-20261203-ca759b1f ; aucune autre méthode n'a été tentée et une demande humaine précise a été transmise. Les MSI et preuves uniques sont conservés hors de ce cache. Le nettoyage initial de 75,59 Go reste une mesure datée ; les reconstructions ultérieures ont consommé de l'espace et le volume C: dispose d'environ 150,83 Go libres au relevé de fin d'opération. Ce chiffre n'est pas un gain Veeam.

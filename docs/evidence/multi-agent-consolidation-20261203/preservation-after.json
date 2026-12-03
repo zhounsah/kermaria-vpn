@@ -1,0 +1,48 @@
+{
+  "stash": "fb0c117c39325a0fdc0dcda4e7aeb1ebcc7d758a",
+  "restored": true,
+  "stash_retained": true,
+  "project_state_includes_new_committed_consolidation": true,
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "original_sha256": "0F1AB5FC5B8D6E1CA3EF16EA4808DA139CFD6411106E5768A801E9F5C5059BDC",
+      "current_sha256": "0F1AB5FC5B8D6E1CA3EF16EA4808DA139CFD6411106E5768A801E9F5C5059BDC",
+      "byte_identical": true,
+      "owner_patch_content_preserved": true,
+      "line_endings_restored_to_original": false
+    },
+    {
+      "path": "docs/context/PROJECT_STATE.md",
+      "original_sha256": "6986D1C33A4F1CDE612C4136B111DF4F435B4EAF2A0FDD2316DC055AEDA043D9",
+      "current_sha256": "928864B3CB9D946C51E3CA47695EB7C846343E7E755C409C7695B5B1E522BDA7",
+      "byte_identical": false,
+      "owner_patch_content_preserved": true,
+      "line_endings_restored_to_original": false
+    },
+    {
+      "path": "docs/evidence/srv25-1028-wan-20261123/PREPARATION.md",
+      "original_sha256": "9EFB50506291CC40F1EC4E8289A2F6240BF4CD4CA32BA6B8ED086A13FCAB0B10",
+      "current_sha256": "9EFB50506291CC40F1EC4E8289A2F6240BF4CD4CA32BA6B8ED086A13FCAB0B10",
+      "byte_identical": true,
+      "owner_patch_content_preserved": true,
+      "line_endings_restored_to_original": true
+    },
+    {
+      "path": "lab/ingress-vip-handoff/Invoke-Speed8VipHandoff.ps1",
+      "original_sha256": "3EAF2846E0798FE0065838837F1D95D443A2D585AEECD78A53990E9BB4D379FB",
+      "current_sha256": "3EAF2846E0798FE0065838837F1D95D443A2D585AEECD78A53990E9BB4D379FB",
+      "byte_identical": true,
+      "owner_patch_content_preserved": true,
+      "line_endings_restored_to_original": false
+    },
+    {
+      "path": "lab/ingress-vip-handoff/LabPki.cs",
+      "original_sha256": "17C1C90281CD233EB3DBB6879E0747C56A103C57A2805EADFE17C53181372852",
+      "current_sha256": "17C1C90281CD233EB3DBB6879E0747C56A103C57A2805EADFE17C53181372852",
+      "byte_identical": true,
+      "owner_patch_content_preserved": true,
+      "line_endings_restored_to_original": true
+    }
+  ]
+}
