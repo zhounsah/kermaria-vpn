@@ -1,6 +1,7 @@
 /* Isolated strongSwan 6.1.0 private_key_t bridge; not registered with charon. */
 #include "cng_strongswan_key.h"
 #include "cng_ecdsa_sign.h"
+#include <asn1/asn1.h>
 #include <bcrypt.h>
 #include <stdlib.h>
 
@@ -26,14 +27,37 @@ METHOD(private_key_t, decrypt_data, bool, cng_key_t *this, encryption_scheme_t s
     if (out) *out = chunk_empty;
     return FALSE;
 }
+
+/* RFC 4754 contains fixed-width unsigned integers; DER uses minimal positive
+ * ASN.1 INTEGERs. Use strongSwan's encoder after removing redundant zeros. */
+static bool p256_raw_to_der(const BYTE raw[64], chunk_t *out) {
+    chunk_t r = chunk_create((BYTE*)raw, 32), s = chunk_create((BYTE*)raw + 32, 32);
+    while (r.len > 1 && r.ptr[0] == 0) { r.ptr++; r.len--; }
+    while (s.len > 1 && s.ptr[0] == 0) { s.ptr++; s.len--; }
+    if ((r.len == 1 && r.ptr[0] == 0) || (s.len == 1 && s.ptr[0] == 0)) return FALSE;
+    *out = asn1_wrap(ASN1_SEQUENCE, "mm", asn1_integer("c", r), asn1_integer("c", s));
+    return out->ptr != NULL;
+}
+#ifdef KVP_CNG_FIXTURE
+bool kvp_cng_fixture_p256_raw_to_der(const BYTE raw[64], chunk_t *out) {
+    if (!raw || !out) return FALSE;
+    *out = chunk_empty;
+    return p256_raw_to_der(raw, out);
+}
+#endif
 METHOD(private_key_t, sign_data, bool, cng_key_t *this, signature_scheme_t scheme,
        void *params, chunk_t data, chunk_t *out) {
     BYTE raw[64] = {0}; DWORD len = 0; SECURITY_STATUS status;
     if (!out) return FALSE;
     *out = chunk_empty;
-    if (scheme != SIGN_ECDSA_256 || params || !data.ptr || data.len > 1048576) return FALSE;
+    if ((scheme != SIGN_ECDSA_256 && scheme != SIGN_ECDSA_WITH_SHA256_DER) || params || !data.ptr || data.len > 1048576) return FALSE;
     status = kvp_cng_sign_p256_message(this->signer.key, data.ptr, (DWORD)data.len, raw, sizeof(raw), &len);
     if (status != ERROR_SUCCESS || len != sizeof(raw)) { SecureZeroMemory(raw, sizeof(raw)); return FALSE; }
+    if (scheme == SIGN_ECDSA_WITH_SHA256_DER) {
+        bool result = p256_raw_to_der(raw, out);
+        SecureZeroMemory(raw, sizeof(raw));
+        return result;
+    }
     out->ptr = malloc(sizeof(raw));
     if (out->ptr) { memcpy(out->ptr, raw, sizeof(raw)); out->len = sizeof(raw); }
     SecureZeroMemory(raw, sizeof(raw));

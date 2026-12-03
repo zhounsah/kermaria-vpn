@@ -10,6 +10,7 @@
 static NCRYPT_KEY_HANDLE fixture_key, other_key;
 static int opens, mismatch, expired;
 chunk_t chunk_empty = { NULL, 0 };
+void memwipe_noinline(void *ptr, size_t length) { SecureZeroMemory(ptr, length); }
 bool private_key_equals(private_key_t *a, private_key_t *b) { return a == b; }
 bool private_key_belongs_to(private_key_t *a, public_key_t *b) { (void)a; (void)b; return FALSE; }
 bool private_key_has_fingerprint(private_key_t *a, chunk_t b) { (void)a; (void)b; return FALSE; }
@@ -55,6 +56,25 @@ static bool cert_encoding(certificate_t *c, cred_encoding_type_t type, chunk_t *
     memcpy(out->ptr, fake_der, sizeof(fake_der)); out->len = sizeof(fake_der); return TRUE;
 }
 static certificate_t cert = { .get_type=cert_type, .get_public_key=cert_key, .get_validity=cert_valid, .get_encoding=cert_encoding };
+/* Independent, deliberately strict DER reader used only by the fixture. */
+static int der_to_raw(chunk_t der, BYTE raw[64]) {
+    size_t i, p = 2;
+    if (!der.ptr || der.len < 8 || der.len > 72 || der.ptr[0] != 0x30 || der.ptr[1] != der.len - 2) return 0;
+    memset(raw, 0, 64);
+    for (i = 0; i < 2; i++) {
+        size_t len;
+        if (p + 2 > der.len || der.ptr[p++] != 0x02) return 0;
+        len = der.ptr[p++];
+        if (!len || len > 33 || p + len > der.len || (der.ptr[p] & 0x80)) return 0;
+        if (len > 1 && der.ptr[p] == 0) {
+            if (!(der.ptr[p + 1] & 0x80)) return 0;
+            p++; len--;
+        }
+        if (len > 32) return 0;
+        memcpy(raw + i * 32 + 32 - len, der.ptr + p, len); p += len;
+    }
+    return p == der.len;
+}
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #x); return 1; } } while (0)
 int main(void) {
     BYTE pin[32], bad[32]; BYTE msg[]="fixture-message"; chunk_t data=chunk_create(msg,sizeof(msg)-1), sig=chunk_empty, encoded=chunk_empty;
@@ -70,12 +90,43 @@ int main(void) {
     key=kvp_cng_strongswan_key_create(L"fixture",7,&cert,pin); CHECK(key);
     CHECK(key->get_type(key)==KEY_ECDSA && key->get_keysize(key)==256);
     CHECK(!key->get_encoding(key,PRIVKEY_ASN1_DER,&encoded) && !encoded.ptr);
-    CHECK(!key->sign(key,SIGN_ECDSA_WITH_SHA256_DER,NULL,data,&sig) && !sig.ptr);
+    CHECK(!key->sign(key,SIGN_ECDSA_WITH_SHA384_DER,NULL,data,&sig) && !sig.ptr);
+    CHECK(!key->sign(key,SIGN_ECDSA_WITH_SHA256_DER,(void*)1,data,&sig) && !sig.ptr);
+#ifdef KVP_CNG_FIXTURE
+    {
+        BYTE input[64] = {0}, decoded[64] = {0};
+        CHECK(!kvp_cng_fixture_p256_raw_to_der(input, &sig) && !sig.ptr);
+        input[31] = 1;
+        CHECK(!kvp_cng_fixture_p256_raw_to_der(input, &sig) && !sig.ptr);
+        input[31] = 0; input[63] = 1;
+        CHECK(!kvp_cng_fixture_p256_raw_to_der(input, &sig) && !sig.ptr);
+        memset(input, 0, sizeof(input));
+        input[31] = 1; input[32] = 0x80; input[63] = 2;
+        CHECK(kvp_cng_fixture_p256_raw_to_der(input, &sig));
+        CHECK(der_to_raw(sig, decoded) && !memcmp(input, decoded, 64));
+        free(sig.ptr); sig = chunk_empty;
+        memset(input, 0, sizeof(input)); input[0] = 0x80; input[63] = 1;
+        CHECK(kvp_cng_fixture_p256_raw_to_der(input, &sig));
+        CHECK(der_to_raw(sig, decoded) && !memcmp(input, decoded, 64));
+        free(sig.ptr); sig = chunk_empty;
+        CHECK(!kvp_cng_fixture_p256_raw_to_der(NULL, &sig));
+    }
+#endif
+    {
+        BYTE raw[64], digest[32]; size_t i;
+        CHECK(sha256(data.ptr, (DWORD)data.len, digest));
+        for (i = 0; i < 128; i++) {
+            CHECK(key->sign(key,SIGN_ECDSA_WITH_SHA256_DER,NULL,data,&sig));
+            CHECK(der_to_raw(sig, raw));
+            CHECK(NCryptVerifySignature(fixture_key, NULL, digest, sizeof(digest), raw, sizeof(raw), 0) == ERROR_SUCCESS);
+            free(sig.ptr); sig = chunk_empty;
+        }
+    }
     CHECK(key->sign(key,SIGN_ECDSA_256,NULL,data,&sig) && sig.len==64);
     CHECK(pub_verify(&pub,SIGN_ECDSA_256,NULL,data,sig)); msg[0]^=1;
     CHECK(!pub_verify(&pub,SIGN_ECDSA_256,NULL,data,sig)); free(sig.ptr);
     key->destroy(key); NCryptFreeObject(other_key); NCryptFreeObject(other_provider);
-    puts("PASS: isolated bridge fixture, pin/expiry/mismatch/unsupported scheme/refusal and native ephemeral ECDSA verification");
+    puts("PASS: isolated bridge fixture; pin/expiry/mismatch/refusals and 128 native ephemeral P-256 DER signatures verified");
     puts("LIMIT: fake certificate/public-key objects; no machine key, real X509 chain, revocation, charon or IKE tested");
     return 0;
 }
