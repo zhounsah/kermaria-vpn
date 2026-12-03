@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{Key, State};
+use crate::{FrameOrigin, Key, State};
 use kvp_switch::{Port, PortKind};
 
 #[derive(Default)]
@@ -18,17 +18,16 @@ pub(super) struct Counters {
 }
 
 pub(super) struct Frame {
-    pub(super) source_port: u32,
-    pub(super) source_generation: [u8; 16],
+    pub(super) origin: FrameOrigin,
     pub(super) bytes: Vec<u8>,
 }
 
 impl Frame {
     pub(super) fn source_is_admitted(&self, state: &State, bridge: &Key) -> bool {
-        state
-            .sessions
-            .get(&(bridge.0.clone(), bridge.1.clone(), self.source_port))
-            .is_some_and(|source| source.is_admitted_now() && source.generation == self.source_generation)
+        // Preserve the existing bridge egress contract: only an admitted
+        // session, now identified by full org/hub/port/generation, may inject.
+        matches!(&self.origin, FrameOrigin::Session { .. }) &&
+            self.origin.organization() == bridge.0 && self.origin.is_current(state)
     }
 }
 

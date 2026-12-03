@@ -549,13 +549,15 @@ try {{
         }
         Ok(())
     }
-    pub(super) fn run_blocking(
+    pub(super) fn run_blocking<T, F>(
         spec: Spec,
         to_switch: mpsc::Sender<Vec<u8>>,
-        mut from_switch: mpsc::Receiver<Vec<u8>>,
+        mut from_switch: mpsc::Receiver<T>,
         shutdown: watch::Receiver<bool>,
         ready: Option<oneshot::Sender<()>>,
-    ) -> Result<(), Error> {
+        mut deliver: F,
+    ) -> Result<(), Error>
+    where F: FnMut(T, &mut dyn FnMut(&[u8]) -> Result<(), Error>) -> Result<(), Error> {
         let mut counters = Counters::new(&spec);
         spec.validate()?;
         if *shutdown.borrow() {
@@ -628,7 +630,8 @@ try {{
                 }
                 match from_switch.try_recv() {
                     Ok(frame) => {
-                        if let Ok(packet) = decode_frame(&spec, &frame) {
+                        let mut inject = |bytes: &[u8]| -> Result<(), Error> {
+                        if let Ok(packet) = decode_frame(&spec, bytes) {
                             let p = unsafe { (api.allocate)(adapter.session, packet.len() as u32) };
                             if p.is_null() {
                                 counters.drop_tx += 1;
@@ -643,6 +646,9 @@ try {{
                         } else {
                             counters.drop_tx += 1;
                         }
+                        Ok(())
+                        };
+                        deliver(frame, &mut inject)?;
                     }
                     Err(mpsc::error::TryRecvError::Disconnected) => return Ok(()),
                     Err(mpsc::error::TryRecvError::Empty) => {}
@@ -738,11 +744,36 @@ pub async fn run(
     ready: Option<oneshot::Sender<()>>,
 ) -> Result<(), Error> {
     tokio::task::spawn_blocking(move || {
-        windows::run_blocking(spec, to_switch, from_switch, shutdown, ready)
+        windows::run_blocking(spec, to_switch, from_switch, shutdown, ready,
+            |frame: Vec<u8>, inject| inject(&frame))
     })
     .await
     .map_err(|e| Error::Runtime(format!("tâche Wintun : {e}")))?
 }
+
+#[cfg(windows)]
+pub(crate) async fn run_guarded(
+    spec: Spec, to_switch: mpsc::Sender<Vec<u8>>, from_switch: mpsc::Receiver<crate::QueuedFrame>,
+    shutdown: watch::Receiver<bool>, ready: Option<oneshot::Sender<()>>,
+    state: std::sync::Arc<std::sync::Mutex<crate::State>>, key: crate::Key, epoch: u64, generation: [u8; 16],
+) -> Result<(), Error> {
+    tokio::task::spawn_blocking(move || {
+        windows::run_blocking(spec, to_switch, from_switch, shutdown, ready, move |frame: crate::QueuedFrame, inject| {
+            let shared = state.lock().expect("state lock");
+            if shared.epoch != epoch || crate::unix_now().is_none_or(|now| now < shared.policy.issued_at || now >= shared.policy.expires_at)
+                || shared.sessions.get(&key).is_none_or(|entry| entry.generation != generation || !entry.is_admitted_now())
+                || frame.origin.organization() != key.0 || !frame.origin.is_current(&shared) { return Ok(()); }
+            inject(&frame.bytes)
+        })
+    }).await.map_err(|e| Error::Runtime(format!("tâche Wintun : {e}")))?
+}
+
+#[cfg(not(windows))]
+pub(crate) async fn run_guarded(
+    _spec: Spec, _to_switch: mpsc::Sender<Vec<u8>>, _from_switch: mpsc::Receiver<crate::QueuedFrame>,
+    _shutdown: watch::Receiver<bool>, _ready: Option<oneshot::Sender<()>>,
+    _state: std::sync::Arc<std::sync::Mutex<crate::State>>, _key: crate::Key, _epoch: u64, _generation: [u8; 16],
+) -> Result<(), Error> { Err(Error::Runtime("Windows requis".into())) }
 
 #[cfg(test)]
 mod tests {

@@ -8,15 +8,17 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     net::Ipv4Addr,
 };
+use crate::FrameOrigin;
 
 pub(crate) struct Injection {
     pub hub: String,
     pub port: u32,
     pub frame: Vec<u8>,
+    pub origin: FrameOrigin,
 }
 struct Pending {
     expires: u64,
-    packets: Vec<RoutedPacket>,
+    packets: Vec<(RoutedPacket, FrameOrigin)>,
 }
 pub(crate) struct RouterEngine {
     organization: String,
@@ -119,7 +121,13 @@ impl RouterEngine {
             .values()
             .any(|i| i.hub_id == hub && i.port_id == port)
     }
-    pub fn process(&mut self, hub: &str, port: u32, frame: &[u8], now: u64) -> Vec<Injection> {
+    #[cfg(test)]
+    fn process(&mut self, hub: &str, port: u32, frame: &[u8], now: u64) -> Vec<Injection> {
+        self.process_with_origin(hub, port, frame, now, FrameOrigin::Session {
+            key: ("fixture".into(), hub.into(), port), generation: [1; 16], epoch: 0,
+        })
+    }
+    pub fn process_with_origin(&mut self, hub: &str, port: u32, frame: &[u8], now: u64, origin: FrameOrigin) -> Vec<Injection> {
         self.pending.retain(|_, p| p.expires > now);
         let Some(i) = self
             .interfaces
@@ -158,7 +166,7 @@ impl RouterEngine {
                 if frame[..6] != [255; 6] && frame[..6] != i.mac {
                     return vec![];
                 }
-                return vec![inject(&i, arp(&i, source, sender, true))];
+                return vec![inject(&i, arp(&i, source, sender, true), origin)];
             }
             if frame[..6] != i.mac || frame[32..38] != i.mac {
                 return vec![];
@@ -172,7 +180,7 @@ impl RouterEngine {
             return pending
                 .packets
                 .into_iter()
-                .filter_map(|p| p.ethernet_frame(source).ok().map(|frame| inject(&i, frame)))
+                .filter_map(|(p, origin)| p.ethernet_frame(source).ok().map(|frame| inject(&i, frame, origin)))
                 .collect();
         }
         if kind != 0x0800 || frame.len() < 34 || frame[..6] != i.mac {
@@ -190,7 +198,7 @@ impl RouterEngine {
             .router
             .forward_ethernet(&self.organization, hub, &i.id, frame);
         match routed {
-            Ok(packet) => self.emit_packet(packet, now),
+            Ok(packet) => self.emit_packet(packet, now, origin),
             Err(RouteError::TtlExpired) => {
                 // Verify route and ACL with a repaired header before sending ICMP.
                 let mut check = frame.to_vec();
@@ -205,7 +213,7 @@ impl RouterEngine {
                     .is_ok()
                 {
                     icmp_error(&i, frame, 11, 0, 0)
-                        .map(|f| vec![inject(&i, f)])
+                        .map(|f| vec![inject(&i, f, origin)])
                         .unwrap_or_default()
                 } else {
                     vec![]
@@ -213,13 +221,13 @@ impl RouterEngine {
             }
             Err(RouteError::MtuExceeded { mtu, .. }) if frame[20] & 0x40 != 0 => {
                 icmp_error(&i, frame, 3, 4, mtu)
-                    .map(|f| vec![inject(&i, f)])
+                    .map(|f| vec![inject(&i, f, origin)])
                     .unwrap_or_default()
             }
             Err(_) => vec![],
         }
     }
-    fn emit_packet(&mut self, packet: RoutedPacket, now: u64) -> Vec<Injection> {
+    fn emit_packet(&mut self, packet: RoutedPacket, now: u64, origin: FrameOrigin) -> Vec<Injection> {
         let Some(i) = self.interfaces.get(&packet.interface_id).cloned() else {
             return vec![];
         };
@@ -230,13 +238,13 @@ impl RouterEngine {
             return packet
                 .ethernet_frame(mac)
                 .ok()
-                .map(|f| vec![inject(&i, f)])
+                .map(|f| vec![inject(&i, f, origin)])
                 .unwrap_or_default();
         }
         let key = (i.id.clone(), packet.next_hop);
         if let Some(p) = self.pending.get_mut(&key) {
             if p.packets.len() < 4 {
-                p.packets.push(packet);
+                p.packets.push((packet, origin));
             }
             return vec![];
         }
@@ -248,10 +256,10 @@ impl RouterEngine {
             key,
             Pending {
                 expires: now.saturating_add(3000),
-                packets: vec![packet],
+                packets: vec![(packet, origin.clone())],
             },
         );
-        vec![inject(&i, arp(&i, [0; 6], target, false))]
+        vec![inject(&i, arp(&i, [0; 6], target, false), origin)]
     }
 }
 
@@ -277,11 +285,12 @@ fn usable_host(address: Ipv4Addr, network: Ipv4Addr, prefix: u8) -> bool {
     host != 0 && host != !mask
 }
 
-fn inject(i: &RouterInterface, frame: Vec<u8>) -> Injection {
+fn inject(i: &RouterInterface, frame: Vec<u8>, origin: FrameOrigin) -> Injection {
     Injection {
         hub: i.hub_id.clone(),
         port: i.port_id,
         frame,
+        origin,
     }
 }
 fn arp(i: &RouterInterface, target_mac: [u8; 6], target_ip: Ipv4Addr, reply: bool) -> Vec<u8> {
@@ -316,7 +325,7 @@ fn icmp_error(i: &RouterInterface, frame: &[u8], kind: u8, code: u8, mtu: u16) -
     let total = usize::from(u16::from_be_bytes([ip[2], ip[3]]));
     if total < 20
         || total > ip.len()
-        || (ip[9] == 1 && ip.get(20).is_some_and(|v| [3, 4, 5, 11, 12].contains(v)))
+        || (ip[9] == 1 && (total < 28 || [3, 4, 5, 11, 12].contains(&ip[20])))
     {
         return None;
     }
@@ -478,6 +487,224 @@ mod tests {
         let mut e = RouterEngine::new(&p).unwrap().unwrap();
         assert_eq!(e.process("a", 100, &packet(a, 28, 64), 1).len(), 1);
         assert!(e.process("b", 200, &reply, 3001).is_empty());
+    }
+    #[test]
+    fn l3_pending_packet_is_not_delivered_after_source_session_revoked() {
+        use super::super::{dispatch_frame, remove_session_generation, ActiveSession, AuditMode, Server, SessionIdentity};
+        use kvp_policy::{Rule, VerifiedPolicy};
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        use tokio::sync::mpsc;
+
+        for reconnect in [false, true] {
+        let (mut policy, a, b) = sample(true, 1500);
+        policy.lab_only = false;
+        for (hub, from, to) in [("a", 1, 100), ("a", 100, 1), ("b", 2, 200), ("b", 200, 2)] {
+            policy.rules.push(Rule { organization_id: "org".into(), hub_id: hub.into(), from_port: from, to_port: to });
+        }
+        let key = Ed25519KeyPair::from_seed_unchecked(&[38; 32]).unwrap();
+        let document = serde_json::to_vec(&policy).unwrap();
+        let verified = VerifiedPolicy::verify_active_candidate_readonly(&document, key.sign(&document).as_ref(),
+            key.public_key().as_ref(), "org", 20, |_| Ok(())).unwrap();
+        let server = Server::new_commercial(verified).unwrap();
+        let mut state = server.state.lock().unwrap();
+        let (sender_a, _receiver_a) = mpsc::channel(8);
+        let (sender_b, mut receiver_b) = mpsc::channel(8);
+        for (hub, port, sender) in [("a", 1, sender_a), ("b", 2, sender_b)] {
+            state.sessions.insert(("org".into(), hub.into(), port), ActiveSession {
+                sender, generation: [port as u8; 16], certificate_sha256: None,
+                identity: SessionIdentity::CommercialCertificate { layer: 3, local_account_id: None },
+                admitted: true, admission_expires_at: None, closer: None,
+                transport: "tls_tcp", listener_id: "fixture".into(),
+            });
+        }
+        dispatch_frame(&mut state, AuditMode::Commercial, "org", "a", 1, [1; 16], packet(a, 28, 64), 1, "tls_tcp");
+        let solicitation = receiver_b.try_recv().expect("ARP solicitation must reach admitted neighbor");
+        assert_eq!(&solicitation[12..14], &[8, 6]);
+        let source_key = ("org".into(), "a".into(), 1);
+        assert!(remove_session_generation(&mut state.sessions, &source_key, [1; 16]));
+        if reconnect {
+            let (sender, _receiver) = mpsc::channel(8);
+            state.sessions.insert(source_key.clone(), ActiveSession {
+                sender, generation: [3; 16], certificate_sha256: None,
+                identity: SessionIdentity::CommercialCertificate { layer: 3, local_account_id: None },
+                admitted: true, admission_expires_at: None, closer: None,
+                transport: "tls_tcp", listener_id: "fixture".into(),
+            });
+            dispatch_frame(&mut state, AuditMode::Commercial, "org", "a", 1, [3; 16], packet(a, 28, 64), 1, "tls_tcp");
+            assert!(receiver_b.try_recv().is_err(), "existing ARP wait must be shared without duplicate solicitation");
+        }
+        let iface = state.router.as_ref().unwrap().interfaces["b"].clone();
+        let mut reply = arp(&iface, b, Ipv4Addr::new(192, 0, 3, 2), true);
+        reply[..6].copy_from_slice(&iface.mac); reply[6..12].copy_from_slice(&b);
+        reply[22..28].copy_from_slice(&b); reply[28..32].copy_from_slice(&[192, 0, 3, 2]);
+        reply[32..38].copy_from_slice(&iface.mac); reply[38..42].copy_from_slice(&iface.address.octets());
+        dispatch_frame(&mut state, AuditMode::Commercial, "org", "b", 2, [2; 16], reply, 2, "tls_tcp");
+        if reconnect {
+            let live = receiver_b.try_recv().expect("new generation's packet must still be delivered");
+            assert_eq!(&live.bytes[12..14], &[8, 0]);
+            assert!(live.origin.is_current(&state));
+        }
+        assert!(receiver_b.try_recv().is_err(), "queued IP packet leaked after its source session was revoked");
+        }
+    }
+    #[test]
+    fn pending_arp_preserves_each_packet_origin() {
+        let (p, a, b) = sample(true, 1500);
+        let mut engine = RouterEngine::new(&p).unwrap().unwrap();
+        let origin = |generation| FrameOrigin::Session {
+            key: ("org".into(), "a".into(), 1), generation: [generation; 16], epoch: 7,
+        };
+        let first = origin(1); let second = origin(2);
+        let request = engine.process_with_origin("a", 100, &packet(a, 28, 64), 1, first.clone());
+        assert_eq!(request.len(), 1);
+        assert_eq!(request[0].origin, first);
+        assert!(engine.process_with_origin("a", 100, &packet(a, 28, 64), 2, second.clone()).is_empty());
+        let iface = engine.interfaces["b"].clone();
+        let mut reply = arp(&iface, b, Ipv4Addr::new(192, 0, 3, 2), true);
+        reply[..6].copy_from_slice(&iface.mac); reply[6..12].copy_from_slice(&b);
+        reply[22..28].copy_from_slice(&b); reply[28..32].copy_from_slice(&[192, 0, 3, 2]);
+        reply[32..38].copy_from_slice(&iface.mac); reply[38..42].copy_from_slice(&iface.address.octets());
+        let released = engine.process_with_origin("b", 200, &reply, 3, origin(3));
+        assert_eq!(released.len(), 2);
+        assert_eq!(released[0].origin, first);
+        assert_eq!(released[1].origin, second);
+    }
+    #[test]
+    fn live_l3_packet_crosses_router_and_queued_origin_is_rechecked() {
+        use super::super::{dispatch_frame, remove_session_generation, ActiveSession, AuditMode, Server, SessionIdentity};
+        use kvp_policy::{Rule, VerifiedPolicy};
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        use tokio::sync::mpsc;
+        let (mut policy, a, b) = sample(true, 1500);
+        policy.lab_only = false;
+        for (hub, from, to) in [("a", 1, 100), ("b", 2, 200), ("b", 200, 2)] {
+            policy.rules.push(Rule { organization_id: "org".into(), hub_id: hub.into(), from_port: from, to_port: to });
+        }
+        let signing = Ed25519KeyPair::from_seed_unchecked(&[38; 32]).unwrap();
+        let document = serde_json::to_vec(&policy).unwrap();
+        let verified = VerifiedPolicy::verify_active_candidate_readonly(&document, signing.sign(&document).as_ref(),
+            signing.public_key().as_ref(), "org", 20, |_| Ok(())).unwrap();
+        let server = Server::new_commercial(verified).unwrap();
+        let mut state = server.state.lock().unwrap();
+        let (sender_a, _receiver_a) = mpsc::channel(8); let (sender_b, mut receiver_b) = mpsc::channel(8);
+        for (hub, port, sender) in [("a", 1, sender_a), ("b", 2, sender_b)] {
+            state.sessions.insert(("org".into(), hub.into(), port), ActiveSession {
+                sender, generation: [port as u8; 16], certificate_sha256: None,
+                identity: SessionIdentity::CommercialCertificate { layer: 3, local_account_id: None },
+                admitted: true, admission_expires_at: None, closer: None, transport: "tls_tcp", listener_id: "fixture".into(),
+            });
+        }
+        dispatch_frame(&mut state, AuditMode::Commercial, "org", "a", 1, [1; 16], packet(a, 28, 64), 1, "tls_tcp");
+        assert_eq!(&receiver_b.try_recv().unwrap().bytes[12..14], &[8, 6]);
+        let iface = state.router.as_ref().unwrap().interfaces["b"].clone();
+        let mut reply = arp(&iface, b, Ipv4Addr::new(192, 0, 3, 2), true);
+        reply[..6].copy_from_slice(&iface.mac); reply[6..12].copy_from_slice(&b);
+        reply[22..28].copy_from_slice(&b); reply[28..32].copy_from_slice(&[192, 0, 3, 2]);
+        reply[32..38].copy_from_slice(&iface.mac); reply[38..42].copy_from_slice(&iface.address.octets());
+        dispatch_frame(&mut state, AuditMode::Commercial, "org", "b", 2, [2; 16], reply, 2, "tls_tcp");
+        let delivered = receiver_b.try_recv().expect("live source must deliver the queued packet");
+        assert_eq!(&delivered.bytes[12..14], &[8, 0]);
+        assert_eq!(delivered.bytes[22], 63);
+        assert!(delivered.origin.is_current(&state));
+        assert!(matches!(delivered.source_send_decision(&state, "org", false), Ok(true)));
+        assert!(matches!(delivered.source_send_decision(&state, "other", false), Ok(false)));
+        assert!(remove_session_generation(&mut state.sessions, &("org".into(), "a".into(), 1), [1; 16]));
+        assert!(!delivered.origin.is_current(&state), "send barrier must reject retired source");
+        assert!(matches!(delivered.source_send_decision(&state, "org", false), Ok(false)));
+        assert!(matches!(delivered.source_send_decision(&state, "org", true), Err(kvp_transport_quic::Error::Unauthorized)));
+    }
+    #[test]
+    fn interhub_bridge_preserves_live_source_and_blocks_retired_source() {
+        use super::super::{dispatch_frame, remove_session_generation, ActiveSession, AuditMode, Server, SessionIdentity};
+        use kvp_policy::{Rule, VerifiedPolicy};
+        use kvp_switch::{Port, PortKind};
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        use tokio::sync::mpsc;
+        let (mut policy, a, b) = sample(true, 1500);
+        policy.lab_only = false;
+        policy.rules.push(Rule { organization_id: "org".into(), hub_id: "a".into(), from_port: 1, to_port: 100 });
+        let key = Ed25519KeyPair::from_seed_unchecked(&[38; 32]).unwrap();
+        let document = serde_json::to_vec(&policy).unwrap();
+        let verified = VerifiedPolicy::verify_active_candidate_readonly(&document, key.sign(&document).as_ref(),
+            key.public_key().as_ref(), "org", 20, |_| Ok(())).unwrap();
+        let server = Server::new_commercial(verified).unwrap();
+        let mut state = server.state.lock().unwrap();
+        let hub = state.fabric.hub_mut("org", "org", "b").unwrap();
+        hub.attach_port(9, Port::access(PortKind::Bridge, 10)).unwrap();
+        hub.allow(200, 9).unwrap(); hub.allow(9, 200).unwrap();
+        let (sender, _receiver) = mpsc::channel(8);
+        state.sessions.insert(("org".into(), "a".into(), 1), ActiveSession {
+            sender, generation: [1; 16], certificate_sha256: None,
+            identity: SessionIdentity::CommercialCertificate { layer: 3, local_account_id: None },
+            admitted: true, admission_expires_at: None, closer: None,
+            transport: "tls_tcp", listener_id: "fixture".into(),
+        });
+        let (bridge, mut received) = mpsc::channel(8);
+        let bridge_key = ("org".into(), "b".into(), 9);
+        state.bridge_senders.insert(bridge_key.clone(), bridge);
+        dispatch_frame(&mut state, AuditMode::Commercial, "org", "a", 1, [1; 16], packet(a, 28, 64), 1, "tls_tcp");
+        let arp_request = received.try_recv().expect("bridge must receive router ARP");
+        assert!(arp_request.source_is_admitted(&state, &bridge_key));
+        let iface = state.router.as_ref().unwrap().interfaces["b"].clone();
+        let mut reply = arp(&iface, b, Ipv4Addr::new(192, 0, 3, 2), true);
+        reply[..6].copy_from_slice(&iface.mac); reply[6..12].copy_from_slice(&b);
+        reply[22..28].copy_from_slice(&b); reply[28..32].copy_from_slice(&[192, 0, 3, 2]);
+        reply[32..38].copy_from_slice(&iface.mac); reply[38..42].copy_from_slice(&iface.address.octets());
+        dispatch_frame(&mut state, AuditMode::Commercial, "org", "b", 9, [0; 16], reply, 2, "physical_ethernet");
+        let routed = received.try_recv().expect("live source must deliver routed packet to bridge");
+        assert_eq!(&routed.bytes[12..14], &[8, 0]);
+        assert!(routed.source_is_admitted(&state, &bridge_key));
+        assert!(!routed.source_is_admitted(&state, &("other".into(), "b".into(), 9)), "foreign organization must be refused");
+        assert!(remove_session_generation(&mut state.sessions, &("org".into(), "a".into(), 1), [1; 16]));
+        assert!(!routed.source_is_admitted(&state, &bridge_key), "queued bridge write must stop after retirement");
+        let channel = state.bridge_senders.get(&bridge_key).unwrap().clone();
+        let captured = FrameOrigin::Bridge { key: bridge_key.clone(), epoch: state.epoch, channel };
+        assert!(captured.is_current(&state));
+        let (replacement, _receiver) = mpsc::channel(8);
+        state.bridge_senders.insert(bridge_key, replacement);
+        assert!(!captured.is_current(&state), "bridge restart must fence older queued capture");
+    }
+    #[test]
+    fn signed_router_bridge_rule_is_not_currently_expressible() {
+        use kvp_policy::{EthernetBridge, EthernetSegment, Rule, VerifiedPolicy};
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        let (mut policy, _, _) = sample(true, 1500);
+        policy.lab_only = false;
+        policy.ethernet_segments.push(EthernetSegment { hub_id: "b".into(), vlan_id: 10,
+            bridge: Some(EthernetBridge { port_id: 9, interface_id: "b9612b15-de1c-47b3-9334-fdf681f7e2d0".into(), trunk: None }) });
+        let signing = Ed25519KeyPair::from_seed_unchecked(&[38; 32]).unwrap();
+        let check = |value: &Policy| {
+            let document = serde_json::to_vec(value).unwrap();
+            VerifiedPolicy::verify_active_candidate_readonly(&document, signing.sign(&document).as_ref(),
+                signing.public_key().as_ref(), "org", 20, |_| Ok(()))
+        };
+        assert!(check(&policy).is_ok(), "fixture policy without router-bridge rule must be valid");
+        policy.rules.push(Rule { organization_id: "org".into(), hub_id: "b".into(), from_port: 200, to_port: 9 });
+        assert!(check(&policy).is_err(), "current signed policy must reject a rule naming a bridge port");
+    }
+    #[test]
+    fn truncated_icmp_must_not_generate_router_error() {
+        let (p, a, _) = sample(true, 1500);
+        let mut engine = RouterEngine::new(&p).unwrap().unwrap();
+        for size in 20..28 {
+            let mut truncated = packet(a, size, 1);
+            truncated[23] = 1; // ICMP header is incomplete within the IPv4 total length.
+            truncated[24..26].fill(0);
+            let sum = checksum(&truncated[14..34]);
+            truncated[24..26].copy_from_slice(&sum.to_be_bytes());
+            assert!(engine.process("a", 100, &truncated, 1).is_empty(),
+                "Ethernet padding must not be interpreted as an ICMP header");
+        }
+        let mut echo = packet(a, 28, 1);
+        echo[23] = 1; echo[34] = 8; // Complete echo request.
+        let sum = checksum(&echo[34..42]);
+        echo[36..38].copy_from_slice(&sum.to_be_bytes());
+        echo[24..26].fill(0);
+        let sum = checksum(&echo[14..34]);
+        echo[24..26].copy_from_slice(&sum.to_be_bytes());
+        let result = engine.process("a", 100, &echo, 2);
+        assert_eq!(result.len(), 1);
+        assert_eq!((result[0].frame[34], result[0].frame[35]), (11, 0));
     }
     #[test]
     fn acl_source_and_icmp_errors_fail_closed() {

@@ -312,7 +312,7 @@ mod tests {
         generation: u8,
         sid: &str,
         local_access: Option<AuthorizationWindow>,
-    ) -> mpsc::Receiver<Vec<u8>> {
+    ) -> mpsc::Receiver<crate::QueuedFrame> {
         let (sender, receiver) = mpsc::channel(2);
         state.sessions.insert(
             key,
@@ -455,8 +455,7 @@ mod tests {
             Some(AuthorizationWindow::new(now - Duration::from_secs(10), 10)),
         );
         let frame = Frame {
-            source_port: 1,
-            source_generation: [1; 16],
+            origin: crate::FrameOrigin::Session { key: key(1), generation: [1; 16], epoch: state.epoch },
             bytes: vec![],
         };
         assert!(!frame.source_is_admitted(&state, &key(2)));
