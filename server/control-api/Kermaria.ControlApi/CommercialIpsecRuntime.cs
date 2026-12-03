@@ -61,14 +61,18 @@ internal static class CommercialIpsecRuntime
             {
                 if (windows.OwnedByConsole(standalone) && windows.Handles(request.OrganizationId))
                 {
-                    var current = action == "activate" ? activation(request.OrganizationId, tunnelId, request.ConfigurationSha256) : null;
-                    if (action == "activate" && current is null) return Results.Conflict(new { error = "draft_changed" });
-                    if (current?.Psk is { } secret && reason.Contains(secret, StringComparison.Ordinal)) return Results.BadRequest();
-                    string localAdministrator = actor();
-                    Audit(root, operationId, "requested", localAdministrator, reason, request, tunnelId, action, null);
-                    await windows.ChangeAsync(request.OrganizationId, tunnelId, request.ConfigurationSha256, action, current, context.RequestAborted);
-                    Audit(root, operationId, "accepted", localAdministrator, reason, request, tunnelId, action, null);
-                    return Results.Json(new { accepted = true });
+                    async Task<IResult> ChangeLocal()
+                    {
+                        var current = action == "activate" ? activation(request.OrganizationId, tunnelId, request.ConfigurationSha256) : null;
+                        if (action == "activate" && current is null) return Results.Conflict(new { error = "draft_changed" });
+                        if (current?.Psk is { } secret && reason.Contains(secret, StringComparison.Ordinal)) return Results.BadRequest();
+                        string localAdministrator = actor();
+                        Audit(root, operationId, "requested", localAdministrator, reason, request, tunnelId, action, null);
+                        await windows.ChangeAsync(request.OrganizationId, tunnelId, request.ConfigurationSha256, action, current, context.RequestAborted);
+                        Audit(root, operationId, "accepted", localAdministrator, reason, request, tunnelId, action, null);
+                        return Results.Json(new { accepted = true });
+                    }
+                    return await RunLocalIpsecChange(action, ChangeLocal, context.RequestAborted);
                 }
                 var connection = Find(root, request.OrganizationId);
                 if (connection is null) return Results.Json(new { error = "appliance_unconfigured" }, statusCode: 503);
@@ -128,6 +132,14 @@ internal static class CommercialIpsecRuntime
         audit();
         return Results.Conflict(new { error = "site_ipsec_policy_not_applied" });
     }
+
+    // Stop remains available while a policy operation is in progress.
+    internal static Task<IResult> RunLocalIpsecChange(string action, Func<Task<IResult>> operation, CancellationToken stop) => action switch
+    {
+        "activate" => EngineProvisionApi.WithEnginePolicyGate(operation, stop),
+        "deactivate" => operation(),
+        _ => throw new ArgumentException("Invalid site IPsec action", nameof(action))
+    };
 
     private static Connection? Find(string root, string organization)
     {

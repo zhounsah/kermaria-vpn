@@ -65,5 +65,34 @@ internal static class SiteToSiteAuthorizationDiagnosticsTests
             throw new InvalidOperationException("unconfirmed engine policy was not audited as a bounded refusal");
         try { _ = CommercialIpsecRuntime.UnconfirmedPolicyRefusal(() => throw new IOException("fixture audit unavailable")); throw new InvalidOperationException("failed audit accepted"); }
         catch (IOException error) when (error.Message == "fixture audit unavailable") { }
+
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var active = CommercialIpsecRuntime.RunLocalIpsecChange("activate", async () => {
+            entered.SetResult(); await release.Task; return Results.StatusCode(204);
+        }, CancellationToken.None);
+        try
+        {
+            entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+            bool concurrentRan = false;
+            var concurrent = CommercialIpsecRuntime.RunLocalIpsecChange("activate", () => {
+                concurrentRan = true; return Task.FromResult<IResult>(Results.StatusCode(204));
+            }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+            if (concurrentRan || concurrent is not IStatusCodeHttpResult { StatusCode: 409 })
+                throw new InvalidOperationException("IPsec operation ran while the policy gate was held");
+            var stop = CommercialIpsecRuntime.RunLocalIpsecChange("deactivate", () => Task.FromResult<IResult>(Results.StatusCode(204)), CancellationToken.None)
+                .WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+            if (stop is not IStatusCodeHttpResult { StatusCode: 204 })
+                throw new InvalidOperationException("IPsec deactivation was blocked by the policy gate");
+        }
+        finally { release.TrySetResult(); }
+        if (active.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult() is not IStatusCodeHttpResult { StatusCode: 204 })
+            throw new InvalidOperationException("protected IPsec operation did not complete");
+        var next = CommercialIpsecRuntime.RunLocalIpsecChange("activate", () => Task.FromResult<IResult>(Results.StatusCode(204)), CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+        if (next is not IStatusCodeHttpResult { StatusCode: 204 })
+            throw new InvalidOperationException("policy gate was not released");
+        try { _ = CommercialIpsecRuntime.RunLocalIpsecChange("unknown", () => Task.FromResult<IResult>(Results.StatusCode(204)), CancellationToken.None); throw new InvalidOperationException("unknown IPsec action accepted"); }
+        catch (ArgumentException) { }
     }
 }
