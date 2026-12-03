@@ -29,6 +29,14 @@ try {
         if((Get-FileHash -LiteralPath $path).Hash -ine $expected){throw 'GUEST_MSI_HASH_MISMATCH'}
         $sig=Get-AuthenticodeSignature -LiteralPath $path
         if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -cne '77931DA59EA5084AA8538C084B816C2CBFEEA034'){throw 'LAB_MSI_SIGNATURE_INVALID'}
+        $chain=[Security.Cryptography.X509Certificates.X509Chain]::new()
+        try {
+            $chain.ChainPolicy.RevocationMode=[Security.Cryptography.X509Certificates.X509RevocationMode]::Online
+            $chain.ChainPolicy.RevocationFlag=[Security.Cryptography.X509Certificates.X509RevocationFlag]::ExcludeRoot
+            $chain.ChainPolicy.UrlRetrievalTimeout=[TimeSpan]::FromSeconds(15)
+            [void]$chain.ChainPolicy.ApplicationPolicy.Add([Security.Cryptography.Oid]::new('1.3.6.1.5.5.7.3.3'))
+            if(-not $chain.Build($sig.SignerCertificate) -or @($chain.ChainStatus).Count -ne 0){throw 'GUEST_ONLINE_CHAIN_UNCONFIRMED'}
+        } finally {$chain.Dispose()}
         $before=@(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue|Where-Object {$_.Publisher -eq 'Kermaria' -and $_.DisplayName -eq 'Kermaria VPN Server'}|Select-Object DisplayVersion)
         if($before.Count -ne 1 -or $before[0].DisplayVersion -cne '1.0.58'){throw 'BASELINE_VERSION_MISMATCH'}
         if(@(Get-CimInstance Win32_Process|Where-Object Name -eq 'Kermaria.SiteIpsec.exe').Count){throw 'SITE_DAEMON_ALREADY_RUNNING'}
