@@ -9,10 +9,10 @@ Le nom Hyper‑V et le GUID identifient la cible. Le statut indique la dernière
 | VM Hyper‑V / nom Windows | GUID | Compte historique et référence | Accès standard |
 |---|---|---|---|
 | KVP-SSL-P0-SERVER / KVP-P0-SERVER | `fde67366-90b7-412e-a5ed-c056b5071df2` | `KvpP0Admin`, coffre historique SSL `Server.cred.xml` | Enrôlement en attente d’un accès administrateur valide. L’ancien mot de passe a été refusé en console et par PowerShell Direct. |
-| KVP-SSL-P0-CLIENT-CLONE / KVP-P0-CLONE1 | `371a79f4-724c-47d5-ba99-501df8ea3db9` | `KvpP0Admin`, coffre historique SSL du clone | Non vérifié. |
+| KVP-SSL-P0-CLIENT-CLONE / KVP-P0-CLONE1 | `371a79f4-724c-47d5-ba99-501df8ea3db9` | `KvpP0Admin`, coffre historique SSL du clone | Compte standard créé selon le banc SSL. Appartenance au groupe Administrateurs et nouvelle session à confirmer. |
 | KVP-SSL-P0-PEER / KVP-P0-PEER | `af6eee36-b2de-4ea6-a02c-b0b7497f7280` | `KvpP0Admin`, coffre historique SSL `Peer.cred.xml` | Non vérifié. |
 | KVP-IPSEC-S2S-NEW / KVP-S2S-NEW | `83c8f95f-f77e-49c6-b98c-545b728d9943` | `KvpIpsecAdmin`, coffre opérateur IPsec indépendant `Server.cred.xml` | Non vérifié. |
-| KVP-IPSEC-S2S-DEV2 | `3f23e695-2ce7-467b-ac6c-1b7dedc6f2be` | Coffre opérateur propre à DEV2, nom local à confirmer | Non vérifié. |
+| KVP-IPSEC-S2S-DEV2 | `3f23e695-2ce7-467b-ac6c-1b7dedc6f2be` | Coffre opérateur historique de DEV2 | Compte commun vérifié en prévol le 3 décembre à 13:36 UTC. VM ensuite arrêtée pour le budget mémoire. Preuve IPsec au commit `68ab1794`. |
 | VM clientes ou passerelles conservées comme preuves d’incident | Voir les reçus de chaque banc | Références historiques préservées | Exclues de la migration tant que leur état doit être conservé. |
 
 Les scripts existants peuvent encore dépendre des références historiques. Réconcilier les appelants avant de déplacer ces références. Renseigner un nouveau GUID et ses contrôles d’isolation lorsqu’une nouvelle VM est admise. La référence commune est distincte des comptes VPN, secrets IPsec et clés privées.
