@@ -89,6 +89,9 @@ internal static class WindowsLocalIpsecTests
         string Sa(string local) => $"""
             kvp-fixture: #1, ESTABLISHED, IKEv1, example
               kvp-fixture-net-1: #1, reqid 100, INSTALLED, TUNNEL-in-UDP, ESP
+                installed 19s ago
+                in  12345678,    100 bytes,     2 packets
+                out 87654321,    200 bytes,     3 packets
                 local  {local}
                 remote 198.51.100.0/24
             """;
@@ -103,6 +106,68 @@ internal static class WindowsLocalIpsecTests
         Check(WindowsLocalIpsecRuntime.Observe("", ikev2, true) == "negotiating", "IKEv2 without an association falsely established");
         Check(WindowsLocalIpsecRuntime.Observe(Sa("192.0.2.0/24"), network, true) == "established",
             "Exact subnet not observed as established");
+        string exactSa = Sa("192.0.2.0/24");
+        string sourceSa = """
+            kvp-fixture: #1, ESTABLISHED, IKEv1, aabb_i* ccdd_r
+              local  'local.example' @ 192.0.2.10[500]
+              remote 'peer.example' @ 203.0.113.10[500]
+              AES_CBC-256/HMAC_SHA2_256_128/PRF_HMAC_SHA2_256/MODP_2048
+              established 20s ago, reauth in 400s, expires in 500s
+              kvp-fixture-net-1: #2, reqid 100, INSTALLED, TUNNEL-in-UDP, ESP:AES_CBC-256/HMAC_SHA2_256_128/MODP_2048
+                installed 19s ago, rekeying in 3500s, expires in 3900s
+                in  12345678,    100 bytes,     2 packets,     1s ago
+                out 87654321,    200 bytes,     3 packets
+                local  192.0.2.0/24
+                remote 198.51.100.0/24
+            """;
+        Check(WindowsLocalIpsecRuntime.Observe(sourceSa, network, false) == "established", "source-format CHILD lifetime rejected");
+        foreach (string duration in new[] { "installed 0s ago", "installed 19s ago, rekeying in 3500s", "installed 19s ago, expires in 3900s", "installed 19s ago, rekeying in 3500s, expires in 3900s", "installed 19s ago, rekeying in -1s, expires in -2s" })
+            Check(WindowsLocalIpsecRuntime.Observe(sourceSa.Replace("installed 19s ago, rekeying in 3500s, expires in 3900s", duration), network, false) == "established", "valid CHILD lifetime rejected");
+        foreach (string cpu in new[] { "0", "7", "4294967294", "-" })
+            Check(WindowsLocalIpsecRuntime.Observe(sourceSa.Replace("reqid 100, INSTALLED", "reqid 100, cpu " + cpu + ", INSTALLED"), network, false) == "established", "valid CHILD cpu rejected");
+        foreach (string bad in new[] { "installed 19 ago", "installed -1s ago", "installed 019s ago", "installed 19s ago, rekeying in -0s", "installed 19s ago, expires in 1s, rekeying in 2s", "installed 19s ago, rekeying in 2s, rekeying in 3s", "installed 18446744073709551616s ago", "installed 19s ago junk" })
+            Check(WindowsLocalIpsecRuntime.Observe(sourceSa.Replace("installed 19s ago, rekeying in 3500s, expires in 3900s", bad), network, false) == "unavailable", "malformed CHILD lifetime accepted");
+        Check(WindowsLocalIpsecRuntime.Observe(sourceSa.Replace("installed 19s ago, rekeying in 3500s, expires in 3900s", "installed 19s ago\n    installed 20s ago"), network, false) == "unavailable", "duplicate CHILD lifetime accepted");
+        foreach (string cpu in new[] { "", "-1", "+1", "01", "4294967295", "4294967296", "1, cpu 2", "abc" })
+            Check(WindowsLocalIpsecRuntime.Observe(sourceSa.Replace("reqid 100, INSTALLED", "reqid 100, cpu " + cpu + ", INSTALLED"), network, false) == "unavailable", "malformed CHILD cpu accepted");
+        foreach (string row in new[] { "installed 19s ago, rekeying in 3500s, expires in 3900s", "in  12345678,    100 bytes,     2 packets,     1s ago", "out 87654321,    200 bytes,     3 packets", "local  192.0.2.0/24", "remote 198.51.100.0/24" })
+        {
+            Check(WindowsLocalIpsecRuntime.Observe(sourceSa.Replace(row, ""), network, false) == "unavailable", "truncated installed CHILD accepted");
+            Check(WindowsLocalIpsecRuntime.Observe(sourceSa.Replace(row, row + "\n    " + row), network, false) == "unavailable", "duplicate CHILD field accepted");
+        }
+        foreach (string row in new[] { "in  00000000, 1 bytes, 1 packets", "in  12345678, x bytes, 1 packets", "in  12345678, 18446744073709551616 bytes, 1 packets", "in  12345678, 1 bytes, 18446744073709551616 packets", "in  12345678, 1 bytes, 1 packets, 18446744073709551616s ago", "in  12345678, 1 bytes, 1 packets, 1s ago trailing" })
+            Check(WindowsLocalIpsecRuntime.Observe(sourceSa.Replace("in  12345678,    100 bytes,     2 packets,     1s ago", row), network, false) == "unavailable", "invalid incoming CHILD statistic accepted");
+        foreach (string row in new[] { "out 00000000, 1 bytes, 1 packets", "out 87654321, 18446744073709551616 bytes, 1 packets", "out 87654321, 1 bytes, 18446744073709551616 packets" })
+            Check(WindowsLocalIpsecRuntime.Observe(sourceSa.Replace("out 87654321,    200 bytes,     3 packets", row), network, false) == "unavailable", "invalid outgoing CHILD statistic accepted");
+        Check(!WindowsLocalIpsecRuntime.MayInitiateForObservation(WindowsLocalIpsecRuntime.Observe(sourceSa.Replace("out 87654321,    200 bytes,     3 packets", ""), network, false)), "truncated CHILD triggered initiation");
+        foreach (string row in new[] { "in  12345678/1234 (0x12345678/0xffffffff|0x00000001),      0 bytes,     0 packets", "in  12345678 (-|0x00000001), 18446744073709551615 bytes, 18446744073709551615 packets, 18446744073709551615s ago" })
+            Check(WindowsLocalIpsecRuntime.Observe(sourceSa.Replace("in  12345678,    100 bytes,     2 packets,     1s ago", row), network, false) == "established", "valid source-format CHILD statistic rejected");
+        foreach (var ambiguous in new[] {
+            exactSa + "\n" + exactSa,
+            exactSa + "\n  kvp-fixture-net-1: #2, reqid 100, INSTALLED, TUNNEL, ESP\n    local  192.0.2.0/24\n    remote 198.51.100.0/24",
+            exactSa + "\n    local  192.0.2.128/25",
+            exactSa + "\n    remote 198.51.100.128/25",
+            exactSa.Replace("ESTABLISHED, IKEv1", "REKEYING, IKEv1"),
+            exactSa.Replace("INSTALLED, TUNNEL", "REKEYING, TUNNEL"),
+            exactSa.Replace("#1, ESTABLISHED", "#0, ESTABLISHED"),
+            exactSa.Replace("#1, reqid", "#0, reqid"),
+            exactSa + "\n    remote 198.51.100.0/24",
+            exactSa + "\n  kvp-fixture-net-1: broken",
+            exactSa + "\nmalformed diagnostic output"
+        }) {
+            string value = WindowsLocalIpsecRuntime.Observe(ambiguous, network, false);
+            Check(value is not ("established" or "inactive"), "ambiguous or malformed SA asserted a definite state");
+        }
+        Check(WindowsLocalIpsecRuntime.Observe("malformed output", network, false) == "unavailable", "malformed output falsely inactive");
+        Check(WindowsLocalIpsecRuntime.Observe("  kvp-fixture-net-1: #1, reqid 100, INSTALLED, TUNNEL, ESP", network, false) == "unavailable", "orphan child falsely inactive");
+        Check(WindowsLocalIpsecRuntime.Observe("kvp-other: #2, ESTABLISHED, IKEv1, example\n  kvp-fixture-net-1: #1, reqid 100, INSTALLED, TUNNEL, ESP", network, false) == "unavailable", "target child under foreign IKE falsely inactive");
+        Check(WindowsLocalIpsecRuntime.Observe(exactSa.Replace("reqid 100,", "unexpected, reqid 100,"), network, false) != "established", "malformed child header falsely established");
+        Check(WindowsLocalIpsecRuntime.Observe(exactSa, network, false) == "established", "disabled intent hid an observed live SA");
+        foreach (var state in new[] { "unavailable", "established", "unknown" })
+            Check(!WindowsLocalIpsecRuntime.MayInitiateForObservation(state), "ambiguous or active observation triggered initiation");
+        foreach (var state in new[] { "inactive", "negotiating", "partial" })
+            Check(WindowsLocalIpsecRuntime.MayInitiateForObservation(state), "known incomplete observation blocked initiation");
+        Check(WindowsLocalIpsecRuntime.Observe("", network, false) == "inactive", "empty complete response not inactive");
         Check(WindowsLocalIpsecRuntime.Observe(Sa("192.0.2.0/24").Replace("reqid 100", "reqid 101"), network, true) == "partial",
             "wrong IKEv1 reqid falsely established");
         Check(WindowsLocalIpsecRuntime.Observe(Sa("192.0.2.10/32"), network, true) == "partial",

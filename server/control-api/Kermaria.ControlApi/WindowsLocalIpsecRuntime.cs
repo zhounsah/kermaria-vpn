@@ -237,7 +237,7 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
             retryAfter = DateTimeOffset.MinValue;
         }
         if (retryAfter <= DateTimeOffset.UtcNow &&
-            Observe(await Checked(settings, stop, "--list-sas"), profile, false) != "established")
+            MayInitiateForObservation(Observe(await Checked(settings, stop, "--list-sas"), profile, false)))
         {
             retryAfter = DateTimeOffset.UtcNow.AddSeconds(30);
             var result = await Swan(settings, stop, InitiationArguments(profile));
@@ -246,6 +246,8 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
     }
 
     internal static string[] InitiationArguments(Profile profile) => ["--initiate", "--ike", profile.Name, "--child", profile.Child, "--timeout", "5"];
+
+    internal static bool MayInitiateForObservation(string state) => state is "inactive" or "negotiating" or "partial";
 
     private Task<bool> Authorized(Registration settings, Intent intent, CancellationToken stop) =>
         !packaged && Enrolled(settings, intent) ? Task.FromResult(true) : CommercialPolicyAuthoringApi.AuthorizesLocalIpsec(Path.Combine(root, "policy-authority"),
@@ -499,43 +501,94 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
 
     internal static string Observe(string sas, Profile profile, bool enabled)
     {
-        bool ike = false, observedIke = false, wrongIke = false, child = false, pending = false, installed = false, local = false;
+        bool target = false, haveHeader = false, establishedIke = false, observedIke = false, validChild = false, malformed = false;
+        bool matchingChild = false, installed = false, localMatches = false, remoteMatches = false, timingSeen = false;
+        int targetCount = 0, childCount = 0, localCount = 0, remoteCount = 0, inCount = 0, outCount = 0;
+        static bool ValidTrafficLine(string field, string direction)
+        {
+            string prefix = direction == "in" ? "in  " : "out ";
+            if (!field.StartsWith(prefix, StringComparison.Ordinal)) return false;
+            var value = Regex.Match(field[prefix.Length..], @"\A(?<spi>[0-9a-f]{8})(?:/[0-9a-f]{4})?(?: \((?:0x[0-9a-f]{8}(?:/0x[0-9a-f]{8})?(?:\|0x[0-9a-f]{8})?|-\|0x[0-9a-f]{8})\))?, {1,6}(?<bytes>0|[1-9][0-9]{0,19}) bytes, {1,5}(?<packets>0|[1-9][0-9]{0,19}) packets(?:, {1,5}(?<age>0|[1-9][0-9]{0,19})s ago)?\z", RegexOptions.CultureInvariant);
+            return value.Success && uint.TryParse(value.Groups["spi"].Value, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out uint spi) && spi != 0 &&
+                ulong.TryParse(value.Groups["bytes"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out _) &&
+                ulong.TryParse(value.Groups["packets"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out _) &&
+                (!value.Groups["age"].Success || ulong.TryParse(value.Groups["age"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out _));
+        }
+        void FinishChild()
+        {
+            if (!matchingChild) return;
+            if (localCount > 1 || remoteCount > 1 || inCount > 1 || outCount > 1 ||
+                (installed && (!timingSeen || inCount != 1 || outCount != 1 || localCount != 1 || remoteCount != 1))) malformed = true;
+            validChild = installed && timingSeen && inCount == 1 && outCount == 1 && localCount == 1 && remoteCount == 1 && localMatches && remoteMatches;
+            matchingChild = false;
+        }
         foreach (var line in sas.Split('\n'))
         {
-            if (line.StartsWith(profile.Name + ":", StringComparison.Ordinal))
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            if (!char.IsWhiteSpace(line[0]))
             {
-                pending = true;
+                FinishChild();
+                var header = Regex.Match(line.TrimEnd('\r'), @"\A([^\s:]+): #([0-9]+), ([A-Z_]+), (IKEv[12]),", RegexOptions.CultureInvariant);
+                if (!header.Success || !ulong.TryParse(header.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out ulong ikeId) || ikeId == 0)
+                {
+                    malformed = true; target = haveHeader = false; continue;
+                }
+                haveHeader = true;
+                target = header.Groups[1].Value == profile.Name;
+                if (!target) continue;
+                if (++targetCount > 1) malformed = true;
+                string state = header.Groups[3].Value;
+                if (state is "REKEYING" or "REKEYED") malformed = true;
                 string expectedVersion = profile.IkeVersion == "ikev2" ? "IKEv2" : "IKEv1";
-                ike = line.Contains(", ESTABLISHED, " + expectedVersion + ",", StringComparison.Ordinal);
-                wrongIke |= !ike && (line.Contains(", ESTABLISHED, IKEv1,", StringComparison.Ordinal) || line.Contains(", ESTABLISHED, IKEv2,", StringComparison.Ordinal));
-                observedIke |= ike;
-                installed = local = false;
+                observedIke |= state is "ESTABLISHED" or "REKEYING" or "REKEYED";
+                establishedIke = state == "ESTABLISHED" && header.Groups[4].Value == expectedVersion;
+                childCount = 0;
             }
-            else if (line.Length > 0 && !char.IsWhiteSpace(line[0]))
+            else if (target)
             {
-                // A top-level IKE header ends the previous association's scope.
-                ike = installed = local = false;
+                string field = line.Trim();
+                var header = Regex.Match(field, @"\A([^\s:]+): #([0-9]+),", RegexOptions.CultureInvariant);
+                if (header.Success || field.StartsWith(profile.Child + ":", StringComparison.Ordinal))
+                {
+                    FinishChild();
+                    if (!header.Success || !ulong.TryParse(header.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out ulong childId) || childId == 0)
+                    { malformed = true; continue; }
+                    if (++childCount > 1) malformed = true;
+                    matchingChild = header.Groups[1].Value == profile.Child;
+                    if (!matchingChild) continue;
+                    localCount = remoteCount = inCount = outCount = 0; localMatches = remoteMatches = timingSeen = false;
+                    var fields = Regex.Match(field, @"\A[^\s:]+: #[0-9]+, reqid (?<reqid>0|[1-9][0-9]{0,9})(?:, cpu (?<cpu>-|0|[1-9][0-9]{0,9}))?, (?<state>[A-Z_]{1,20}), TUNNEL(?:-in-UDP)?, ESP(?::[^\s,]{0,256})?\z", RegexOptions.CultureInvariant);
+                    if (!fields.Success || !uint.TryParse(fields.Groups["reqid"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out uint observedRequestId) ||
+                        (fields.Groups["cpu"].Success && fields.Groups["cpu"].Value != "-" &&
+                            (!uint.TryParse(fields.Groups["cpu"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out uint cpu) || cpu == uint.MaxValue)))
+                    { installed = false; malformed = true; continue; }
+                    string childState = fields.Groups["state"].Value;
+                    if (childState is "REKEYING" or "REKEYED") malformed = true;
+                    installed = establishedIke && profile.RequestId != 0 && observedRequestId == profile.RequestId && childState == "INSTALLED";
+                }
+                else if (matchingChild)
+                {
+                    if (Regex.IsMatch(field, @"\Alocal\s+", RegexOptions.CultureInvariant)) { localCount++; localMatches = field == "local  " + profile.LocalSelector; }
+                    else if (Regex.IsMatch(field, @"\Aremote\s+", RegexOptions.CultureInvariant)) { remoteCount++; remoteMatches = field == "remote " + profile.RemoteSelector; }
+                    else if (field.StartsWith("installed", StringComparison.Ordinal))
+                    {
+                        var timing = Regex.Match(field, @"\Ainstalled (?<age>0|[1-9][0-9]{0,18})s ago(?:, rekeying in (?<rekey>0|-?[1-9][0-9]{0,18})s)?(?:, expires in (?<expiry>0|-?[1-9][0-9]{0,18})s)?\z", RegexOptions.CultureInvariant);
+                        if (timingSeen || !timing.Success || !long.TryParse(timing.Groups["age"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out _) ||
+                            (timing.Groups["rekey"].Success && !long.TryParse(timing.Groups["rekey"].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _)) ||
+                            (timing.Groups["expiry"].Success && !long.TryParse(timing.Groups["expiry"].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _))) malformed = true;
+                        timingSeen = true;
+                    }
+                    else if (field.StartsWith("in ", StringComparison.Ordinal)) { inCount++; if (!ValidTrafficLine(field, "in")) malformed = true; }
+                    else if (field.StartsWith("out ", StringComparison.Ordinal)) { outCount++; if (!ValidTrafficLine(field, "out")) malformed = true; }
+                    else malformed = true;
+                }
             }
-            else if (line.TrimStart().StartsWith(profile.Child + ":", StringComparison.Ordinal))
-            {
-                var ids = Regex.Matches(line, @"(?:^|,\s*)reqid\s+([0-9]+)(?=\s*,)", RegexOptions.CultureInvariant);
-                installed = ike && profile.RequestId != 0 && ids.Count == 1 &&
-                    uint.TryParse(ids[0].Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out uint observedRequestId) &&
-                    observedRequestId == profile.RequestId && line.Contains(", INSTALLED, TUNNEL", StringComparison.Ordinal);
-                local = false;
-            }
-            else if (Regex.IsMatch(line, @"^\s+\S+: #\d+,", RegexOptions.CultureInvariant))
-            {
-                installed = local = false;
-            }
-            else if (installed)
-            {
-                var field = line.Trim();
-                if (field == "local  " + profile.LocalSelector) local = true;
-                if (local && field == "remote " + profile.RemoteSelector) child = true;
-            }
+            else if (!haveHeader || line.TrimStart().StartsWith(profile.Name + ":", StringComparison.Ordinal) ||
+                line.TrimStart().StartsWith(profile.Child + ":", StringComparison.Ordinal)) malformed = true;
         }
-        return child ? "established" : observedIke || wrongIke ? "partial" : enabled || pending ? "negotiating" : "inactive";
+        FinishChild();
+        if (malformed) return "unavailable";
+        return validChild ? "established" : observedIke ? "partial" : enabled || targetCount != 0 ? "negotiating" : "inactive";
     }
 
     internal static Profile Parse(Intent intent, bool initiateOnNatPort = false, bool allowIkev2 = false)
