@@ -101,90 +101,105 @@ fn observe(state: &State, now: Instant) -> Vec<Observation> {
         .collect()
 }
 
-pub(super) fn start(state: Arc<Mutex<State>>, broker: Broker) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
-        let mut next_poll = tokio::time::Instant::now();
-        let mut channel: Option<AccessChannel> = None;
-        let mut unavailable = false;
-        loop {
-            tokio::time::sleep_until(next_poll).await;
-            let (observations, interval) = {
-                let state = state.lock().expect("state lock");
-                (observe(&state, Instant::now()), poll_interval(&state))
-            };
-            next_poll = tokio::time::Instant::now() + interval;
-            let Some(first) = observations.first() else {
-                channel = None;
-                unavailable = false;
-                continue;
-            };
-            let organization = &first.key.0;
-            let directory_checks = observations.iter().any(|o| !o.check.subject_id.starts_with("local:"));
-            let checks = observations
-                .iter()
-                .map(|item| LocalAccessCheck {
-                    hub_id: item.check.hub_id.clone(),
-                    subject_id: item.check.subject_id.clone(),
-                    layer: item.check.layer,
-                    required_group_sid: item.check.required_group_sid.clone(),
-                    session_epoch: item.check.session_epoch.clone(),
-                })
-                .collect::<Vec<_>>();
-            #[cfg(test)]
-            let fixture_result = broker.fixture_check(organization, &checks);
-            #[cfg(not(test))]
-            let fixture_result: Option<Result<Vec<bool>, ()>> = None;
-            if fixture_result.is_none() && channel
-                .as_ref()
-                .is_none_or(|connection| connection.needs_reopen())
-            {
-                drop(channel.take());
-                channel = broker.open_access_channel().await.ok();
-            }
-            let checked_at = Instant::now();
-            let result = match fixture_result {
-                Some(result) => result,
-                None => match &mut channel {
-                    Some(connection) => connection.check(organization, &checks).await,
-                    None => Err(()),
-                },
-            };
-            match result {
-                Ok(allowed) if allowed.len() == observations.len() => {
-                    if unavailable {
-                        event(
-                            AuditMode::Commercial,
-                            if directory_checks { "directory_access_authority_restored" } else { "local_account_authority_restored" },
-                            organization,
-                            "",
-                            0,
-                        );
-                        unavailable = false;
-                    }
-                    reconcile(
-                        &mut state.lock().expect("state lock"),
-                        &observations,
-                        &allowed,
-                        checked_at,
-                        Instant::now(),
-                    );
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AccessClass { Local, Directory }
+
+impl AccessClass {
+    fn includes(self, observation: &Observation) -> bool {
+        observation.check.subject_id.starts_with("local:") == (self == Self::Local)
+    }
+
+    fn event(self, restored: bool) -> &'static str {
+        match (self, restored) {
+            (Self::Local, false) => "local_account_authority_unavailable",
+            (Self::Local, true) => "local_account_authority_restored",
+            (Self::Directory, false) => "directory_access_authority_unavailable",
+            (Self::Directory, true) => "directory_access_authority_restored",
+        }
+    }
+}
+
+trait AccessSource {
+    async fn check(&mut self, organization: &str, checks: &[LocalAccessCheck]) -> (Instant, Result<Vec<bool>, ()>);
+    fn clear(&mut self);
+}
+
+struct BrokerAccessSource {
+    broker: Broker,
+    channel: Option<AccessChannel>,
+}
+
+impl AccessSource for BrokerAccessSource {
+    async fn check(&mut self, organization: &str, checks: &[LocalAccessCheck]) -> (Instant, Result<Vec<bool>, ()>) {
+        #[cfg(test)]
+        let fixture_result = self.broker.fixture_check(organization, checks);
+        #[cfg(not(test))]
+        let fixture_result: Option<Result<Vec<bool>, ()>> = None;
+        if fixture_result.is_none() && self.channel.as_ref().is_none_or(|connection| connection.needs_reopen()) {
+            drop(self.channel.take());
+            self.channel = self.broker.open_access_channel().await.ok();
+        }
+        let checked_at = Instant::now();
+        let result = match fixture_result {
+            Some(result) => result,
+            None => match &mut self.channel {
+                Some(connection) => connection.check(organization, checks).await,
+                None => Err(()),
+            },
+        };
+        (checked_at, result)
+    }
+
+    fn clear(&mut self) { self.channel = None; }
+}
+
+async fn access_loop<S: AccessSource>(state: Arc<Mutex<State>>, class: AccessClass, mut source: S) {
+    let mut next_poll = tokio::time::Instant::now();
+    let mut unavailable = false;
+    loop {
+        tokio::time::sleep_until(next_poll).await;
+        let (observations, interval) = {
+            let state = state.lock().expect("state lock");
+            (observe(&state, Instant::now()).into_iter().filter(|item| class.includes(item)).collect::<Vec<_>>(), poll_interval(&state))
+        };
+        next_poll = tokio::time::Instant::now() + interval;
+        let Some(first) = observations.first() else {
+            source.clear();
+            unavailable = false;
+            continue;
+        };
+        let organization = &first.key.0;
+        let checks = observations.iter().map(|item| LocalAccessCheck {
+            hub_id: item.check.hub_id.clone(), subject_id: item.check.subject_id.clone(),
+            layer: item.check.layer, required_group_sid: item.check.required_group_sid.clone(),
+            session_epoch: item.check.session_epoch.clone(),
+        }).collect::<Vec<_>>();
+        let (checked_at, result) = source.check(organization, &checks).await;
+        match result {
+            Ok(allowed) if allowed.len() == observations.len() => {
+                if unavailable {
+                    event(AuditMode::Commercial, class.event(true), organization, "", 0);
+                    unavailable = false;
                 }
-                _ => {
-                    channel = None;
-                    next_poll = tokio::time::Instant::now() + DEFAULT_POLL_INTERVAL;
-                    if !unavailable {
-                        event(
-                            AuditMode::Commercial,
-                            if directory_checks { "directory_access_authority_unavailable" } else { "local_account_authority_unavailable" },
-                            organization,
-                            "",
-                            0,
-                        );
-                        unavailable = true;
-                    }
+                reconcile(&mut state.lock().expect("state lock"), &observations, &allowed, checked_at, Instant::now());
+            }
+            _ => {
+                source.clear();
+                next_poll = tokio::time::Instant::now() + DEFAULT_POLL_INTERVAL;
+                if !unavailable {
+                    event(AuditMode::Commercial, class.event(false), organization, "", 0);
+                    unavailable = true;
                 }
             }
         }
+    }
+}
+
+pub(super) fn start(state: Arc<Mutex<State>>, broker: Broker) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let local = BrokerAccessSource { broker: broker.clone(), channel: None };
+        let directory = BrokerAccessSource { broker, channel: None };
+        tokio::join!(access_loop(state.clone(), AccessClass::Local, local), access_loop(state, AccessClass::Directory, directory));
     })
 }
 
@@ -511,4 +526,115 @@ mod tests {
         expire(&mut state, renewed_at + Duration::from_secs(10));
         assert!(state.sessions.is_empty());
     }
+    struct TestSource {
+        calls: mpsc::UnboundedSender<Vec<(String, Option<String>)>>,
+        pending: bool,
+        answer: Result<Vec<bool>, ()>,
+        dropped: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl Drop for TestSource {
+        fn drop(&mut self) { self.dropped.fetch_add(1, std::sync::atomic::Ordering::SeqCst); }
+    }
+
+    impl AccessSource for TestSource {
+        async fn check(&mut self, _: &str, checks: &[LocalAccessCheck]) -> (Instant, Result<Vec<bool>, ()>) {
+            let checked = Instant::now();
+            self.calls.send(checks.iter().map(|c| (c.subject_id.clone(), c.session_epoch.clone())).collect()).unwrap();
+            if self.pending { std::future::pending::<()>().await; }
+            (checked, self.answer.clone())
+        }
+        fn clear(&mut self) {}
+    }
+
+    #[tokio::test]
+    async fn isolated_loops_allow_local_progress_while_ad_is_blocked_and_abort_together() {
+        let server = server(None);
+        let now = Instant::now();
+        {
+            let mut state = server.state.lock().unwrap();
+            let _ = session(&mut state, key(1), 1, ACCOUNT, Some(AuthorizationWindow::new(now - Duration::from_secs(8), 10)));
+            let _ = session(&mut state, key(2), 2, "local:fedcba9876543210fedcba9876543210", Some(AuthorizationWindow::new(now - Duration::from_secs(8), 10)));
+            let _ = session(&mut state, key(3), 3, AD, Some(AuthorizationWindow::new(now - Duration::from_secs(8), 10)));
+        }
+        let (local_tx, mut local_rx) = mpsc::unbounded_channel();
+        let (ad_tx, mut ad_rx) = mpsc::unbounded_channel();
+        let dropped = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let local = TestSource { calls: local_tx, pending: false, answer: Ok(vec![true, true]), dropped: dropped.clone() };
+        let ad = TestSource { calls: ad_tx, pending: true, answer: Err(()), dropped: dropped.clone() };
+        let state = server.state.clone();
+        let task = tokio::spawn(async move {
+            tokio::join!(access_loop(state.clone(), AccessClass::Local, local), access_loop(state, AccessClass::Directory, ad));
+        });
+        let local_checks = tokio::time::timeout(Duration::from_secs(2), local_rx.recv()).await.unwrap().unwrap();
+        let ad_checks = tokio::time::timeout(Duration::from_secs(2), ad_rx.recv()).await.unwrap().unwrap();
+        assert_eq!(local_checks.len(), 2);
+        assert!(local_checks.iter().all(|(sid, epoch)| sid.starts_with("local:") && epoch.as_deref() == Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")));
+        assert_eq!(ad_checks, vec![(AD.to_string(), None)]);
+        // The channel notification precedes reconciliation; allow that loop to finish its turn.
+        tokio::task::yield_now().await;
+        {
+            let mut state = server.state.lock().unwrap();
+            expire(&mut state, now + Duration::from_secs(3));
+            assert!(state.sessions.contains_key(&key(1)) && state.sessions.contains_key(&key(2)));
+            assert!(!state.sessions.contains_key(&key(3)));
+        }
+        task.abort();
+        assert!(task.await.unwrap_err().is_cancelled());
+        assert_eq!(dropped.load(std::sync::atomic::Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn failed_or_partial_broker_responses_do_not_renew_either_class() {
+        for (class, sid, response) in [(AccessClass::Local, ACCOUNT, Err(())), (AccessClass::Directory, AD, Ok(vec![]))] {
+            let server = server(None);
+            let now = Instant::now();
+            let _ = session(&mut server.state.lock().unwrap(), key(1), 1, sid, Some(AuthorizationWindow::new(now - Duration::from_secs(8), 10)));
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            let source = TestSource { calls: tx, pending: false, answer: response, dropped: Arc::new(std::sync::atomic::AtomicUsize::new(0)) };
+            let task = tokio::spawn(access_loop(server.state.clone(), class, source));
+            tokio::time::timeout(Duration::from_secs(2), rx.recv()).await.unwrap().unwrap();
+            tokio::task::yield_now().await;
+            expire(&mut server.state.lock().unwrap(), now + Duration::from_secs(2));
+            assert!(server.state.lock().unwrap().sessions.is_empty());
+            task.abort();
+            let _ = task.await;
+        }
+    }
+
+    #[tokio::test]
+    async fn common_broker_failure_expires_both_classes_with_no_extra_attempts() {
+        let server = server(Some(json!([{"hub_id":"hub","max_stale_seconds":1}])));
+        let now = Instant::now();
+        {
+            let mut state = server.state.lock().unwrap();
+            let _ = session(&mut state, key(1), 1, ACCOUNT, Some(AuthorizationWindow::new(now, 1)));
+            let _ = session(&mut state, key(2), 2, AD, Some(AuthorizationWindow::new(now, 10)));
+            assert_eq!(poll_interval(&state), Duration::from_secs(1) / 3);
+        }
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let dropped = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let local = TestSource { calls: tx.clone(), pending: false, answer: Err(()), dropped: dropped.clone() };
+        let ad = TestSource { calls: tx, pending: false, answer: Err(()), dropped: dropped.clone() };
+        let state = server.state.clone();
+        let task = tokio::spawn(async move {
+            tokio::join!(access_loop(state.clone(), AccessClass::Local, local), access_loop(state, AccessClass::Directory, ad));
+        });
+        let first = tokio::time::timeout(Duration::from_secs(2), rx.recv()).await.unwrap().unwrap();
+        let second = tokio::time::timeout(Duration::from_secs(2), rx.recv()).await.unwrap().unwrap();
+        assert_ne!(first[0].0.starts_with("local:"), second[0].0.starts_with("local:"));
+        assert!(rx.try_recv().is_err());
+        {
+            let mut state = server.state.lock().unwrap();
+            expire(&mut state, now + Duration::from_secs(1));
+            assert!(!state.sessions.contains_key(&key(1)));
+            assert!(state.sessions.contains_key(&key(2)));
+            expire(&mut state, now + Duration::from_secs(10));
+            assert!(state.sessions.is_empty());
+        }
+        task.abort();
+        let _ = task.await;
+        assert_eq!(dropped.load(std::sync::atomic::Ordering::SeqCst), 2);
+    }
+
 }
