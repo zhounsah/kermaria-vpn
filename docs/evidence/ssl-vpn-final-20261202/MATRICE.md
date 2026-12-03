@@ -10,7 +10,7 @@ Les groupes demandés par le propriétaire sont **SSL-01 client/L2**, **SSL-02 L
 
 **Historique H.** Sauf précision dans la référence ci-dessous, les constats H concernent le client Windows P0 **1.0.16** du commit `9891957e`, le serveur **1.0.54** du commit `ff8cfacc`, le **2 décembre 2026** et les seules révisions de droits r3, r4 ou r5 indiquées. Ils ne représentent pas l'état courant. `SessionStatus` L2 y est `Unverified` : `Connected`, un listener ou un processus `Running` seuls ne suffisent jamais à compter un VPN fonctionnel.
 
-**Candidat C.** Les MSI LAB client 1.0.19 et serveur 1.0.55 sont issus de `e5530226d9f545b17cd8837a5fdb824de7d6b2b8`, SHA-256 respectifs `6FD6DCA4F7CE8070BF356C3CF0BAED71647F243C75B364ED7F60679F4E4310D9` et `FD83C1D23A13CD7710E951657C84BBD0103B23BEF3FBC9B356EBC3BC0014B9E8`. Le client inclut les correctifs de reconnexion, DHCP et arrêt administré ; le serveur inclut les correctifs broker et L3. Leur signature et leur contenu sont vérifiés statiquement ; ils ne sont pas installés. Les intrants IPsec du serveur proviennent d'une branche non intégrée et non qualifiée. Aucun PASS natif du candidat n'est déduit des tests sur fixtures. `BLOCKED` désigne ici les scénarios prévus sur le client P0 tant que le clone sain reste isolé et que son identité n'est pas généralisée ; les autres scénarios non exercés restent `NOT RUN`. La VM cliente incidente est préservée. Les sources sont un état au moment de la rédaction, pas une vérification d'état ultérieur.
+**Candidat C.** Les MSI LAB client 1.0.19 et serveur 1.0.55 sont issus de `e5530226d9f545b17cd8837a5fdb824de7d6b2b8`, SHA-256 respectifs `6FD6DCA4F7CE8070BF356C3CF0BAED71647F243C75B364ED7F60679F4E4310D9` et `FD83C1D23A13CD7710E951657C84BBD0103B23BEF3FBC9B356EBC3BC0014B9E8`. Le client inclut les correctifs de reconnexion, DHCP et arrêt administré ; le serveur inclut les correctifs broker et L3. Le serveur a été mis à niveau sur P0 le 3 décembre, avec politique observée inchangée ; [preuve native et limites](UPGRADE-SERVER-155.md). Le client n'est pas installé et le trafic après mise à niveau reste non testé. Les intrants IPsec du serveur proviennent d'une branche non intégrée et non qualifiée. Aucun PASS natif du candidat n'est déduit des tests sur fixtures. `BLOCKED` désigne ici les scénarios prévus sur le client P0 tant que le clone sain reste isolé et que son identité n'est pas généralisée ; les autres scénarios non exercés restent `NOT RUN`. La VM cliente incidente est préservée. Les sources sont un état au moment de la rédaction, pas une vérification d'état ultérieur.
 
 **Références H :**
 
@@ -31,8 +31,8 @@ Les groupes demandés par le propriétaire sont **SSL-01 client/L2**, **SSL-02 L
 | SSL-01 | 55 | 4 | 5 | 8 | 0 | 38 | 0 | 0 | 0 | 48 | 7 |
 | SSL-02 | 53 | 1 | 3 | 3 | 1 | 45 | 0 | 0 | 0 | 10 | 43 |
 | SSL-03 | 59 | 1 | 0 | 10 | 0 | 48 | 0 | 0 | 0 | 10 | 49 |
-| SSL-04 | 45 | 1 | 1 | 8 | 0 | 35 | 0 | 0 | 0 | 0 | 45 |
-| **Total** | **212** | **7** | **9** | **29** | **1** | **166** | **0** | **0** | **0** | **68** | **144** |
+| SSL-04 | 45 | 1 | 1 | 8 | 0 | 35 | 0 | 0 | 1 | 0 | 44 |
+| **Total** | **212** | **7** | **9** | **29** | **1** | **166** | **0** | **0** | **1** | **68** | **143** |
 
 **PASS historique : 7/212 ; PASS candidat : 0/212.** Les diagnostics, relevés partiels et tests de composants ne constituent pas des lignes PASS supplémentaires. Un dénominateur aussi large n’est pas une estimation de délai ni un GO production.
 
@@ -226,7 +226,7 @@ Les groupes demandés par le propriétaire sont **SSL-01 client/L2**, **SSL-02 L
 | SSL-04-002 | Installer un MSI client signé sur Windows Server 2025 vierge | OPS-01 | NOT RUN | ? | NOT RUN |
 | SSL-04-003 | Installer un MSI serveur signé sur Windows Server 2025 vierge | OPS-01 | PARTIAL | MSI-FRESH | NOT RUN |
 | SSL-04-004 | Installation vierge sans hubs, droits, clients ni politique métier activés | OPS-01, AGENTS | PARTIAL | MSI-FRESH | NOT RUN |
-| SSL-04-005 | Mettre à niveau le serveur provisionné en conservant ses droits et son trafic | OPS-MSI-01 | PASS | MSI-UPGRADE | NOT RUN |
+| SSL-04-005 | Mettre à niveau le serveur provisionné en conservant ses droits et son trafic | OPS-MSI-01 | PASS | MSI-UPGRADE | PARTIAL : droits observés, trafic non testé ([preuve](UPGRADE-SERVER-155.md)) |
 | SSL-04-006 | Mettre à niveau le client en conservant ses profils et son accès complet | OPS-01 | PARTIAL | MSI-CLIENT | NOT RUN |
 | SSL-04-007 | Réparer une installation MSI client sans perte de configuration | OPS-01 | NOT RUN | ? | NOT RUN |
 | SSL-04-008 | Réparer une installation MSI serveur sans perte de configuration | OPS-01 | NOT RUN | ? | NOT RUN |

@@ -1,0 +1,18 @@
+{
+  "schema": "kermaria-ssl-p0-server-upgrade-observation-v1",
+  "kind": "redacted_transcription_not_original_log",
+  "dateUtc": "2026-12-03",
+  "host": "KERMARIA-SRV-01",
+  "vmName": "KVP-SSL-P0-SERVER",
+  "vmId": "fde67366-90b7-412e-a5ed-c056b5071df2",
+  "computer": "KVP-P0-SERVER",
+  "candidateSha256": "FD83C1D23A13CD7710E951657C84BBD0103B23BEF3FBC9B356EBC3BC0014B9E8",
+  "previousMsiSha256": "1D2B774034F3442A724ABA9650EC52AD27093E2F6B1E24BD15AAF1FFF300844C",
+  "signerThumbprint": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+  "signature": "Valid",
+  "chainOnlineExcludeRoot": "verified_before_install",
+  "before": {"observedUtc": "2026-12-03T03:57:04.3896083Z", "version": "1.0.54", "organizations": 1, "hubs": 1, "sessions": 0, "engine": "Running", "management": "Running", "policyRevision": "5", "policySha256": "678f0ee07667cc6e48d8432b9f48ac6071ad7c6f4f5d6b5674cd688f44f206d0", "receiptSha256": "07E8928A3127AAE9433809724FB324FB9FA434EC1D64E31AC3EE92BCE2E239AF"},
+  "transaction": {"operation": "8d37129545ac4aee8b3e69efc3278344", "startedUtc": "2026-12-03T04:04:21.4729762Z", "installerPid": 3876, "exitCode": 0, "bindingOperation": "3eba6be3-b7f7-469b-8a38-ebc370d727b9", "rebind": "ok", "commitBinding": "ok", "msiLogSha256": "ACA531B82FAAB472CBBF78D9518392388A3EE377F21FFDBEF2D78B058DD2D0E5", "journalSha256": "FFDA22F99B52BEECDFF203E32593862C32481B8FFBE8EC9CAAE405EC9951939F"},
+  "after": {"observedUtc": "2026-12-03T04:09:25.7009419Z", "version": "1.0.55", "organizations": 1, "hubs": 1, "sessions": 0, "engine": "Running", "management": "Running", "policyState": "applied", "policyReason": "engine_rights_match", "policyRevision": "5", "policySha256": "678f0ee07667cc6e48d8432b9f48ac6071ad7c6f4f5d6b5674cd688f44f206d0", "receiptSha256": "07E8928A3127AAE9433809724FB324FB9FA434EC1D64E31AC3EE92BCE2E239AF", "unauthenticatedConfigurationHttp": 401},
+  "limits": {"rollbackTested": false, "vpnTrafficTested": false, "vpnDenialsTested": false, "ipsecCoexistenceTested": false, "allInstalledFilesRechecked": false, "custodyReaccessed": false, "msiServicePid4236CurrentState": "unknown"}
+}
