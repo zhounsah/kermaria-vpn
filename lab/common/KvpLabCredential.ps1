@@ -27,11 +27,15 @@ function Assert-KvpLabVaultItem {
 }
 
 function Get-KvpLabGuestCredential {
-    param([Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9][A-Za-z0-9-]{0,14}$')][string]$ComputerName)
+    param(
+        [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9][A-Za-z0-9-]{0,14}$')][string]$ComputerName,
+        [switch]$Pending
+    )
     if ($ComputerName -notlike 'KVP-*') { throw 'Nom invité LAB attendu.' }
     $vault = Get-KvpLabVaultPath
     Assert-KvpLabVaultItem $vault -Directory
-    $path = Join-Path $vault 'KvpLabAdmin.cred.xml'
+    $fileName = if ($Pending) { 'KvpLabAdmin.pending.cred.xml' } else { 'KvpLabAdmin.cred.xml' }
+    $path = Join-Path $vault $fileName
     Assert-KvpLabVaultItem $path
     $stored = Import-Clixml -LiteralPath $path -ErrorAction Stop
     if ($stored -isnot [pscredential] -or $stored.UserName -cne 'KvpLabAdmin' -or $stored.Password.Length -eq 0) {

@@ -31,3 +31,7 @@ $bootstrap = Get-Credential -UserName 'KVP-P0-SERVER\<compte-administrateur-loca
 Le compte historique reste actif. Le mot de passe commun passe en mémoire pendant l’enrôlement. Les scripts historiques de création de VM exigent un accès d’amorçage existant. Préparer l’accès d’installation autorisé pour une VM neuve, puis enrôler le compte commun depuis une session administrative valide. Conserver le secret commun hors des fichiers de réponse d’installation.
 
 Le coffre a été relu avec succès sous l’identité opérateur après déplacement dans le projet, sans créer de nouveau secret. La création du compte et la connexion dans le serveur P0 restent en attente de la reprise d’accès.
+
+## Rotation du 3 décembre autorisée par le propriétaire
+
+La nouvelle phrase de passe est protégée par DPAPI dans `.lab-credentials/KvpLabAdmin.pending.cred.xml`. Pour une VM Windows LAB explicitement admise dans la migration, `Get-KvpLabGuestCredential -ComputerName <nom-invité> -Pending` prépare la référence candidate en mémoire sous l’identité opérateur sur RDC‑07. Le mode normal conserve la référence active pendant la transition. Sur chaque VM utilisée, garder une session administrateur légitime jusqu’à la vérification d’une nouvelle session avec le compte commun. Promouvoir la nouvelle référence après avoir confirmé les accès migrés et convenu du traitement des VM arrêtées ou conservées comme preuves.
