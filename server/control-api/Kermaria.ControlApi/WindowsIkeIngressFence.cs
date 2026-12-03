@@ -9,6 +9,34 @@ using Microsoft.Win32.SafeHandles;
 // through Windows Firewall and does not change WAN/NAT configuration.
 internal sealed class WindowsIkeIngressFence : SafeHandleZeroOrMinusOneIsInvalid
 {
+    internal readonly record struct BlockedIpv4Range(uint First, uint Last);
+
+    // Review only: these ranges are not installed as WFP rules by this method.
+    // Their union is the complement of the exact authorized peer set.
+    internal static BlockedIpv4Range[] PreviewBlockedRanges(IEnumerable<IPAddress> peers)
+    {
+        ArgumentNullException.ThrowIfNull(peers);
+        var addresses = new SortedSet<uint>();
+        foreach (var peer in peers)
+        {
+            if (peer is null || peer.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork ||
+                peer.Equals(IPAddress.Any) || IPAddress.IsLoopback(peer) || peer.GetAddressBytes()[0] >= 224)
+                throw new InvalidDataException("Invalid IKE peer address.");
+            if (!addresses.Add(BinaryPrimitives.ReadUInt32BigEndian(peer.GetAddressBytes())))
+                throw new InvalidDataException("Duplicate IKE peer address.");
+            if (addresses.Count > 64) throw new InvalidDataException("Too many IKE peer addresses.");
+        }
+        var blocked = new List<BlockedIpv4Range>();
+        ulong next = 0;
+        foreach (uint address in addresses)
+        {
+            if (next < address) blocked.Add(new((uint)next, address - 1));
+            next = (ulong)address + 1;
+        }
+        if (next <= uint.MaxValue) blocked.Add(new((uint)next, uint.MaxValue));
+        return blocked.ToArray();
+    }
+
     private WindowsIkeIngressFence(IntPtr engine) : base(ownsHandle: true) => SetHandle(engine);
     protected override bool ReleaseHandle() => WfpNative.FwpmEngineClose0(handle) == 0;
 

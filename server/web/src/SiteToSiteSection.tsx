@@ -11,7 +11,7 @@ type Props = {
 };
 
 type Fields = {
-  id: string; label: string; localAddress: string; wanInterface: string; endpoint: string; localIdentity: string; remoteIdentity: string;
+  id: string; label: string; localAddress: string; wanInterface: string; endpoint: string; localIdentity: string; remoteIdentity: string; localIkePort: string; localNattPort: string;
   ike: IkeVersion; auth: "pre_shared_key" | "certificate"; credential: string; certificate: string; remoteCa: string;
   method: "policy_based" | "route_based"; local: string; remote: string; tunnelAddress: string; manualRoutes: boolean;
   profileMode: "auto" | "manual"; manual: ManualProfile; requestId: string; interfaceId: string; mtu: string; mss: string; mssMode: "auto" | "manual" | "off";
@@ -31,6 +31,7 @@ function formFields(draft?: TunnelDraft): Fields {
   return {
     id: c?.tunnel_id ?? "", label: draft?.label ?? "", localAddress: c?.local_address ?? "", wanInterface: c?.wan_interface ?? "",
     endpoint: c?.remote_endpoint ?? "", localIdentity: c?.local_identity ?? "", remoteIdentity: c?.remote_identity ?? "",
+    localIkePort: c?.local_ike_port == null ? "" : String(c.local_ike_port), localNattPort: c?.local_natt_port == null ? "" : String(c.local_natt_port),
     ike: c?.ike_version ?? "ikev2", auth: c?.authentication.type ?? "pre_shared_key",
     credential: c?.authentication.type === "pre_shared_key" ? c.authentication.credential : "",
     certificate: c?.authentication.type === "certificate" ? c.authentication.certificate : "",
@@ -50,7 +51,7 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
   const { t } = useLanguage();
   const [organization, setOrganization] = useState(() => organizations.length === 1 ? organizations[0].id : "");
   const [refresh, setRefresh] = useState(0);
-  const [read, setRead] = useState<{ organization: string; refresh: number; snapshot: TunnelSnapshot | null }>();
+  const [read, setRead] = useState<{ organization: string; token: string; refresh: number; snapshot: TunnelSnapshot | null }>();
   const [edit, setEdit] = useState<{ data?: TunnelDraft; revision: number }>();
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -59,7 +60,7 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
   const runtimeRequest = useRef<AbortController | null>(null);
   const runtimeCommandPending = useRef(false);
   const activeOrganization = organizations.some(org => org.id === organization) ? organization : "";
-  const current = read?.organization === activeOrganization && read.refresh === refresh ? read.snapshot : undefined;
+  const current = read?.organization === activeOrganization && read.token === token && read.refresh === refresh ? read.snapshot : undefined;
   const runtime = runtimeRead?.organization === activeOrganization && runtimeRead.token === token ? runtimeRead.snapshot : undefined;
   const runtimeTunnels = runtime?.available ? runtime.tunnels : [];
   const options = networks.filter(network => network.organizationId === activeOrganization && /^\d+(\.\d+){3}\/[1-9]\d?$/.test(network.prefix));
@@ -68,9 +69,9 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
     if (!activeOrganization) return;
     const controller = new AbortController();
     void readTunnelDrafts(token, activeOrganization, controller.signal).then(snapshot => {
-      if (!controller.signal.aborted) setRead({ organization: activeOrganization, refresh, snapshot });
+      if (!controller.signal.aborted) setRead({ organization: activeOrganization, token, refresh, snapshot });
     }).catch(() => {
-      if (!controller.signal.aborted) setRead({ organization: activeOrganization, refresh, snapshot: null });
+      if (!controller.signal.aborted) setRead({ organization: activeOrganization, token, refresh, snapshot: null });
     });
     return () => controller.abort();
   }, [activeOrganization, refresh, token]);
@@ -108,17 +109,18 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
   }
 
   async function save(label: string, configuration: TunnelConfiguration, secret?: string) {
-    if (!edit || !current || !activeOrganization || busy || disabled) return;
+    if (!edit || !current || !activeOrganization || busy || disabled) return false;
     const reason = edit.data
       ? t("Modification d’un brouillon de tunnel IPsec", "Edited an IPsec tunnel draft")
       : t("Création d’un brouillon de tunnel IPsec", "Created an IPsec tunnel draft");
     setBusy(true); setNotice("");
     try {
       const snapshot = await saveTunnelDraft(token, activeOrganization, edit.revision, label, configuration, reason, edit.data?.configurationSha256 ?? null, secret);
-      setRead({ organization: activeOrganization, refresh, snapshot });
+      setRead({ organization: activeOrganization, token, refresh, snapshot });
       setEdit(undefined); onEditingChange(false);
       setNotice(t("Brouillon enregistré. L’autorisation se prépare dans les politiques signées.", "Draft saved. Prepare its authorization under Signed policies."));
-    } catch (error) { setNotice(fail(error)); }
+      return true;
+    } catch (error) { setNotice(fail(error)); return false; }
     finally { setBusy(false); }
   }
 
@@ -129,7 +131,7 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
     setBusy(true); setNotice("");
     try {
       const snapshot = await deleteTunnelDraft(token, activeOrganization, current.revision, draft.configuration.tunnel_id, reason.trim());
-      setRead({ organization: activeOrganization, refresh, snapshot });
+      setRead({ organization: activeOrganization, token, refresh, snapshot });
       setNotice(t("Brouillon supprimé.", "Draft deleted."));
     } catch (error) { setNotice(fail(error)); }
     finally { setBusy(false); }
@@ -150,13 +152,18 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
     } catch (error) {
       const message = error instanceof SiteToSiteError ? ({
         tunnel_not_authorized: t("Cette révision du tunnel requiert une autorisation signée.", "This tunnel revision requires a signed authorization."),
+        site_ipsec_policy_expired: t("La politique signée est expirée. Effectuez la reprise autorisée de la politique, puis vérifiez son application au moteur.", "The signed policy has expired. Perform the authorized policy recovery, then verify its application to the engine."),
+        site_ipsec_policy_not_applied: t("La politique autorisant ce tunnel n'est pas confirmée sur le moteur. Vérifiez son application avant de réessayer.", "The policy authorizing this tunnel is not confirmed on the engine. Verify its application before retrying."),
+        operation_in_progress: t("Une opération de politique est en cours. Attendez sa fin avant d'activer le tunnel.", "A policy operation is in progress. Wait for it to finish before activating the tunnel."),
         deactivate_old_revision_first: t("Désactivez la révision actuellement chargée avant d’activer ce brouillon.", "Deactivate the loaded revision before activating this draft."),
         windows_ipsec_forwarding_required: t("Activez le transfert IPv4 sur l’interface Windows choisie pour acheminer le trafic d’autres hôtes.", "Enable IPv4 forwarding on the selected Windows interface to route other hosts' traffic."),
+        linux_ipsec_local_ports_unsupported: t("Le moteur Linux ne prend pas en charge les ports IKE locaux configurés. Laissez les deux champs vides pour utiliser 500 et 4500.", "The Linux engine does not support configured local IKE ports. Leave both fields empty to use 500 and 4500."),
         windows_ipsec_local_address_unavailable: t("L’adresse IPv4 du service doit être présente sur l’interface Windows choisie.", "The service IPv4 address must be assigned to the selected Windows interface."),
         windows_ipsec_single_prefix_required: t("Sur Windows, indiquez un préfixe IPv4 local et un préfixe IPv4 distant.", "On Windows, specify one local and one remote IPv4 prefix."),
         windows_ipsec_selector_invalid: t("Saisissez l’adresse réseau de chaque préfixe IPv4 en notation CIDR.", "Enter each IPv4 network address in CIDR notation."),
         windows_ipsec_selectors_overlap: t("Les préfixes IPv4 local et distant se chevauchent.", "The local and remote IPv4 prefixes overlap."),
-        windows_ipsec_profile_unsupported: t("Sur Windows, utilisez IKEv1 avec une clé prépartagée, le mode basé sur les politiques et le MTU et MSS automatiques.", "On Windows, use IKEv1 with a pre-shared key, policy-based mode, and automatic MTU and MSS."),
+        windows_ipsec_profile_unsupported: t("Sur Windows, utilisez une clé prépartagée, le mode basé sur les politiques et le MTU et MSS automatiques. IKEv2 nécessite le moteur Windows empaqueté.", "On Windows, use a pre-shared key, policy-based mode, and automatic MTU and MSS. IKEv2 requires the packaged Windows engine."),
+        windows_ipsec_esp_integrity_unsupported: t("Le moteur Windows ne prend pas en charge SHA‑384 pour l’intégrité ESP en IKEv2. Choisissez SHA‑256 pour ESP ; SHA‑384 reste disponible pour IKE.", "The Windows engine does not support SHA-384 for ESP integrity with IKEv2. Choose SHA-256 for ESP; SHA-384 remains available for IKE."),
       } as Record<string, string>)[error.code] : undefined;
       setNotice(message ?? t("Commande refusée ou non confirmée. Vérifiez l’état observé avant de réessayer.", "Command refused or unconfirmed. Check the observed status before retrying."));
     } finally {
@@ -243,7 +250,7 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
 
 function TunnelEditor({ draft, networks, disabled, onSave, onCancel }: {
   draft?: TunnelDraft; networks: LocalNetwork[]; disabled: boolean;
-  onSave: (label: string, config: TunnelConfiguration, secret?: string) => Promise<void>; onCancel: () => void;
+  onSave: (label: string, config: TunnelConfiguration, secret?: string) => Promise<boolean>; onCancel: () => void;
 }) {
   const { t } = useLanguage();
   const [fields, setFields] = useState(() => formFields(draft));
@@ -277,8 +284,15 @@ function TunnelEditor({ draft, networks, disabled, onSave, onCancel }: {
       setError(t("Renseignez les deux listes de préfixes, le nom et le moyen d’authentification.", "Enter both prefix lists, the name and the authentication settings."));
       return;
     }
+    const ikePort = fields.localIkePort ? Number(fields.localIkePort) : 500;
+    const nattPort = fields.localNattPort ? Number(fields.localNattPort) : 4500;
+    if (![ikePort, nattPort].every(port => Number.isInteger(port) && port >= 1 && port <= 65535) || ikePort === nattPort || ikePort === 4500 || nattPort === 500) {
+      setError(t("Les ports locaux doivent être distincts ; 4500 est réservé au NAT-T et 500 à IKE.", "Local ports must be different; 4500 is reserved for NAT-T and 500 for IKE."));
+      return;
+    }
     const configuration: TunnelConfiguration = {
       tunnel_id: fields.id.trim(), local_address: fields.localAddress.trim(), wan_interface: fields.wanInterface.trim(), remote_endpoint: fields.endpoint.trim(),
+      ...(fields.localIkePort ? { local_ike_port: ikePort } : {}), ...(fields.localNattPort ? { local_natt_port: nattPort } : {}),
       local_identity: fields.localIdentity.trim() || null, remote_identity: fields.remoteIdentity.trim() || null, request_id_base: Number(fields.requestId), ike_version: fields.ike,
       authentication: fields.auth === "certificate" ? { type: "certificate", certificate: fields.certificate.trim(), remote_ca: fields.remoteCa.trim() }
         : { type: "pre_shared_key", credential: secret ? `psk-${crypto.randomUUID()}` : fields.credential.trim() },
@@ -287,8 +301,7 @@ function TunnelEditor({ draft, networks, disabled, onSave, onCancel }: {
       mtu: fields.mtu ? Number(fields.mtu) : null, mss: fields.mssMode === "off" ? 0 : fields.mssMode === "manual" ? Number(fields.mss) : null,
     };
     const suppliedSecret = fields.auth === "pre_shared_key" && secret ? secret : undefined;
-    setSecret("");
-    await onSave(fields.label.trim(), configuration, suppliedSecret);
+    if (await onSave(fields.label.trim(), configuration, suppliedSecret)) setSecret("");
   }
 
   return <form className="s2s-editor" onSubmit={event => void submit(event)}>
@@ -302,6 +315,8 @@ function TunnelEditor({ draft, networks, disabled, onSave, onCancel }: {
         <label>{t("Interface WAN", "WAN interface")}<input required maxLength={15} value={fields.wanInterface} onChange={event => setField("wanInterface", event.target.value)} /></label>
         <label>{t("IPv4 locale du service", "Local service IPv4")}<input required maxLength={15} value={fields.localAddress} onChange={event => setField("localAddress", event.target.value)} /></label>
         <label>{t("IP ou nom d’hôte distant", "Remote IP or hostname")}<input required maxLength={253} value={fields.endpoint} onChange={event => setField("endpoint", event.target.value)} /></label>
+        <label>{t("Port IKE local", "Local IKE port")}<input type="number" min={1} max={65535} placeholder="500" value={fields.localIkePort} onChange={event => setField("localIkePort", event.target.value)} /></label>
+        <label>{t("Port NAT-T local", "Local NAT-T port")}<input type="number" min={1} max={65535} placeholder="4500" value={fields.localNattPort} onChange={event => setField("localNattPort", event.target.value)} /></label>
         <label>{t("Version IKE", "IKE version")}<select value={fields.ike} onChange={event => changeIke(event.target.value as IkeVersion)}><option value="ikev2">IKEv2</option><option value="ikev1">IKEv1</option></select></label>
         <label>{t("Identité IKE locale", "Local IKE identity")}<input required={fields.auth === "certificate"} placeholder={t("Auto", "Auto")} value={fields.localIdentity} onChange={event => setField("localIdentity", event.target.value)} /></label>
         <label>{t("Identité IKE distante", "Remote IKE identity")}<input required={fields.auth === "certificate"} placeholder={t("Auto", "Auto")} value={fields.remoteIdentity} onChange={event => setField("remoteIdentity", event.target.value)} /></label>

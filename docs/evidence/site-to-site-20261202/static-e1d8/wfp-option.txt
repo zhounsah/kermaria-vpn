@@ -1,0 +1,7 @@
+
+C:\Users\zhounsah\Documents\Dev\Kermaria VPN IPsec\.codex\builds\ipsec-lab-20261202-02\payload\site-to-site\Kermaria.SiteIpsec.exe:     file format pei-x86-64
+
+Contents of section .rdata:
+ 140124cb0 64000000 00000000 25732e70 6c756769  d.......%s.plugi
+ 140124cc0 6e732e6b 65726e65 6c2d7766 702e6973  ns.kernel-wfp.is
+ 140124cd0 6f6c6174 65645f70 726f6265 00000000  olated_probe....

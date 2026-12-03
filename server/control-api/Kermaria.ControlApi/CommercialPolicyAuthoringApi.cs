@@ -756,11 +756,45 @@ public static partial class CommercialPolicyAuthoringApi
         string tunnelId,string configurationSha256,Func<byte[],CancellationToken,Task<byte[]>> runner,CancellationToken stop)
     {
         var state=await InspectAuthority(root,authorityId,runner,stop);
-        _=ResolveEnginePolicySnapshot(state,organizationId,authorityId);
+        RequireLocalIpsecAuthority(state, organizationId, authorityId);
         var publication=JsonSerializer.SerializeToElement(state.LatestPublication);
         if(!publication.GetProperty("policyAvailable").GetBoolean())return false;
         var policy=publication.GetProperty("policy").Deserialize<Policy>()??throw new InvalidDataException("Signed policy is unavailable");
-        return policy.IpsecTunnels?.Any(grant=>grant.TunnelId==tunnelId&&grant.ConfigurationSha256==configurationSha256)==true;
+        if(policy.IpsecTunnels?.Any(grant=>grant.TunnelId==tunnelId&&grant.ConfigurationSha256==configurationSha256)!=true)return false;
+        string authorityRoot=Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
+        if(!string.Equals(Path.GetFileName(authorityRoot),"policy-authority",StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Unexpected authority root");
+        string managementRoot=Directory.GetParent(authorityRoot)?.FullName??throw new InvalidDataException("Missing management root");
+        var observed=await CommercialSessionsApi.ReadLocalPolicy(managementRoot,organizationId,null,stop);
+        if(!MatchesObservedIpsecPolicy(organizationId,publication.GetProperty("revision").GetUInt64(),
+            publication.GetProperty("policySha256").GetString(),observed))
+            throw new LocalIpsecPolicyUnconfirmedException();
+        return true;
+    }
+
+    internal sealed class LocalIpsecPolicyExpiredException() : IOException("site_ipsec_policy_expired");
+    internal sealed class LocalIpsecPolicyUnconfirmedException() : IOException("site_ipsec_policy_not_applied");
+
+    internal static bool MatchesObservedIpsecPolicy(string organizationId,ulong revision,string? sha256,
+        CommercialSessionsApi.EngineLocalPolicy? observed) =>
+        revision>0 && sha256 is { Length:64 } && observed is { Version:1, Mode:"COMMERCIAL", Source:"engine", Hub:null, Grants:{ Length:0 } } &&
+        observed.Organization==organizationId && observed.PolicyRevision==revision.ToString(System.Globalization.CultureInfo.InvariantCulture) &&
+        observed.PolicySha256==sha256;
+
+    private static void RequireLocalIpsecAuthority(AuthorityState state, string organizationId, string authorityId)
+    {
+        if (state.IndependentTrust is not null)
+        {
+            var trust = JsonSerializer.SerializeToElement(state.IndependentTrust);
+            if (trust.ValueKind == JsonValueKind.Object && trust.TryGetProperty("expired", out var expired) && expired.ValueKind == JsonValueKind.True)
+            {
+                // This only identifies a verified expired state for refusal.
+                // The returned material is never used to authorize the tunnel.
+                _ = ResolveEnginePolicySnapshot(state, organizationId, authorityId, allowExpired: true);
+                throw new LocalIpsecPolicyExpiredException();
+            }
+        }
+        _ = ResolveEnginePolicySnapshot(state, organizationId, authorityId);
     }
     static Dictionary<string,string> ResolveEnginePolicySnapshot(AuthorityState state,string organizationId,string authorityId,
         bool allowExpired = false)

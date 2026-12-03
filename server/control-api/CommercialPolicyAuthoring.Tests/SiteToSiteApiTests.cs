@@ -49,6 +49,11 @@ public static class SiteToSiteApiTests
                   "network":{"mode":"policy_based"}, "local_subnets":["10.1.0.0/24"], "remote_subnets":["10.2.0.0/24"], "profile":{"mode":"auto"} }
                 """;
             string put = "{\"organizationId\":\"fixture\",\"revision\":0,\"label\":\"Site\",\"configuration\":" + raw + "}";
+            foreach (string invalidRevision in new[] { "\"0\"", "null", "true", "{}", "[]", "-1", "1.5" })
+            {
+                var invalidResult = await Send("PUT", body: put.Replace("\"revision\":0", "\"revision\":" + invalidRevision));
+                Check(invalidResult.Item1 == 400, "invalid revision must be rejected as bad request: " + invalidRevision);
+            }
             var result = await Send("PUT", body: put); Check(result.Item1 == 200, "put"); Check(observed == raw, "exact input to authority");
             using (var json = JsonDocument.Parse(result.Item2)) { Check(json.RootElement.GetProperty("revision").GetInt32() == 1, "revision"); var draft = json.RootElement.GetProperty("tunnels")[0]; Check(draft.GetProperty("configuration").GetRawText() == raw, "exact returned configuration"); Check(!draft.GetProperty("hasPreSharedKey").GetBoolean(), "external reference"); }
             result = await Send("PUT", body: put); Check(result.Item1 == 409, "stale revision");

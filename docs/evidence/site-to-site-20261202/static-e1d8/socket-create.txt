@@ -1,0 +1,556 @@
+
+C:\Users\zhounsah\Documents\Dev\Kermaria VPN IPsec\.codex\builds\ipsec-lab-20261202-02\payload\site-to-site\Kermaria.SiteIpsec.exe:     file format pei-x86-64
+
+
+Disassembly of section .text:
+
+000000014006f0f0 <socket_win_socket_create>:
+   14006f0f0:	41 54                	push   %r12
+   14006f0f2:	55                   	push   %rbp
+   14006f0f3:	57                   	push   %rdi
+   14006f0f4:	56                   	push   %rsi
+   14006f0f5:	53                   	push   %rbx
+   14006f0f6:	48 81 ec a0 00 00 00 	sub    $0xa0,%rsp
+   14006f0fd:	0f 29 b4 24 90 00 00 	movaps %xmm6,0x90(%rsp)
+   14006f104:	00
+   14006f105:	b9 70 00 00 00       	mov    $0x70,%ecx
+   14006f10a:	66 0f ef f6          	pxor   %xmm6,%xmm6
+   14006f10e:	e8 65 19 08 00       	call   1400f0a78 <malloc>
+   14006f113:	48 8b 35 46 95 0b 00 	mov    0xb9546(%rip),%rsi        # 140128660 <.refptr.lib>
+   14006f11a:	45 31 c0             	xor    %r8d,%r8d
+   14006f11d:	48 89 c3             	mov    %rax,%rbx
+   14006f120:	48 8b 16             	mov    (%rsi),%rdx
+   14006f123:	48 8b 82 b0 00 00 00 	mov    0xb0(%rdx),%rax
+   14006f12a:	4c 8b 4a 10          	mov    0x10(%rdx),%r9
+   14006f12e:	48 8d 15 6b 5f 0a 00 	lea    0xa5f6b(%rip),%rdx        # 1401150a0 <.rdata+0x150>
+   14006f135:	48 89 c1             	mov    %rax,%rcx
+   14006f138:	ff 50 08             	call   *0x8(%rax)
+   14006f13b:	48 8b 16             	mov    (%rsi),%rdx
+   14006f13e:	41 b8 f4 01 00 00    	mov    $0x1f4,%r8d
+   14006f144:	89 c7                	mov    %eax,%edi
+   14006f146:	48 8b 82 b0 00 00 00 	mov    0xb0(%rdx),%rax
+   14006f14d:	4c 8b 4a 10          	mov    0x10(%rdx),%r9
+   14006f151:	48 8d 15 6d 5f 0a 00 	lea    0xa5f6d(%rip),%rdx        # 1401150c5 <.rdata+0x175>
+   14006f158:	48 89 c1             	mov    %rax,%rcx
+   14006f15b:	ff 50 10             	call   *0x10(%rax)
+   14006f15e:	48 8b 16             	mov    (%rsi),%rdx
+   14006f161:	41 b8 94 11 00 00    	mov    $0x1194,%r8d
+   14006f167:	89 c5                	mov    %eax,%ebp
+   14006f169:	48 8b 82 b0 00 00 00 	mov    0xb0(%rdx),%rax
+   14006f170:	4c 8b 4a 10          	mov    0x10(%rdx),%r9
+   14006f174:	48 8d 15 52 5f 0a 00 	lea    0xa5f52(%rip),%rdx        # 1401150cd <.rdata+0x17d>
+   14006f17b:	48 89 c1             	mov    %rax,%rcx
+   14006f17e:	ff 50 10             	call   *0x10(%rax)
+   14006f181:	48 8b 16             	mov    (%rsi),%rdx
+   14006f184:	41 b8 10 27 00 00    	mov    $0x2710,%r8d
+   14006f18a:	41 89 c4             	mov    %eax,%r12d
+   14006f18d:	48 8b 82 b0 00 00 00 	mov    0xb0(%rdx),%rax
+   14006f194:	4c 8b 4a 10          	mov    0x10(%rdx),%r9
+   14006f198:	48 8d 15 3c 5f 0a 00 	lea    0xa5f3c(%rip),%rdx        # 1401150db <.rdata+0x18b>
+   14006f19f:	48 89 c1             	mov    %rax,%rcx
+   14006f1a2:	ff 50 10             	call   *0x10(%rax)
+   14006f1a5:	48 8d 15 64 fa ff ff 	lea    -0x59c(%rip),%rdx        # 14006ec10 <sender>
+   14006f1ac:	0f 11 73 50          	movups %xmm6,0x50(%rbx)
+   14006f1b0:	45 31 c0             	xor    %r8d,%r8d
+   14006f1b3:	66 48 0f 6e ca       	movq   %rdx,%xmm1
+   14006f1b8:	48 8d 15 e1 f5 ff ff 	lea    -0xa1f(%rip),%rdx        # 14006e7a0 <supported_families>
+   14006f1bf:	89 43 58             	mov    %eax,0x58(%rbx)
+   14006f1c2:	f3 0f 7e 05 fe 60 0a 	movq   0xa60fe(%rip),%xmm0        # 1401152c8 <.rdata+0x378>
+   14006f1c9:	00
+   14006f1ca:	66 48 0f 6e d2       	movq   %rdx,%xmm2
+   14006f1cf:	48 8b 16             	mov    (%rsi),%rdx
+   14006f1d2:	48 8d 0d c7 fe ff ff 	lea    -0x139(%rip),%rcx        # 14006f0a0 <destroy>
+   14006f1d9:	0f 11 73 20          	movups %xmm6,0x20(%rbx)
+   14006f1dd:	66 0f 6c c1          	punpcklqdq %xmm1,%xmm0
+   14006f1e1:	48 89 4b 20          	mov    %rcx,0x20(%rbx)
+   14006f1e5:	0f 11 03             	movups %xmm0,(%rbx)
+   14006f1e8:	f3 0f 7e 05 e0 60 0a 	movq   0xa60e0(%rip),%xmm0        # 1401152d0 <.rdata+0x380>
+   14006f1ef:	00
+   14006f1f0:	0f 11 73 30          	movups %xmm6,0x30(%rbx)
+   14006f1f4:	66 0f 6c c2          	punpcklqdq %xmm2,%xmm0
+   14006f1f8:	40 88 7b 28          	mov    %dil,0x28(%rbx)
+   14006f1fc:	0f 11 43 10          	movups %xmm0,0x10(%rbx)
+   14006f200:	48 8b 82 b0 00 00 00 	mov    0xb0(%rdx),%rax
+   14006f207:	4c 8b 4a 10          	mov    0x10(%rdx),%r9
+   14006f20b:	48 8d 15 de 5e 0a 00 	lea    0xa5ede(%rip),%rdx        # 1401150f0 <.rdata+0x1a0>
+   14006f212:	66 89 6b 2e          	mov    %bp,0x2e(%rbx)
+   14006f216:	66 44 89 63 30       	mov    %r12w,0x30(%rbx)
+   14006f21b:	48 89 c1             	mov    %rax,%rcx
+   14006f21e:	0f 11 73 40          	movups %xmm6,0x40(%rbx)
+   14006f222:	0f 11 73 60          	movups %xmm6,0x60(%rbx)
+   14006f226:	ff 10                	call   *(%rax)
+   14006f228:	48 85 c0             	test   %rax,%rax
+   14006f22b:	74 71                	je     14006f29e <socket_win_socket_create+0x1ae>
+   14006f22d:	45 31 c0             	xor    %r8d,%r8d
+   14006f230:	ba 02 00 00 00       	mov    $0x2,%edx
+   14006f235:	48 89 c1             	mov    %rax,%rcx
+   14006f238:	e8 b3 57 fa ff       	call   1400149f0 <host_create_from_string_and_family>
+   14006f23d:	48 89 c6             	mov    %rax,%rsi
+   14006f240:	48 85 c0             	test   %rax,%rax
+   14006f243:	0f 84 e7 03 00 00    	je     14006f630 <socket_win_socket_create+0x540>
+   14006f249:	48 8d 4c 24 50       	lea    0x50(%rsp),%rcx
+   14006f24e:	48 89 c2             	mov    %rax,%rdx
+   14006f251:	ff 50 28             	call   *0x28(%rax)
+   14006f254:	48 83 7c 24 58 04    	cmpq   $0x4,0x58(%rsp)
+   14006f25a:	0f 85 50 05 00 00    	jne    14006f7b0 <socket_win_socket_create+0x6c0>
+   14006f260:	80 7b 28 00          	cmpb   $0x0,0x28(%rbx)
+   14006f264:	0f 85 46 05 00 00    	jne    14006f7b0 <socket_win_socket_create+0x6c0>
+   14006f26a:	48 8b 44 24 50       	mov    0x50(%rsp),%rax
+   14006f26f:	0f b6 10             	movzbl (%rax),%edx
+   14006f272:	80 fa 0a             	cmp    $0xa,%dl
+   14006f275:	74 1c                	je     14006f293 <socket_win_socket_create+0x1a3>
+   14006f277:	80 fa ac             	cmp    $0xac,%dl
+   14006f27a:	0f 84 50 04 00 00    	je     14006f6d0 <socket_win_socket_create+0x5e0>
+   14006f280:	80 fa c0             	cmp    $0xc0,%dl
+   14006f283:	0f 85 57 04 00 00    	jne    14006f6e0 <socket_win_socket_create+0x5f0>
+   14006f289:	80 78 01 a8          	cmpb   $0xa8,0x1(%rax)
+   14006f28d:	0f 85 4d 04 00 00    	jne    14006f6e0 <socket_win_socket_create+0x5f0>
+   14006f293:	8b 00                	mov    (%rax),%eax
+   14006f295:	48 89 f1             	mov    %rsi,%rcx
+   14006f298:	89 43 29             	mov    %eax,0x29(%rbx)
+   14006f29b:	ff 56 50             	call   *0x50(%rsi)
+   14006f29e:	31 ff                	xor    %edi,%edi
+   14006f2a0:	b9 17 00 00 00       	mov    $0x17,%ecx
+   14006f2a5:	0f 11 74 24 72       	movups %xmm6,0x72(%rsp)
+   14006f2aa:	66 89 4c 24 70       	mov    %cx,0x70(%rsp)
+   14006f2af:	0f b7 4c 7b 2e       	movzwl 0x2e(%rbx,%rdi,2),%ecx
+   14006f2b4:	0f 11 74 24 7c       	movups %xmm6,0x7c(%rsp)
+   14006f2b9:	ff 15 a1 bf 0d 00    	call   *0xdbfa1(%rip)        # 14014b260 <__imp_htons>
+   14006f2bf:	c7 44 24 60 1c 00 00 	movl   $0x1c,0x60(%rsp)
+   14006f2c6:	00
+   14006f2c7:	45 31 c9             	xor    %r9d,%r9d
+   14006f2ca:	41 b8 11 00 00 00    	mov    $0x11,%r8d
+   14006f2d0:	66 89 44 24 72       	mov    %ax,0x72(%rsp)
+   14006f2d5:	ba 02 00 00 00       	mov    $0x2,%edx
+   14006f2da:	b9 17 00 00 00       	mov    $0x17,%ecx
+   14006f2df:	c7 44 24 64 00 00 00 	movl   $0x0,0x64(%rsp)
+   14006f2e6:	00
+   14006f2e7:	c7 44 24 68 01 00 00 	movl   $0x1,0x68(%rsp)
+   14006f2ee:	00
+   14006f2ef:	c7 44 24 6c 01 00 00 	movl   $0x1,0x6c(%rsp)
+   14006f2f6:	00
+   14006f2f7:	c7 44 24 28 00 00 00 	movl   $0x0,0x28(%rsp)
+   14006f2fe:	00
+   14006f2ff:	c7 44 24 20 00 00 00 	movl   $0x0,0x20(%rsp)
+   14006f306:	00
+   14006f307:	ff 15 d3 be 0d 00    	call   *0xdbed3(%rip)        # 14014b1e0 <__imp_WSASocketA>
+   14006f30d:	48 89 c6             	mov    %rax,%rsi
+   14006f310:	48 83 f8 ff          	cmp    $0xffffffffffffffff,%rax
+   14006f314:	0f 84 56 04 00 00    	je     14006f770 <socket_win_socket_create+0x680>
+   14006f31a:	4c 8d 4c 24 68       	lea    0x68(%rsp),%r9
+   14006f31f:	41 b8 fb ff ff ff    	mov    $0xfffffffb,%r8d
+   14006f325:	89 c1                	mov    %eax,%ecx
+   14006f327:	89 c5                	mov    %eax,%ebp
+   14006f329:	c7 44 24 20 04 00 00 	movl   $0x4,0x20(%rsp)
+   14006f330:	00
+   14006f331:	ba ff ff 00 00       	mov    $0xffff,%edx
+   14006f336:	e8 e5 cf fb ff       	call   14002c320 <windows_setsockopt>
+   14006f33b:	83 f8 ff             	cmp    $0xffffffff,%eax
+   14006f33e:	0f 84 dc 03 00 00    	je     14006f720 <socket_win_socket_create+0x630>
+   14006f344:	c7 44 24 20 04 00 00 	movl   $0x4,0x20(%rsp)
+   14006f34b:	00
+   14006f34c:	4c 8d 4c 24 64       	lea    0x64(%rsp),%r9
+   14006f351:	41 b8 1b 00 00 00    	mov    $0x1b,%r8d
+   14006f357:	89 f1                	mov    %esi,%ecx
+   14006f359:	ba 29 00 00 00       	mov    $0x29,%edx
+   14006f35e:	e8 bd cf fb ff       	call   14002c320 <windows_setsockopt>
+   14006f363:	83 f8 ff             	cmp    $0xffffffff,%eax
+   14006f366:	0f 84 b4 04 00 00    	je     14006f820 <socket_win_socket_create+0x730>
+   14006f36c:	80 7b 28 00          	cmpb   $0x0,0x28(%rbx)
+   14006f370:	74 1d                	je     14006f38f <socket_win_socket_create+0x29f>
+   14006f372:	ba ff ff ff ff       	mov    $0xffffffff,%edx
+   14006f377:	c6 84 24 84 00 00 00 	movb   $0x7f,0x84(%rsp)
+   14006f37e:	7f
+   14006f37f:	66 89 94 24 82 00 00 	mov    %dx,0x82(%rsp)
+   14006f386:	00
+   14006f387:	c6 84 24 87 00 00 00 	movb   $0x1,0x87(%rsp)
+   14006f38e:	01
+   14006f38f:	80 7b 29 00          	cmpb   $0x0,0x29(%rbx)
+   14006f393:	0f 85 a7 01 00 00    	jne    14006f540 <socket_win_socket_create+0x450>
+   14006f399:	44 8b 44 24 60       	mov    0x60(%rsp),%r8d
+   14006f39e:	48 8d 54 24 70       	lea    0x70(%rsp),%rdx
+   14006f3a3:	89 e9                	mov    %ebp,%ecx
+   14006f3a5:	e8 e6 ce fb ff       	call   14002c290 <windows_bind>
+   14006f3aa:	83 f8 ff             	cmp    $0xffffffff,%eax
+   14006f3ad:	0f 84 d5 04 00 00    	je     14006f888 <socket_win_socket_create+0x798>
+   14006f3b3:	66 83 7c 7b 2e 00    	cmpw   $0x0,0x2e(%rbx,%rdi,2)
+   14006f3b9:	75 2a                	jne    14006f3e5 <socket_win_socket_create+0x2f5>
+   14006f3bb:	4c 8d 44 24 60       	lea    0x60(%rsp),%r8
+   14006f3c0:	48 8d 54 24 70       	lea    0x70(%rsp),%rdx
+   14006f3c5:	89 e9                	mov    %ebp,%ecx
+   14006f3c7:	e8 04 cf fb ff       	call   14002c2d0 <windows_getsockname>
+   14006f3cc:	83 f8 ff             	cmp    $0xffffffff,%eax
+   14006f3cf:	0f 84 5b 05 00 00    	je     14006f930 <socket_win_socket_create+0x840>
+   14006f3d5:	0f b7 4c 24 72       	movzwl 0x72(%rsp),%ecx
+   14006f3da:	ff 15 b0 be 0d 00    	call   *0xdbeb0(%rip)        # 14014b290 <__imp_ntohs>
+   14006f3e0:	66 89 44 7b 2e       	mov    %ax,0x2e(%rbx,%rdi,2)
+   14006f3e5:	31 d2                	xor    %edx,%edx
+   14006f3e7:	4c 8d 4c 24 6c       	lea    0x6c(%rsp),%r9
+   14006f3ec:	41 b8 13 00 00 00    	mov    $0x13,%r8d
+   14006f3f2:	89 e9                	mov    %ebp,%ecx
+   14006f3f4:	c7 44 24 20 04 00 00 	movl   $0x4,0x20(%rsp)
+   14006f3fb:	00
+   14006f3fc:	e8 1f cf fb ff       	call   14002c320 <windows_setsockopt>
+   14006f401:	83 f8 ff             	cmp    $0xffffffff,%eax
+   14006f404:	0f 84 5e 05 00 00    	je     14006f968 <socket_win_socket_create+0x878>
+   14006f40a:	80 7b 28 00          	cmpb   $0x0,0x28(%rbx)
+   14006f40e:	0f 84 4c 01 00 00    	je     14006f560 <socket_win_socket_create+0x470>
+   14006f414:	48 89 74 fb 38       	mov    %rsi,0x38(%rbx,%rdi,8)
+   14006f419:	ff 15 91 bd 0d 00    	call   *0xdbd91(%rip)        # 14014b1b0 <__imp_WSACreateEvent>
+   14006f41f:	48 89 44 fb 48       	mov    %rax,0x48(%rbx,%rdi,8)
+   14006f424:	48 83 ff 01          	cmp    $0x1,%rdi
+   14006f428:	0f 85 02 01 00 00    	jne    14006f530 <socket_win_socket_create+0x440>
+   14006f42e:	48 8d 7b 38          	lea    0x38(%rbx),%rdi
+   14006f432:	4c 8b 25 7f bd 0d 00 	mov    0xdbd7f(%rip),%r12        # 14014b1b8 <__imp_WSAEventSelect>
+   14006f439:	48 8d 6b 48          	lea    0x48(%rbx),%rbp
+   14006f43d:	48 89 fe             	mov    %rdi,%rsi
+   14006f440:	48 8b 56 10          	mov    0x10(%rsi),%rdx
+   14006f444:	48 85 d2             	test   %rdx,%rdx
+   14006f447:	0f 84 73 04 00 00    	je     14006f8c0 <socket_win_socket_create+0x7d0>
+   14006f44d:	48 8b 0e             	mov    (%rsi),%rcx
+   14006f450:	48 83 f9 ff          	cmp    $0xffffffffffffffff,%rcx
+   14006f454:	0f 84 66 04 00 00    	je     14006f8c0 <socket_win_socket_create+0x7d0>
+   14006f45a:	41 b8 01 00 00 00    	mov    $0x1,%r8d
+   14006f460:	41 ff d4             	call   *%r12
+   14006f463:	83 f8 ff             	cmp    $0xffffffff,%eax
+   14006f466:	0f 84 34 05 00 00    	je     14006f9a0 <socket_win_socket_create+0x8b0>
+   14006f46c:	48 83 c6 08          	add    $0x8,%rsi
+   14006f470:	48 39 ee             	cmp    %rbp,%rsi
+   14006f473:	75 cb                	jne    14006f440 <socket_win_socket_create+0x350>
+   14006f475:	4c 8d 64 24 70       	lea    0x70(%rsp),%r12
+   14006f47a:	48 8d 43 60          	lea    0x60(%rbx),%rax
+   14006f47e:	48 8b 4b 38          	mov    0x38(%rbx),%rcx
+   14006f482:	48 8b 35 3f bd 0d 00 	mov    0xdbd3f(%rip),%rsi        # 14014b1c8 <__imp_WSAIoctl>
+   14006f489:	4c 89 64 24 30       	mov    %r12,0x30(%rsp)
+   14006f48e:	41 b9 10 00 00 00    	mov    $0x10,%r9d
+   14006f494:	4c 8d 05 65 88 08 00 	lea    0x88865(%rip),%r8        # 1400f7d00 <WSASendMsgGUID>
+   14006f49b:	ba 06 00 00 c8       	mov    $0xc8000006,%edx
+   14006f4a0:	48 c7 44 24 40 00 00 	movq   $0x0,0x40(%rsp)
+   14006f4a7:	00 00
+   14006f4a9:	48 c7 44 24 38 00 00 	movq   $0x0,0x38(%rsp)
+   14006f4b0:	00 00
+   14006f4b2:	c7 44 24 28 08 00 00 	movl   $0x8,0x28(%rsp)
+   14006f4b9:	00
+   14006f4ba:	48 89 44 24 20       	mov    %rax,0x20(%rsp)
+   14006f4bf:	ff d6                	call   *%rsi
+   14006f4c1:	85 c0                	test   %eax,%eax
+   14006f4c3:	0f 85 8f 01 00 00    	jne    14006f658 <socket_win_socket_create+0x568>
+   14006f4c9:	48 8d 43 68          	lea    0x68(%rbx),%rax
+   14006f4cd:	48 8b 4b 38          	mov    0x38(%rbx),%rcx
+   14006f4d1:	41 b9 10 00 00 00    	mov    $0x10,%r9d
+   14006f4d7:	48 c7 44 24 40 00 00 	movq   $0x0,0x40(%rsp)
+   14006f4de:	00 00
+   14006f4e0:	48 c7 44 24 38 00 00 	movq   $0x0,0x38(%rsp)
+   14006f4e7:	00 00
+   14006f4e9:	4c 8d 05 20 88 08 00 	lea    0x88820(%rip),%r8        # 1400f7d10 <WSARecvMsgGUID>
+   14006f4f0:	ba 06 00 00 c8       	mov    $0xc8000006,%edx
+   14006f4f5:	4c 89 64 24 30       	mov    %r12,0x30(%rsp)
+   14006f4fa:	c7 44 24 28 08 00 00 	movl   $0x8,0x28(%rsp)
+   14006f501:	00
+   14006f502:	48 89 44 24 20       	mov    %rax,0x20(%rsp)
+   14006f507:	ff d6                	call   *%rsi
+   14006f509:	85 c0                	test   %eax,%eax
+   14006f50b:	0f 85 47 01 00 00    	jne    14006f658 <socket_win_socket_create+0x568>
+   14006f511:	48 89 d8             	mov    %rbx,%rax
+   14006f514:	0f 28 b4 24 90 00 00 	movaps 0x90(%rsp),%xmm6
+   14006f51b:	00
+   14006f51c:	48 81 c4 a0 00 00 00 	add    $0xa0,%rsp
+   14006f523:	5b                   	pop    %rbx
+   14006f524:	5e                   	pop    %rsi
+   14006f525:	5f                   	pop    %rdi
+   14006f526:	5d                   	pop    %rbp
+   14006f527:	41 5c                	pop    %r12
+   14006f529:	c3                   	ret
+   14006f52a:	66 0f 1f 44 00 00    	nopw   0x0(%rax,%rax,1)
+   14006f530:	bf 01 00 00 00       	mov    $0x1,%edi
+   14006f535:	e9 66 fd ff ff       	jmp    14006f2a0 <socket_win_socket_create+0x1b0>
+   14006f53a:	66 0f 1f 44 00 00    	nopw   0x0(%rax,%rax,1)
+   14006f540:	b8 ff ff ff ff       	mov    $0xffffffff,%eax
+   14006f545:	66 89 84 24 82 00 00 	mov    %ax,0x82(%rsp)
+   14006f54c:	00
+   14006f54d:	8b 43 29             	mov    0x29(%rbx),%eax
+   14006f550:	89 84 24 84 00 00 00 	mov    %eax,0x84(%rsp)
+   14006f557:	e9 3d fe ff ff       	jmp    14006f399 <socket_win_socket_create+0x2a9>
+   14006f55c:	0f 1f 40 00          	nopl   0x0(%rax)
+   14006f560:	80 7b 29 00          	cmpb   $0x0,0x29(%rbx)
+   14006f564:	0f 84 76 02 00 00    	je     14006f7e0 <socket_win_socket_create+0x6f0>
+   14006f56a:	4c 8b 25 9f 8d 0b 00 	mov    0xb8d9f(%rip),%r12        # 140128310 <.refptr.charon>
+   14006f571:	41 b8 02 00 00 00    	mov    $0x2,%r8d
+   14006f577:	89 ea                	mov    %ebp,%edx
+   14006f579:	49 8b 04 24          	mov    (%r12),%rax
+   14006f57d:	48 8b 40 08          	mov    0x8(%rax),%rax
+   14006f581:	48 89 c1             	mov    %rax,%rcx
+   14006f584:	ff 90 c0 00 00 00    	call   *0xc0(%rax)
+   14006f58a:	84 c0                	test   %al,%al
+   14006f58c:	0f 85 7e 00 00 00    	jne    14006f610 <socket_win_socket_create+0x520>
+   14006f592:	49 8b 04 24          	mov    (%r12),%rax
+   14006f596:	41 b8 01 00 00 00    	mov    $0x1,%r8d
+   14006f59c:	ba 08 00 00 00       	mov    $0x8,%edx
+   14006f5a1:	4c 8d 0d 80 5c 0a 00 	lea    0xa5c80(%rip),%r9        # 140115228 <.rdata+0x2d8>
+   14006f5a8:	48 8b 40 58          	mov    0x58(%rax),%rax
+   14006f5ac:	48 89 c1             	mov    %rax,%rcx
+   14006f5af:	ff 50 30             	call   *0x30(%rax)
+   14006f5b2:	80 7b 29 00          	cmpb   $0x0,0x29(%rbx)
+   14006f5b6:	0f 85 9e 01 00 00    	jne    14006f75a <socket_win_socket_create+0x66a>
+   14006f5bc:	80 7b 28 00          	cmpb   $0x0,0x28(%rbx)
+   14006f5c0:	0f 85 4e fe ff ff    	jne    14006f414 <socket_win_socket_create+0x324>
+   14006f5c6:	49 8b 04 24          	mov    (%r12),%rax
+   14006f5ca:	41 b8 17 00 00 00    	mov    $0x17,%r8d
+   14006f5d0:	89 ea                	mov    %ebp,%edx
+   14006f5d2:	48 8b 40 08          	mov    0x8(%rax),%rax
+   14006f5d6:	48 89 c1             	mov    %rax,%rcx
+   14006f5d9:	ff 90 c0 00 00 00    	call   *0xc0(%rax)
+   14006f5df:	84 c0                	test   %al,%al
+   14006f5e1:	0f 85 2d fe ff ff    	jne    14006f414 <socket_win_socket_create+0x324>
+   14006f5e7:	49 8b 04 24          	mov    (%r12),%rax
+   14006f5eb:	41 b8 01 00 00 00    	mov    $0x1,%r8d
+   14006f5f1:	ba 08 00 00 00       	mov    $0x8,%edx
+   14006f5f6:	4c 8d 0d 5b 5c 0a 00 	lea    0xa5c5b(%rip),%r9        # 140115258 <.rdata+0x308>
+   14006f5fd:	48 8b 40 58          	mov    0x58(%rax),%rax
+   14006f601:	48 89 c1             	mov    %rax,%rcx
+   14006f604:	ff 50 30             	call   *0x30(%rax)
+   14006f607:	e9 08 fe ff ff       	jmp    14006f414 <socket_win_socket_create+0x324>
+   14006f60c:	0f 1f 40 00          	nopl   0x0(%rax)
+   14006f610:	80 7b 28 00          	cmpb   $0x0,0x28(%rbx)
+   14006f614:	0f 85 fa fd ff ff    	jne    14006f414 <socket_win_socket_create+0x324>
+   14006f61a:	80 7b 29 00          	cmpb   $0x0,0x29(%rbx)
+   14006f61e:	0f 85 f0 fd ff ff    	jne    14006f414 <socket_win_socket_create+0x324>
+   14006f624:	eb a0                	jmp    14006f5c6 <socket_win_socket_create+0x4d6>
+   14006f626:	66 2e 0f 1f 84 00 00 	cs nopw 0x0(%rax,%rax,1)
+   14006f62d:	00 00 00
+   14006f630:	48 8b 05 f9 8c 0b 00 	mov    0xb8cf9(%rip),%rax        # 140128330 <.refptr.chunk_empty>
+   14006f637:	48 83 78 08 04       	cmpq   $0x4,0x8(%rax)
+   14006f63c:	0f 85 16 02 00 00    	jne    14006f858 <socket_win_socket_create+0x768>
+   14006f642:	80 7b 28 00          	cmpb   $0x0,0x28(%rbx)
+   14006f646:	0f 85 0c 02 00 00    	jne    14006f858 <socket_win_socket_create+0x768>
+   14006f64c:	48 8b 00             	mov    (%rax),%rax
+   14006f64f:	e9 1b fc ff ff       	jmp    14006f26f <socket_win_socket_create+0x17f>
+   14006f654:	0f 1f 40 00          	nopl   0x0(%rax)
+   14006f658:	48 8b 35 b1 8c 0b 00 	mov    0xb8cb1(%rip),%rsi        # 140128310 <.refptr.charon>
+   14006f65f:	48 8b 06             	mov    (%rsi),%rax
+   14006f662:	48 8b 40 58          	mov    0x58(%rax),%rax
+   14006f666:	4c 8b 60 30          	mov    0x30(%rax),%r12
+   14006f66a:	ff 15 50 bb 0d 00    	call   *0xdbb50(%rip)        # 14014b1c0 <__imp_WSAGetLastError>
+   14006f670:	48 8b 16             	mov    (%rsi),%rdx
+   14006f673:	4c 8d 0d 26 5c 0a 00 	lea    0xa5c26(%rip),%r9        # 1401152a0 <.rdata+0x350>
+   14006f67a:	41 b8 01 00 00 00    	mov    $0x1,%r8d
+   14006f680:	48 8b 4a 58          	mov    0x58(%rdx),%rcx
+   14006f684:	89 44 24 20          	mov    %eax,0x20(%rsp)
+   14006f688:	ba 08 00 00 00       	mov    $0x8,%edx
+   14006f68d:	41 ff d4             	call   *%r12
+   14006f690:	48 8b 35 11 bb 0d 00 	mov    0xdbb11(%rip),%rsi        # 14014b1a8 <__imp_WSACloseEvent>
+   14006f697:	48 8b 0f             	mov    (%rdi),%rcx
+   14006f69a:	48 83 f9 ff          	cmp    $0xffffffffffffffff,%rcx
+   14006f69e:	74 06                	je     14006f6a6 <socket_win_socket_create+0x5b6>
+   14006f6a0:	ff 15 62 bb 0d 00    	call   *0xdbb62(%rip)        # 14014b208 <__imp_closesocket>
+   14006f6a6:	48 8b 4f 10          	mov    0x10(%rdi),%rcx
+   14006f6aa:	48 85 c9             	test   %rcx,%rcx
+   14006f6ad:	74 02                	je     14006f6b1 <socket_win_socket_create+0x5c1>
+   14006f6af:	ff d6                	call   *%rsi
+   14006f6b1:	48 83 c7 08          	add    $0x8,%rdi
+   14006f6b5:	48 39 ef             	cmp    %rbp,%rdi
+   14006f6b8:	75 dd                	jne    14006f697 <socket_win_socket_create+0x5a7>
+   14006f6ba:	48 89 d9             	mov    %rbx,%rcx
+   14006f6bd:	e8 be 13 08 00       	call   1400f0a80 <free>
+   14006f6c2:	31 c0                	xor    %eax,%eax
+   14006f6c4:	e9 4b fe ff ff       	jmp    14006f514 <socket_win_socket_create+0x424>
+   14006f6c9:	0f 1f 80 00 00 00 00 	nopl   0x0(%rax)
+   14006f6d0:	0f b6 78 01          	movzbl 0x1(%rax),%edi
+   14006f6d4:	8d 57 f0             	lea    -0x10(%rdi),%edx
+   14006f6d7:	80 fa 0f             	cmp    $0xf,%dl
+   14006f6da:	0f 86 b3 fb ff ff    	jbe    14006f293 <socket_win_socket_create+0x1a3>
+   14006f6e0:	48 8b 05 29 8c 0b 00 	mov    0xb8c29(%rip),%rax        # 140128310 <.refptr.charon>
+   14006f6e7:	41 b8 01 00 00 00    	mov    $0x1,%r8d
+   14006f6ed:	ba 08 00 00 00       	mov    $0x8,%edx
+   14006f6f2:	4c 8d 0d 27 5a 0a 00 	lea    0xa5a27(%rip),%r9        # 140115120 <.rdata+0x1d0>
+   14006f6f9:	48 8b 00             	mov    (%rax),%rax
+   14006f6fc:	48 8b 40 58          	mov    0x58(%rax),%rax
+   14006f700:	48 89 c1             	mov    %rax,%rcx
+   14006f703:	ff 50 30             	call   *0x30(%rax)
+   14006f706:	48 85 f6             	test   %rsi,%rsi
+   14006f709:	74 af                	je     14006f6ba <socket_win_socket_create+0x5ca>
+   14006f70b:	48 89 f1             	mov    %rsi,%rcx
+   14006f70e:	ff 56 50             	call   *0x50(%rsi)
+   14006f711:	48 89 d9             	mov    %rbx,%rcx
+   14006f714:	e8 67 13 08 00       	call   1400f0a80 <free>
+   14006f719:	31 c0                	xor    %eax,%eax
+   14006f71b:	e9 f4 fd ff ff       	jmp    14006f514 <socket_win_socket_create+0x424>
+   14006f720:	48 8b 2d e9 8b 0b 00 	mov    0xb8be9(%rip),%rbp        # 140128310 <.refptr.charon>
+   14006f727:	48 8b 45 00          	mov    0x0(%rbp),%rax
+   14006f72b:	48 8b 40 58          	mov    0x58(%rax),%rax
+   14006f72f:	4c 8b 60 30          	mov    0x30(%rax),%r12
+   14006f733:	ff 15 87 ba 0d 00    	call   *0xdba87(%rip)        # 14014b1c0 <__imp_WSAGetLastError>
+   14006f739:	48 8b 55 00          	mov    0x0(%rbp),%rdx
+   14006f73d:	4c 8d 0d 24 5a 0a 00 	lea    0xa5a24(%rip),%r9        # 140115168 <.rdata+0x218>
+   14006f744:	48 8b 4a 58          	mov    0x58(%rdx),%rcx
+   14006f748:	89 44 24 20          	mov    %eax,0x20(%rsp)
+   14006f74c:	41 b8 01 00 00 00    	mov    $0x1,%r8d
+   14006f752:	ba 08 00 00 00       	mov    $0x8,%edx
+   14006f757:	41 ff d4             	call   *%r12
+   14006f75a:	48 89 f1             	mov    %rsi,%rcx
+   14006f75d:	48 c7 c6 ff ff ff ff 	mov    $0xffffffffffffffff,%rsi
+   14006f764:	ff 15 9e ba 0d 00    	call   *0xdba9e(%rip)        # 14014b208 <__imp_closesocket>
+   14006f76a:	e9 a5 fc ff ff       	jmp    14006f414 <socket_win_socket_create+0x324>
+   14006f76f:	90                   	nop
+   14006f770:	48 8b 2d 99 8b 0b 00 	mov    0xb8b99(%rip),%rbp        # 140128310 <.refptr.charon>
+   14006f777:	48 8b 45 00          	mov    0x0(%rbp),%rax
+   14006f77b:	48 8b 40 58          	mov    0x58(%rax),%rax
+   14006f77f:	4c 8b 60 30          	mov    0x30(%rax),%r12
+   14006f783:	ff 15 37 ba 0d 00    	call   *0xdba37(%rip)        # 14014b1c0 <__imp_WSAGetLastError>
+   14006f789:	48 8b 55 00          	mov    0x0(%rbp),%rdx
+   14006f78d:	4c 8d 0d b2 59 0a 00 	lea    0xa59b2(%rip),%r9        # 140115146 <.rdata+0x1f6>
+   14006f794:	41 b8 01 00 00 00    	mov    $0x1,%r8d
+   14006f79a:	48 8b 4a 58          	mov    0x58(%rdx),%rcx
+   14006f79e:	89 44 24 20          	mov    %eax,0x20(%rsp)
+   14006f7a2:	ba 08 00 00 00       	mov    $0x8,%edx
+   14006f7a7:	41 ff d4             	call   *%r12
+   14006f7aa:	e9 65 fc ff ff       	jmp    14006f414 <socket_win_socket_create+0x324>
+   14006f7af:	90                   	nop
+   14006f7b0:	48 8b 05 59 8b 0b 00 	mov    0xb8b59(%rip),%rax        # 140128310 <.refptr.charon>
+   14006f7b7:	41 b8 01 00 00 00    	mov    $0x1,%r8d
+   14006f7bd:	ba 08 00 00 00       	mov    $0x8,%edx
+   14006f7c2:	4c 8d 0d 57 59 0a 00 	lea    0xa5957(%rip),%r9        # 140115120 <.rdata+0x1d0>
+   14006f7c9:	48 8b 00             	mov    (%rax),%rax
+   14006f7cc:	48 8b 40 58          	mov    0x58(%rax),%rax
+   14006f7d0:	48 89 c1             	mov    %rax,%rcx
+   14006f7d3:	ff 50 30             	call   *0x30(%rax)
+   14006f7d6:	e9 30 ff ff ff       	jmp    14006f70b <socket_win_socket_create+0x61b>
+   14006f7db:	0f 1f 44 00 00       	nopl   0x0(%rax,%rax,1)
+   14006f7e0:	c7 44 24 20 04 00 00 	movl   $0x4,0x20(%rsp)
+   14006f7e7:	00
+   14006f7e8:	4c 8d 4c 24 6c       	lea    0x6c(%rsp),%r9
+   14006f7ed:	41 b8 13 00 00 00    	mov    $0x13,%r8d
+   14006f7f3:	89 e9                	mov    %ebp,%ecx
+   14006f7f5:	ba 29 00 00 00       	mov    $0x29,%edx
+   14006f7fa:	e8 21 cb fb ff       	call   14002c320 <windows_setsockopt>
+   14006f7ff:	83 f8 ff             	cmp    $0xffffffff,%eax
+   14006f802:	0f 84 ff 01 00 00    	je     14006fa07 <socket_win_socket_create+0x917>
+   14006f808:	80 7b 28 00          	cmpb   $0x0,0x28(%rbx)
+   14006f80c:	0f 84 58 fd ff ff    	je     14006f56a <socket_win_socket_create+0x47a>
+   14006f812:	e9 fd fb ff ff       	jmp    14006f414 <socket_win_socket_create+0x324>
+   14006f817:	66 0f 1f 84 00 00 00 	nopw   0x0(%rax,%rax,1)
+   14006f81e:	00 00
+   14006f820:	48 8b 2d e9 8a 0b 00 	mov    0xb8ae9(%rip),%rbp        # 140128310 <.refptr.charon>
+   14006f827:	48 8b 45 00          	mov    0x0(%rbp),%rax
+   14006f82b:	48 8b 40 58          	mov    0x58(%rax),%rax
+   14006f82f:	4c 8b 60 30          	mov    0x30(%rax),%r12
+   14006f833:	ff 15 87 b9 0d 00    	call   *0xdb987(%rip)        # 14014b1c0 <__imp_WSAGetLastError>
+   14006f839:	48 8b 55 00          	mov    0x0(%rbp),%rdx
+   14006f83d:	4c 8d 0d 4c 59 0a 00 	lea    0xa594c(%rip),%r9        # 140115190 <.rdata+0x240>
+   14006f844:	48 8b 4a 58          	mov    0x58(%rdx),%rcx
+   14006f848:	89 44 24 20          	mov    %eax,0x20(%rsp)
+   14006f84c:	e9 fb fe ff ff       	jmp    14006f74c <socket_win_socket_create+0x65c>
+   14006f851:	0f 1f 80 00 00 00 00 	nopl   0x0(%rax)
+   14006f858:	48 8b 05 b1 8a 0b 00 	mov    0xb8ab1(%rip),%rax        # 140128310 <.refptr.charon>
+   14006f85f:	41 b8 01 00 00 00    	mov    $0x1,%r8d
+   14006f865:	ba 08 00 00 00       	mov    $0x8,%edx
+   14006f86a:	4c 8d 0d af 58 0a 00 	lea    0xa58af(%rip),%r9        # 140115120 <.rdata+0x1d0>
+   14006f871:	48 8b 00             	mov    (%rax),%rax
+   14006f874:	48 8b 40 58          	mov    0x58(%rax),%rax
+   14006f878:	48 89 c1             	mov    %rax,%rcx
+   14006f87b:	ff 50 30             	call   *0x30(%rax)
+   14006f87e:	e9 37 fe ff ff       	jmp    14006f6ba <socket_win_socket_create+0x5ca>
+   14006f883:	0f 1f 44 00 00       	nopl   0x0(%rax,%rax,1)
+   14006f888:	48 8b 2d 81 8a 0b 00 	mov    0xb8a81(%rip),%rbp        # 140128310 <.refptr.charon>
+   14006f88f:	48 8b 45 00          	mov    0x0(%rbp),%rax
+   14006f893:	48 8b 40 58          	mov    0x58(%rax),%rax
+   14006f897:	4c 8b 60 30          	mov    0x30(%rax),%r12
+   14006f89b:	ff 15 1f b9 0d 00    	call   *0xdb91f(%rip)        # 14014b1c0 <__imp_WSAGetLastError>
+   14006f8a1:	48 8b 55 00          	mov    0x0(%rbp),%rdx
+   14006f8a5:	4c 8d 0d 06 59 0a 00 	lea    0xa5906(%rip),%r9        # 1401151b2 <.rdata+0x262>
+   14006f8ac:	48 8b 4a 58          	mov    0x58(%rdx),%rcx
+   14006f8b0:	89 44 24 20          	mov    %eax,0x20(%rsp)
+   14006f8b4:	e9 93 fe ff ff       	jmp    14006f74c <socket_win_socket_create+0x65c>
+   14006f8b9:	0f 1f 80 00 00 00 00 	nopl   0x0(%rax)
+   14006f8c0:	48 8b 35 49 8a 0b 00 	mov    0xb8a49(%rip),%rsi        # 140128310 <.refptr.charon>
+   14006f8c7:	48 8b 06             	mov    (%rsi),%rax
+   14006f8ca:	48 8b 40 58          	mov    0x58(%rax),%rax
+   14006f8ce:	4c 8b 60 30          	mov    0x30(%rax),%r12
+   14006f8d2:	ff 15 e8 b8 0d 00    	call   *0xdb8e8(%rip)        # 14014b1c0 <__imp_WSAGetLastError>
+   14006f8d8:	48 8b 16             	mov    (%rsi),%rdx
+   14006f8db:	4c 8d 0d 64 58 0a 00 	lea    0xa5864(%rip),%r9        # 140115146 <.rdata+0x1f6>
+   14006f8e2:	41 b8 01 00 00 00    	mov    $0x1,%r8d
+   14006f8e8:	48 8b 4a 58          	mov    0x58(%rdx),%rcx
+   14006f8ec:	89 44 24 20          	mov    %eax,0x20(%rsp)
+   14006f8f0:	ba 08 00 00 00       	mov    $0x8,%edx
+   14006f8f5:	41 ff d4             	call   *%r12
+   14006f8f8:	48 8b 35 a9 b8 0d 00 	mov    0xdb8a9(%rip),%rsi        # 14014b1a8 <__imp_WSACloseEvent>
+   14006f8ff:	48 8b 0f             	mov    (%rdi),%rcx
+   14006f902:	48 83 f9 ff          	cmp    $0xffffffffffffffff,%rcx
+   14006f906:	74 06                	je     14006f90e <socket_win_socket_create+0x81e>
+   14006f908:	ff 15 fa b8 0d 00    	call   *0xdb8fa(%rip)        # 14014b208 <__imp_closesocket>
+   14006f90e:	48 8b 4f 10          	mov    0x10(%rdi),%rcx
+   14006f912:	48 85 c9             	test   %rcx,%rcx
+   14006f915:	74 02                	je     14006f919 <socket_win_socket_create+0x829>
+   14006f917:	ff d6                	call   *%rsi
+   14006f919:	48 83 c7 08          	add    $0x8,%rdi
+   14006f91d:	48 39 ef             	cmp    %rbp,%rdi
+   14006f920:	75 dd                	jne    14006f8ff <socket_win_socket_create+0x80f>
+   14006f922:	e9 93 fd ff ff       	jmp    14006f6ba <socket_win_socket_create+0x5ca>
+   14006f927:	66 0f 1f 84 00 00 00 	nopw   0x0(%rax,%rax,1)
+   14006f92e:	00 00
+   14006f930:	48 8b 2d d9 89 0b 00 	mov    0xb89d9(%rip),%rbp        # 140128310 <.refptr.charon>
+   14006f937:	48 8b 45 00          	mov    0x0(%rbp),%rax
+   14006f93b:	48 8b 40 58          	mov    0x58(%rax),%rax
+   14006f93f:	4c 8b 60 30          	mov    0x30(%rax),%r12
+   14006f943:	ff 15 77 b8 0d 00    	call   *0xdb877(%rip)        # 14014b1c0 <__imp_WSAGetLastError>
+   14006f949:	48 8b 55 00          	mov    0x0(%rbp),%rdx
+   14006f94d:	4c 8d 0d 78 58 0a 00 	lea    0xa5878(%rip),%r9        # 1401151cc <.rdata+0x27c>
+   14006f954:	48 8b 4a 58          	mov    0x58(%rdx),%rcx
+   14006f958:	89 44 24 20          	mov    %eax,0x20(%rsp)
+   14006f95c:	e9 eb fd ff ff       	jmp    14006f74c <socket_win_socket_create+0x65c>
+   14006f961:	0f 1f 80 00 00 00 00 	nopl   0x0(%rax)
+   14006f968:	48 8b 2d a1 89 0b 00 	mov    0xb89a1(%rip),%rbp        # 140128310 <.refptr.charon>
+   14006f96f:	48 8b 45 00          	mov    0x0(%rbp),%rax
+   14006f973:	48 8b 40 58          	mov    0x58(%rax),%rax
+   14006f977:	4c 8b 60 30          	mov    0x30(%rax),%r12
+   14006f97b:	ff 15 3f b8 0d 00    	call   *0xdb83f(%rip)        # 14014b1c0 <__imp_WSAGetLastError>
+   14006f981:	48 8b 55 00          	mov    0x0(%rbp),%rdx
+   14006f985:	4c 8d 0d 5d 58 0a 00 	lea    0xa585d(%rip),%r9        # 1401151e9 <.rdata+0x299>
+   14006f98c:	48 8b 4a 58          	mov    0x58(%rdx),%rcx
+   14006f990:	89 44 24 20          	mov    %eax,0x20(%rsp)
+   14006f994:	e9 b3 fd ff ff       	jmp    14006f74c <socket_win_socket_create+0x65c>
+   14006f999:	0f 1f 80 00 00 00 00 	nopl   0x0(%rax)
+   14006f9a0:	48 8b 35 69 89 0b 00 	mov    0xb8969(%rip),%rsi        # 140128310 <.refptr.charon>
+   14006f9a7:	48 8b 06             	mov    (%rsi),%rax
+   14006f9aa:	48 8b 40 58          	mov    0x58(%rax),%rax
+   14006f9ae:	4c 8b 60 30          	mov    0x30(%rax),%r12
+   14006f9b2:	ff 15 08 b8 0d 00    	call   *0xdb808(%rip)        # 14014b1c0 <__imp_WSAGetLastError>
+   14006f9b8:	48 8b 16             	mov    (%rsi),%rdx
+   14006f9bb:	4c 8d 0d bf 58 0a 00 	lea    0xa58bf(%rip),%r9        # 140115281 <.rdata+0x331>
+   14006f9c2:	41 b8 01 00 00 00    	mov    $0x1,%r8d
+   14006f9c8:	48 8b 4a 58          	mov    0x58(%rdx),%rcx
+   14006f9cc:	89 44 24 20          	mov    %eax,0x20(%rsp)
+   14006f9d0:	ba 08 00 00 00       	mov    $0x8,%edx
+   14006f9d5:	41 ff d4             	call   *%r12
+   14006f9d8:	48 8b 35 c9 b7 0d 00 	mov    0xdb7c9(%rip),%rsi        # 14014b1a8 <__imp_WSACloseEvent>
+   14006f9df:	48 8b 0f             	mov    (%rdi),%rcx
+   14006f9e2:	48 83 f9 ff          	cmp    $0xffffffffffffffff,%rcx
+   14006f9e6:	74 06                	je     14006f9ee <socket_win_socket_create+0x8fe>
+   14006f9e8:	ff 15 1a b8 0d 00    	call   *0xdb81a(%rip)        # 14014b208 <__imp_closesocket>
+   14006f9ee:	48 8b 4f 10          	mov    0x10(%rdi),%rcx
+   14006f9f2:	48 85 c9             	test   %rcx,%rcx
+   14006f9f5:	74 02                	je     14006f9f9 <socket_win_socket_create+0x909>
+   14006f9f7:	ff d6                	call   *%rsi
+   14006f9f9:	48 83 c7 08          	add    $0x8,%rdi
+   14006f9fd:	48 39 ef             	cmp    %rbp,%rdi
+   14006fa00:	75 dd                	jne    14006f9df <socket_win_socket_create+0x8ef>
+   14006fa02:	e9 b3 fc ff ff       	jmp    14006f6ba <socket_win_socket_create+0x5ca>
+   14006fa07:	48 8b 2d 02 89 0b 00 	mov    0xb8902(%rip),%rbp        # 140128310 <.refptr.charon>
+   14006fa0e:	48 8b 45 00          	mov    0x0(%rbp),%rax
+   14006fa12:	48 8b 40 58          	mov    0x58(%rax),%rax
+   14006fa16:	4c 8b 60 30          	mov    0x30(%rax),%r12
+   14006fa1a:	ff 15 a0 b7 0d 00    	call   *0xdb7a0(%rip)        # 14014b1c0 <__imp_WSAGetLastError>
+   14006fa20:	48 8b 55 00          	mov    0x0(%rbp),%rdx
+   14006fa24:	4c 8d 0d db 57 0a 00 	lea    0xa57db(%rip),%r9        # 140115206 <.rdata+0x2b6>
+   14006fa2b:	48 8b 4a 58          	mov    0x58(%rdx),%rcx
+   14006fa2f:	89 44 24 20          	mov    %eax,0x20(%rsp)
+   14006fa33:	e9 14 fd ff ff       	jmp    14006f74c <socket_win_socket_create+0x65c>
+   14006fa38:	90                   	nop
+   14006fa39:	90                   	nop
+   14006fa3a:	90                   	nop
+   14006fa3b:	90                   	nop
+   14006fa3c:	90                   	nop
+   14006fa3d:	90                   	nop
+   14006fa3e:	90                   	nop
+   14006fa3f:	90                   	nop

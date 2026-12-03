@@ -8,12 +8,13 @@ param([Parameter(Mandatory)][string]$Bundle,[Parameter(Mandatory)][string]$Expec
  [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$ExpectedBundleSignerCertificateSha256,
  [string[]]$ForbiddenReleaseMarker=@(),[string]$TimestampServer,
  [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$ProductVersion='1.0.11',[switch]$Publish,
- [switch]$LabSsl,[ValidatePattern('^[0-9a-f]{40}$')][string]$SourceCommit,
- [ValidatePattern('^ssl-[a-z0-9][a-z0-9-]{5,39}$')][string]$LabBuildId,[string]$SignTool,
+ [switch]$LabSsl,[switch]$LabIpsec,[ValidatePattern('^[0-9a-f]{40}$')][string]$SourceCommit,
+ [ValidatePattern('^[a-z0-9][a-z0-9-]{5,43}$')][string]$LabBuildId,[string]$SignTool,
  [string]$LabWixUiExtension,[string]$LabWixUtilExtension)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $branch=(& git -C $root branch --show-current).Trim()
+if($LabSsl -and $LabIpsec){throw 'Choose exactly one LAB purpose.'}
 if($LabSsl){
  . (Join-Path $root 'lab/ssl-vpn-p0/LabServerGate.ps1')
  Assert-LabServerMode $branch $true ([bool]$Publish) $ProductVersion $SourceCommit ((& git -C $root rev-parse HEAD).Trim()) $LabBuildId
@@ -33,6 +34,13 @@ if($LabSsl){
  if((Get-FileHash -LiteralPath $WixExe -Algorithm SHA256).Hash -cne '69F845C25BD485C9DB93B9D6020F4B69CC63DBB2DCAE64091EFF4AC54F67F22A'){throw 'SSL LAB WiX digest mismatch.'}
  foreach($extension in @(@($LabWixUiExtension,'5CE7F958B6A2B57BCB98C19615C5A3DA46976A6E78A6AF055FDEF99E9E9E8F06'),@($LabWixUtilExtension,'C76CD00E8800CF785FF3CFFD2ED3475915B487C7A3D441A266175CDC326912EB'))){
   Assert-LabServerWixExtension $extension[0] $extension[1]
+ }
+}elseif($LabIpsec){
+ if($branch -cne 'feature/site-to-site' -or $Publish -or
+    $ProductVersion -cnotin @('1.0.56','1.0.57','1.0.58','1.0.59','1.0.60','1.0.61') -or
+    $LabBuildId -cnotmatch '^[a-z0-9][a-z0-9-]{5,39}$' -or
+    $SourceCommit -or $SignTool -or $LabWixUiExtension -or $LabWixUtilExtension){
+  throw 'IPsec LAB requires its dedicated branch, reserved version, build ID and no SSL or official publication options'
  }
 }elseif($branch -cne 'main' -or $SourceCommit -or $LabBuildId -or $SignTool -or $LabWixUiExtension -or $LabWixUtilExtension){throw 'Main required'}
 $sourcePaths=@('crates','shared/WindowsBootIdentity.cs','shared/Kermaria.Configuration','shared/Kermaria.NetworkAccess','shared/packaging',
@@ -341,10 +349,15 @@ if($LabSsl){
  if($LASTEXITCODE -ne 0){throw 'SSL LAB WiX condition invalid.'}
  $packageWxs=$generated
 }
-$out=Join-Path $work $(if($LabSsl){"Kermaria-VPN-Server-$ProductVersion-x64-LAB-SSL.msi"}else{"Kermaria-VPN-Server-$ProductVersion-x64.msi"})
+$out=Join-Path $work $(if($LabSsl){"Kermaria-VPN-Server-$ProductVersion-x64-LAB-SSL.msi"}elseif($LabIpsec){"Kermaria-VPN-Server-$ProductVersion-LAB-IPSEC-$LabBuildId-x64.msi"}else{"Kermaria-VPN-Server-$ProductVersion-x64.msi"})
 $uiExtension=if($LabSsl){$LabWixUiExtension}else{'WixToolset.UI.wixext'}
 $utilExtension=if($LabSsl){$LabWixUtilExtension}else{'WixToolset.Util.wixext'}
-& $WixExe build $packageWxs (Join-Path $work 'Payload.wxs') -arch x64 -ext $uiExtension -ext $utilExtension -culture fr-FR -d "PayloadDir=$payload" -d "MsiVersion=$ProductVersion" -d "MaintenanceExe=$maintenanceExe" -d "ManifestSha256=$manifestHash" -d "ManifestSignatureSha256=$manifestSignatureHash" -d "ManagementSha256=$managementHash" -o $out
+$wixArgs=@('build',$packageWxs,(Join-Path $work 'Payload.wxs'),'-arch','x64','-ext',$uiExtension,'-ext',$utilExtension,'-culture','fr-FR',
+ '-d',"PayloadDir=$payload",'-d',"MsiVersion=$ProductVersion",'-d',"MaintenanceExe=$maintenanceExe",
+ '-d',"ManifestSha256=$manifestHash",'-d',"ManifestSignatureSha256=$manifestSignatureHash",'-d',"ManagementSha256=$managementHash")
+if($LabIpsec){$wixArgs+=@('-d','KermariaLabTarget=IPSEC')}
+$wixArgs+=@('-o',$out)
+& $WixExe @wixArgs
 if($LASTEXITCODE){throw 'Server MSI compilation failed'}
 $signatureArgs=@{LiteralPath=$out;Certificate=$cert;HashAlgorithm='SHA256'}
 if($TimestampServer){$signatureArgs.TimestampServer=$TimestampServer}
@@ -400,6 +413,7 @@ $provenance=[ordered]@{
  managementStartup='AutomaticAtWindowsBoot';engineStartupAtWindowsBoot='DisabledUntilAuthorized'
  passwordOnCommandLine=$false;nativeGateway=$nativeGatewayManifest;siteToSiteRuntime=$siteIpsecManifest;nativeTestsPerformed=$false
 }
+if($LabIpsec){$provenance['deliveryScope']='LAB_IPSEC_ONLY';$provenance['labBuildId']=$LabBuildId;$provenance['sourceBranch']=$branch}
 if($LabSsl){
  $provenance['deliveryScope']='LAB_SSL_ONLY_NOT_PUBLISHED';$provenance['labBuildId']=$LabBuildId
  $provenance['labOnly']=$true;$provenance['publicationPerformed']=$false;$provenance['productVersion']=$ProductVersion;$provenance['sourceCommit']=$buildSourceCommit
@@ -541,6 +555,17 @@ if($LabSsl){
  $proofFile=[IO.File]::Open((Join-Path $labRelease 'delivery-verification.json'),[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
  try{$proofFile.Write($proofBytes,0,$proofBytes.Length);$proofFile.Flush($true)}finally{$proofFile.Dispose()}
  if((Get-FileHash -LiteralPath (Join-Path $labRelease 'delivery-verification.json')).Hash -cne [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($proofBytes))){throw 'SSL LAB delivery proof readback mismatch; preserve output.'}
+}
+if($LabIpsec){
+ $release=Join-Path $root "Releases/LAB-IPsec/$LabBuildId"
+ if(Test-Path -LiteralPath $release){throw 'LAB destination already exists; preserve prior candidates'}
+ New-Item -ItemType Directory -Path $release -Force|Out-Null
+ $destination=Join-Path $release ([IO.Path]::GetFileName($out))
+ Copy-Item -LiteralPath $out -Destination $destination
+ if((Get-FileHash $destination).Hash -cne (Get-FileHash $out).Hash -or (Get-AuthenticodeSignature $destination).Status -ne 'Valid'){throw 'LAB MSI integrity verification failed'}
+ ((Get-FileHash $destination).Hash+'  '+[IO.Path]::GetFileName($destination))|Set-Content -LiteralPath ($destination+'.sha256')
+ Copy-Item -LiteralPath (Join-Path $work 'provenance.json') -Destination ($destination+'.provenance.json')
+ $destination
 }
 if($Publish){
  $release=Join-Path $root "Releases/Serveur/$ProductVersion";New-Item -ItemType Directory -Force $release|Out-Null
