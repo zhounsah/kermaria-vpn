@@ -53,6 +53,6 @@ Les observations du banc 1.0.54 sont documentées dans [SUIVI.md](SUIVI.md) et d
 | Q11 | Exécuter le scénario VPN avec Secure Boot actif | PARTIAL | Secure Boot observé actif sur le banc ; VPN N/R |
 | Q12 | Exécuter le scénario VPN avec HVCI actif | PARTIAL | 1.0.57 LAB, 2 décembre 20:33 UTC : VBS et HVCI observés actifs après redémarrage, Secure Boot actif ; SA et trafic VPN N/R. Preuve privée `windows-hvci-after-restart-1.0.57.json` |
 | Q13 | Qualifier la coexistence avec SSL-VPN | NOT RUN | À coordonner avec SSL |
-| Q14 | Vérifier signature, empreinte et provenance du MSI LAB | PASS | 1.0.60 LAB build 02 signé, source `0ea52e33`, SHA-256 `4A5C2574227EB9C70309C8DDD8908F28718FC513AB618AD7D54AFB710845F33F` ; 2 394 fichiers extraits vérifiés, condition LAB et audit interne PASS. Contrôle statique, candidat non installé |
+| Q14 | Vérifier signature, empreinte et provenance du MSI LAB | PASS | 1.0.61 LAB build 03 signé, source `7d5965ca`, SHA-256 `6F4F96883192BD6148A9EEAAF101D3666707FB21B3AE73189C2683917F97DE0E` ; 2 394 fichiers extraits vérifiés, condition LAB et audit interne PASS. Contrôle statique, candidat non installé |
 | Q15 | Fournir procédure de recette et de mise en production | PARTIAL | Suivi et scripts de banc ; [brouillon de préparation](PROCEDURE_PREPARATION.md), séquences et retour arrière qualifiés N/R |
 | Q16 | Vérifier licences et droits de redistribution | PARTIAL | Textes strongSwan/OpenSSL identifiés ; revue complète des obligations et composants requise |
