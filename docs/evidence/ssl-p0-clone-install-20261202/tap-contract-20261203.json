@@ -1,0 +1,57 @@
+{
+  "scope": "LOCAL_ONLY",
+  "artifact": {
+    "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\builds\\ssl-p0-20261202-evidence\\OpenVPN-2.7.8-I002-amd64.msi",
+    "sha256": "33104DD02C48CBA172612882B1AF6276422B1B4340D4C9C84DD2AFB4B356FE9F",
+    "signature": "Valid",
+    "signer": "32BF9F103192726DAA416FEF348066E5F2D831CF",
+    "chain": "Online ExcludeRoot"
+  },
+  "vendorCertificateSha256": "EF3EF95E652772DE7821CCA2EFEC43D6F0D700241926C779E23EE52D1A85E00A",
+  "contract": {
+    "featureParents": 1,
+    "tapFeatures": 1,
+    "tapVersion": "9.27.0",
+    "vendorProductCode": "{3B61DFBB-A40B-4468-8E9D-A44BED7EE492}",
+    "rollbackPropertyObserved": true,
+    "disableRollback": "yes",
+    "otherFeatureConditions": 1,
+    "unresolvedActions": 3
+  },
+  "enablingConditions": [
+    {
+      "feature": "Drivers.OvpnDco",
+      "level": "1",
+      "condition": "WIN102004"
+    }
+  ],
+  "unresolvedActions": [
+    {
+      "action": "ConfigureOpenVPNService",
+      "condition": "NOT Installed OR REINSTALL",
+      "sequence": "5901"
+    },
+    {
+      "action": "PublishActiveSetup",
+      "condition": "",
+      "sequence": "6401"
+    },
+    {
+      "action": "SetACL",
+      "condition": "NOT Installed",
+      "sequence": "4005"
+    }
+  ],
+  "decision": {
+    "verdict": "BLOCKED",
+    "reasons": [
+      "vendor_rollback_disabled_or_unknown",
+      "other_feature_can_be_enabled",
+      "vendor_service_or_acl_actions_unresolved",
+      "native_rollback_not_proven"
+    ],
+    "transfer": "NOT_RUN",
+    "install": "NOT_RUN",
+    "vmAccess": false
+  }
+}

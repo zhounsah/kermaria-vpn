@@ -1,0 +1,11 @@
+{
+  "computer": "KERMARIA-SRV-01",
+  "utc": "2026-12-02T23:45:32.6028695Z",
+  "vm": "KVP-SSL-P0-CLIENT-CLONE",
+  "id": "371a79f4-724c-47d5-ba99-501df8ea3db9",
+  "state": "Running",
+  "nics": [{"name": "Transport", "switchName": null, "macAddress": "00155D00D481"}],
+  "sourcePreserved": true,
+  "checkpointPreserved": true,
+  "scope": "hyperv_read_only_no_guest_identity_claim"
+}

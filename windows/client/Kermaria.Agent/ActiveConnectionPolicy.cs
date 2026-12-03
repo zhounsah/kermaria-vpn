@@ -15,7 +15,7 @@ internal sealed record ClientPresentationPolicy(bool AllowAdvanced = true, strin
             request.Operation == "AssignManagedAdapter" && request.Assignment?.DisconnectBeforeApply == true))
             return "policy_disconnect_denied";
         if (ForcedProfileId is not null &&
-            (request.Operation == "Connect" && request.ProfileId != ForcedProfileId ||
+            (request.Operation == "Connect" && !ActiveConnectionPolicy.ProfileIdEquals(request.ProfileId, ForcedProfileId) ||
              request.Operation is "ConnectDirectEthernet" or "ConnectManagedOverrideProfile" or "AssignManagedAdapter" or "SelectManagedTrafficMode" or "EnrollManagedMachine"))
             return "policy_profile_required";
         if (!AllowProfileChanges && request.Operation is "ReviewCommercialProfile" or "ImportCommercialProfile" or "ReviewDirectEthernetServer" or "ConnectDirectEthernet" or
@@ -32,6 +32,11 @@ internal sealed record ClientPresentationPolicy(bool AllowAdvanced = true, strin
 internal sealed record ActiveConnectionPolicy(string Schema,string? StartupProfileId=null,bool Reconnect=true,int MaximumRetries=5,
     ClientPresentationPolicy? PresentationPolicy=null, bool AdvancedRequiresAdministrator=false)
 {
+    // Profile identifiers that are not GUIDs retain their original ordinal semantics.
+    internal static bool ProfileIdEquals(string? left, string? right) =>
+        left is not null && right is not null &&
+        (string.Equals(left, right, StringComparison.Ordinal) ||
+         Guid.TryParse(left, out var leftGuid) && Guid.TryParse(right, out var rightGuid) && leftGuid == rightGuid);
     internal ClientPresentationPolicy EffectivePresentationPolicy => PresentationPolicy ?? new();
     internal ClientPresentationPolicy ForCaller(bool administrator) => EffectivePresentationPolicy with
     { AllowAdvanced = EffectivePresentationPolicy.AllowAdvanced && (!AdvancedRequiresAdministrator || administrator) };
@@ -41,7 +46,7 @@ internal sealed record ActiveConnectionPolicy(string Schema,string? StartupProfi
         var value=doc.Deserialize<ActiveConnectionPolicy>(new JsonSerializerOptions(JsonSerializerDefaults.Web){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow})??throw new InvalidDataException();
         var forced = value.EffectivePresentationPolicy.ForcedProfileId;
         if(value.Schema!="kermaria-service-runtime-v1"||(value.StartupProfileId is not null&&!L3ActiveProfiles.ValidId(value.StartupProfileId))||value.MaximumRetries is <0 or >10 ||
-            (forced is not null && (!L3ActiveProfiles.ValidId(forced) || value.StartupProfileId is not null && value.StartupProfileId != forced)))
+            (forced is not null && (!L3ActiveProfiles.ValidId(forced) || value.StartupProfileId is not null && !ProfileIdEquals(value.StartupProfileId, forced))))
             throw new InvalidDataException("Politique de démarrage inconnue");
         return value;
     }

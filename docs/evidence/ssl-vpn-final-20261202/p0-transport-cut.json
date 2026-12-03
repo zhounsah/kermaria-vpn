@@ -1,0 +1,21 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "interfaceId": "517ae14c-abd5-4c58-9623-0ce297de9ea6",
+  "events": [
+    {
+      "step": "before",
+      "utc": "2026-12-02T17:12:41.2311451Z",
+      "status": "Up"
+    },
+    {
+      "step": "disabled",
+      "utc": "2026-12-02T17:12:41.6580647Z",
+      "status": "Disabled"
+    },
+    {
+      "step": "enabled",
+      "utc": "2026-12-02T17:13:02.2360572Z",
+      "status": "Up"
+    }
+  ]
+}

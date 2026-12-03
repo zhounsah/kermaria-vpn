@@ -41,7 +41,7 @@ internal static class MultiprotocolSessionTests
             Check(absent.Implementation=="implemented" && absent.Configuration=="configured" && absent.Authorization=="unknown" && absent.Gateway=="unknown");
             status.End(new AuthenticationException("MustNeverAppearInDiagnostics"),false);
             var closed=status.Read("Faulted");
-            Check(closed.Observation is null && closed.DisconnectReason=="authorization_denied_or_revoked");
+            Check(closed.Observation is null && closed.DisconnectReason=="authentication_or_security_failure");
             Check(!JsonSerializer.Serialize(closed).Contains("MustNeverAppearInDiagnostics"));
             Deny(()=>status.Observe(fact));
             Check(new ActiveSessionStatus("profile",protocol,"org","hub",null).Read("Connecting").AttemptId!=closed.AttemptId);

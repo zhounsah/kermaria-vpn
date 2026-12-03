@@ -1,0 +1,24 @@
+{
+  "date": "2026-12-02",
+  "scope": "public_certificate_metadata_only",
+  "internalSigner": {
+    "thumbprintSha1": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+    "certificateSha256": "C1F8B690188BE9E0AE5583E7168B4A30BA73CE5AB4873A2E754DEA60FF992CD4",
+    "issuerSha256": "FEB7EFCD197400543841FCAD35AECD4E115BC6EBCD2D0098531713A2ECA74319",
+    "chainOnlineExcludeRoot": "PASS",
+    "personalSubject": true,
+    "matchingExtensions": [
+      { "oid": "1.3.6.1.4.1.311.21.7", "rules": ["personal_domain"] },
+      { "oid": "2.5.29.31", "rules": ["personal_host"] },
+      { "oid": "1.3.6.1.5.5.7.1.1", "rules": ["personal_host"] },
+      { "oid": "2.5.29.17", "rules": ["personal_domain"] }
+    ]
+  },
+  "existingSelfSignedLab": {
+    "thumbprintSha1": "C61F3FCF5B69FE4509A398F9067A69983C778F86",
+    "certificateSha256": "A3F564AC1DF733C5E34028893C20A2E70BB252535EE9D94E64573AD9606219A6",
+    "chainOnlineExcludeRoot": "FAIL",
+    "status": ["UntrustedRoot"]
+  },
+  "result": "No trusted neutral signing identity identified; no trust store changed and no audit guard reduced"
+}

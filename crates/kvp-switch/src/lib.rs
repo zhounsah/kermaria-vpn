@@ -389,7 +389,7 @@ impl Hub {
         self.fdb
             .retain(|_, entry| now_ms.saturating_sub(entry.last_seen_ms) < self.limits.aging_ms);
         if !(routed && reserved.is_some()) {
-            if let Some(old) = self.fdb.get(&source_key) {
+            let learn = if let Some(old) = self.fdb.get(&source_key) {
                 if old.port != ingress
                     && now_ms.saturating_sub(old.last_seen_ms) < self.limits.flap_guard_ms
                 {
@@ -399,18 +399,27 @@ impl Hub {
                     }
                     return Err(Error::MacFlap);
                 }
+                true
             } else if self.fdb.len() >= self.limits.max_fdb {
-                return Err(Error::FdbFull);
+                // A verified reservation already supplies the destination
+                // mapping; a saturated dynamic FDB need not reject its owner.
+                // Do not evict other entries or pretend it was learned.
+                if reserved.is_none() { return Err(Error::FdbFull); }
+                false
+            } else {
+                true
+            };
+            if learn {
+                self.fdb.insert(
+                    source_key,
+                    FdbEntry {
+                        vlan,
+                        mac: info.source,
+                        port: ingress,
+                        last_seen_ms: now_ms,
+                    },
+                );
             }
-            self.fdb.insert(
-                source_key,
-                FdbEntry {
-                    vlan,
-                    mac: info.source,
-                    port: ingress,
-                    last_seen_ms: now_ms,
-                },
-            );
         }
         // A frame to its own source MAC never floods when the source is new.
         let target = if info.destination == info.source {

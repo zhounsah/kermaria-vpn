@@ -1,6 +1,29 @@
 using System.IO;
 namespace Kermaria.Agent;
 
+// Drain all owned tasks and retain concurrent failures. Cancellation of a
+// sibling task during draining is expected and is not itself a failure.
+internal sealed class FrameBridgeFailures
+{
+    private readonly List<Exception> errors = [];
+    internal void Add(Exception error)
+    {
+        if (!errors.Any(existing => ReferenceEquals(existing, error))) errors.Add(error);
+    }
+    internal async Task DrainAsync(params Task[] tasks)
+    {
+        try { await Task.WhenAll(tasks).ConfigureAwait(false); } catch { }
+        foreach (var task in tasks)
+            if (task.Exception is { } failure)
+                foreach (var error in failure.InnerExceptions) Add(error);
+    }
+    internal void ThrowIfAny()
+    {
+        if (errors.Count == 1) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(errors[0]).Throw();
+        if (errors.Count > 1) throw new AggregateException("Session failure or cleanup not confirmed", errors);
+    }
+}
+
 // LAB_ONLY model: binding values must come from separately verified provisioning
 // and transport admission. Equality here is not authentication or authorization.
 public sealed record FrameBridgeBinding(string Instance, string Organization, string Hub, string Session, ulong Generation)
@@ -38,18 +61,20 @@ public static class FrameBridgeLab
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var outgoing = PumpAsync(adapter, transport, stop.Token, observe, "tx_pull", "quic_write");
         var incoming = PumpAsync(transport, adapter, stop.Token, observe, "quic_read", "rx_push");
+        var failures = new FrameBridgeFailures();
         try
         {
             var first = await Task.WhenAny(outgoing, incoming).ConfigureAwait(false);
             onDirectionStopped?.Invoke();
             await first.ConfigureAwait(false);
         }
+        catch (Exception error) { failures.Add(error); }
         finally
         {
-            stop.Cancel();
-            try { await Task.WhenAll(outgoing, incoming).ConfigureAwait(false); }
-            catch { /* first failure or cancellation is propagated by the outer await */ }
+            try { stop.Cancel(); } catch (Exception error) { failures.Add(error); }
+            await failures.DrainAsync(outgoing, incoming).ConfigureAwait(false);
         }
+        failures.ThrowIfAny();
     }
 
     private static async Task PumpAsync(ILabFrameEndpoint source, ILabFrameEndpoint destination, CancellationToken cancellationToken,

@@ -1,0 +1,16 @@
+{
+  "utc": "2026-12-02T21:19:08.3917482+00:00",
+  "sourceVhd": "F:\\KermariaVPN\\VM\\SSL-P0\\KVP-SSL-P0-CLIENT\\system.vhdx",
+  "exportVhd": "F:\\KermariaVPN\\VM\\SSL-P0\\ClientClone\\export\\KVP-SSL-P0-CLIENT\\Virtual Hard Disks\\system.vhdx",
+  "sourceHash": "04A29500A6A52969E2B82DDACDBFDF62FCDF8D7B6A66789EAE862869E037F171",
+  "exportHash": "04A29500A6A52969E2B82DDACDBFDF62FCDF8D7B6A66789EAE862869E037F171",
+  "exportParent": "",
+  "size": 85899345920,
+  "config": "F:\\KermariaVPN\\VM\\SSL-P0\\ClientClone\\export\\KVP-SSL-P0-CLIENT\\Virtual Machines\\4858E2A2-114B-4777-8B4A-76C7FD1798A4.vmcx",
+  "configHash": "7A36E94A022186431EB52128057C12CDC59625CD6F4F5DA6ABDBF0917A437D8E",
+  "compatibilityIssues": [],
+  "journalHash": "A6A436A6DC4BF6032C8D82D2C0FBA50F388BD2741A7181A2F15CC6325EE4FB7C",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "2f287fef-6959-47e5-b133-dabe3d11d52c",
+  "PSShowComputerName": true
+}

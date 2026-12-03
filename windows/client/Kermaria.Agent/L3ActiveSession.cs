@@ -84,34 +84,81 @@ internal static class L3ActiveSession
     }
     internal static async Task SuperviseAsync(Task[] tasks, CancellationTokenSource linked, Action onReady, Action onStopped)
     {
+        var failures = new FrameBridgeFailures();
         try
         {
+            if (tasks.FirstOrDefault(task => task.IsCompleted) is { } completed)
+            { await completed; throw new IOException("Session stopped before readiness"); }
             onReady();
             await await Task.WhenAny(tasks);
         }
+        catch (Exception error) { failures.Add(error); }
         finally
         {
-            try { onStopped(); }
-            finally
-            {
-                try { linked.Cancel(); }
-                finally { try { await Task.WhenAll(tasks); } catch { } }
-            }
+            try { onStopped(); } catch (Exception error) { failures.Add(error); }
+            try { linked.Cancel(); } catch (Exception error) { failures.Add(error); }
+            await failures.DrainAsync(tasks);
         }
+        failures.ThrowIfAny();
     }
     internal static async Task ReceiveAsync(Func<CancellationToken, ValueTask<byte[]?>> read, Action check,
-        Func<byte[], byte[]> decode, Func<byte[], bool> write, bool discardInvalidFrames, CancellationToken stop)
+        Func<byte[], byte[]> decode, Func<byte[], bool> write, bool discardInvalidFrames, CancellationToken stop,
+        Func<byte[], CancellationToken, ValueTask<bool>>? handleControl = null)
     {
         await Task.Yield();
         while (true)
         {
-            var frame = await read(stop) ?? throw new EndOfStreamException();
+            stop.ThrowIfCancellationRequested();
+            var frame = await read(stop);
+            stop.ThrowIfCancellationRequested();
+            if (frame is null) throw new EndOfStreamException();
             check();
+            if (handleControl is not null && await handleControl(frame, stop).ConfigureAwait(false)) continue;
+            stop.ThrowIfCancellationRequested();
             byte[] packet;
             try { packet = decode(frame); }
             catch (InvalidDataException) when (discardInvalidFrames) { continue; }
+            stop.ThrowIfCancellationRequested();
+            check();
+            stop.ThrowIfCancellationRequested();
             if (!write(packet)) throw new IOException("Anneau Wintun plein");
         }
+    }
+
+    // The server router resolves its explicitly configured L3 neighbor by
+    // ARP. Wintun cannot answer Ethernet frames, so reply only to the exact
+    // configured router identity and exact local address, on this admission.
+    internal static byte[]? CreateRouterArpReply(byte[] frame, byte[] localMac, byte[] routerMac, IPAddress local, IPAddress router)
+    {
+        if (frame.Length != 60 || localMac.Length != 6 || routerMac.Length != 6 ||
+            local.AddressFamily != AddressFamily.InterNetwork || router.AddressFamily != AddressFamily.InterNetwork ||
+            !frame.AsSpan(0, 6).SequenceEqual(new byte[] { 255, 255, 255, 255, 255, 255 }) ||
+            !frame.AsSpan(6, 6).SequenceEqual(routerMac) ||
+            !frame.AsSpan(12, 10).SequenceEqual(new byte[] { 8, 6, 0, 1, 8, 0, 6, 4, 0, 1 }) ||
+            !frame.AsSpan(22, 6).SequenceEqual(routerMac) ||
+            !frame.AsSpan(28, 4).SequenceEqual(router.GetAddressBytes()) ||
+            frame.AsSpan(32, 6).IndexOfAnyExcept((byte)0) >= 0 ||
+            !frame.AsSpan(38, 4).SequenceEqual(local.GetAddressBytes()) ||
+            frame.AsSpan(42).IndexOfAnyExcept((byte)0) >= 0)
+            return null;
+        byte[] reply = new byte[60];
+        routerMac.CopyTo(reply, 0); localMac.CopyTo(reply, 6);
+        new byte[] { 8, 6, 0, 1, 8, 0, 6, 4, 0, 2 }.CopyTo(reply, 12);
+        localMac.CopyTo(reply, 22); local.GetAddressBytes().CopyTo(reply, 28);
+        routerMac.CopyTo(reply, 32); router.GetAddressBytes().CopyTo(reply, 38);
+        return reply;
+    }
+
+    internal static async ValueTask<bool> TryReplyRouterArpAsync(byte[] frame, byte[] localMac, byte[] routerMac,
+        IPAddress local, IPAddress router, Action check, Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask> write, CancellationToken stop)
+    {
+        stop.ThrowIfCancellationRequested();
+        byte[]? reply = CreateRouterArpReply(frame, localMac, routerMac, local, router);
+        if (reply is null) return false;
+        check();
+        stop.ThrowIfCancellationRequested();
+        await write(reply, stop).ConfigureAwait(false);
+        return true;
     }
     internal static void ValidateAddressingLayer(L3ActiveProfile profile, byte layer)
     {
@@ -122,7 +169,8 @@ internal static class L3ActiveSession
     internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop, System.Security.Principal.WindowsIdentity? windowsIdentity = null,
         Action<string?>? transportStatus = null, ManagedWintunBinding? managedAdapter = null,
         Action<Kermaria.ServiceProtocol.VpnSessionObservation>? observe = null, string? selectedProtocol = null,
-        DirectoryCredential? directoryCredential = null, byte layer = 3, Guid? ethernetAdapter = null, string? expectedProfileHash = null)
+        DirectoryCredential? directoryCredential = null, byte layer = 3, Guid? ethernetAdapter = null, string? expectedProfileHash = null,
+        Action? reconnectAuthorization = null, bool isAutomaticReconnect = false)
     {
         var managed = ManagedNativeTemplates.Load().SingleOrDefault(p => p.Id == id);
         if ((managed is not null || NativeClientProfiles.Load().Any(p => p.Id == id)) && (directoryCredential is not null || layer != 3))
@@ -170,13 +218,18 @@ internal static class L3ActiveSession
             var endpoints = ActiveTlsSelection.ProfileEndpoints(p);
             var physical = ActiveHttpProxy.Parse(p.HttpProxy);
             var target = physical?.Endpoint ?? new IPEndPoint(Ip(endpoints[0].Address), endpoints[0].Port);
-            var binding = p.AutomaticTransportBinding ? ActiveTransportBinding.Resolve(p, target.Address, target.Port) : Ip(p.TransportLocalIp);
+            var binding = p.AutomaticTransportBinding ?
+                (directoryCredential is not null ? PasswordReconnectIntent.ResolvePhysical(() => ActiveTransportBinding.Resolve(p, target.Address, target.Port)) :
+                    ActiveTransportBinding.Resolve(p, target.Address, target.Port)) : Ip(p.TransportLocalIp);
+            if (directoryCredential is not null)
+                PasswordReconnectIntent.RequireExplicitRetryBinding(isAutomaticReconnect, p.AutomaticTransportBinding,
+                    () => ActiveTransportBinding.IsAssigned(binding, p.AdapterName));
             using var issuer = ProfileTrustRoot.Load(p);
             using var certificate = string.IsNullOrEmpty(p.ClientSha256) ? null : LabServiceCertificates.Find(StoreName.My, Hex(p.ClientSha256, 32), true);
             if (certificate is not null && !certificate.HasPrivateKey) throw new AuthenticationException("Clé client absente");
             var revocation = CandidateVpnRevocation.Load(p);
             await ActiveEthernetSession.RunAsync(p, ethernetAdapter!.Value, directoryCredential, issuer, certificate,
-                revocation, binding, physical, labAuthorization, ready, transportStatus, stop);
+                revocation, binding, physical, labAuthorization, ready, transportStatus, stop, reconnectAuthorization);
             return;
         }
         var local = Ip(p.LocalIp); var peer = Ip(p.PeerIp); WintunIpConfigActive.ValidatePair(local, peer);
@@ -186,9 +239,16 @@ internal static class L3ActiveSession
         var rip = Ip(firstTarget.Address);
         var proxy = ActiveHttpProxy.ForProfile(p.HttpProxy, local, peer);
         var physicalEndpoint = proxy?.Endpoint ?? new IPEndPoint(rip, firstTarget.Port);
-        var lip=p.AutomaticTransportBinding?ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, physicalEndpoint.Address, physicalEndpoint.Port):Ip(p.TransportLocalIp);
+        var lip = p.AutomaticTransportBinding
+            ? (directoryCredential is not null
+                ? PasswordReconnectIntent.ResolvePhysical(() => ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, physicalEndpoint.Address, physicalEndpoint.Port))
+                : ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, physicalEndpoint.Address, physicalEndpoint.Port))
+            : Ip(p.TransportLocalIp);
+        if (directoryCredential is not null)
+            PasswordReconnectIntent.RequireExplicitRetryBinding(isAutomaticReconnect, p.AutomaticTransportBinding,
+                () => ActiveTransportBinding.IsAssigned(lip, interfaceAlias));
         if (IPAddress.Any.Equals(lip) || IPAddress.Any.Equals(rip) || IPAddress.IsLoopback(lip) || IPAddress.IsLoopback(rip) || p.TransportRemotePort == 0 || p.Port == 0 || p.Vlan is < 1 or > 4094 || p.Revision == 0 || !L3ActiveProfiles.ValidId(p.Organization) || !L3ActiveProfiles.ValidId(p.Hub) || string.IsNullOrWhiteSpace(p.ServerName) || string.IsNullOrWhiteSpace(p.AdapterName) || p.AdapterName.Length > 127 || p.AdapterName.Any(char.IsControl)) throw new InvalidDataException("Configuration invalide");
-        byte[] mac = Hex(p.LocalMac, 6); var codec = new IpOverEthernetAdapter(mac, Hex(p.PeerMac, 6), local, peer);
+        byte[] mac = Hex(p.LocalMac, 6), peerMac = Hex(p.PeerMac, 6); var codec = new IpOverEthernetAdapter(mac, peerMac, local, peer);
         using X509Certificate2 root = ProfileTrustRoot.Load(p);
         using X509Certificate2? client = string.IsNullOrEmpty(p.ClientSha256) && directoryCredential is not null ? null : LabServiceCertificates.Find(StoreName.My, Hex(p.ClientSha256, 32), true);
         if (client is not null && !client.HasPrivateKey) throw new AuthenticationException("Clé client absente");
@@ -213,7 +273,9 @@ internal static class L3ActiveSession
         async Task<IActiveTransport> ConnectPath(ActiveTlsPath path, Uri? wss, CancellationToken cancellation)
         {
             var physical = path.Physical;
-            var binding = p.AutomaticTransportBinding ? ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, physical.Address, physical.Port) : lip;
+            var binding = p.AutomaticTransportBinding ? (directoryCredential is not null ?
+                PasswordReconnectIntent.ResolvePhysical(() => ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, physical.Address, physical.Port)) :
+                ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, physical.Address, physical.Port)) : lip;
             IActiveTransport result = wss is null
                 ? await TlsTransportActive.ConnectAsync(new IPEndPoint(binding, 0), path.Target, p.ServerName, root, client, p.Organization, p.Hub, freshRevocation, cancellation, labAuthorization, path.Proxy, path.EffectiveServerPin(p), directoryCredential, layer, p.Authentication == "CommercialCertificate", path.AdditionalServerCertificateSha256)
                 : await WssDataTransport.ConnectViaAsync(wss, new IPEndPoint(binding, 0), path.Target, path.Proxy,
@@ -233,6 +295,8 @@ internal static class L3ActiveSession
             channelCloseAttempted = true;
             await transport.DisposeAsync();
         }
+        async Task RunOwnedL3()
+        {
         await WintunDevice.RunWithCleanupAsync(async () =>
         {
         var a = transport.Admission;
@@ -282,11 +346,15 @@ internal static class L3ActiveSession
                     if (packet is null) break;
                 }
                 CheckAdmission();
-                if (batch.Count != 0) await transport.WriteBatchAsync(batch, linked.Token);
+                if (batch.Count != 0) await PasswordReconnectIntent.WriteBatchAsync(transport, batch, linked.Token);
             }
         }
-        Task Rx() => ReceiveAsync(transport.ReadAsync, CheckAdmission, frame => network?.Decode(frame) ?? codec.DecodeFrame(frame),
-            device.TryWritePacket, network is null, linked.Token);
+        Task Rx() => ReceiveAsync(token => PasswordReconnectIntent.ReadTransportAsync(transport, token), CheckAdmission, frame => network?.Decode(frame) ?? codec.DecodeFrame(frame),
+            device.TryWritePacket, network is null, linked.Token,
+            network is null && (directoryCredential is not null || p.Authentication == "CommercialCertificate")
+                ? (frame, token) => TryReplyRouterArpAsync(frame, mac, peerMac, local, peer, CheckAdmission,
+                    (reply, cancellation) => PasswordReconnectIntent.WriteBatchAsync(transport, [reply], cancellation), token)
+                : null);
          void Publish()
         {
             if (observe is null) return;
@@ -304,8 +372,8 @@ internal static class L3ActiveSession
             {
                 labAuthorization?.CheckTime(DateTimeOffset.UtcNow);
                 CheckAdmission();
-                if (p.AutomaticTransportBinding && !ActiveTransportBinding.IsAssigned(lip, interfaceAlias))
-                    throw new IOException("Réseau physique modifié");
+                if (!ActiveTransportBinding.IsAssigned(lip, interfaceAlias))
+                    throw new PasswordReconnectPhysicalLossObservedException();
                 await CheckTransportRevocation(linked.Token);
                 if (RequirePolicyService && DateTimeOffset.UtcNow >= nextPolicy)
                 {
@@ -326,14 +394,40 @@ internal static class L3ActiveSession
             }
         }
         Task tx = Tx(), rx = Rx(), watch = Watch(), expiry = CheckLabExpiry();
+        async Task SuperviseTransport()
+        {
+            try
+            {
+                await SuperviseAsync([tx, rx, watch, expiry], linked,
+                    () => { Publish(); transportStatus?.Invoke(transport.Kind); ready(true); },
+                    () => { try { ready(false); } finally { transportStatus?.Invoke(null); } });
+            }
+            catch (Exception error) when (PasswordReconnectIntent.OnlyObservedTransportLoss(error))
+            {
+                if (!ActiveTransportBinding.IsAssigned(lip, interfaceAlias))
+                    throw new PasswordReconnectPhysicalLossObservedException(error);
+                throw;
+            }
+        }
         // Stop the authenticated data channel before releasing OS networking.
         // The outer cleanup remains the guard for failures before this point.
-        await WintunDevice.RunWithCleanupAsync(() => SuperviseAsync([tx, rx, watch, expiry], linked,
-            () => { Publish(); transportStatus?.Invoke(transport.Kind); ready(true); },
-            () => { try { ready(false); } finally { transportStatus?.Invoke(null); } }), CloseChannel);
+        await WintunDevice.RunWithCleanupAsync(SuperviseTransport, CloseChannel);
         }, () => { routes?.Dispose(); return ValueTask.CompletedTask; });
         }, ip.DisposeAsync);
         }, device.DisposeAsync);
         }, CloseChannel);
+        }
+        if (directoryCredential is not null)
+        {
+            CancellationToken callerStop = stop;
+            using var ownedStop = CancellationTokenSource.CreateLinkedTokenSource(callerStop);
+            stop = ownedStop.Token;
+            await PasswordReconnectEthernetLifetime.RunAsync(
+                () => PasswordReconnectEthernetLifetime.RunWithPhysicalWatchAsync(RunOwnedL3, ownedStop,
+                    () => !ActiveTransportBinding.IsAssigned(lip, interfaceAlias), TimeSpan.FromMilliseconds(250)),
+                () => ValueTask.CompletedTask, () => ValueTask.CompletedTask,
+                () => !ActiveTransportBinding.IsAssigned(lip, interfaceAlias), callerStop);
+        }
+        else await RunOwnedL3();
     }
 }

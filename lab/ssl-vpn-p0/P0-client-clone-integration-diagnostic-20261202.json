@@ -1,0 +1,70 @@
+{
+  "utc": "2026-12-02T21:25:12.1669839+00:00",
+  "id": "371a79f4-724c-47d5-ba99-501df8ea3db9",
+  "state": "Running",
+  "status": "Fonctionnement normal",
+  "uptime": "00:02:23.5710000",
+  "integration": [
+    {
+      "Name": "Interface de services d’invité",
+      "Enabled": false,
+      "PrimaryStatusDescription": "OK",
+      "SecondaryStatusDescription": null
+    },
+    {
+      "Name": "Pulsation",
+      "Enabled": true,
+      "PrimaryStatusDescription": "OK",
+      "SecondaryStatusDescription": null
+    },
+    {
+      "Name": "Échange de paires clé-valeur",
+      "Enabled": true,
+      "PrimaryStatusDescription": "OK",
+      "SecondaryStatusDescription": null
+    },
+    {
+      "Name": "Arrêt",
+      "Enabled": true,
+      "PrimaryStatusDescription": "OK",
+      "SecondaryStatusDescription": null
+    },
+    {
+      "Name": "Synchronisation date/heure",
+      "Enabled": true,
+      "PrimaryStatusDescription": "OK",
+      "SecondaryStatusDescription": null
+    },
+    {
+      "Name": "VSS",
+      "Enabled": true,
+      "PrimaryStatusDescription": "OK",
+      "SecondaryStatusDescription": null
+    }
+  ],
+  "firmware": [
+    {
+      "SecureBoot": {
+        "value": 0,
+        "Value": "On"
+      },
+      "SecureBootTemplate": "MicrosoftWindows"
+    }
+  ],
+  "tpm": true,
+  "adapters": [
+    {
+      "Name": "Transport",
+      "SwitchName": null,
+      "Status": [
+        {
+          "value": 2,
+          "Value": "Ok"
+        }
+      ]
+    }
+  ],
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "5b9d6279-d890-446f-8a72-e98e6e72fcad",
+  "PSShowComputerName": true
+}

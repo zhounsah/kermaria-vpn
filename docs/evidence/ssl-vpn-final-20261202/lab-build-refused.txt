@@ -1,0 +1,41 @@
+**********************
+PowerShell transcript start
+Start time: 20261202195142
+Username: HOME\zhounsah
+RunAs User: HOME\zhounsah
+Configuration Name:
+Machine: RDC-07 (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1123-915-0_26.1123.915.0_x64__3k8sg7r9htsxt\dependencies\native\powershell\pwsh.dll -Command try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}
+$ErrorActionPreference='Stop'
+$rootPath=(Resolve-Path .).Path
+$log=Join-Path $rootPath ('.codex\builds\ssl-vpn-lab\build-log-'+[guid]::NewGuid().ToString('N')+'.txt')
+$env:TEMP=Join-Path $rootPath '.codex\builds\ssl-vpn-lab'
+$env:TMP=$env:TEMP
+Start-Transcript -Path $log | Out-Null
+try {
+ & ./lab/ssl-vpn-p0/Build-LabClient.ps1 -SourceCommit 'cabef94c6f2f168256be26764228c22c4563b31f' -WixExe 'C:\Users\zhounsah\.dotnet\tools\wix.exe' -SignTool 'C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\native-engine-20261117\l2-driver\package\signtool.exe' -WintunDirectory 'C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\archives\recette-20261126-b7fb25ff\sdk\wintun' -WireGuardSdkDirectory 'C:\Users\zhounsah\Documents\Dev\Kermaria VPN\.codex\archives\recette-20261126-b7fb25ff\sdk\wireguard'
+} finally { Stop-Transcript | Out-Null; 'BUILD_LOG='+$log }
+Process ID: 55728
+PSVersion: 7.6.9
+PSEdition: Core
+GitCommitId: 7.6.9
+OS: Microsoft Windows 10.0.26300
+Platform: Win32NT
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1, 6.0, 7.0
+PSRemotingProtocolVersion: 2.4
+SerializationVersion: 1.1.0.1
+WSManStackVersion: 3.0
+**********************
+
+
+
+
+
+
+
+PS>TerminatingError(): "SSL LAB signed payload known-value audit failed."
+>> TerminatingError(): "SSL LAB signed payload known-value audit failed."
+**********************
+PowerShell transcript end
+End time: 20261202195554
+**********************

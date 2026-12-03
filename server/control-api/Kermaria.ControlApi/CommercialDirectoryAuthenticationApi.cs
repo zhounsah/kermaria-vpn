@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.DirectoryServices.Protocols;
 using System.Net;
@@ -12,11 +11,78 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kermaria.Configuration;
 
+// Account and global reservations are decided together under a single gate.
+internal sealed class DirectoryBrokerAttemptBudget(TimeProvider? clock = null)
+{
+    private readonly object gate = new();
+    private readonly TimeProvider time = clock ?? TimeProvider.System;
+    private readonly Dictionary<string, long> presented = new();
+    private readonly Queue<long> entries = new();
+    private readonly Dictionary<string, long> last = new();
+    private readonly Queue<long> global = new();
+
+    internal static string PresentedKey(string organization, string? hub, string username)
+    {
+        bool local = username.StartsWith("local\\", StringComparison.Ordinal);
+        string identity = local ? username[6..] : username;
+        string scope = organization + "\0" + (local ? "local\0" + hub : "directory") + "\0" + identity.ToUpperInvariant();
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(scope)));
+    }
+
+    internal bool TryEnterScoped(ProductConfiguration configuration, string organization, string? hub, string username)
+    {
+        bool local = username.StartsWith("local\\", StringComparison.Ordinal);
+        if (!configuration.Organizations.Any(item => item.Id == organization) ||
+            (local || hub is not null) && !configuration.Hubs.Any(item => item.Id == hub && item.OrganizationId == organization))
+            return false;
+        return TryEnter(PresentedKey(organization, hub, username));
+    }
+
+    // At most the historic 60 storage preparations/minute, including those
+    // later refused. Repetitions of a presented identity are rejected first,
+    // so they cannot consume everybody else's preparation budget.
+    internal bool TryEnter(string presentedKey)
+    {
+        lock (gate)
+        {
+            long now = time.GetTimestamp();
+            while (entries.TryPeek(out var at) && time.GetElapsedTime(at, now) > TimeSpan.FromMinutes(1)) entries.Dequeue();
+            if (presented.TryGetValue(presentedKey, out var previous) && time.GetElapsedTime(previous, now) < TimeSpan.FromSeconds(3)) return false;
+            if (entries.Count >= 60) return false;
+            if (presented.Count >= 4096)
+            {
+                foreach (var entry in presented.Where(e => time.GetElapsedTime(e.Value, now) > TimeSpan.FromMinutes(10)).ToArray()) presented.Remove(entry.Key);
+                if (presented.Count >= 4096) return false;
+            }
+            entries.Enqueue(now);
+            presented[presentedKey] = now;
+            return true;
+        }
+    }
+    internal bool TryReserve(string key)
+    {
+        lock (gate)
+        {
+            long now = time.GetTimestamp();
+            while (global.TryPeek(out var at) && time.GetElapsedTime(at, now) > TimeSpan.FromMinutes(1)) global.Dequeue();
+            if (global.Count >= 60) return false;
+            if (last.TryGetValue(key, out var previous) && time.GetElapsedTime(previous, now) < TimeSpan.FromSeconds(3)) return false;
+            if (last.Count >= 4096)
+            {
+                foreach (var entry in last.Where(e => time.GetElapsedTime(e.Value, now) > TimeSpan.FromMinutes(10)).ToArray()) last.Remove(entry.Key);
+                if (last.Count >= 4096) return false;
+            }
+            global.Enqueue(now);
+            last[key] = now;
+            return true;
+        }
+    }
+}
+
 public static class CommercialDirectoryAuthenticationApi
 {
     static readonly SemaphoreSlim Permits=new(8,8);
-    static readonly ConcurrentDictionary<string,DateTimeOffset> LastAttempts=new();
-    static readonly Queue<DateTimeOffset> GlobalAttempts=new();
+    static readonly DirectoryBrokerAttemptBudget AttemptBudget=new();
     static readonly object BrokerLogGate = new();
     static long BrokerLogWindow = Stopwatch.GetTimestamp();
     static int BrokerLogCount;
@@ -108,7 +174,7 @@ public static class CommercialDirectoryAuthenticationApi
             var login=doc.Deserialize<PipeLogin>(Json)??throw new InvalidDataException();
             if(!VerifyToken(dataRoot,login.Token)||!ProductConfiguration.Id(login.OrganizationId)||string.IsNullOrWhiteSpace(login.Username)||login.Username.Length>256||login.Username.Any(char.IsControl)||string.IsNullOrEmpty(login.Password)||login.Password.Length>1024||login.Password.Contains('\0'))return Denied();
             var configuration = product.Read();
-            if(!configuration.Organizations.Any(o=>o.Id==login.OrganizationId))return Denied();
+            if(!AttemptBudget.TryEnterScoped(configuration, login.OrganizationId, login.HubId, login.Username))return Denied();
             bool local = login.Username.StartsWith("local\\", StringComparison.Ordinal);
             if (login.ClientCertificateSha256 is not null &&
                 (!local || !LocalHubAccounts.ValidCertificateDigest(login.ClientCertificateSha256))) return Denied();
@@ -121,8 +187,6 @@ public static class CommercialDirectoryAuthenticationApi
                 return Denied();
             var config = local ? null : new DirectoryAuthenticationStore(dataRoot).Read(login.OrganizationId);
             if (!local && (config is not { Enabled: true } || !OperatingSystem.IsWindows())) return Denied();
-            var now=DateTimeOffset.UtcNow;
-            lock(GlobalAttempts){while(GlobalAttempts.TryPeek(out var at)&&at<now.AddMinutes(-1))GlobalAttempts.Dequeue();if(GlobalAttempts.Count>=60)return Denied();GlobalAttempts.Enqueue(now);}
             var accounts = local && !haManaged ? new LocalHubAccounts(dataRoot) : null;
             string mode = login.Layer == 2 ? "l2" : "l3";
             var radius = accounts?.PrepareRadiusAuthentication(login.OrganizationId, login.HubId!, localName, mode);
@@ -132,11 +196,7 @@ public static class CommercialDirectoryAuthenticationApi
                 ? login.OrganizationId+"\0local\0"+login.HubId+"\0"+localName.ToUpperInvariant()
                 : login.OrganizationId+"\0"+(login.Username.Contains('@') ? login.Username : login.Username+"@"+config!.Domain).ToUpperInvariant();
             string key=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(keyInput)));
-            lock(LastAttempts){
-                if(LastAttempts.TryGetValue(key,out var previous)&&previous>now.AddSeconds(-3))return Denied();
-                if(LastAttempts.Count>=4096){foreach(var entry in LastAttempts.Where(e=>e.Value<now.AddMinutes(-10)))LastAttempts.TryRemove(entry.Key,out _);if(LastAttempts.Count>=4096)return Denied();}
-                LastAttempts[key]=now;
-            }
+            if(!AttemptBudget.TryReserve(key))return Denied();
             if(!await Permits.WaitAsync(0))return Denied();
             try{
                 if (local)
@@ -213,11 +273,20 @@ public static class CommercialDirectoryAuthenticationApi
         { return UnavailableAuthorization(); }
     }
 
-    internal static async Task<byte[]> VerifyAuthorizationRequestAsync(byte[] body, ConfigurationStore product, string root,
-        Func<HaRoleLease?>? authority, CancellationToken cancellation)
+    internal static Task<byte[]> VerifyAuthorizationRequestAsync(byte[] body, ConfigurationStore product, string root,
+        Func<HaRoleLease?>? authority, CancellationToken cancellation) =>
+        VerifyAuthorizationRequestCoreAsync(body, product, root, authority, cancellation,
+            (organization, subject, group, stop) => CommercialAdPolicyMembershipCore.ResolveAsync(organization, subject, group, product, root, stop));
+
+    // The injected directory resolver permits deterministic concurrency tests;
+    // the production entry point above always supplies the real implementation.
+    internal static async Task<byte[]> VerifyAuthorizationRequestCoreAsync(byte[] body, ConfigurationStore product, string root,
+        Func<HaRoleLease?>? authority, CancellationToken cancellation,
+        Func<string, string, string?, CancellationToken, Task<CommercialAdPolicyMembershipCore.Decision>> directoryResolve)
     {
         try
         {
+            cancellation.ThrowIfCancellationRequested();
             if (body.Length is < 1 or > 49152) return UnavailableAuthorization();
             using var doc = JsonDocument.Parse(body, new JsonDocumentOptions { MaxDepth = 8 });
             ConfigurationStore.Unique(doc.RootElement);
@@ -233,27 +302,43 @@ public static class CommercialDirectoryAuthenticationApi
                 request.Checks.Any(check => !config.Hubs.Any(hub => hub.OrganizationId == request.OrganizationId && hub.Id == check.HubId)))
                 return UnavailableAuthorization();
             var allowed = new bool[request.Checks.Length];
+            var localChecks = new List<ConfigurationStore.LocalAuthorizationCheck>();
+            var localIndices = new List<int>();
             for (int i = 0; i < request.Checks.Length; i++)
             {
                 var check = request.Checks[i];
                 if (LocalHubAccounts.ValidSubjectId(check.SubjectId))
                 {
                     if (check.RequiredGroupSid is not null) return UnavailableAuthorization();
-                    var lease = product.RequiresAuthority() ? authority?.Invoke() : null;
-                    allowed[i] = product.CheckLocalAuthorizations(request.OrganizationId,
-                        [new ConfigurationStore.LocalAuthorizationCheck(check.HubId, check.SubjectId, check.Layer, check.SessionEpoch ?? "")],
-                        lease, () => VerifyToken(root, request.Token))[0];
+                    localIndices.Add(i);
+                    localChecks.Add(new ConfigurationStore.LocalAuthorizationCheck(check.HubId, check.SubjectId, check.Layer, check.SessionEpoch ?? ""));
                 }
                 else
                 {
                     if (check.SessionEpoch is not null) return UnavailableAuthorization();
-                    var decision = await CommercialAdPolicyMembershipCore.ResolveAsync(request.OrganizationId,
-                        check.SubjectId, check.RequiredGroupSid, product, root, cancellation);
+                    var decision = await directoryResolve(request.OrganizationId,
+                        check.SubjectId, check.RequiredGroupSid, cancellation);
                     if (decision == CommercialAdPolicyMembershipCore.Decision.Unavailable) return UnavailableAuthorization();
                     allowed[i] = decision == CommercialAdPolicyMembershipCore.Decision.Allowed;
                 }
             }
-            if (!VerifyToken(root, request.Token)) return UnavailableAuthorization();
+            cancellation.ThrowIfCancellationRequested();
+            var latest = product.Read();
+            if (!latest.Organizations.Any(org => org.Id == request.OrganizationId) ||
+                request.Checks.Any(check => !latest.Hubs.Any(hub => hub.OrganizationId == request.OrganizationId && hub.Id == check.HubId)))
+                return UnavailableAuthorization();
+            // Directory queries can block while local Password/RADIUS rights or
+            // provider revisions change. Evaluate all local checks together,
+            // after external waits, under the same locks used by their writers.
+            if (localChecks.Count != 0)
+            {
+                var lease = product.RequiresAuthority() ? authority?.Invoke() : null;
+                bool[] localAllowed = product.CheckLocalAuthorizations(request.OrganizationId, [.. localChecks], lease,
+                    () => VerifyToken(root, request.Token));
+                for (int i = 0; i < localIndices.Count; i++) allowed[localIndices[i]] = localAllowed[i];
+            }
+            else if (!VerifyToken(root, request.Token)) return UnavailableAuthorization();
+            cancellation.ThrowIfCancellationRequested();
             return JsonSerializer.SerializeToUtf8Bytes(new { available = true, allowed });
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }

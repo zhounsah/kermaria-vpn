@@ -1,0 +1,27 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T17:01:40.4151491Z",
+  "interfaceId": "699625ba-fa19-4967-a855-582999631d22",
+  "returnValue": 0,
+  "server": "255.255.255.255",
+  "addresses": [
+    "fe80::4420:299:47fd:1afd"
+  ],
+  "dns": [
+    null
+  ],
+  "routes": [
+    {
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0"
+    }
+  ],
+  "adapterStatus": "Up",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "23c4b603-eaa2-4f38-a0a9-99fcce1a27ee"
+}

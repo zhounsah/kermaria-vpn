@@ -1,0 +1,102 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T21:03:09.2162149+00:00",
+  "product": "{47857D79-ABB2-47D6-B3C6-21B76B43CF4D}",
+  "cachedMsi": {
+    "sha256": "07B0212D3E1E198C8046FDA37047FB17309910ECEC29A2FDAD9D091D6AE6FE64",
+    "path": "C:\\Windows\\Installer\\b9841f.msi",
+    "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+    "signature": "Valid"
+  },
+  "installerPolicies": [
+    {
+      "path": "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Installer",
+      "disableRollback": null
+    },
+    {
+      "path": "HKCU:\\SOFTWARE\\Policies\\Microsoft\\Windows\\Installer",
+      "disableRollback": null
+    }
+  ],
+  "dataRoot": "C:\\ProgramData\\KermariaVPN\\Client",
+  "dataFiles": [
+    {
+      "path": ".p0-access-923aa58397d24611b6dbf7e906b6ce97.prev",
+      "bytes": 160,
+      "sha256": "EB2592C5BDE588C3EAF8FB6682055F1F8E01ACBB699882468988591D936ED4F7"
+    },
+    {
+      "path": ".p0-access-c83e81738e5848839dd66821e1c8e735.tmp",
+      "bytes": 208,
+      "sha256": "A5C90B85A0990666202CD88B12033DA8ABA5DA4861D4F3770EE57D00674313E2"
+    },
+    {
+      "path": "client-access.json",
+      "bytes": 208,
+      "sha256": "A5C90B85A0990666202CD88B12033DA8ABA5DA4861D4F3770EE57D00674313E2"
+    },
+    {
+      "path": "profile-import-audit.jsonl",
+      "bytes": 597,
+      "sha256": "297146A83FDCCC07C28150CA02967AF3E9FADBAB4EA4B56D0ABB2E4E828E13A4"
+    },
+    {
+      "path": "profile-import.lock",
+      "bytes": 0,
+      "sha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+    },
+    {
+      "path": "crl-checkpoints\\FC607942373415E48685C6F4D00214F3A475239E8D69D6BFB057526EF11BCFDD\\vpn-crl.v1.json",
+      "bytes": 172,
+      "sha256": "14126449D8BC2D613237E4CF96D5309821CFA3073159925FB8244C1152C3A727"
+    },
+    {
+      "path": "crl-checkpoints\\FC607942373415E48685C6F4D00214F3A475239E8D69D6BFB057526EF11BCFDD\\vpn-crl.v1.json.lock",
+      "bytes": 0,
+      "sha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+    },
+    {
+      "path": "imported-profiles\\7eaa1481ed90413c9261e22bea3ca92f.json",
+      "bytes": 1507,
+      "sha256": "816A9267903547265D14F9A72069DF481017547AE7026A7D57262441670EC115"
+    },
+    {
+      "path": "imported-profiles\\95921b60cc5745c98dde6da808e88ad4.json",
+      "bytes": 1507,
+      "sha256": "DA4EF7C38B21250CEB06073B881537DB29E4E830689FE0737A7D1EF94E829FA3"
+    },
+    {
+      "path": "imported-profiles\\c4e3d6e2a4ae4413857c71bcd98070fd.json",
+      "bytes": 1507,
+      "sha256": "88CF411AB922332D0F039895142F4D26EE242757331B6E7D086D33F5C8F0FF7E"
+    },
+    {
+      "path": "profile-trust\\7eaa1481ed90413c9261e22bea3ca92f\\candidate-trust.json",
+      "bytes": 358,
+      "sha256": "09D16818ABB2E3AEACC62B7004BC23EB5E5308BD58B418C7389B0BB681471333"
+    },
+    {
+      "path": "profile-trust\\95921b60cc5745c98dde6da808e88ad4\\candidate-trust.json",
+      "bytes": 358,
+      "sha256": "09D16818ABB2E3AEACC62B7004BC23EB5E5308BD58B418C7389B0BB681471333"
+    },
+    {
+      "path": "profile-trust\\c4e3d6e2a4ae4413857c71bcd98070fd\\candidate-trust.json",
+      "bytes": 358,
+      "sha256": "09D16818ABB2E3AEACC62B7004BC23EB5E5308BD58B418C7389B0BB681471333"
+    }
+  ],
+  "tap": {
+    "status": "Disconnected",
+    "guid": "{699625BA-FA19-4967-A855-582999631D22}"
+  },
+  "physicalTransport": [
+    {
+      "InterfaceGuid": "{517AE14C-ABD5-4C58-9623-0CE297DE9EA6}",
+      "Status": "Up"
+    }
+  ],
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "dcffb58b-f610-4de8-ad95-da79ad028024"
+}

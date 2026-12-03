@@ -1,0 +1,312 @@
+{
+  "schema": "kermaria-lab-signature-region-diagnosis-v1",
+  "unsignedGate": "PASS",
+  "signedGate": "FAIL",
+  "findings": 50,
+  "certificateRegionOnly": 50,
+  "rows": [
+    {
+      "path": "host/Kermaria.Agent.dll",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "host/Kermaria.Agent.dll",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "host/Kermaria.Agent.exe",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "host/Kermaria.Agent.exe",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "host/Kermaria.Configuration.dll",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "host/Kermaria.Configuration.dll",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "host/Kermaria.Crl.dll",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "host/Kermaria.Crl.dll",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "host/Kermaria.ManagedAdapters.dll",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "host/Kermaria.ManagedAdapters.dll",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "host/Kermaria.NativeVpn.dll",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "host/Kermaria.NativeVpn.dll",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "host/Kermaria.NetworkAccess.dll",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "host/Kermaria.NetworkAccess.dll",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "host/Kermaria.ServiceHost.dll",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "host/Kermaria.ServiceHost.dll",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "host/Kermaria.ServiceHost.exe",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "host/Kermaria.ServiceHost.exe",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "host/Kermaria.ServiceProtocol.dll",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "host/Kermaria.ServiceProtocol.dll",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "Kermaria.L3Active.Client.dll",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "Kermaria.L3Active.Client.dll",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "Kermaria.L3Active.Client.exe",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "Kermaria.L3Active.Client.exe",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "Kermaria.ManagedAdapters.dll",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "Kermaria.ManagedAdapters.dll",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "Kermaria.ServiceProtocol.dll",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "Kermaria.ServiceProtocol.dll",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "service/Kermaria.Agent.dll",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "service/Kermaria.Agent.dll",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "service/Kermaria.Agent.exe",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "service/Kermaria.Agent.exe",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "service/Kermaria.Crl.dll",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "service/Kermaria.Crl.dll",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "service/Kermaria.ManagedAdapters.dll",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "service/Kermaria.ManagedAdapters.dll",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "service/Kermaria.NativeVpn.dll",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "service/Kermaria.NativeVpn.dll",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "service/Kermaria.NetworkAccess.dll",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "service/Kermaria.NetworkAccess.dll",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "service/Kermaria.ServiceProtocol.dll",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "service/Kermaria.ServiceProtocol.dll",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "updater/Kermaria.Crl.dll",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "updater/Kermaria.Crl.dll",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "updater/Kermaria.Update.dll",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "updater/Kermaria.Update.dll",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "updater/Kermaria.Update.Service.dll",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "updater/Kermaria.Update.Service.dll",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "updater/Kermaria.Update.Service.exe",
+      "rule": "personal_domain",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    },
+    {
+      "path": "updater/Kermaria.Update.Service.exe",
+      "rule": "personal_host",
+      "matchInCertificateRegion": true,
+      "matchOutsideCertificateRegion": false
+    }
+  ],
+  "limitations": [
+    "Byte-pattern localization only; no bypass of neutrality gate"
+  ]
+}

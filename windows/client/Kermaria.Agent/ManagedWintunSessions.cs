@@ -13,7 +13,43 @@ internal sealed class ManagedWintunSessions(
     private readonly TimeSpan stopLimit = shutdownLimit is { } requested && requested > TimeSpan.Zero &&
         requested <= TimeSpan.FromSeconds(20) ? requested : TimeSpan.FromSeconds(20);
     private sealed record Active(ManagedSessionLease Lease, L3ActiveProfile Access, ManagedWintunBinding Binding,
-        CancellationTokenSource Stop, Task Ready, Task Run, TransportObservation Transport);
+        CancellationTokenSource Stop, Task Ready, Task Run, TransportObservation Transport)
+    {
+        internal CancellationState CancellationState = new(Stop);
+        internal CancellationTokenRegistration LifetimeRegistration;
+    }
+
+    private sealed class CancellationState(CancellationTokenSource source)
+    {
+        // Every cancellation, including a withdrawn Always On lifetime, goes
+        // through this owner. Retain the first task until callbacks drain.
+        internal Task? Completion;
+        private bool retired;
+        internal Task Cancel()
+        {
+            lock (this)
+            {
+                if (retired) return Task.CompletedTask;
+                if (Completion is null)
+                {
+                    Completion = ConfirmCancellation(source.CancelAsync());
+                    ObserveLateFault(Completion);
+                }
+                return Completion;
+            }
+        }
+        internal CancellationTokenRegistration Bind(CancellationToken lifetime) =>
+            lifetime.UnsafeRegister(static state => _ = ((CancellationState)state!).Cancel(), this);
+        internal bool TryRetire(Func<bool> clean)
+        {
+            lock (this)
+            {
+                if (retired || Completion is { IsCompletedSuccessfully: false } || !clean()) return false;
+                retired = true;
+                return true;
+            }
+        }
+    }
     private sealed class TransportObservation { internal string? Value; internal long ConnectedAtTicks; }
     private readonly Dictionary<Guid, Active> active = [];
     internal string? Transport
@@ -92,7 +128,9 @@ internal sealed class ManagedWintunSessions(
             CarriesTransport(item.Binding.Network, item.Access, access) || CarriesTransport(binding.Network, access, item.Access)))
             throw new InvalidOperationException("Conflit de port ou de transport entre sessions.");
 
-        var source = CancellationTokenSource.CreateLinkedTokenSource(sessionLifetime);
+        var source = new CancellationTokenSource();
+        var cancellationState = new CancellationState(source);
+        var lifetimeRegistration = cancellationState.Bind(sessionLifetime);
         var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var transport = new TransportObservation();
         var run = L3ActiveSession.RunAsync(access.Id, running =>
@@ -104,7 +142,8 @@ internal sealed class ManagedWintunSessions(
             }
         }, source.Token, transportStatus: value => Volatile.Write(ref transport.Value, value), managedAdapter: binding,
             expectedProfileHash: InstalledPolicy.Hash(access));
-        var session = new Active(new(id, target, mode), access, binding, source, ready.Task, run, transport);
+        var session = new Active(new(id, target, mode), access, binding, source, ready.Task, run, transport)
+        { CancellationState = cancellationState, LifetimeRegistration = lifetimeRegistration };
         active.Add(target.AdapterId, session);
         try
         {
@@ -140,7 +179,9 @@ internal sealed class ManagedWintunSessions(
         {
             // Observe any task exception without mistaking an uncertain native cleanup for a clean release.
             _ = session.Run.Exception;
-            if (Clean(session))
+            // Retirement and cancellation share a lock. A later lifetime
+            // cancellation sees the retired state and cannot race release.
+            if (session.CancellationState.TryRetire(() => Clean(session)))
                 Release(session);
         }
     }
@@ -148,8 +189,11 @@ internal sealed class ManagedWintunSessions(
     internal async Task<bool> DrainAsync(CancellationToken stop)
     {
         var sessions = active.Values.ToArray();
-        await Task.WhenAll(sessions.Select(session => session.Stop.CancelAsync()));
+        var cancellations = Task.WhenAll(sessions.Select(CancelSession));
+        ObserveLateFault(cancellations);
         var pending = Task.WhenAll(sessions.Select(session => session.Run));
+        ObserveLateFault(pending);
+        await cancellations.WaitAsync(stop);
         try { await pending.WaitAsync(stop); }
         catch (Exception) when (pending.IsCompleted) { }
         Prune();
@@ -160,15 +204,16 @@ internal sealed class ManagedWintunSessions(
     {
         var sessions = active.Values.ToArray();
         using var deadline = new CancellationTokenSource(stopLimit);
-        var cancellations = Task.WhenAll(sessions.Select(session => session.Stop.CancelAsync()));
-        _ = cancellations.ContinueWith(task => { _ = task.Exception; }, CancellationToken.None,
-            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        var cancellations = Task.WhenAll(sessions.Select(CancelSession));
+        ObserveLateFault(cancellations);
+        var pending = Task.WhenAll(sessions.Select(session => session.Run));
+        ObserveLateFault(pending);
         try { await cancellations.WaitAsync(deadline.Token); }
         catch (OperationCanceledException error) when (deadline.IsCancellationRequested)
         {
             throw new InvalidOperationException("Arrêt des sessions : annulation native non confirmée.", error);
         }
-        try { await Task.WhenAll(sessions.Select(session => session.Run)).WaitAsync(deadline.Token); }
+        try { await pending.WaitAsync(deadline.Token); }
         catch (Exception) { /* Completion is insufficient: inspect OS cleanup below. */ }
         Prune();
         if (active.Count != 0)
@@ -177,18 +222,42 @@ internal sealed class ManagedWintunSessions(
 
     private async Task StopAsync(Active session, CancellationToken stop)
     {
-        await session.Stop.CancelAsync();
-        try { await session.Run.WaitAsync(TimeSpan.FromSeconds(20), stop); }
-        catch (OperationCanceledException) when (session.Run.IsCompleted && session.Stop.IsCancellationRequested) { }
-        catch (Exception) when (session.Run.IsFaulted) { }
-        if (!Clean(session))
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        deadline.CancelAfter(stopLimit);
+        var cancellation = CancelSession(session);
+        ObserveLateFault(session.Run);
+        try
+        {
+            await cancellation.WaitAsync(deadline.Token);
+            try { await session.Run.WaitAsync(deadline.Token); }
+            catch (OperationCanceledException) when (session.Run.IsCompleted && session.Stop.IsCancellationRequested) { }
+            catch (Exception) when (session.Run.IsFaulted) { }
+        }
+        catch (OperationCanceledException error) when (deadline.IsCancellationRequested && !stop.IsCancellationRequested)
+        {
+            throw new TimeoutException("Arrêt de session non confirmé dans le délai.", error);
+        }
+        if (!session.CancellationState.TryRetire(() => Clean(session)))
             throw new InvalidOperationException("Le retrait des adresses de session est incertain.");
         Release(session);
     }
 
+    private static Task CancelSession(Active session) => session.CancellationState.Cancel();
+
+    private static async Task ConfirmCancellation(Task cancellation)
+    {
+        try { await cancellation.ConfigureAwait(false); }
+        catch (Exception error) { throw new InvalidOperationException("Annulation de session non confirmée.", error); }
+    }
+
+    private static void ObserveLateFault(Task task) =>
+        _ = task.ContinueWith(completed => { _ = completed.Exception; }, CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+
     private void Release(Active session)
     {
         active.Remove(session.Lease.Target.AdapterId);
+        session.LifetimeRegistration.Dispose();
         session.Stop.Dispose();
     }
 

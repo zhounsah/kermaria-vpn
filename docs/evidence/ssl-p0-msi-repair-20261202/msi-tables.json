@@ -1,0 +1,676 @@
+{
+  "utc": "2026-12-02T21:01:39.5787121+00:00",
+  "path": "F:\\KermariaVPN\\VM\\SSL-P0\\Staging\\Kermaria-VPN-Client-1.0.16-x64.msi",
+  "sha256": "07B0212D3E1E198C8046FDA37047FB17309910ECEC29A2FDAD9D091D6AE6FE64",
+  "signature": "Valid",
+  "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+  "tables": [
+    "Property",
+    "Upgrade",
+    "LaunchCondition",
+    "RegLocator",
+    "AppSearch",
+    "Signature",
+    "DrLocator",
+    "CustomAction",
+    "Binary",
+    "Directory",
+    "Feature",
+    "File",
+    "ServiceInstall",
+    "ServiceControl",
+    "Component",
+    "Shortcut",
+    "RemoveFile",
+    "Registry",
+    "FeatureComponents",
+    "TextStyle",
+    "Control",
+    "CheckBox",
+    "ListBox",
+    "ActionText",
+    "ControlEvent",
+    "Dialog",
+    "RadioButton",
+    "ControlCondition",
+    "EventMapping",
+    "UIText",
+    "Error",
+    "AdminUISequence",
+    "AdminExecuteSequence",
+    "AdvtExecuteSequence",
+    "InstallUISequence",
+    "InstallExecuteSequence",
+    "Media",
+    "MsiFileHash",
+    "_Validation"
+  ],
+  "selected": {
+    "Property": [
+      {
+        "fields": [
+          "ALLUSERS",
+          "1"
+        ]
+      },
+      {
+        "fields": [
+          "CandidateShippingState",
+          "NO_GO"
+        ]
+      },
+      {
+        "fields": [
+          "InstallationMode",
+          "EMPTY"
+        ]
+      },
+      {
+        "fields": [
+          "VpnAdmissionDefault",
+          "DENY"
+        ]
+      },
+      {
+        "fields": [
+          "Manufacturer",
+          "Kermaria"
+        ]
+      },
+      {
+        "fields": [
+          "ProductCode",
+          "{47857D79-ABB2-47D6-B3C6-21B76B43CF4D}"
+        ]
+      },
+      {
+        "fields": [
+          "ProductLanguage",
+          "1036"
+        ]
+      },
+      {
+        "fields": [
+          "ProductName",
+          "Kermaria VPN"
+        ]
+      },
+      {
+        "fields": [
+          "ProductVersion",
+          "1.0.16"
+        ]
+      },
+      {
+        "fields": [
+          "UpgradeCode",
+          "{D708401E-830A-47A6-B8F0-C0B74B3935B4}"
+        ]
+      },
+      {
+        "fields": [
+          "DefaultUIFont",
+          "WixUI_Font_Normal"
+        ]
+      },
+      {
+        "fields": [
+          "WIXUI_INSTALLDIR",
+          "INSTALLFOLDER"
+        ]
+      },
+      {
+        "fields": [
+          "ARPNOMODIFY",
+          "1"
+        ]
+      },
+      {
+        "fields": [
+          "ErrorDialog",
+          "ErrorDlg"
+        ]
+      },
+      {
+        "fields": [
+          "WixUIRMOption",
+          "UseRM"
+        ]
+      },
+      {
+        "fields": [
+          "SecureCustomProperties",
+          "BURNMSIMODIFY;BURNMSIREPAIR;BURNMSIUNINSTALL;INSTALLFOLDER;KERMARIA_CLIENT_CONFIG;KERMARIA_CLIENTROOT_OCCUPIED;KERMARIA_ENABLE_CLIENT_ACCESS;KERMARIA_EXISTING_CLIENT_DATA;KERMARIA_EXISTING_POLICY;KERMARIA_EXISTING_SUPERVISOR;KERMARIA_EXISTING_TRAYMANAGER;KERMARIA_EXISTING_TUNNEL;KERMARIA_EXISTING_UPDATER;KERMARIA_REUSE_DATA;KERMARIA_WINDOWS_BUILD;LEGACYACTIVEPRODUCTS;LEGACYPASSIVEPRODUCTS;WIX_DOWNGRADE_DETECTED;WIX_UPGRADE_DETECTED"
+        ]
+      }
+    ],
+    "InstallExecuteSequence": [
+      {
+        "fields": [
+          "AppSearch",
+          "",
+          "50"
+        ]
+      },
+      {
+        "fields": [
+          "InitializeClientInstallFolder",
+          "NOT INSTALLFOLDER",
+          "49"
+        ]
+      },
+      {
+        "fields": [
+          "AdoptExplicitClientKeep",
+          "KERMARIA_REUSE_DATA = 1 AND NOT KERMARIA_CLIENT_CONFIG",
+          "1497"
+        ]
+      },
+      {
+        "fields": [
+          "SetInstallationMode",
+          "Installed OR KERMARIA_CLIENT_CONFIG = \"KEEP\"",
+          "1499"
+        ]
+      },
+      {
+        "fields": [
+          "RequireClientConfigurationChoice",
+          "NOT Installed AND (KERMARIA_CLIENT_CONFIG OR KERMARIA_EXISTING_CLIENT_DATA OR WIX_UPGRADE_DETECTED) AND NOT (KERMARIA_CLIENT_CONFIG = \"KEEP\" OR KERMARIA_CLIENT_CONFIG = \"RESET\")",
+          "1498"
+        ]
+      },
+      {
+        "fields": [
+          "CheckClientUpgradeOwnership",
+          "NOT Installed AND WIX_UPGRADE_DETECTED",
+          "1401"
+        ]
+      },
+      {
+        "fields": [
+          "RestoreClientConfiguration",
+          "NOT Installed AND KERMARIA_CLIENT_CONFIG = \"RESET\"",
+          "1901"
+        ]
+      },
+      {
+        "fields": [
+          "StageClientConfigurationReset",
+          "NOT Installed AND KERMARIA_CLIENT_CONFIG = \"RESET\"",
+          "1902"
+        ]
+      },
+      {
+        "fields": [
+          "CommitClientConfigurationReset",
+          "NOT Installed AND KERMARIA_CLIENT_CONFIG = \"RESET\"",
+          "1903"
+        ]
+      },
+      {
+        "fields": [
+          "RollbackInstallerClientAccess",
+          "NOT Installed AND KERMARIA_ENABLE_CLIENT_ACCESS = 1",
+          "1904"
+        ]
+      },
+      {
+        "fields": [
+          "AuthorizeInstallerClientAccess",
+          "NOT Installed AND KERMARIA_ENABLE_CLIENT_ACCESS = 1",
+          "1905"
+        ]
+      },
+      {
+        "fields": [
+          "CommitInstallerClientAccess",
+          "NOT Installed AND KERMARIA_ENABLE_CLIENT_ACCESS = 1",
+          "1906"
+        ]
+      },
+      {
+        "fields": [
+          "InstallValidate",
+          "",
+          "1400"
+        ]
+      },
+      {
+        "fields": [
+          "InstallFiles",
+          "",
+          "4000"
+        ]
+      },
+      {
+        "fields": [
+          "FileCost",
+          "",
+          "900"
+        ]
+      },
+      {
+        "fields": [
+          "CostInitialize",
+          "",
+          "800"
+        ]
+      },
+      {
+        "fields": [
+          "CostFinalize",
+          "",
+          "1000"
+        ]
+      },
+      {
+        "fields": [
+          "CreateShortcuts",
+          "",
+          "4500"
+        ]
+      },
+      {
+        "fields": [
+          "PublishFeatures",
+          "",
+          "6300"
+        ]
+      },
+      {
+        "fields": [
+          "PublishProduct",
+          "",
+          "6400"
+        ]
+      },
+      {
+        "fields": [
+          "CreateFolders",
+          "",
+          "3700"
+        ]
+      },
+      {
+        "fields": [
+          "DeleteServices",
+          "VersionNT",
+          "2000"
+        ]
+      },
+      {
+        "fields": [
+          "FindRelatedProducts",
+          "",
+          "25"
+        ]
+      },
+      {
+        "fields": [
+          "InstallServices",
+          "VersionNT",
+          "5800"
+        ]
+      },
+      {
+        "fields": [
+          "LaunchConditions",
+          "",
+          "100"
+        ]
+      },
+      {
+        "fields": [
+          "MigrateFeatureStates",
+          "",
+          "1200"
+        ]
+      },
+      {
+        "fields": [
+          "ProcessComponents",
+          "",
+          "1600"
+        ]
+      },
+      {
+        "fields": [
+          "RegisterProduct",
+          "",
+          "6100"
+        ]
+      },
+      {
+        "fields": [
+          "RegisterUser",
+          "",
+          "6000"
+        ]
+      },
+      {
+        "fields": [
+          "RemoveExistingProducts",
+          "",
+          "1501"
+        ]
+      },
+      {
+        "fields": [
+          "RemoveFiles",
+          "",
+          "3500"
+        ]
+      },
+      {
+        "fields": [
+          "RemoveFolders",
+          "",
+          "3600"
+        ]
+      },
+      {
+        "fields": [
+          "RemoveRegistryValues",
+          "",
+          "2600"
+        ]
+      },
+      {
+        "fields": [
+          "RemoveShortcuts",
+          "",
+          "3200"
+        ]
+      },
+      {
+        "fields": [
+          "StartServices",
+          "NOT Installed AND KERMARIA_ENABLE_CLIENT_ACCESS = 1",
+          "5900"
+        ]
+      },
+      {
+        "fields": [
+          "StopServices",
+          "VersionNT",
+          "1900"
+        ]
+      },
+      {
+        "fields": [
+          "UnpublishFeatures",
+          "",
+          "1800"
+        ]
+      },
+      {
+        "fields": [
+          "WriteRegistryValues",
+          "",
+          "5000"
+        ]
+      },
+      {
+        "fields": [
+          "InstallInitialize",
+          "",
+          "1500"
+        ]
+      },
+      {
+        "fields": [
+          "InstallFinalize",
+          "",
+          "6600"
+        ]
+      },
+      {
+        "fields": [
+          "ValidateProductID",
+          "",
+          "700"
+        ]
+      }
+    ],
+    "CustomAction": [
+      {
+        "fields": [
+          "InitializeClientInstallFolder",
+          "51",
+          "INSTALLFOLDER",
+          "[ProgramFiles64Folder]Kermaria VPN\\Client\\"
+        ]
+      },
+      {
+        "fields": [
+          "AdoptExplicitClientKeep",
+          "51",
+          "KERMARIA_CLIENT_CONFIG",
+          "KEEP"
+        ]
+      },
+      {
+        "fields": [
+          "SetInstallationMode",
+          "51",
+          "InstallationMode",
+          "PRESERVE_EXISTING_DATA"
+        ]
+      },
+      {
+        "fields": [
+          "RequireClientConfigurationChoice",
+          "19",
+          "",
+          "Sélectionnez le sort des profils VPN dans l’assistant ou fournissez KERMARIA_CLIENT_CONFIG=KEEP ou RESET."
+        ]
+      },
+      {
+        "fields": [
+          "CheckClientUpgradeOwnership",
+          "2",
+          "ClientMsiMaintenance",
+          "preflight \"[INSTALLFOLDER].\" \"[WIX_UPGRADE_DETECTED]\" [ProductVersion]"
+        ]
+      },
+      {
+        "fields": [
+          "RestoreClientConfiguration",
+          "3394",
+          "ClientMsiMaintenance",
+          "restore [ProductCode] \"[UserSID]\""
+        ]
+      },
+      {
+        "fields": [
+          "StageClientConfigurationReset",
+          "3074",
+          "ClientMsiMaintenance",
+          "reset [ProductCode] \"[UserSID]\""
+        ]
+      },
+      {
+        "fields": [
+          "CommitClientConfigurationReset",
+          "3650",
+          "ClientMsiMaintenance",
+          "commit [ProductCode] \"[UserSID]\""
+        ]
+      },
+      {
+        "fields": [
+          "RollbackInstallerClientAccess",
+          "3394",
+          "ClientMsiMaintenance",
+          "undo-access [ProductCode] [UserSID]"
+        ]
+      },
+      {
+        "fields": [
+          "AuthorizeInstallerClientAccess",
+          "3074",
+          "ClientMsiMaintenance",
+          "authorize [ProductCode] [UserSID]"
+        ]
+      },
+      {
+        "fields": [
+          "CommitInstallerClientAccess",
+          "3650",
+          "ClientMsiMaintenance",
+          "commit-access [ProductCode] [UserSID]"
+        ]
+      },
+      {
+        "fields": [
+          "WixUIValidatePath_X64",
+          "65",
+          "WixUiCa_X64",
+          "ValidatePath"
+        ]
+      }
+    ],
+    "ServiceControl": [
+      {
+        "fields": [
+          "RemoveSupervisor",
+          "KermariaVpnClientService",
+          "163",
+          "",
+          "1",
+          "HostServices"
+        ]
+      },
+      {
+        "fields": [
+          "RemovePolicy",
+          "KermariaVpnClientPolicy",
+          "162",
+          "",
+          "1",
+          "HostServices"
+        ]
+      },
+      {
+        "fields": [
+          "RemoveTrayManager",
+          "KermariaVpnClientTrayManager",
+          "162",
+          "",
+          "1",
+          "HostServices"
+        ]
+      },
+      {
+        "fields": [
+          "RemoveTunnel",
+          "KermariaVpnClientTunnel",
+          "163",
+          "",
+          "1",
+          "TunnelService"
+        ]
+      },
+      {
+        "fields": [
+          "RemoveUpdater",
+          "KermariaVpnClientUpdater",
+          "162",
+          "",
+          "1",
+          "UpdaterService"
+        ]
+      }
+    ],
+    "ServiceInstall": [
+      {
+        "fields": [
+          "InstallSupervisor",
+          "KermariaVpnClientService",
+          "3",
+          "1",
+          "KermariaVpnClientPolicy[~]KermariaVpnClientTrayManager[~][~]",
+          "LocalSystem",
+          "--role supervisor",
+          "HostServices"
+        ]
+      },
+      {
+        "fields": [
+          "InstallPolicy",
+          "KermariaVpnClientPolicy",
+          "3",
+          "1",
+          "",
+          "LocalSystem",
+          "--role policy",
+          "HostServices"
+        ]
+      },
+      {
+        "fields": [
+          "InstallTrayManager",
+          "KermariaVpnClientTrayManager",
+          "3",
+          "1",
+          "",
+          "LocalSystem",
+          "--role tray",
+          "HostServices"
+        ]
+      },
+      {
+        "fields": [
+          "InstallTunnel",
+          "KermariaVpnClientTunnel",
+          "3",
+          "1",
+          "KermariaVpnClientPolicy[~][~]",
+          "LocalSystem",
+          "--service-tunnel",
+          "TunnelService"
+        ]
+      },
+      {
+        "fields": [
+          "InstallUpdater",
+          "KermariaVpnClientUpdater",
+          "4",
+          "1",
+          "",
+          "LocalSystem",
+          "--service-updater",
+          "UpdaterService"
+        ]
+      }
+    ],
+    "RemoveFile": [
+      {
+        "fields": [
+          "RemoveProgramMenu",
+          "Shortcut",
+          "",
+          "PROGRAMMENUFOLDER",
+          "2"
+        ]
+      },
+      {
+        "fields": [
+          "RemoveEmptyClientDirectory",
+          "Shortcut",
+          "",
+          "INSTALLFOLDER",
+          "2"
+        ]
+      }
+    ],
+    "CreateFolder": [],
+    "LockPermissions": [],
+    "MsiLockPermissionsEx": []
+  },
+  "sha256After": "07B0212D3E1E198C8046FDA37047FB17309910ECEC29A2FDAD9D091D6AE6FE64",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "3604f5e5-bca5-4590-8452-c5eeb2a4ba55",
+  "PSShowComputerName": true
+}

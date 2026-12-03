@@ -1,0 +1,10 @@
+{
+  "guest": "KVP-P0-SERVER",
+  "utc": "2026-12-02T16:39:36.6462291+00:00",
+  "serverSha256": "79D5AC2F2F019E1D0C56B7CC40E0EBF70F4D7B77712DF072C95AA6D17D9F8978",
+  "targetExists": false,
+  "crlService": "Running",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "131b63b1-ff65-4746-a255-19a605ae0657"
+}

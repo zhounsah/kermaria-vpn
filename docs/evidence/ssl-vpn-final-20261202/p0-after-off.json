@@ -1,0 +1,45 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T17:03:32.0229044Z",
+  "tapStatus": "Disconnected",
+  "tapAddresses": [
+    {
+      "IPAddress": "169.254.217.141",
+      "PrefixOrigin": {
+        "value": 2,
+        "Value": "WellKnown"
+      }
+    }
+  ],
+  "tapDns": [],
+  "tapRoutes": [
+    {
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "DestinationPrefix": "169.254.255.255/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "DestinationPrefix": "169.254.217.141/32",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "DestinationPrefix": "169.254.0.0/16",
+      "NextHop": "0.0.0.0"
+    }
+  ],
+  "physicalStatus": "Up",
+  "physicalAddresses": [
+    {
+      "IPAddress": "192.0.2.2",
+      "PrefixLength": 24
+    }
+  ],
+  "serverTcp443": true
+}

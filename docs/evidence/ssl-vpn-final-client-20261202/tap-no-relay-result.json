@@ -1,0 +1,25 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T17:45:32.7858396+00:00",
+  "exitCode": 1,
+  "executableSha256": "F345DB6E1A11B7BCA564C4D673DF0FAD2FF654FCE086B08CFD75067B811B68A0",
+  "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+  "output": [
+    "PROBE_INCOMPLETE:validate_after_release:InvalidOperationException"
+  ],
+  "journalPath": "C:\\Kermaria-P0-Staging\\tap-release-no-relay.jsonl",
+  "journalSha256": "5501E500B8B48B15013F01B0FA07CA4DE2CA9F40E7E4BE4ACEEA615469028DC2",
+  "journal": [
+    "{\"utc\":\"2026-12-02T17:45:31.6811163+00:00\",\"stage\":\"intent\",\"detail\":{\"InterfaceId\":\"699625ba-fa19-4967-a855-582999631d22\",\"Mac\":\"7E8D360DFFD7\",\"Index\":6,\"Dhcp\":true,\"Ip\":\"198.51.100.100\",\"Prefix\":24,\"Origin\":\"Dhcp\",\"RegistryIp\":\"198.51.100.100\",\"Server\":\"198.51.100.2\",\"LeaseObtained\":1796231432,\"LeaseExpires\":1796922632,\"Dns\":[\"198.51.100.2\"],\"Routes\":[{\"Destination\":\"198.51.100.0\",\"Mask\":\"255.255.255.0\",\"NextHop\":\"0.0.0.0\",\"Protocol\":2},{\"Destination\":\"198.51.100.100\",\"Mask\":\"255.255.255.255\",\"NextHop\":\"0.0.0.0\",\"Protocol\":2},{\"Destination\":\"198.51.100.255\",\"Mask\":\"255.255.255.255\",\"NextHop\":\"0.0.0.0\",\"Protocol\":2},{\"Destination\":\"224.0.0.0\",\"Mask\":\"240.0.0.0\",\"NextHop\":\"0.0.0.0\",\"Protocol\":2},{\"Destination\":\"255.255.255.255\",\"Mask\":\"255.255.255.255\",\"NextHop\":\"0.0.0.0\",\"Protocol\":2},{\"Destination\":\"fe80::\",\"Mask\":null,\"NextHop\":\"::\",\"Protocol\":2},{\"Destination\":\"fe80::4420:299:47fd:1afd\",\"Mask\":null,\"NextHop\":\"::\",\"Protocol\":2},{\"Destination\":\"ff00::\",\"Mask\":\"255.0.0.0\",\"NextHop\":\"::\",\"Protocol\":2}],\"Media\":\"Down\"}}",
+    "{\"utc\":\"2026-12-02T17:45:31.9025964+00:00\",\"stage\":\"media_up_intent\",\"detail\":{\"InterfaceId\":\"699625ba-fa19-4967-a855-582999631d22\"}}",
+    "{\"utc\":\"2026-12-02T17:45:32.147886+00:00\",\"stage\":\"before_release\",\"detail\":{\"InterfaceId\":\"699625ba-fa19-4967-a855-582999631d22\",\"Mac\":\"7E8D360DFFD7\",\"Index\":6,\"Dhcp\":true,\"Ip\":\"198.51.100.100\",\"Prefix\":24,\"Origin\":\"Dhcp\",\"RegistryIp\":\"198.51.100.100\",\"Server\":\"198.51.100.2\",\"LeaseObtained\":1796231432,\"LeaseExpires\":1796922632,\"Dns\":[\"198.51.100.2\"],\"Routes\":[{\"Destination\":\"198.51.100.0\",\"Mask\":\"255.255.255.0\",\"NextHop\":\"0.0.0.0\",\"Protocol\":2},{\"Destination\":\"198.51.100.100\",\"Mask\":\"255.255.255.255\",\"NextHop\":\"0.0.0.0\",\"Protocol\":2},{\"Destination\":\"198.51.100.255\",\"Mask\":\"255.255.255.255\",\"NextHop\":\"0.0.0.0\",\"Protocol\":2},{\"Destination\":\"224.0.0.0\",\"Mask\":\"240.0.0.0\",\"NextHop\":\"0.0.0.0\",\"Protocol\":2},{\"Destination\":\"255.255.255.255\",\"Mask\":\"255.255.255.255\",\"NextHop\":\"0.0.0.0\",\"Protocol\":2},{\"Destination\":\"fe80::\",\"Mask\":null,\"NextHop\":\"::\",\"Protocol\":2},{\"Destination\":\"fe80::4420:299:47fd:1afd\",\"Mask\":null,\"NextHop\":\"::\",\"Protocol\":2},{\"Destination\":\"ff00::\",\"Mask\":\"255.0.0.0\",\"NextHop\":\"::\",\"Protocol\":2}],\"Media\":\"Up\"}}",
+    "{\"utc\":\"2026-12-02T17:45:32.2408177+00:00\",\"stage\":\"release_intent\",\"detail\":{\"interfaceId\":\"699625ba-fa19-4967-a855-582999631d22\",\"leaseObtained\":\"2026-12-02T17:10:32+00:00\"}}",
+    "{\"utc\":\"2026-12-02T17:45:32.5544157+00:00\",\"stage\":\"release_return\",\"detail\":{\"code\":0}}",
+    "{\"utc\":\"2026-12-02T17:45:32.7101408+00:00\",\"stage\":\"after_release\",\"detail\":{\"InterfaceId\":\"699625ba-fa19-4967-a855-582999631d22\",\"Mac\":\"7E8D360DFFD7\",\"Index\":6,\"Dhcp\":true,\"Ip\":\"\",\"Prefix\":0,\"Origin\":\"\",\"RegistryIp\":\"0.0.0.0\",\"Server\":\"255.255.255.255\",\"LeaseObtained\":1796231433,\"LeaseExpires\":1796922633,\"Dns\":[\"fec0:0:0:ffff::1\",\"fec0:0:0:ffff::2\",\"fec0:0:0:ffff::3\"],\"Routes\":[{\"Destination\":\"224.0.0.0\",\"Mask\":\"240.0.0.0\",\"NextHop\":\"0.0.0.0\",\"Protocol\":2},{\"Destination\":\"255.255.255.255\",\"Mask\":\"255.255.255.255\",\"NextHop\":\"0.0.0.0\",\"Protocol\":2},{\"Destination\":\"fe80::\",\"Mask\":null,\"NextHop\":\"::\",\"Protocol\":2},{\"Destination\":\"fe80::4420:299:47fd:1afd\",\"Mask\":null,\"NextHop\":\"::\",\"Protocol\":2},{\"Destination\":\"ff00::\",\"Mask\":\"255.0.0.0\",\"NextHop\":\"::\",\"Protocol\":2}],\"Media\":\"Up\"}}",
+    "{\"utc\":\"2026-12-02T17:45:32.7192893+00:00\",\"stage\":\"media_down\",\"detail\":{\"ioctlConfirmed\":true,\"uncertain\":true}}"
+  ],
+  "extractionDirectory": "C:\\Kermaria-P0-Staging\\tap-probe-extract-3e4604a2d7ee4e74b1ba04c0f9f7117f",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "bd318f8b-9533-4b5c-a07c-4a9e6d668025"
+}

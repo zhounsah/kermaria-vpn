@@ -1,0 +1,19 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T16:54:21.2744045+00:00",
+  "logExists": true,
+  "logEnabled": false,
+  "events": [],
+  "registry": {
+    "EnableDHCP": 1,
+    "DhcpIPAddress": "198.51.100.100",
+    "DhcpServer": "198.51.100.2",
+    "LeaseObtainedTime": 1796230251,
+    "LeaseTerminatesTime": 1796921451,
+    "T1": 1796575851,
+    "T2": 1796835051
+  },
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "26677031-0ee0-4f24-b6b9-89e3dc245b9d"
+}

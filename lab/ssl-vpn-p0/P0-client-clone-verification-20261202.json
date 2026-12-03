@@ -1,0 +1,40 @@
+{
+  "utc": "2026-12-02T21:31:54.1761718+00:00",
+  "source": {
+    "checkpointPresent": true,
+    "id": "6ea7a841-899e-4635-be76-39f0795ee371",
+    "state": "Running",
+    "connectedSwitches": [
+      "KVP-SSL-P0-TRANSPORT"
+    ]
+  },
+  "clone": {
+    "connectedSwitches": [],
+    "id": "371a79f4-724c-47d5-ba99-501df8ea3db9",
+    "state": "Running",
+    "secureBoot": "On",
+    "tpm": true
+  },
+  "journalSteps": [
+    "reserve_confirmed",
+    "export_intent",
+    "export_completed",
+    "import_intent",
+    "import_identified",
+    "import_isolated",
+    "start_intent",
+    "start_confirmed",
+    "clone_password_change_intent",
+    "clone_password_change_returned",
+    "clone_password_verified",
+    "clone_rename_intent",
+    "clone_rename_returned",
+    "clone_restart_intent",
+    "clone_restart_scheduled",
+    "clone_identity_observed_isolated"
+  ],
+  "journalSha256": "81C7927F3D3D9195E79593F1529E5E03DB7900D34ACF85CE926619060B42342B",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "cad35d4a-ed83-4006-a7a7-5ccf375500f3",
+  "PSShowComputerName": true
+}

@@ -122,6 +122,7 @@ public static partial class CommercialPolicyAuthoringApi
         var revoked = previous.RevokedSubjects.ToHashSet(StringComparer.Ordinal);
         var known = new HashSet<string>(StringComparer.Ordinal);
         var retiredPorts = new HashSet<uint>();
+        var retiredL3Bindings = new List<SubjectBinding>();
         var bindings = new List<SubjectBinding>();
         var changes = new List<LocalBindingChange>();
         var blockers = new List<LocalBindingBlocker>();
@@ -160,7 +161,11 @@ public static partial class CommercialPolicyAuthoringApi
                 throw new LocalBindingRefused("local_binding_trunk_requires_managed_membership");
 
             changes.Add(new(binding.SubjectSid, account?.Username, binding.PortId, binding.AllowedModes, wanted));
-            if (wanted.Length == 0) retiredPorts.Add(binding.PortId);
+            if (wanted.Length == 0)
+            {
+                retiredPorts.Add(binding.PortId);
+                if (binding.AllowedModes.Contains("l3")) retiredL3Bindings.Add(binding);
+            }
             else bindings.Add(binding with { AllowedModes = wanted, SignedCertificate = account?.SignedCertificate });
         }
 
@@ -175,7 +180,17 @@ public static partial class CommercialPolicyAuthoringApi
         bool RetiresRule(Rule rule) => rule.OrganizationId == previous.OrganizationId && rule.HubId == hub &&
             (retiredPorts.Contains(rule.FromPort) || retiredPorts.Contains(rule.ToPort));
         var removedRules = previous.Rules.Where(RetiresRule).ToArray();
-        return new(previous with { SubjectBindings = [.. bindings], Rules = previous.Rules.Where(rule => !RetiresRule(rule)).ToArray() },
+        var router = previous.Router;
+        if (router is not null && retiredL3Bindings.Count != 0)
+            router = router with { Interfaces = router.Interfaces.Select(item => item with
+            {
+                Neighbors = item.Neighbors.Where(neighbor => !retiredL3Bindings.Any(retired =>
+                    item.HubId == hub && item.VlanId == retired.VlanId && neighbor.Mac.SequenceEqual(retired.SourceMac) &&
+                    !bindings.Any(remaining => remaining.HubId == hub && remaining.VlanId == retired.VlanId && remaining.SourceMac.SequenceEqual(retired.SourceMac)) &&
+                    !previous.Bindings.Any(remaining => remaining.HubId == hub && remaining.VlanId == retired.VlanId && remaining.SourceMac.SequenceEqual(retired.SourceMac))))
+                    .ToArray()
+            }).ToArray() };
+        return new(previous with { SubjectBindings = [.. bindings], Rules = previous.Rules.Where(rule => !RetiresRule(rule)).ToArray(), Router = router },
             [.. changes], [.. blockers], removedRules, [], []);
     }
 

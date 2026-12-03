@@ -64,6 +64,55 @@ fn unix_now() -> Option<u64> {
 }
 
 type Key = (String, String, u32);
+#[derive(Clone, Debug)]
+enum FrameOrigin {
+    Session { key: Key, generation: [u8; 16], epoch: u64 },
+    Bridge { key: Key, epoch: u64, channel: mpsc::Sender<ethernet_bridge::Frame> },
+}
+impl PartialEq for FrameOrigin {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Session { key: a, generation: ag, epoch: ae }, Self::Session { key: b, generation: bg, epoch: be }) => a == b && ag == bg && ae == be,
+            (Self::Bridge { key: a, epoch: ae, channel: ac }, Self::Bridge { key: b, epoch: be, channel: bc }) => a == b && ae == be && ac.same_channel(bc),
+            _ => false,
+        }
+    }
+}
+impl Eq for FrameOrigin {}
+impl FrameOrigin {
+    fn organization(&self) -> &str {
+        match self { Self::Session { key, .. } | Self::Bridge { key, .. } => &key.0 }
+    }
+    fn is_current(&self, state: &State) -> bool {
+        match self {
+            Self::Session { key, generation, epoch } => state.epoch == *epoch && state.sessions.get(key)
+                .is_some_and(|session| session.generation == *generation && session.is_admitted_now()),
+            Self::Bridge { key, epoch, channel } => state.epoch == *epoch && state.bridge_senders.get(key).is_some_and(|current| current.same_channel(channel))
+                && ethernet_bridge::fabric_port(state, key).is_some(),
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct QueuedFrame {
+    bytes: Vec<u8>,
+    origin: FrameOrigin,
+}
+impl QueuedFrame {
+    fn source_send_decision(&self, state: &State, organization: &str, polled: bool) -> Result<bool, kvp_transport_quic::Error> {
+        if self.origin.organization() == organization && self.origin.is_current(state) { return Ok(true); }
+        // A pending write may already have emitted a partial framed packet.
+        // Close that recipient stream rather than resume it out of alignment.
+        if polled { Err(kvp_transport_quic::Error::Unauthorized) } else { Ok(false) }
+    }
+}
+impl std::ops::Deref for QueuedFrame {
+    type Target = [u8];
+    fn deref(&self) -> &Self::Target { &self.bytes }
+}
+impl PartialEq<Vec<u8>> for QueuedFrame {
+    fn eq(&self, other: &Vec<u8>) -> bool { self.bytes == *other }
+}
 #[derive(Clone)]
 enum SessionIdentity {
     Certificate,
@@ -73,7 +122,7 @@ enum SessionIdentity {
     Local,
 }
 struct ActiveSession {
-    sender: mpsc::Sender<Vec<u8>>,
+    sender: mpsc::Sender<QueuedFrame>,
     // Identifiant aléatoire distinct à chaque admission, y compris après redémarrage.
     generation: [u8; 16],
     certificate_sha256: Option<[u8; 32]>,
@@ -2283,7 +2332,8 @@ fn start_host_port(
         };
         let (ready, readiness) = tokio::sync::oneshot::channel();
         let backend =
-            windows_host_port::run(spec, to_switch, from_switch, shutdown.clone(), Some(ready));
+            windows_host_port::run_guarded(spec, to_switch, from_switch, shutdown.clone(), Some(ready),
+                state.clone(), key.clone(), epoch, generation);
         tokio::pin!(backend);
         tokio::pin!(pump);
         let result = tokio::select! {
@@ -2338,14 +2388,22 @@ fn dispatch_frame(
         generation,
         &frame,
     );
-    let mut queue = std::collections::VecDeque::from([(hub.to_owned(), port, frame)]);
+    let key = (org.to_owned(), hub.to_owned(), port);
+    let origin = if transport == "physical_ethernet" {
+        let Some(channel) = shared.bridge_senders.get(&key).cloned() else { return };
+        FrameOrigin::Bridge { key, epoch: shared.epoch, channel }
+    } else {
+        FrameOrigin::Session { key, generation, epoch: shared.epoch }
+    };
+    let mut queue = std::collections::VecDeque::from([(hub.to_owned(), port, frame, origin)]);
     let mut budget = 128usize;
-    while let Some((hub, port, frame)) = queue.pop_front() {
+    while let Some((hub, port, frame, origin)) = queue.pop_front() {
         if budget == 0 {
             event(audit_mode, "router_budget_exceeded", org, &hub, port);
             break;
         }
         budget -= 1;
+        if origin.organization() != org || !origin.is_current(shared) { continue; }
         // Apply the signed ACL at every hub ingress, including physical bridge
         // ingress and router reinjection on the destination hub.
         if shared.policy.ip_access_rules.as_ref().is_some_and(|rules| rules.iter().any(|r| r.hub_id == hub)) {
@@ -2385,13 +2443,16 @@ fn dispatch_frame(
             if (from_l3 && !to_router) || (to_l3 && !from_router) { continue; }
             if to_router {
                 if let Some(router) = &mut shared.router {
-                    for injected in router.process(&hub, delivery.port, &delivery.frame, now) {
-                        queue.push_back((injected.hub, injected.port, injected.frame));
+                    for injected in router.process_with_origin(&hub, delivery.port, &delivery.frame, now, origin.clone()) {
+                        queue.push_back((injected.hub, injected.port, injected.frame, injected.origin));
                     }
                 }
             } else if let Some(tx) = shared.bridge_senders.get(&(org.to_owned(), hub.clone(), delivery.port)) {
+                // Preserve bridge egress policy: only admitted sessions inject.
+                // In particular, never enqueue bridge-origin frames here.
+                if !matches!(&origin, FrameOrigin::Session { .. }) { continue; }
                 let queued = ethernet_bridge::Frame {
-                    source_port: port, source_generation: generation, bytes: delivery.frame,
+                    origin: origin.clone(), bytes: delivery.frame,
                 };
                 if tx.try_send(queued).is_err() {
                     event(audit_mode, "bridge_delivery_queue_full", org, &hub, delivery.port);
@@ -2406,7 +2467,7 @@ fn dispatch_frame(
                 }
                 // The optional copy is only for the bounded diagnostic trace.
                 let trace = frame_trace_enabled().then(|| delivery.frame.clone());
-                match tx.sender.try_send(delivery.frame) {
+                match tx.sender.try_send(QueuedFrame { bytes: delivery.frame, origin: origin.clone() }) {
                     Ok(()) => {
                         if let Some(frame) = trace {
                             trace_frame(
@@ -2434,7 +2495,7 @@ async fn serve_session(
     generation: [u8; 16],
     key: Key,
     state: Arc<Mutex<State>>,
-    mut outgoing: mpsc::Receiver<Vec<u8>>,
+    mut outgoing: mpsc::Receiver<QueuedFrame>,
 ) {
     let transport = session.kind().as_str();
     let (mut sender, mut receiver) = session.split();
@@ -2475,8 +2536,9 @@ async fn serve_session(
                 // politique. Aucun nouvel octet ne peut être confié au transport
                 // après le changement d'epoch, même si une file était pleine.
                 // Les octets déjà transmis avant la barrière restent en vol.
-                let sending = sender.send_frame(&frame);
+                let sending = sender.send_frame(&frame.bytes);
                 tokio::pin!(sending);
+                let mut polled = false;
                 let sent = std::future::poll_fn(|cx| {
                     let shared = state.lock().expect("state lock");
                     if shared.epoch != epoch
@@ -2490,6 +2552,12 @@ async fn serve_session(
                             kvp_transport_quic::Error::Unauthorized,
                         ));
                     }
+                    match frame.source_send_decision(&shared, &key.0, polled) {
+                        Ok(true) => {},
+                        Ok(false) => return std::task::Poll::Ready(Ok(())),
+                        Err(error) => return std::task::Poll::Ready(Err(error)),
+                    }
+                    polled = true;
                     sending.as_mut().poll(cx)
                 })
                 .await;

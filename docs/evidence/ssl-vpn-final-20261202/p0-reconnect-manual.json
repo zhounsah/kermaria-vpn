@@ -1,0 +1,33 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T17:10:41.4241829+00:00",
+  "version": "1.0.16",
+  "action": "Connect",
+  "operationResult": "accepted",
+  "profileHash": "06933B8243B12883CA5F9DF68EC7A99B4101B09C21B6C1742CD667438DA10F20",
+  "state": "Connected",
+  "result": "accepted",
+  "credentialVariant": "Rotated",
+  "transport": "tls_tcp",
+  "started": "2026-12-02T17:10:32.7261351+00:00",
+  "windowServiceState": "Connected",
+  "session": {
+    "State": "Unverified",
+    "DisconnectReason": null,
+    "Observation": null
+  },
+  "adapterStatus": "Up",
+  "ipv4": [
+    {
+      "IPAddress": "198.51.100.100",
+      "PrefixLength": 24,
+      "PrefixOrigin": {
+        "value": 3,
+        "Value": "Dhcp"
+      }
+    }
+  ],
+  "dns": [
+    "198.51.100.2"
+  ]
+}

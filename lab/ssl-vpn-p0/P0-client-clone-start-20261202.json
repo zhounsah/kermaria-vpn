@@ -1,0 +1,13 @@
+{
+  "utc": "2026-12-02T21:22:48.6264446+00:00",
+  "name": "KVP-SSL-P0-CLIENT-CLONE",
+  "id": "371a79f4-724c-47d5-ba99-501df8ea3db9",
+  "state": "Running",
+  "connectedNics": 0,
+  "memoryFreeBefore": 54253891584,
+  "logicalCpu": 96.0,
+  "journalSha256": "1EB9B5E6969EAA060759AE5B94C8CB8A18C0E889D7964F95C4C24598E4F6429F",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "04c903e0-8263-4b3f-9716-aa793d0f1a15",
+  "PSShowComputerName": true
+}

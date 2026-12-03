@@ -1,0 +1,63 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T17:52:41.4804727+00:00",
+  "adapter": {
+    "Name": "OpenVPN TAP-Windows6",
+    "InterfaceGuid": "{699625BA-FA19-4967-A855-582999631D22}",
+    "InterfaceIndex": 6,
+    "Status": "Disconnected",
+    "MacAddress": "7E-8D-36-0D-FF-D7"
+  },
+  "addresses": [
+    {
+      "IPAddress": "169.254.217.141",
+      "PrefixLength": 16,
+      "PrefixOrigin": {
+        "value": 2,
+        "Value": "WellKnown"
+      }
+    }
+  ],
+  "dns": [
+    {
+      "AddressFamily": 2,
+      "ServerAddresses": []
+    },
+    {
+      "AddressFamily": 23,
+      "ServerAddresses": [
+        "fec0:0:0:ffff::1",
+        "fec0:0:0:ffff::2",
+        "fec0:0:0:ffff::3"
+      ]
+    }
+  ],
+  "routes": [
+    {
+      "DestinationPrefix": "255.255.255.255/32",
+      "NextHop": "0.0.0.0",
+      "Protocol": {
+        "value": 2,
+        "Value": "Local"
+      }
+    },
+    {
+      "DestinationPrefix": "224.0.0.0/4",
+      "NextHop": "0.0.0.0",
+      "Protocol": {
+        "value": 2,
+        "Value": "Local"
+      }
+    }
+  ],
+  "registry": {
+    "DhcpIPAddress": "0.0.0.0",
+    "DhcpServer": "255.255.255.255",
+    "DhcpNameServer": null,
+    "NameServer": ""
+  },
+  "journalSha256": "5501E500B8B48B15013F01B0FA07CA4DE2CA9F40E7E4BE4ACEEA615469028DC2",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "8eef4f01-4d3a-4c9d-b9d7-7d3ce55f6ba3"
+}

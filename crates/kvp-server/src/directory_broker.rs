@@ -201,6 +201,12 @@ impl Drop for Secret {
 #[cfg(any(windows, test))]
 fn request_body(token_text: &str, organization: &str, hub: &str, layer: u8, username: &str, password: &str,
     certificate_sha256: Option<&str>) -> Result<Secret, ()> {
+    // KVP4 already imposes these limits. Keep them at the broker boundary as
+    // well, including for AD, before the scope can consume an entry budget.
+    if hub.is_empty() || hub.len() > 64 || !hub.bytes().all(|byte|
+        byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_') || !matches!(layer, 2 | 3) ||
+        (local_request(username) && username.len() == "local\\".len())
+    { return Err(()); }
     let mut body = Secret(Vec::new());
     body.0.extend_from_slice(b"{\"token\":");
     serde_json::to_writer(&mut body.0, token_text).map_err(|_| ())?;
@@ -210,10 +216,9 @@ fn request_body(token_text: &str, organization: &str, hub: &str, layer: u8, user
     serde_json::to_writer(&mut body.0, username).map_err(|_| ())?;
     body.0.extend_from_slice(b",\"password\":");
     serde_json::to_writer(&mut body.0, password).map_err(|_| ())?;
+    body.0.extend_from_slice(b",\"hubId\":");
+    serde_json::to_writer(&mut body.0, hub).map_err(|_| ())?;
     if local_request(username) {
-        if !matches!(layer, 2 | 3) || hub.is_empty() || username.len() == "local\\".len() { return Err(()); }
-        body.0.extend_from_slice(b",\"hubId\":");
-        serde_json::to_writer(&mut body.0, hub).map_err(|_| ())?;
         body.0.extend_from_slice(b",\"layer\":");
         serde_json::to_writer(&mut body.0, &layer).map_err(|_| ())?;
         if let Some(digest) = certificate_sha256 {
@@ -951,20 +956,38 @@ mod tests {
         Response { authenticated: true, principal: Some("principal".into()), subject_id: Some(id.into()), session_epoch: id.starts_with("local:").then(|| "a".repeat(32)) }
     }
     #[test]
-    fn local_request_includes_scope_without_changing_ad_wire_format() {
+    fn local_and_ad_requests_include_validated_hub_scope() {
         let local = request_body("token", "org", "hub", 3, r"local\alice", "password", None).unwrap();
         let parsed: serde_json::Value = serde_json::from_slice(&local.0).unwrap();
         assert_eq!(parsed, serde_json::json!({"token":"token", "organizationId":"org", "hubId":"hub",
             "layer":3, "username":r"local\alice", "password":"password"}));
         let ad = request_body("token", "org", "hub", 2, "alice", "password", None).unwrap();
         let parsed: serde_json::Value = serde_json::from_slice(&ad.0).unwrap();
-        assert_eq!(parsed, serde_json::json!({"token":"token", "organizationId":"org", "username":"alice", "password":"password"}));
+        assert_eq!(parsed, serde_json::json!({"token":"token", "organizationId":"org", "hubId":"hub", "username":"alice", "password":"password"}));
         assert!(request_body("token", "org", "hub", 4, r"local\alice", "password", None).is_err());
+        assert!(request_body("token", "org", "hub", 4, "alice", "password", None).is_err());
+        let oversized_hub = "a".repeat(65);
+        for username in [r"local\alice", "alice"] {
+            for hub in ["", "invalid hub", "invalid/hub", "invalid.hub", "hub\0other", "é", oversized_hub.as_str()] {
+                assert!(request_body("token", "org", hub, 2, username, "password", None).is_err());
+            }
+            assert!(request_body("token", "org", &"a".repeat(64), 2, username, "password", None).is_ok());
+            assert!(request_body("token", "org", "hub", 0, username, "password", None).is_err());
+            assert!(request_body("token", "org", "hub", 2, username, &"x".repeat(8192), None).is_err());
+        }
+        assert!(request_body("token", "org", "hub", 2, r"local\", "password", None).is_err());
         let digest = "a".repeat(64);
         let combined = request_body("token", "org", "hub", 2, r"local\alice", "password", Some(&digest)).unwrap();
         let value: serde_json::Value = serde_json::from_slice(&combined.0).unwrap();
         assert_eq!(value["clientCertificateSha256"].as_str(), Some(digest.as_str()));
         assert!(request_body("token", "org", "hub", 2, r"local\alice", "password", Some("invalid")).is_err());
+        // AD has always ignored an optional TLS client-certificate digest;
+        // do not accidentally turn it into a local combined-auth request.
+        let ad_with_certificate = request_body("token", "org", "hub", 2, "alice", "password", Some("invalid")).unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&ad_with_certificate.0).unwrap();
+        assert_eq!(value["hubId"], "hub");
+        assert!(value.get("clientCertificateSha256").is_none());
+        assert!(value.get("layer").is_none());
     }
     #[test]
     fn authentication_namespace_is_selected_only_by_explicit_prefix() {

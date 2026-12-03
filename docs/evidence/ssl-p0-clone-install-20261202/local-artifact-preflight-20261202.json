@@ -1,0 +1,22 @@
+{
+  "utc": "2026-12-02T23:50:02.6356674+01:00",
+  "scope": "LOCAL_ONLY",
+  "client": {
+    "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN SSL\\Releases\\Client\\1.0.17\\LAB_ONLY\\run-fde2f19596cb4bb88cf61af5045e1cce\\Kermaria-VPN-Client-1.0.17-win-x64-LAB_ONLY.msi",
+    "sha256": "2BB4F3E05B295023343C0E0EA2BB859778A8D9CC36BE26002679552BAF513CB6",
+    "signature": "Valid",
+    "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+    "chain": "Online ExcludeRoot"
+  },
+  "clientCondition": "ComputerName = \"KVP-P0-CLONE1\"",
+  "sourceCommit": "7a77a757eded55e27dfc8412449c6e7ca507c864",
+  "manifestFiles": 1118,
+  "tap": {
+    "available": false,
+    "state": "NOT_PROVIDED"
+  },
+  "identityGeneralization": "PENDING_HUMAN",
+  "transfer": "NOT_RUN",
+  "install": "NOT_RUN",
+  "verdict": "BLOCKED"
+}

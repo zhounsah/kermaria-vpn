@@ -1,0 +1,68 @@
+{
+  "computer": "KVP-P0-CLONE1",
+  "utc": "2026-12-02T21:29:01.7774030+00:00",
+  "build": "26200",
+  "partOfDomain": false,
+  "machineSidSha256": "25B00B6AA814F4BD9A8470EF7F37F526A8A9A739AF053337861129E082E7C7E3",
+  "secureBoot": true,
+  "tpmPresent": true,
+  "tpmReady": true,
+  "hvciRunning": false,
+  "productServices": [],
+  "productFiles": false,
+  "productData": false,
+  "ipv4": [
+    {
+      "InterfaceAlias": "Ethernet",
+      "IPAddress": "169.254.132.157",
+      "PrefixOrigin": {
+        "value": 2,
+        "Value": "WellKnown"
+      }
+    },
+    {
+      "InterfaceAlias": "Loopback Pseudo-Interface 1",
+      "IPAddress": "127.0.0.1",
+      "PrefixOrigin": {
+        "value": 2,
+        "Value": "WellKnown"
+      }
+    }
+  ],
+  "adapters": [
+    {
+      "Name": "Teredo Tunneling Pseudo-Interface",
+      "InterfaceGuid": "{93123211-9629-4E04-82F0-EA2E4F221468}",
+      "MacAddress": "",
+      "Status": "Not Present"
+    },
+    {
+      "Name": "Ethernet (débogueur du noyau)",
+      "InterfaceGuid": "{5D8663FD-2C7C-4266-8DF4-879209BE44F6}",
+      "MacAddress": "",
+      "Status": "Not Present"
+    },
+    {
+      "Name": "Ethernet",
+      "InterfaceGuid": "{517AE14C-ABD5-4C58-9623-0CE297DE9EA6}",
+      "MacAddress": "00-15-5D-00-D4-81",
+      "Status": "Disconnected"
+    },
+    {
+      "Name": "Microsoft IP-HTTPS Platform Interface",
+      "InterfaceGuid": "{2EE2C70C-A092-4D88-A654-98C8D7645CD5}",
+      "MacAddress": "",
+      "Status": "Not Present"
+    },
+    {
+      "Name": "6to4 Adapter",
+      "InterfaceGuid": "{07374750-E68B-490E-9330-9FD785CD71B6}",
+      "MacAddress": "",
+      "Status": "Not Present"
+    }
+  ],
+  "credentialVerified": true,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "c2b0f164-76b1-44de-9ed6-95c8160a05d6"
+}

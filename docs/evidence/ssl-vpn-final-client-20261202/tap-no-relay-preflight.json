@@ -1,0 +1,17 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T17:43:47.2085999+00:00",
+  "status": "Disconnected",
+  "interface": "699625ba-fa19-4967-a855-582999631d22",
+  "mac": "7E-8D-36-0D-FF-D7",
+  "ip": "198.51.100.100",
+  "dns": [
+    "198.51.100.2"
+  ],
+  "lease": "2026-12-02T17:10:32Z",
+  "server": "198.51.100.2",
+  "journalPresent": false,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "b758b243-b2b3-4e8c-baca-2367ef83a194"
+}

@@ -1,0 +1,15 @@
+{
+  "computer": "KVP-P0-SERVER",
+  "utc": "2026-12-02T16:35:33.1965302Z",
+  "previousAccountRevision": "3",
+  "accountRevision": "4",
+  "previousPolicyRevision": "4",
+  "policyRevision": "5",
+  "policySha256": "678f0ee07667cc6e48d8432b9f48ac6071ad7c6f4f5d6b5674cd688f44f206d0",
+  "application": "applied",
+  "vlan": 61,
+  "mac": "7e:8d:36:0d:ff:d7",
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "3a4c600e-2946-4f62-b4a1-ae61b2cd8651"
+}

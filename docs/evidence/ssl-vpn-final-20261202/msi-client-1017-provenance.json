@@ -1,0 +1,20 @@
+{
+  "scope": "LAB_ONLY_NOT_PUBLISHED",
+  "version": "1.0.17",
+  "sourceCommit": "86089b4afb008daee19d2fb11bb01f4bce4932be",
+  "sourceBranch": "qualification/ssl-vpn-final",
+  "msi": "Releases/Client/1.0.17/LAB_ONLY/run-a7e0ee26d37b4a1289c5d7469d80b9d9/Kermaria-VPN-Client-1.0.17-win-x64-LAB_ONLY.msi",
+  "sha256": "3725E580BB3304055A9A133F9FEDFAC32A9E368860E92C09D9537FED4F064D3B",
+  "authenticode": "Valid",
+  "signerThumbprint": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+  "chainOnlineExcludeRoot": "PASS",
+  "timestampPresent": false,
+  "hostCondition": "Installed OR ComputerName = KVP-P0-CLONE1",
+  "hostConditionScope": "Operational guard only; installation also requires independent Hyper-V GUID, isolation and authorization checks",
+  "signedPayloadLabAudit": "PASS",
+  "commercialDistribution": "NOT_AUTHORIZED",
+  "selectedForInstallation": false,
+  "selectionReason": "Host condition permits maintenance outside the designated clone; a stricter build is required",
+  "extractedFileIdPathAndHash": "1118/1118 MATCH",
+  "installedOrNativeQualified": false
+}

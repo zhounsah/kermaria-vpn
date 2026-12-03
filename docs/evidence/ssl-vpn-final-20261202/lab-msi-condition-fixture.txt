@@ -1,0 +1,5 @@
+PASS condition installed=False expected=True
+PASS condition installed=False expected=False
+PASS condition installed=True expected=True
+PASS condition installed=True expected=True
+PASS former host-only condition refuses renamed installed fixture

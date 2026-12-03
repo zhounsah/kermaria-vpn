@@ -109,6 +109,24 @@ internal static class ManagedPolicyCompilationTests
         var repeated = PolicyAuthoring.CompileManagedPolicy(first.Policy, hub, placements, accounts, identities, config, members);
         check(repeated.Changes == new PolicyAuthoring.ManagedPolicyChanges(0, 0, false, false));
         check(repeated.Policy.SubjectBindings.Single(item => item.SubjectSid == ad).PortId == signedAd.PortId);
+        // A retained L2 endpoint can still use the router neighbor for Ethernet
+        // traffic, even after its permission to connect in L3 is withdrawn.
+        var localBinding = first.Policy.SubjectBindings.Single(item => item.SubjectSid == local);
+        var localNeighbor = new PolicyAuthoring.Neighbor("10.44.0.2", localBinding.SourceMac);
+        var retainedNeighbor = new PolicyAuthoring.Neighbor("10.44.0.3", [2, 0, 0, 0, 0, 42]);
+        var localRouter = new PolicyAuthoring.RouterInterface("local-router", hub, 999, 55,
+            "10.44.0.1", "10.44.0.0", 24, [2, 0, 0, 0, 0, 99], 1500, [localNeighbor, retainedNeighbor]);
+        var beforeL3Withdrawal = first.Policy with
+        {
+            SubjectBindings = first.Policy.SubjectBindings.Select(binding => binding.SubjectSid == local
+                ? binding with { AllowedModes = ["l2", "l3"] } : binding).ToArray(),
+            Router = new([localRouter], []),
+            Rules = [new(org, hub, localBinding.PortId, localRouter.PortId), new(org, hub, localRouter.PortId, localBinding.PortId)],
+        };
+        var afterL3Withdrawal = PolicyAuthoring.CompileManagedPolicy(beforeL3Withdrawal, hub, placements, accounts, identities, config, members);
+        check(afterL3Withdrawal.Policy.SubjectBindings.Single(binding => binding.SubjectSid == local).AllowedModes.SequenceEqual(["l2"]));
+        check(afterL3Withdrawal.Policy.Router!.Interfaces.Single().Neighbors.SequenceEqual(localRouter.Neighbors));
+        check(afterL3Withdrawal.Policy.Rules.SequenceEqual(beforeL3Withdrawal.Rules));
         var groups = typeof(PolicyAuthoring).GetMethod("ResolveManagedGroupAttachments",
             System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
         const string anotherMember = "S-1-5-21-1-2-3-1002";

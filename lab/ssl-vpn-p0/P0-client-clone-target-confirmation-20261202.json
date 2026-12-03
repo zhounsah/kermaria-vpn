@@ -1,0 +1,25 @@
+{
+  "utc": "2026-12-02T21:35:06.4729899+00:00",
+  "hypervisorName": "KVP-SSL-P0-CLIENT-CLONE",
+  "vmGuid": "371a79f4-724c-47d5-ba99-501df8ea3db9",
+  "state": "Running",
+  "connectedSwitches": [],
+  "adapterMac": [
+    "00155D00D481"
+  ],
+  "secureBoot": "On",
+  "tpm": true,
+  "guest": {
+    "computer": "KVP-P0-CLONE1",
+    "partOfDomain": false,
+    "utc": "2026-12-02T21:35:06.1766311+00:00",
+    "lastBoot": "2026-12-02T22:28:37.336532+01:00",
+    "productPresent": false,
+    "PSComputerName": "KVP-SSL-P0-CLIENT-CLONE",
+    "RunspaceId": "9cd9a109-42df-4057-bba9-ddf89516bafb",
+    "PSShowComputerName": true
+  },
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "d588162a-6637-4b2f-9b0f-bd7188535d90",
+  "PSShowComputerName": true
+}

@@ -1,0 +1,104 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T17:40:32.0092687+00:00",
+  "dotnetOperationalStatus": "Down",
+  "dotnetIndex": 6,
+  "dotnetDhcp": true,
+  "dotnetAddresses": [
+    {
+      "address": "fe80::4420:299:47fd:1afd%6",
+      "prefix": 64,
+      "origin": "WellKnown",
+      "family": "InterNetworkV6",
+      "isLinkLocal": true
+    },
+    {
+      "address": "198.51.100.100",
+      "prefix": 24,
+      "origin": "Dhcp",
+      "family": "InterNetwork",
+      "isLinkLocal": false
+    }
+  ],
+  "dotnetDns": [
+    "198.51.100.2"
+  ],
+  "dotnetGateways": [],
+  "registry": {
+    "Tcpip": {
+      "exists": true,
+      "NameServer": "",
+      "Domain": "",
+      "SearchList": null,
+      "DhcpIPAddress": "198.51.100.100",
+      "DhcpServer": "198.51.100.2",
+      "LeaseObtainedTime": 1796231432,
+      "LeaseTerminatesTime": 1796922632
+    },
+    "Tcpip6": {
+      "exists": true,
+      "NameServer": null,
+      "Domain": null,
+      "SearchList": null,
+      "DhcpIPAddress": null,
+      "DhcpServer": null,
+      "LeaseObtainedTime": null,
+      "LeaseTerminatesTime": null
+    }
+  },
+  "routes": [
+    {
+      "Destination": "198.51.100.0",
+      "Mask": "255.255.255.0",
+      "NextHop": "0.0.0.0",
+      "Protocol": 2
+    },
+    {
+      "Destination": "198.51.100.100",
+      "Mask": "255.255.255.255",
+      "NextHop": "0.0.0.0",
+      "Protocol": 2
+    },
+    {
+      "Destination": "198.51.100.255",
+      "Mask": "255.255.255.255",
+      "NextHop": "0.0.0.0",
+      "Protocol": 2
+    },
+    {
+      "Destination": "224.0.0.0",
+      "Mask": "240.0.0.0",
+      "NextHop": "0.0.0.0",
+      "Protocol": 2
+    },
+    {
+      "Destination": "255.255.255.255",
+      "Mask": "255.255.255.255",
+      "NextHop": "0.0.0.0",
+      "Protocol": 2
+    },
+    {
+      "Destination": "fe80::",
+      "Mask": null,
+      "NextHop": "::",
+      "Protocol": 2
+    },
+    {
+      "Destination": "fe80::4420:299:47fd:1afd",
+      "Mask": null,
+      "NextHop": "::",
+      "Protocol": 2
+    },
+    {
+      "Destination": "ff00::",
+      "Mask": "255.0.0.0",
+      "NextHop": "::",
+      "Protocol": 2
+    }
+  ],
+  "tapDriverSha256": "581DCAACE05D5C1AC9512457FF50565ACA5D904D2C209BD3FC369CA4D4A0D2B1",
+  "markerPresent": false,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "395ed661-29e3-4465-9930-e34dea9ccfe4"
+}

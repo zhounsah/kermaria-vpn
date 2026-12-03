@@ -1,0 +1,32 @@
+{
+  "utc": "2026-12-02T21:16:13.0716352+00:00",
+  "root": "F:\\KermariaVPN\\VM\\SSL-P0\\ClientClone",
+  "targetName": "KVP-SSL-P0-CLIENT-CLONE",
+  "sourceGuid": "6ea7a841-899e-4635-be76-39f0795ee371",
+  "checkpointGuid": "4858e2a2-114b-4777-8b4a-76c7fd1798a4",
+  "export": "F:\\KermariaVPN\\VM\\SSL-P0\\ClientClone\\export",
+  "files": [
+    {
+      "FullName": "F:\\KermariaVPN\\VM\\SSL-P0\\ClientClone\\export\\KVP-SSL-P0-CLIENT\\Virtual Hard Disks\\system.vhdx",
+      "Length": 16949182464
+    },
+    {
+      "FullName": "F:\\KermariaVPN\\VM\\SSL-P0\\ClientClone\\export\\KVP-SSL-P0-CLIENT\\Virtual Machines\\4858E2A2-114B-4777-8B4A-76C7FD1798A4.vmcx",
+      "Length": 40994
+    },
+    {
+      "FullName": "F:\\KermariaVPN\\VM\\SSL-P0\\ClientClone\\export\\KVP-SSL-P0-CLIENT\\Virtual Machines\\4858E2A2-114B-4777-8B4A-76C7FD1798A4.vmgs",
+      "Length": 4194816
+    },
+    {
+      "FullName": "F:\\KermariaVPN\\VM\\SSL-P0\\ClientClone\\export\\KVP-SSL-P0-CLIENT\\Virtual Machines\\4858E2A2-114B-4777-8B4A-76C7FD1798A4.VMRS",
+      "Length": 82010
+    }
+  ],
+  "journal": "F:\\KermariaVPN\\VM\\SSL-P0\\ClientClone\\transaction.jsonl",
+  "journalSha256": "A6A436A6DC4BF6032C8D82D2C0FBA50F388BD2741A7181A2F15CC6325EE4FB7C",
+  "rootAcl": "O:BAG:S-1-5-21-1222060433-3777737910-2902868549-519D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)",
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "44bd4feb-7999-496a-8c70-2b5f3155d943",
+  "PSShowComputerName": true
+}

@@ -1,0 +1,13 @@
+{
+  "utc": "2026-12-02T18:19:12.2509151+00:00",
+  "phase": "apply",
+  "testFailure": {
+    "phase": "apply",
+    "type": "System.Management.Automation.RemoteException"
+  },
+  "transportRestoreFailure": null,
+  "componentRestoreFailure": {
+    "type": "System.Management.Automation.RemoteException"
+  },
+  "revocationTest": "not_run_no_server_mutation_authorized"
+}

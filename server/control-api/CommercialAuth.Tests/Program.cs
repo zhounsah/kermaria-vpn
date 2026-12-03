@@ -291,6 +291,51 @@ static void RunLocalRightsChecks()
         throw new InvalidOperationException("Unrelated policy data changed");
     Console.WriteLine("PASS local-rights plan preserves other hubs, other identities, expiry and revocations");
 
+    // A normal rights application must release the L3 neighbor of a removed
+    // account, while preserving other hubs and other neighbors.
+    var removedL3 = Bind(hub, Subject('2'), 2, "l3");
+    var keepNeighbor = new PolicyAuthoring.Neighbor("10.44.0.3", [2, 0, 0, 0, 0, 3]);
+    var targetNeighbor = new PolicyAuthoring.Neighbor("10.44.0.2", removedL3.SourceMac);
+    var routerForWithdrawal = new PolicyAuthoring.RouterInterface("router", hub, 80, 7, "10.44.0.1", "10.44.0.0", 24,
+        [2, 0, 0, 0, 0, 80], 1500, [targetNeighbor, keepNeighbor]);
+    var otherRouter = routerForWithdrawal with { Id = "other", HubId = otherHub };
+    var routed = previous with { Bindings = [], SubjectBindings = [removedL3], Rules = [],
+        Router = new([routerForWithdrawal, otherRouter], []) };
+    var removal = method.Invoke(null, [routed, hub, new LocalHubAccountsView("1", [], [Account('2', false)]), null, null])!;
+    var removedPolicy = (PolicyAuthoring.Policy)removal.GetType().GetProperty("Policy")!.GetValue(removal)!;
+    if (!removedPolicy.Router!.Interfaces[0].Neighbors.SequenceEqual([keepNeighbor]) ||
+        !removedPolicy.Router.Interfaces[1].Neighbors.SequenceEqual(otherRouter.Neighbors))
+        throw new InvalidOperationException("Removing an L3 account left a stale router neighbor or changed another hub");
+    var addNeighbor = typeof(PolicyAuthoring).GetMethod("AddLocalNeighbor", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+    var reassigned = (PolicyAuthoring.RouterInterface)addNeighbor.Invoke(null,
+        [removedPolicy.Router.Interfaces[0], "10.44.0.2", new[] { 2, 0, 0, 0, 0, 4 }])!;
+    if (!reassigned.Neighbors.Any(neighbor => neighbor.Address == "10.44.0.2" && neighbor.Mac.SequenceEqual([2, 0, 0, 0, 0, 4])))
+        throw new InvalidOperationException("The withdrawn L3 address cannot be reassigned");
+    var sharedMac = Bind(hub, Subject('4'), 4, "l3") with { SourceMac = removedL3.SourceMac };
+    var sharedRoute = routed with { SubjectBindings = [removedL3, sharedMac] };
+    var sharedRemoval = method.Invoke(null, [sharedRoute, hub,
+        new LocalHubAccountsView("1", [], [Account('2', false), Account('4', true, "l3")]), null, null])!;
+    var sharedPolicy = (PolicyAuthoring.Policy)sharedRemoval.GetType().GetProperty("Policy")!.GetValue(sharedRemoval)!;
+    if (!sharedPolicy.Router!.Interfaces[0].Neighbors.SequenceEqual(routerForWithdrawal.Neighbors))
+        throw new InvalidOperationException("A neighbor still used by another binding was removed");
+    var sameMacCertificate = new PolicyAuthoring.Binding([1, 2, 3], organization, hub, 4, 7, removedL3.SourceMac);
+    var certificateRoute = routed with { Bindings = [sameMacCertificate] };
+    var certificateRemoval = method.Invoke(null, [certificateRoute, hub,
+        new LocalHubAccountsView("1", [], [Account('2', false)]), null, null])!;
+    var certificatePolicy = (PolicyAuthoring.Policy)certificateRemoval.GetType().GetProperty("Policy")!.GetValue(certificateRemoval)!;
+    if (!certificatePolicy.Router!.Interfaces[0].Neighbors.SequenceEqual(routerForWithdrawal.Neighbors))
+        throw new InvalidOperationException("A neighbor still used by a certificate binding was removed");
+
+    var dualMode = removedL3 with { AllowedModes = ["l2", "l3"] };
+    var routerRules = new[] { new PolicyAuthoring.Rule(organization, hub, 2, 80), new PolicyAuthoring.Rule(organization, hub, 80, 2) };
+    var dualRoute = routed with { SubjectBindings = [dualMode], Rules = routerRules };
+    var l2Only = method.Invoke(null, [dualRoute, hub, new LocalHubAccountsView("1", [], [Account('2', true, "l2")]), null, null])!;
+    var l2Policy = (PolicyAuthoring.Policy)l2Only.GetType().GetProperty("Policy")!.GetValue(l2Only)!;
+    if (!l2Policy.SubjectBindings.Single().AllowedModes.SequenceEqual(["l2"]) ||
+        !l2Policy.Router!.Interfaces[0].Neighbors.SequenceEqual(routerForWithdrawal.Neighbors) || !l2Policy.Rules.SequenceEqual(routerRules))
+        throw new InvalidOperationException("Removing L3 changed the retained L2 router configuration");
+    Console.WriteLine("PASS L3 withdrawal releases only the unused scoped router neighbor and allows address reassignment");
+
     var ingress = new PolicyAuthoring.RouterInterface("fixture-router", hub, 80, 7, "10.44.0.1", "10.44.0.0", 24,
         [2, 0, 0, 0, 0, 80], 1500, [new("10.44.0.11", [2, 0, 0, 0, 0, 11])]);
     var topology = previous with

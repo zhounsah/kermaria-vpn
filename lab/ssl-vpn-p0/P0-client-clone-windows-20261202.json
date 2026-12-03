@@ -1,0 +1,20 @@
+{
+  "computer": "KVP-P0-CLIENT",
+  "utc": "2026-12-02T21:25:59.1215615+00:00",
+  "build": "26200",
+  "edition": "Microsoft Windows 11 Professionnel",
+  "imageState": "IMAGE_STATE_COMPLETE",
+  "partOfDomain": false,
+  "secureBoot": true,
+  "tpmPresent": true,
+  "tpmReady": true,
+  "hvciRunning": false,
+  "productServices": [],
+  "productFiles": false,
+  "productData": false,
+  "localAdminPresent": true,
+  "adminToken": true,
+  "PSShowComputerName": true,
+  "PSComputerName": "KERMARIA-SRV-01.home.bzh",
+  "RunspaceId": "200853e4-eb82-4966-911f-67c3404371cf"
+}

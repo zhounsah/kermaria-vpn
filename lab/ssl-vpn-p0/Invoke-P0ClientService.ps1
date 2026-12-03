@@ -7,6 +7,24 @@ param(
     [switch]$ExpectDenied
 )
 $ErrorActionPreference = 'Stop'
+function Assert-P0AdmissionDenied {
+    param([Parameter(Mandatory)]$Result)
+    if ($Result.operationResult -cne 'accepted' -or $Result.state -cne 'Faulted' -or $Result.transport) {
+        throw 'Connexion non établie non confirmée.'
+    }
+    $version = $null
+    if (-not [version]::TryParse([string]$Result.version, [ref]$version)) {
+        throw 'Version client inconnue : cause du refus non établie.'
+    }
+    $reason = $Result.session.DisconnectReason
+    if ($version -lt [version]'1.0.17' -and $reason -ceq 'authorization_denied_or_revoked') {
+        throw 'Connexion refusée : statut historique ambigu entre TLS, authentification et autorisation ; révocation non prouvée.'
+    }
+    if ($version -ge [version]'1.0.17' -and $reason -ceq 'authentication_or_security_failure') {
+        throw 'Connexion refusée : échec TLS ou authentification non distingué ; refus du compte ou révocation non prouvés.'
+    }
+    throw "Connexion non établie : aucun refus d’admission distinct et vérifiable dans ce statut."
+}
 $credential = $null
 if ($Action -eq 'Connect') {
     $name = if ($CredentialVariant -eq 'Rotated') {'ProductPassword-Rotated.cred.xml'} else {'ProductPassword.cred.xml'}
@@ -119,10 +137,7 @@ $result | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $Eviden
 $result | ConvertTo-Json -Depth 12
 if ($Action -eq 'Connect') {
     if ($ExpectDenied) {
-        if ($result.operationResult -cne 'accepted' -or $result.state -cne 'Faulted' -or
-            $result.session.DisconnectReason -cne 'authorization_denied_or_revoked' -or $result.transport) {
-            throw "Refus d’admission non observé."
-        }
+        Assert-P0AdmissionDenied -Result $result
     } elseif ($result.operationResult -cne 'accepted' -or $result.state -cne 'Connected') {
         throw 'Connexion par le service Windows non observée.'
     }
