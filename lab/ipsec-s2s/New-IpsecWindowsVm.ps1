@@ -31,10 +31,7 @@ if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::Re
 }
 $credentialPath = Join-Path $privateRoot "$Role.cred.xml"
 if (-not (Test-Path -LiteralPath $credentialPath)) {
-    $password = 'Aa1!' + [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
-    $credential = [pscredential]::new("$computer\KvpIpsecAdmin", (ConvertTo-SecureString $password -AsPlainText -Force))
-    $password = $null
-    $credential | Export-Clixml -LiteralPath $credentialPath -NoClobber
+    throw 'Credential de reprise LAB absent. Préparer un accès autorisé, puis enrôler KvpLabAdmin depuis RDC-07.'
 }
 $credentialItem = Get-Item -LiteralPath $credentialPath
 $credentialAcl = Get-Acl -LiteralPath $credentialPath

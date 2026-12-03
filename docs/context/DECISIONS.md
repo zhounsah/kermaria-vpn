@@ -28,6 +28,8 @@ Statuts : VALIDÉ (exprimé par le propriétaire), ORIENTATION (choix à qualifi
 | 03/12/2026 | VALIDÉ | L3 Password, option B : transmettre les droits réseau par un grant signé et versionné, lié à l’identité authentifiée et à la session. Le mode Password reste utilisable sans certificat client obligatoire. Les routes et DNS proviennent des droits administrés. Le contrat existant pour l’authentification par certificat est conservé. La qualification native reste à établir. |
 | 03/12/2026 | VALIDÉ | Site-à-site : en l’absence de témoin indépendant valable pour établir la fraîcheur du journal IPsec, préserver l’instance incidente et préparer une instance de qualification indépendante. Conserver les protections anti-rollback. La priorité est le premier tunnel IKEv1/PSK avec trafic réel dans les deux sens entre les LAN. Les fonctions secondaires sont reportées jusqu’à cette preuve. |
 | 03/12/2026 | VALIDÉ | Simplifier la préparation des bancs isolés et sans données réelles. Distinguer les preuves DEV / LAB, RECETTE_INTERNE et PRODUCTION / COMMERCIALISATION. Conserver les exigences de sécurité intrinsèque du produit et appliquer la règle des dix minutes. |
+| 03/12/2026 | VALIDÉ | Standardiser le compte administrateur local `KvpLabAdmin` des seules VM Windows DEV/LAB isolées. Conserver une référence DPAPI commune dans le projet sous l’identité opérateur sur RDC‑07. Exclure les fichiers de credentials de Git. Maintenir les comptes historiques tant que le nouvel accès est à vérifier. |
+| 03/12/2026 | VALIDÉ | Dimensionner les VM Kermaria DEV/LAB sur Hyper‑V à 2–4 vCPU et utiliser la RAM dynamique avec 2 Gio au démarrage, 2 Gio minimum et 4 Gio maximum. Viser environ 24 Gio alloués au total sur SRV‑01, avec priorité à la disponibilité de la production. Mesurer la mémoire allouée avant et après intervention. |
 
 ## Signature interne et commercialisation — arbitrage du 2 décembre 2026
 
@@ -65,6 +67,15 @@ Source : arbitrage officiel du propriétaire « Assouplissement des procédures 
 | PRODUCTION / COMMERCIALISATION | Qualifier l’exploitation, la sécurité et la distribution selon le périmètre autorisé. Toute mise en production relève d’une décision distincte du propriétaire. |
 
 Priorité immédiate SSL-VPN : ON avec trafic réel, OFF avec restitution réseau, puis reconnexion automatique après coupure contrôlée. Priorité site-à-site : un premier tunnel IKEv1/PSK avec associations IKE/CHILD et trafic bidirectionnel entre deux LAN. Les équipes qualifient ensuite les scénarios restants. Appliquer la règle des dix minutes et retenir, à chaque étape, la méthode autorisée la plus simple qui donne une preuve exploitable.
+
+## Administration locale des VM Windows LAB — 3 décembre 2026
+
+Source : arbitrage propriétaire « Standardisation des identifiants LAB » et précision sur le stockage dans le projet. Galileo et Turing partagent un compte local standard `KvpLabAdmin` et un mot de passe commun exclusivement sur leurs VM Windows DEV/LAB isolées. Le superviseur maintient la référence, l’inventaire et la cohérence des accès.
+
+- Le coffre DPAPI est lié à l’identité opérateur sur RDC‑07. Sa référence unique est `.lab-credentials/KvpLabAdmin.cred.xml` dans le dépôt local officiel. Le répertoire et les fichiers `*.cred.xml` sont exclus par `.gitignore`. Les fichiers de credentials restent hors Git et hors GitHub.
+- Les scripts PowerShell Direct résolvent la référence commune depuis RDC‑07 après choix explicite du nouveau mode pendant la transition. Les anciens comptes et références utiles sont temporairement conservés. Une connexion réussie avec le nouveau compte et un jeton administrateur local confirmé précèdent tout retrait ou désactivation d’un ancien compte. La création d’une VM ne génère plus systématiquement un mot de passe. Toute rotation requiert l’autorisation du propriétaire.
+- L’inventaire consigne VM, GUID, comptes et références, sans mot de passe en clair. Cette décision est réservée à l’administration Windows des bancs. La production HOME.BZH, les comptes VPN, les secrets IPsec et les clés privées restent hors périmètre.
+- Priorité : reprendre le transfert du profil SSL r6 dès que l’accès légitime au serveur P0 est rétabli. En cas de refus, passer par un administrateur déjà habilité ou préparer une instance LAB de remplacement indépendante, en préservant la VM et l’export. Regrouper toute demande humaine dans un seul message précis. Voir [l’inventaire et la procédure](../../lab/common/ACCES-WINDOWS-LAB.md).
 
 ## Décisions à lire ensemble
 

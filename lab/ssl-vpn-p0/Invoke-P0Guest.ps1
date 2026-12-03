@@ -2,6 +2,8 @@
 param(
     [Parameter(Mandatory)][ValidateSet('Server','Client','Peer')][string]$Role,
     [Parameter(Mandatory)][string]$EvidenceDirectory,
+    [switch]$UseLabAdmin,
+    [pscredential]$AuthorizedBootstrapCredential,
     [Parameter(Mandatory, ParameterSetName='Command')][scriptblock]$ScriptBlock,
     [Parameter(ParameterSetName='Command')][object[]]$ArgumentList = @(),
     [Parameter(Mandatory, ParameterSetName='Copy')][string[]]$HostFile
@@ -18,27 +20,44 @@ if ($receipt.name -cne $name -or $receipt.computer -cne $computer -or
 }
 . (Join-Path $PSScriptRoot 'CloneConnectMembership.ps1')
 Assert-CloneConnectRole $Role $id $receipt.name $receipt.computer
-$privateRoot = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'KermariaQualification-SSL-P0'
-$credentialPath = Join-Path $privateRoot "$Role.cred.xml"
-foreach ($path in @($privateRoot, $credentialPath)) {
-    $item = Get-Item -LiteralPath $path
-    $acl = Get-Acl -LiteralPath $path
-    $operator = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
-        ($path -eq $privateRoot -and -not $acl.AreAccessRulesProtected) -or
-        ($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]) | Where-Object {
-            $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin @($operator, 'S-1-5-18')
-        })) { throw 'Stockage DPAPI du banc non reconnu.' }
+if ($UseLabAdmin -and $AuthorizedBootstrapCredential) { throw 'Choisir un seul mode de connexion invité.' }
+if ($Role -eq 'Client' -and ($UseLabAdmin -or $AuthorizedBootstrapCredential)) {
+    throw 'La VM cliente incidente reste exclue de cette migration.'
 }
-$credential = Import-Clixml -LiteralPath $credentialPath
-if ($credential -isnot [pscredential] -or $credential.UserName -cne "$computer\KvpP0Admin") {
-    throw 'Identité locale différente du rôle demandé.'
+if ($UseLabAdmin) {
+    . (Join-Path $PSScriptRoot '../common/KvpLabCredential.ps1')
+    $credential = Get-KvpLabGuestCredential -ComputerName $computer
+} elseif ($AuthorizedBootstrapCredential) {
+    if ($AuthorizedBootstrapCredential.UserName -notmatch ('^(?:' + [regex]::Escape($computer) + '|[.])\\[A-Za-z0-9_.-]+$')) {
+        throw 'Credential de reprise local explicitement qualifié attendu.'
+    }
+    $credential = [pscredential]::new(
+        "$computer\$($AuthorizedBootstrapCredential.UserName.Split('\')[-1])",
+        $AuthorizedBootstrapCredential.Password)
+} else {
+    $privateRoot = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'KermariaQualification-SSL-P0'
+    $credentialPath = Join-Path $privateRoot "$Role.cred.xml"
+    foreach ($path in @($privateRoot, $credentialPath)) {
+        $item = Get-Item -LiteralPath $path
+        $acl = Get-Acl -LiteralPath $path
+        $operator = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+            ($path -eq $privateRoot -and -not $acl.AreAccessRulesProtected) -or
+            ($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]) | Where-Object {
+                $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin @($operator, 'S-1-5-18')
+            })) { throw 'Stockage DPAPI du banc non reconnu.' }
+    }
+    $credential = Import-Clixml -LiteralPath $credentialPath
+    if ($credential -isnot [pscredential] -or $credential.UserName -cne "$computer\KvpP0Admin") {
+        throw 'Identité locale différente du rôle demandé.'
+    }
 }
 $invocation = @{
     id = $id; name = $name; computer = $computer; role = $Role
     source = if ($ScriptBlock) { $ScriptBlock.ToString() } else { $null }
     arguments = $ArgumentList
     files = $HostFile
+    expectedLocalAccount = if ($UseLabAdmin -or $AuthorizedBootstrapCredential) { $credential.UserName } else { $null }
     membershipGuard = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'CloneConnectMembership.ps1'))
 }
 Invoke-Command -ComputerName $hostname -ArgumentList $invocation,$credential -ScriptBlock {
@@ -64,14 +83,18 @@ Invoke-Command -ComputerName $hostname -ArgumentList $invocation,$credential -Sc
     }
     $session = New-PSSession -VMId $vm.Id -Credential $credential
     try {
-        Invoke-Command -Session $session -ArgumentList $request.computer -ScriptBlock {
-            param($expectedComputer)
+        Invoke-Command -Session $session -ArgumentList $request.computer,$request.expectedLocalAccount -ScriptBlock {
+            param($expectedComputer,$expectedLocalAccount)
             $ErrorActionPreference = 'Stop'
             $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
             $principal = [Security.Principal.WindowsPrincipal]::new($identity)
             if ($env:COMPUTERNAME -cne $expectedComputer -or
                 -not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
                 throw 'Ordinateur ou jeton administrateur invité non confirmé.'
+            }
+            if ($expectedLocalAccount -and ($identity.Name -ine $expectedLocalAccount -or
+                (Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).PartOfDomain)) {
+                throw 'Identité administrative locale ou isolation du domaine non confirmée.'
             }
         }
         if ($request.source) {

@@ -21,6 +21,10 @@
 *.binlog
 .env
 .env.*
+
+# Operator DPAPI credentials and other LAB credentials are local only.
+/.lab-credentials/
+*.cred.xml
 **/artifacts/
 **/DriverTestCert/
 
