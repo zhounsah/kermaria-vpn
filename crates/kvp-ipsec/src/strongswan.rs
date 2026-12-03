@@ -539,6 +539,25 @@ impl StrongSwan {
         self.list_vici()
     }
 
+    // Not exposed through the helper: the VICI endpoint has not yet been
+    // bound to the daemon process by the caller's ownership contract.
+    #[cfg(any(unix, windows))]
+    #[allow(dead_code)]
+    fn observe_site_candidate(
+        &self,
+        site: &WindowsSiteProfile,
+    ) -> Result<Option<SiteStatisticsCandidate>, BackendError> {
+        let mut candidate = None;
+        self.visit_vici_sas(Some(&site.connection), |packet| {
+            if candidate.is_some() {
+                return Err(BackendError::Protocol);
+            }
+            candidate = Some(match_site_statistics(site, packet)?);
+            Ok(())
+        })?;
+        Ok(candidate)
+    }
+
     /// Reserve an already authorized IPv4 address in a named, single-address
     /// VICI pool. The caller must serialize use of the reserved lease names and
     /// allocate the address from its approved network before calling.
@@ -1388,6 +1407,100 @@ fn associations(s: Section) -> Result<Vec<Association>, BackendError> {
     Ok(result)
 }
 
+#[allow(dead_code)]
+struct SiteStatisticsCandidate {
+    version: u8,
+    ike_unique_id: u64,
+    child_unique_id: u64,
+    inbound_spi: u32,
+    outbound_spi: u32,
+    association: Association,
+}
+
+// Component-only candidate: the caller must independently prove that the
+// VICI socket belongs to the expected daemon generation before exposing it.
+// This function does not establish that ownership and is not wired to a CLI.
+#[allow(dead_code)]
+fn match_site_statistics(
+    site: &WindowsSiteProfile,
+    packet: Section,
+) -> Result<SiteStatisticsCandidate, BackendError> {
+    if packet.sections.len() != 1 || !packet.values.is_empty() || !packet.lists.is_empty() {
+        return Err(BackendError::Protocol);
+    }
+    let ike = packet
+        .sections
+        .get(&site.connection)
+        .ok_or(BackendError::Protocol)?;
+    fn unique_id(section: &Section) -> Result<u64, BackendError> {
+        let value = required(section, "uniqueid")?;
+        if value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(BackendError::Protocol);
+        }
+        let id = value.parse::<u64>().map_err(|_| BackendError::Protocol)?;
+        if id == 0 {
+            return Err(BackendError::Protocol);
+        }
+        Ok(id)
+    }
+    let ike_unique_id = unique_id(ike)?;
+    if required(ike, "state")? != "ESTABLISHED"
+        || required(ike, "version")? != required(&site.configuration, "version")?
+        || number::<u64>(ike, "established").is_err()
+    {
+        return Err(BackendError::Protocol);
+    }
+    let children = &ike
+        .sections
+        .get("child-sas")
+        .ok_or(BackendError::Protocol)?
+        .sections;
+    if children.len() != 1 {
+        return Err(BackendError::Protocol);
+    }
+    let child = children.values().next().ok_or(BackendError::Protocol)?;
+    let child_unique_id = unique_id(child)?;
+    let inbound_spi = spi(child, "spi-in")?;
+    let outbound_spi = spi(child, "spi-out")?;
+    let configured = site
+        .configuration
+        .sections
+        .get("children")
+        .and_then(|s| s.sections.get(&site.child))
+        .ok_or(BackendError::Protocol)?;
+    if required(child, "name")? != site.child
+        || required(child, "state")? != "INSTALLED"
+        || !required(child, "mode")?.eq_ignore_ascii_case("tunnel")
+        || !required(child, "protocol")?.eq_ignore_ascii_case("esp")
+        || number::<u32>(child, "reqid")? == 0
+        || number::<u32>(child, "reqid")? != number::<u32>(configured, "reqid")?
+    {
+        return Err(BackendError::Protocol);
+    }
+    for (observed, expected) in [("local-ts", "local_ts"), ("remote-ts", "remote_ts")] {
+        let actual = child.lists.get(observed).ok_or(BackendError::Protocol)?;
+        let wanted = configured
+            .lists
+            .get(expected)
+            .ok_or(BackendError::Protocol)?;
+        if actual.len() != 1 || wanted.len() != 1 || actual != wanted {
+            return Err(BackendError::Protocol);
+        }
+    }
+    let mut result = associations(packet)?;
+    if result.len() != 1 || result[0].children.len() != 1 {
+        return Err(BackendError::Protocol);
+    }
+    Ok(SiteStatisticsCandidate {
+        version: 1,
+        ike_unique_id,
+        child_unique_id,
+        inbound_spi,
+        outbound_spi,
+        association: result.remove(0),
+    })
+}
+
 #[cfg(any(unix, windows))]
 mod vici {
     use super::*;
@@ -1883,6 +1996,288 @@ impl StrongSwan {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn site_statistics_candidate_rejects_ambiguous_or_incomplete_fixtures() {
+        let document = br#"{"tunnel_id":"fixture","local_address":"192.0.2.10","wan_interface":"wan0","remote_endpoint":"203.0.113.10","request_id_base":100,"ike_version":"ikev1","authentication":{"type":"pre_shared_key","credential":"fixture-ref"},"network":{"mode":"policy_based"},"local_subnets":["192.0.2.0/24"],"remote_subnets":["198.51.100.0/24"],"profile":{"mode":"auto"}}"#;
+        let site = prepare_windows_site(document, false).unwrap();
+        let packet = || {
+            let mut child = Section::default();
+            for (key, value) in [
+                ("name", "kvp-fixture-net-1"),
+                ("uniqueid", "11"),
+                ("state", "INSTALLED"),
+                ("mode", "TUNNEL"),
+                ("protocol", "ESP"),
+                ("reqid", "100"),
+                ("spi-in", "12345678"),
+                ("spi-out", "87654321"),
+                ("bytes-in", "17"),
+                ("bytes-out", "42"),
+            ] {
+                child.values.insert(key.into(), value.into());
+            }
+            child
+                .lists
+                .insert("local-ts".into(), vec!["192.0.2.0/24".into()]);
+            child
+                .lists
+                .insert("remote-ts".into(), vec!["198.51.100.0/24".into()]);
+            let mut children = Section::default();
+            children.sections.insert("child-1".into(), child);
+            let mut ike = Section::default();
+            for (key, value) in [
+                ("state", "ESTABLISHED"),
+                ("version", "1"),
+                ("uniqueid", "9"),
+                ("established", "45"),
+            ] {
+                ike.values.insert(key.into(), value.into());
+            }
+            ike.sections.insert("child-sas".into(), children);
+            let mut root = Section::default();
+            root.sections.insert("kvp-fixture".into(), ike);
+            root
+        };
+        let observed = match_site_statistics(&site, packet()).unwrap();
+        assert_eq!(
+            (
+                observed.ike_unique_id,
+                observed.child_unique_id,
+                observed.inbound_spi,
+                observed.outbound_spi
+            ),
+            (9, 11, 0x12345678, 0x87654321)
+        );
+        assert_eq!(
+            (
+                observed.association.children[0].bytes_in,
+                observed.association.children[0].bytes_out
+            ),
+            (17, 42)
+        );
+        for scenario in [
+            "foreign",
+            "neighbor",
+            "ike-rekey",
+            "child-rekey",
+            "duplicate-child",
+            "wrong-reqid",
+            "narrower",
+            "multiple-selectors",
+            "missing-counter",
+            "bad-counter",
+            "zero-spi",
+            "missing-ike-id",
+            "zero-ike-id",
+            "missing-child-id",
+            "zero-child-id",
+            "invalid-child-id",
+            "overflow-child-id",
+        ] {
+            let mut p = packet();
+            if scenario == "foreign" {
+                let ike = p.sections.remove("kvp-fixture").unwrap();
+                p.sections.insert("foreign".into(), ike);
+            }
+            if scenario == "neighbor" {
+                p.sections.insert("foreign".into(), Section::default());
+            }
+            if scenario != "foreign" {
+                let ike = p.sections.get_mut("kvp-fixture").unwrap();
+                if scenario == "ike-rekey" {
+                    ike.values.insert("state".into(), "REKEYING".into());
+                }
+                if scenario == "missing-ike-id" {
+                    ike.values.remove("uniqueid");
+                }
+                if scenario == "zero-ike-id" {
+                    ike.values.insert("uniqueid".into(), "0".into());
+                }
+                let children = &mut ike.sections.get_mut("child-sas").unwrap().sections;
+                if scenario == "duplicate-child" {
+                    let mut collision = Section::default();
+                    collision.values.insert("uniqueid".into(), "11".into());
+                    children.insert("child-2".into(), collision);
+                }
+                let c = children.get_mut("child-1").unwrap();
+                match scenario {
+                    "child-rekey" => {
+                        c.values.insert("state".into(), "REKEYED".into());
+                    }
+                    "wrong-reqid" => {
+                        c.values.insert("reqid".into(), "101".into());
+                    }
+                    "narrower" => {
+                        c.lists
+                            .insert("local-ts".into(), vec!["192.0.2.0/25".into()]);
+                    }
+                    "multiple-selectors" => {
+                        c.lists
+                            .get_mut("remote-ts")
+                            .unwrap()
+                            .push("198.51.100.128/25".into());
+                    }
+                    "missing-counter" => {
+                        c.values.remove("bytes-in");
+                    }
+                    "bad-counter" => {
+                        c.values.insert("bytes-out".into(), "-1".into());
+                    }
+                    "zero-spi" => {
+                        c.values.insert("spi-in".into(), "00000000".into());
+                    }
+                    "missing-child-id" => {
+                        c.values.remove("uniqueid");
+                    }
+                    "zero-child-id" => {
+                        c.values.insert("uniqueid".into(), "0".into());
+                    }
+                    "invalid-child-id" => {
+                        c.values.insert("uniqueid".into(), "+11".into());
+                    }
+                    "overflow-child-id" => {
+                        c.values
+                            .insert("uniqueid".into(), "18446744073709551616".into());
+                    }
+                    _ => (),
+                }
+            }
+            assert!(
+                match_site_statistics(&site, p).is_err(),
+                "accepted {scenario}"
+            );
+        }
+        assert!(match_site_statistics(&site, Section::default()).is_err());
+        let mut duplicate_id = Vec::new();
+        section(&mut duplicate_id, "child");
+        kv(&mut duplicate_id, "uniqueid", "11");
+        kv(&mut duplicate_id, "uniqueid", "11");
+        duplicate_id.push(2);
+        assert!(parse(&duplicate_id).is_err());
+    }
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn site_statistics_candidate_targeted_vici_events_are_bounded_and_unambiguous() {
+        use std::io::{Read, Write};
+        for count in [0, 1, 2, 3] {
+            let path = std::env::temp_dir().join(format!(
+                "kvp-stats-{}-{}-{}.sock",
+                std::process::id(),
+                count,
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            #[cfg(unix)]
+            let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+            #[cfg(windows)]
+            let listener = {
+                use socket2::{Domain, SockAddr, Socket, Type};
+                let s = Socket::new(Domain::UNIX, Type::STREAM, None).unwrap();
+                s.bind(&SockAddr::unix(&path).unwrap()).unwrap();
+                s.listen(1).unwrap();
+                s
+            };
+            let worker = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                fn receive(stream: &mut impl Read) -> Vec<u8> {
+                    let mut len = [0u8; 4];
+                    stream.read_exact(&mut len).unwrap();
+                    let mut b = vec![0; u32::from_be_bytes(len) as usize];
+                    stream.read_exact(&mut b).unwrap();
+                    b
+                }
+                fn send(stream: &mut impl Write, b: &[u8]) {
+                    stream.write_all(&(b.len() as u32).to_be_bytes()).unwrap();
+                    stream.write_all(b).unwrap();
+                }
+                assert_eq!(receive(&mut stream), b"\x03\x07list-sa");
+                send(&mut stream, &[5]);
+                assert_eq!(
+                    receive(&mut stream),
+                    test_request("list-sas", &[("ike", b"kvp-fixture")], None)
+                );
+                for _ in 0..if count == 3 { 0 } else { count } {
+                    let mut b = b"\x07\x07list-sa".to_vec();
+                    section(&mut b, "kvp-fixture");
+                    for (k, v) in [
+                        ("state", "ESTABLISHED"),
+                        ("version", "1"),
+                        ("uniqueid", "9"),
+                        ("established", "45"),
+                    ] {
+                        kv(&mut b, k, v);
+                    }
+                    section(&mut b, "child-sas");
+                    section(&mut b, "child-1");
+                    for (k, v) in [
+                        ("name", "kvp-fixture-net-1"),
+                        ("uniqueid", "11"),
+                        ("state", "INSTALLED"),
+                        ("mode", "TUNNEL"),
+                        ("protocol", "ESP"),
+                        ("reqid", "100"),
+                        ("spi-in", "12345678"),
+                        ("spi-out", "87654321"),
+                        ("bytes-in", "17"),
+                        ("bytes-out", "42"),
+                    ] {
+                        kv(&mut b, k, v);
+                    }
+                    for (name, value) in [
+                        ("local-ts", "192.0.2.0/24"),
+                        ("remote-ts", "198.51.100.0/24"),
+                    ] {
+                        b.push(4);
+                        b.push(name.len() as u8);
+                        b.extend_from_slice(name.as_bytes());
+                        b.push(5);
+                        b.extend_from_slice(&(value.len() as u16).to_be_bytes());
+                        b.extend_from_slice(value.as_bytes());
+                        b.push(6);
+                    }
+                    b.extend_from_slice(&[2, 2, 2]);
+                    send(&mut stream, &b);
+                }
+                if count < 2 {
+                    send(&mut stream, &[1]);
+                }
+                if count == 3 {
+                    send(&mut stream, b"\x07\x07list-sa\x01\x05bad");
+                }
+            });
+            let document = br#"{"tunnel_id":"fixture","local_address":"192.0.2.10","wan_interface":"wan0","remote_endpoint":"203.0.113.10","request_id_base":100,"ike_version":"ikev1","authentication":{"type":"pre_shared_key","credential":"fixture-ref"},"network":{"mode":"policy_based"},"local_subnets":["192.0.2.0/24"],"remote_subnets":["198.51.100.0/24"],"profile":{"mode":"auto"}}"#;
+            let site = prepare_windows_site(document, false).unwrap();
+            let backend = StrongSwan {
+                swanctl: PathBuf::new(),
+                uri: format!("unix://{}", path.to_string_lossy().replace('\\', "/")),
+            };
+            let result = backend.observe_site_candidate(&site);
+            match count {
+                0 => assert!(result.unwrap().is_none()),
+                1 => {
+                    let candidate = result.unwrap().unwrap();
+                    assert_eq!(candidate.version, 1);
+                    assert_eq!(
+                        (
+                            candidate.ike_unique_id,
+                            candidate.child_unique_id,
+                            candidate.inbound_spi,
+                            candidate.outbound_spi
+                        ),
+                        (9, 11, 0x12345678, 0x87654321)
+                    );
+                    assert_eq!(candidate.association.children[0].bytes_in, 17);
+                }
+                _ => assert!(result.is_err()),
+            }
+            worker.join().unwrap();
+            std::fs::remove_file(path).unwrap();
+        }
+    }
     fn kv(b: &mut Vec<u8>, k: &str, v: &str) {
         b.push(3);
         b.push(k.len() as u8);
