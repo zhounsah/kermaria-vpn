@@ -7,10 +7,34 @@ param([Parameter(Mandatory)][string]$Bundle,[Parameter(Mandatory)][string]$Expec
  [Parameter(Mandatory)][string]$WorkDirectory,[Parameter(Mandatory)][string]$WixExe,[string]$CargoCacheDirectory,
  [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$ExpectedBundleSignerCertificateSha256,
  [string[]]$ForbiddenReleaseMarker=@(),[string]$TimestampServer,
- [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$ProductVersion='1.0.11',[switch]$Publish)
+ [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$ProductVersion='1.0.11',[switch]$Publish,
+ [switch]$LabSsl,[ValidatePattern('^[0-9a-f]{40}$')][string]$SourceCommit,
+ [ValidatePattern('^ssl-[a-z0-9][a-z0-9-]{5,39}$')][string]$LabBuildId,[string]$SignTool,
+ [string]$LabWixUiExtension,[string]$LabWixUtilExtension)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
-if((& git -C $root branch --show-current).Trim() -cne 'main'){throw 'Main required'}
+$branch=(& git -C $root branch --show-current).Trim()
+if($LabSsl){
+ . (Join-Path $root 'lab/ssl-vpn-p0/LabServerGate.ps1')
+ Assert-LabServerMode $branch $true ([bool]$Publish) $ProductVersion $SourceCommit ((& git -C $root rev-parse HEAD).Trim()) $LabBuildId
+ if($ExpectedPayloadCommit -cnotmatch '^[0-9a-f]{40}$' -or $ExpectedBundleSha256 -notmatch '^[0-9A-Fa-f]{64}$' -or
+    $ExpectedBundleSignerCertificateSha256 -notmatch '^[0-9A-Fa-f]{64}$' -or
+    -not [IO.Path]::IsPathFullyQualified($Bundle) -or -not [IO.Path]::IsPathFullyQualified($WixExe) -or
+    -not [IO.Path]::IsPathFullyQualified($WireGuardSdkDirectory)){throw 'SSL LAB requires explicit pinned local inputs.'}
+ Assert-LabServerBundlePins $ExpectedBundleSha256 $ExpectedPayloadCommit $ExpectedBundleSignerCertificateSha256
+ foreach($required in @('9f800e5191ce8e3760ce9dc3014dbe05512b04f4','2fef70b1c754443d6af341175db435af96a5f613',
+                        '4a22140fe002ea60bead4eb5c0644205bd6c38e7','17a5b2478a690e58f4028ad341a636a0c351a5dd')){
+  & git -C $root merge-base --is-ancestor $required $SourceCommit
+  if($LASTEXITCODE -ne 0){throw 'SSL LAB required source commit missing.'}
+ }
+ Assert-LabServerInputPath $Bundle $false
+ Assert-LabServerInputPath $WixExe $false
+ Assert-LabServerInputPath $WireGuardSdkDirectory $true
+ if((Get-FileHash -LiteralPath $WixExe -Algorithm SHA256).Hash -cne '69F845C25BD485C9DB93B9D6020F4B69CC63DBB2DCAE64091EFF4AC54F67F22A'){throw 'SSL LAB WiX digest mismatch.'}
+ foreach($extension in @(@($LabWixUiExtension,'5CE7F958B6A2B57BCB98C19615C5A3DA46976A6E78A6AF055FDEF99E9E9E8F06'),@($LabWixUtilExtension,'C76CD00E8800CF785FF3CFFD2ED3475915B487C7A3D441A266175CDC326912EB'))){
+  Assert-LabServerWixExtension $extension[0] $extension[1]
+ }
+}elseif($branch -cne 'main' -or $SourceCommit -or $LabBuildId -or $SignTool -or $LabWixUiExtension -or $LabWixUtilExtension){throw 'Main required'}
 $sourcePaths=@('crates','shared/WindowsBootIdentity.cs','shared/Kermaria.Configuration','shared/Kermaria.NetworkAccess','shared/packaging',
  'shared/production-migration/Guard','server/pki/Kermaria.Crl','server/ssl-tls-service-host/Protection.cs','server/ssl-tls-service-host/Job.cs',
  'server/control-api/Kermaria.CommercialHost','server/control-api/Kermaria.ControlApi','server/control-api/prod-standby-package',
@@ -19,8 +43,31 @@ $sourcePaths=@('crates','shared/WindowsBootIdentity.cs','shared/Kermaria.Configu
  'windows/server/Kermaria.NativeGateway.Host','windows/server/Kermaria.NativeGateway.Policy',
  'windows/server/Kermaria.NativeGateway.Transport','windows/server/Kermaria.NativeGateway.WireGuard',
  'windows/server/Kermaria.Rras','windows/client/Kermaria.NativeVpn','Directory.Build.props','Cargo.toml','Cargo.lock')
+if($LabSsl){
+ $webPublicPath=Join-Path $root 'server/web/public'
+ $initialWebPublicPresent=Test-Path -LiteralPath $webPublicPath
+ if(-not $initialWebPublicPresent){$sourcePaths=@($sourcePaths|Where-Object {$_ -cne 'server/web/public'})}
+ $sourcePaths+=@('lab/ssl-vpn-p0/LabServerGate.ps1','lab/ssl-vpn-p0/Test-LabServerGate.ps1','lab/ssl-vpn-p0/Test-LabServerBuilderGuard.ps1','lab/ssl-vpn-p0/Test-LabServerMsi.py','lab/ssl-vpn-p0/Test-LabServerPayload.py','lab/ssl-vpn-p0/Test-LabServerPayloadTests.py','lab/ssl-vpn-p0/Test-LabClientMsi.py','lab/ssl-vpn-p0/AuditSignatureVerify.ps1')
+}
 if(@(& git -C $root status --porcelain -- $sourcePaths).Count){throw 'Commit the release sources before building; unrelated WIP is preserved'}
-$sourceCommit=(& git -C $root rev-parse HEAD).Trim()
+$buildSourceCommit=(& git -C $root rev-parse HEAD).Trim()
+if($LabSsl){
+ . (Join-Path $root 'shared/packaging/SourceState.ps1')
+ $initialLab=Get-KermariaSslLabSourceState -RepositoryRoot $root -ExpectedCommit $SourceCommit -SourcePaths $sourcePaths
+ function Get-LabServerInventory {
+  $tracked=@(& git -C $root -c core.quotepath=false ls-files -- @sourcePaths)
+  if($LASTEXITCODE -ne 0){throw 'SSL LAB source inventory failed.'}
+  return @($tracked | Sort-Object -Unique | ForEach-Object {
+   $path=Join-Path $root $_
+   if(-not (Test-Path -LiteralPath $path -PathType Leaf)){throw 'SSL LAB tracked source absent.'}
+   [ordered]@{path=$_;sha256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}
+  })
+ }
+ $initialLabFiles=@(Get-LabServerInventory)
+}
+$bundleLease=$null
+try {
+if($LabSsl){$bundleLease=[IO.File]::Open($Bundle,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)}
 if((Get-FileHash -LiteralPath $Bundle).Hash -ine $ExpectedBundleSha256){throw 'Pinned server ZIP mismatch'}
 $markers=@($ForbiddenReleaseMarker|Where-Object {-not [string]::IsNullOrWhiteSpace($_)})
 if($Publish -and $markers.Count -eq 0){throw 'Supply the environment markers to audit before publishing a commercial MSI'}
@@ -32,6 +79,15 @@ if($markers.Count -gt 0){
 $signingTools=Join-Path $root 'server/control-api/prod-standby-package'
 . (Join-Path $signingTools 'CodeSigningCertificate.ps1')
 $cert=Get-KermariaCodeSigningCertificate -CertificatePath $CertificatePath -ForbiddenReleaseMarker $markers
+if($LabSsl){
+ Assert-LabServerSigner $CertificatePath $cert.Thumbprint
+ if(-not $SignTool -or -not [IO.Path]::IsPathFullyQualified($SignTool) -or -not (Test-Path -LiteralPath $SignTool -PathType Leaf)){throw 'SSL LAB requires explicit signtool.'}
+ Assert-LabServerSignTool $SignTool
+ foreach($extension in @($LabWixUiExtension,$LabWixUtilExtension)){
+  & $SignTool verify /pa /all $extension
+  if($LASTEXITCODE -ne 0){throw 'SSL LAB WiX extension signature verification failed.'}
+ }
+}
 $publisher=$cert.GetCertHashString('SHA256')
 $basePublisher=if($ExpectedBundleSignerCertificateSha256){$ExpectedBundleSignerCertificateSha256}else{$publisher}
 & (Join-Path $PSScriptRoot '../Verify-ProductionBundle.ps1') -Bundle $Bundle -ExpectedCommit $ExpectedPayloadCommit -ExpectedSignerCertificateSha256 $basePublisher|Out-Null
@@ -43,6 +99,7 @@ function Test-ReleaseNeutrality([string]$Path){
 }
 $siteIpsecNames=@('Kermaria.SiteIpsec.exe','swanctl.exe','libcrypto-4-x64.dll','COPYING-strongSwan','LICENSE-OpenSSL')
 if($SiteIpsecRuntimeSha256.Count -ne $siteIpsecNames.Count){throw 'Site IPsec SHA-256 pins must contain exactly the five required filenames'}
+if($LabSsl){Assert-LabServerIpsecPins $SiteIpsecRuntimeSha256}
 foreach($key in $SiteIpsecRuntimeSha256.Keys){
  if($key -isnot [string] -or $siteIpsecNames -cnotcontains $key -or
     $SiteIpsecRuntimeSha256[$key] -isnot [string] -or $SiteIpsecRuntimeSha256[$key] -notmatch '^[a-fA-F0-9]{64}$'){
@@ -77,7 +134,12 @@ if($wireGuardSignature.Status -ne 'Valid' -or $wireGuardSignature.SignerCertific
  throw 'WireGuardNT vendor signature mismatch'
 }
 $work=[IO.Path]::GetFullPath($WorkDirectory)
-if(-not $work.StartsWith((Join-Path $root '.codex')+'\',[StringComparison]::OrdinalIgnoreCase) -or (Test-Path $work)){throw 'Fresh project-local build directory required'}
+if($LabSsl){
+ $work=Assert-LabServerWorkPath $root $WorkDirectory $LabBuildId
+ if($CargoCacheDirectory){throw 'SSL LAB requires an isolated build cache.'}
+ $labRelease=Assert-LabServerReleasePath $root $LabBuildId $false
+ $labPending=Assert-LabServerReleasePath $root $LabBuildId $true
+}elseif(-not $work.StartsWith((Join-Path $root '.codex')+'\',[StringComparison]::OrdinalIgnoreCase) -or (Test-Path $work)){throw 'Fresh project-local build directory required'}
 New-Item -ItemType Directory $work|Out-Null
 . (Join-Path $root 'shared/packaging/NeutralBuildEnvironment.ps1')
 Set-KermariaNeutralBuildEnvironment -RepositoryRoot $root
@@ -112,7 +174,7 @@ foreach($name in $siteIpsecNames){
   throw "Site IPsec staged hash mismatch: $name"
  }
 }
-$env:CARGO_TARGET_DIR=Join-Path $root '.codex/builds/cargo-commercial-server'
+$env:CARGO_TARGET_DIR=if($LabSsl){Join-Path $work 'cargo'}else{Join-Path $root '.codex/builds/cargo-commercial-server'}
 if($CargoCacheDirectory){
  $cache=[IO.Path]::GetFullPath($CargoCacheDirectory)
  if(-not $cache.StartsWith((Join-Path $root '.codex')+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Project-local Cargo cache required'}
@@ -129,7 +191,7 @@ $engine=Join-Path $payload 'engine/kvp-server-production.exe'
 Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR 'release/kvp-server-production.exe') -Destination $engine -Force
 $authority=Join-Path $payload 'engine/kvp-commercial-authority.exe'
 Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR 'release/kvp-commercial-authority.exe') -Destination $authority -Force
-& (Join-Path $signingTools 'Sign-Artifacts.ps1') -CertificatePath $CertificatePath -ArtifactPath @($engine,$authority) -TimestampServer $TimestampServer|Out-Null
+if(-not $LabSsl){& (Join-Path $signingTools 'Sign-Artifacts.ps1') -CertificatePath $CertificatePath -ArtifactPath @($engine,$authority) -TimestampServer $TimestampServer|Out-Null}
 $projects=@(
  @('server/control-api/Kermaria.CommercialHost/CommercialHost.csproj','api'),
  @('server/production-edition/Setup/Setup.csproj','setup'),
@@ -160,6 +222,19 @@ if((Get-FileHash -LiteralPath (Join-Path $nativeGateway 'wireguard.dll')).Hash -
  throw 'Packaged WireGuardNT hash mismatch'
 }
 $web=Join-Path $work 'wwwroot'
+if($LabSsl){
+ $webModules=Join-Path $root 'server/web/node_modules'
+ Assert-LabServerInputPath $webModules $true
+ function Get-LabServerWebInventory {
+  $items=@(Get-ChildItem -LiteralPath $webModules -Force -Recurse)
+  if(@($items|Where-Object {($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0}).Count){throw 'Redirected Web dependency refused.'}
+  $files=@($items|Where-Object {-not $_.PSIsContainer}|Sort-Object FullName)
+  if($files.Count -eq 0){throw 'Web dependencies absent.'}
+  return @($files|ForEach-Object {[ordered]@{path=[IO.Path]::GetRelativePath($webModules,$_.FullName).Replace('\','/');sha256=(Get-FileHash -LiteralPath $_.FullName).Hash}})
+ }
+ $initialWeb=@(Get-LabServerWebInventory)
+ [IO.File]::WriteAllText((Join-Path $work 'web-dependencies.json'),(ConvertTo-Json -InputObject $initialWeb -Depth 4 -Compress),[Text.UTF8Encoding]::new($false))
+}
 Push-Location (Join-Path $root 'server/web')
 try{
  & node './node_modules/typescript/bin/tsc' --noEmit
@@ -171,6 +246,16 @@ Copy-Item -LiteralPath $web -Destination (Join-Path $payload 'api/wwwroot') -Rec
 $owned=@(Get-ChildItem (Join-Path $payload 'api'),(Join-Path $payload 'setup'),(Join-Path $payload 'admin'),(Join-Path $payload 'host'),$nativeGateway -Recurse -File |
  Where-Object {$_.Name -match '^Kermaria\..*\.(dll|exe)$' -or $_.Name -in @('Transport.NativeProbe.exe','Transport.NativeProbe.dll','kvp-ipsec.exe')})
 $siteIpsecBinaries=@('Kermaria.SiteIpsec.exe','swanctl.exe','libcrypto-4-x64.dll' | ForEach-Object {Join-Path $siteIpsecPayload $_})
+if($LabSsl){
+ $auditor=Join-Path $root 'shared/packaging/audit_commercial_payload.py'
+ # Inherited bundle and IPsec inputs can already carry the authorized LAB
+ # signature. Record the unmodified commercial verdict and require the
+ # stricter, certificate-scoped LAB inspection of the complete payload.
+ & python -B $auditor $payload --report (Join-Path $work 'payload-before-commercial-audit.json')
+ if($LASTEXITCODE -notin @(0,1) -or -not (Test-Path -LiteralPath (Join-Path $work 'payload-before-commercial-audit.json'))){throw 'Commercial audit unavailable.'}
+ & python -B $auditor $payload --lab-verified-signatures --report (Join-Path $work 'payload-before-lab-audit.json')
+ if($LASTEXITCODE -ne 0){throw 'SSL LAB payload audit failed before signing.'}
+}
 $resign=@()
 if($basePublisher -ine $publisher){
  # The validated ZIP contributes CRL and guard assets that survive the rebuild.
@@ -186,8 +271,20 @@ if($basePublisher -ine $publisher){
   }
  }
 }
-& (Join-Path $signingTools 'Sign-Artifacts.ps1') -CertificatePath $CertificatePath -ArtifactPath @($owned.FullName + $resign + $siteIpsecBinaries) -TimestampServer $TimestampServer|Out-Null
-& git -C $root diff --quiet $sourceCommit -- $sourcePaths
+$signFiles=@($owned.FullName + $resign + $siteIpsecBinaries)
+if($LabSsl){$signFiles+=@($engine,$authority)}
+& (Join-Path $signingTools 'Sign-Artifacts.ps1') -CertificatePath $CertificatePath -ArtifactPath $signFiles -TimestampServer $TimestampServer|Out-Null
+if($LabSsl){
+ & python -B $auditor $payload --lab-verified-signatures --report (Join-Path $work 'payload-signed-lab-audit.json')
+ if($LASTEXITCODE -ne 0){throw 'SSL LAB signed payload audit failed.'}
+ & python -B $auditor $payload --report (Join-Path $work 'payload-signed-commercial-audit.json')
+ if($LASTEXITCODE -notin @(0,1) -or -not (Test-Path -LiteralPath (Join-Path $work 'payload-signed-commercial-audit.json'))){throw 'Commercial audit unavailable.'}
+ $currentLab=Get-KermariaSslLabSourceState -RepositoryRoot $root -ExpectedCommit $SourceCommit -SourcePaths $sourcePaths
+ if((Test-Path -LiteralPath $webPublicPath) -ne $initialWebPublicPresent -or $currentLab.unrelatedWipSha256 -cne $initialLab.unrelatedWipSha256 -or
+    (($initialLabFiles|ConvertTo-Json -Depth 4 -Compress) -cne ((@(Get-LabServerInventory))|ConvertTo-Json -Depth 4 -Compress)) -or
+    ((ConvertTo-Json -InputObject $initialWeb -Depth 4 -Compress) -cne (ConvertTo-Json -InputObject @(Get-LabServerWebInventory) -Depth 4 -Compress))){throw 'Sources, Web dependencies or unrelated WIP changed during SSL LAB build.'}
+}
+& git -C $root diff --quiet $buildSourceCommit -- $sourcePaths
 if($LASTEXITCODE -ne 0 -or @(& git -C $root status --porcelain -- $sourcePaths).Count){
  throw 'Server release sources changed during the build'
 }
@@ -205,7 +302,7 @@ $nativeGatewayManifest=[ordered]@{
 }
 $siteIpsecManifest=[ordered]@{directory='site-to-site';activation='MANUAL';inputSha256=[ordered]@{}}
 foreach($name in $siteIpsecNames){$siteIpsecManifest.inputSha256[$name]=$SiteIpsecRuntimeSha256[$name].ToLowerInvariant()}
-$manifest=[ordered]@{schema='kermaria-server-production-candidate-v1';scope='PRODUCTION_TARGET_CANDIDATE';version='1.0.0';productVersion=$ProductVersion;sourceCommit=$sourceCommit;baseCrlAndGuardPayloadCommit=$ExpectedPayloadCommit;rebuiltHost=$true;configurationState='EMPTY';dataAdmissionDefault='DENY';defaultNetworkObjectsCreated=$false;nativeGateway=$nativeGatewayManifest;siteToSiteRuntime=$siteIpsecManifest;nativeRuntimeReady=$false;deployment='NO_GO';files=$files}
+$manifest=[ordered]@{schema='kermaria-server-production-candidate-v1';scope='PRODUCTION_TARGET_CANDIDATE';version='1.0.0';productVersion=$ProductVersion;sourceCommit=$buildSourceCommit;baseCrlAndGuardPayloadCommit=$ExpectedPayloadCommit;rebuiltHost=$true;configurationState='EMPTY';dataAdmissionDefault='DENY';defaultNetworkObjectsCreated=$false;nativeGateway=$nativeGatewayManifest;siteToSiteRuntime=$siteIpsecManifest;nativeRuntimeReady=$false;deployment='NO_GO';files=$files}
 $manifestPath=Join-Path $payload 'manifest.json'
 [IO.File]::WriteAllText($manifestPath,($manifest|ConvertTo-Json -Depth 8),[Text.UTF8Encoding]::new($false))
 Add-Type -AssemblyName System.Security.Cryptography.Pkcs
@@ -229,18 +326,72 @@ $maintenanceExe=Join-Path $maintenance 'Kermaria.Server.MsiMaintenance.exe'
 & (Join-Path $signingTools 'Sign-Artifacts.ps1') -CertificatePath $CertificatePath -ArtifactPath $maintenanceExe -TimestampServer $TimestampServer|Out-Null
 Test-ReleaseNeutrality $maintenanceExe
 Test-ReleaseNeutrality $payload
+if($LabSsl){
+ & python -B $auditor $maintenance --lab-verified-signatures --report (Join-Path $work 'maintenance-signed-lab-audit.json')
+ if($LASTEXITCODE -ne 0){throw 'SSL LAB maintenance audit failed.'}
+}
 & python -B (Join-Path $PSScriptRoot 'payload.py') $payload (Join-Path $work 'Payload.wxs')
 if($LASTEXITCODE){throw 'Server MSI file authoring failed'}
-$out=Join-Path $work "Kermaria-VPN-Server-$ProductVersion-x64.msi"
-& $WixExe build (Join-Path $PSScriptRoot 'Package.wxs') (Join-Path $work 'Payload.wxs') -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -culture fr-FR -d "PayloadDir=$payload" -d "MsiVersion=$ProductVersion" -d "MaintenanceExe=$maintenanceExe" -d "ManifestSha256=$manifestHash" -d "ManifestSignatureSha256=$manifestSignatureHash" -d "ManagementSha256=$managementHash" -o $out
+$packageWxs=Join-Path $PSScriptRoot 'Package.wxs'
+if($LabSsl){
+ $generated=Join-Path $work 'Package.SSL-LAB.wxs'
+ & python -B (Join-Path $root 'lab/ssl-vpn-p0/Test-LabServerMsi.py') --write-wxs $packageWxs $generated
+ if($LASTEXITCODE -ne 0){throw 'SSL LAB WiX generation failed.'}
+ & python -B (Join-Path $root 'lab/ssl-vpn-p0/Test-LabServerMsi.py') --check-wxs $generated
+ if($LASTEXITCODE -ne 0){throw 'SSL LAB WiX condition invalid.'}
+ $packageWxs=$generated
+}
+$out=Join-Path $work $(if($LabSsl){"Kermaria-VPN-Server-$ProductVersion-x64-LAB-SSL.msi"}else{"Kermaria-VPN-Server-$ProductVersion-x64.msi"})
+$uiExtension=if($LabSsl){$LabWixUiExtension}else{'WixToolset.UI.wixext'}
+$utilExtension=if($LabSsl){$LabWixUtilExtension}else{'WixToolset.Util.wixext'}
+& $WixExe build $packageWxs (Join-Path $work 'Payload.wxs') -arch x64 -ext $uiExtension -ext $utilExtension -culture fr-FR -d "PayloadDir=$payload" -d "MsiVersion=$ProductVersion" -d "MaintenanceExe=$maintenanceExe" -d "ManifestSha256=$manifestHash" -d "ManifestSignatureSha256=$manifestSignatureHash" -d "ManagementSha256=$managementHash" -o $out
 if($LASTEXITCODE){throw 'Server MSI compilation failed'}
 $signatureArgs=@{LiteralPath=$out;Certificate=$cert;HashAlgorithm='SHA256'}
 if($TimestampServer){$signatureArgs.TimestampServer=$TimestampServer}
-$signature=Set-AuthenticodeSignature @signatureArgs
+if($LabSsl){
+ $argsForSign=@('sign','/fd','SHA256','/sha1',$cert.Thumbprint,'/s','My')
+ if($CertificatePath -match '(?i)^Cert:\\LocalMachine\\My\\'){$argsForSign+='/sm'}
+ if($TimestampServer){$argsForSign+=@('/tr',$TimestampServer,'/td','SHA256')}
+ $argsForSign+=$out
+ & $SignTool @argsForSign
+ if($LASTEXITCODE -ne 0){throw 'SSL LAB MSI signing failed.'}
+ & $SignTool verify /pa /all $out
+ if($LASTEXITCODE -ne 0){throw 'SSL LAB MSI signature verification failed.'}
+ $signature=Get-AuthenticodeSignature -LiteralPath $out
+}else{$signature=Set-AuthenticodeSignature @signatureArgs}
 if($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $cert.Thumbprint -or
    ($TimestampServer -and $null -eq $signature.TimeStamperCertificate)){throw 'Server MSI signing or requested timestamp failed'}
+if($LabSsl){
+ $verifiedSigner=Get-KermariaCodeSigningCertificate -CertificatePath $CertificatePath -ForbiddenReleaseMarker $markers
+ if($verifiedSigner.Thumbprint -cne $signature.SignerCertificate.Thumbprint){throw 'SSL LAB post-signature chain identity mismatch.'}
+}
 Test-ReleaseNeutrality $out
-[ordered]@{
+$inspection=$null
+if($LabSsl){
+ & python -B (Join-Path $root 'lab/ssl-vpn-p0/Test-LabServerMsi.py') $out $ProductVersion
+ if($LASTEXITCODE -ne 0){throw 'SSL LAB post-signature MSI tables invalid.'}
+ $extract=Join-Path $work 'msi-inspection'
+ & $WixExe msi decompile $out -o (Join-Path $work 'msi-inspection.wxs') -x $extract
+ if($LASTEXITCODE -ne 0){throw 'SSL LAB MSI extraction failed.'}
+ $mappingFile=Join-Path $work 'payload-mapping.json'
+ & python -B (Join-Path $root 'lab/ssl-vpn-p0/Test-LabServerPayload.py') $work $SourceCommit $manifestHash $manifestSignatureHash $mappingFile
+ if($LASTEXITCODE -ne 0){throw 'SSL LAB MSI extracted ID/path/hash mapping invalid.'}
+ $mapping=Get-Content -LiteralPath $mappingFile -Raw | ConvertFrom-Json
+ if($mapping.schema -cne 'kermaria-ssl-server-msi-map-v1' -or $mapping.verdict -cne 'MATCH' -or $mapping.installedPathMapping -cne 'MATCH' -or
+    $mapping.sourceCommit -cne $SourceCommit -or $mapping.payloadCount -ne $files.Count -or $mapping.manifestFiles -ne 2 -or
+    $mapping.extractedCount -ne ($files.Count+2)){throw 'SSL LAB MSI mapping report invalid.'}
+ if((Get-FileHash -LiteralPath (Join-Path $extract 'Binary/ServerMsiMaintenance')).Hash -cne (Get-FileHash -LiteralPath $maintenanceExe).Hash){throw 'SSL LAB maintenance extraction mismatch.'}
+ $inspection=[ordered]@{schema='kermaria-ssl-server-msi-inspection-v1';phase='after_signature_and_extraction';payloadCount=$files.Count;
+  extractedCount=$mapping.extractedCount;manifestFiles=2;payloadIdPathHash='MATCH';payloadMappingSha256=(Get-FileHash -LiteralPath $mappingFile).Hash;
+  maintenanceBinary='MATCH';msiSha256=(Get-FileHash -LiteralPath $out).Hash;
+  hostCondition='ComputerName = "KVP-P0-SERVER"';nativeTestsPerformed=$false}
+ $inspection|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $work 'msi-inspection.json') -Encoding utf8
+ $finalLab=Get-KermariaSslLabSourceState -RepositoryRoot $root -ExpectedCommit $SourceCommit -SourcePaths $sourcePaths
+ if((Test-Path -LiteralPath $webPublicPath) -ne $initialWebPublicPresent -or $finalLab.unrelatedWipSha256 -cne $initialLab.unrelatedWipSha256 -or
+    (($initialLabFiles|ConvertTo-Json -Depth 4 -Compress) -cne ((@(Get-LabServerInventory))|ConvertTo-Json -Depth 4 -Compress)) -or
+    ((ConvertTo-Json -InputObject $initialWeb -Depth 4 -Compress) -cne (ConvertTo-Json -InputObject @(Get-LabServerWebInventory) -Depth 4 -Compress))){throw 'SSL LAB sources, Web dependencies or unrelated WIP changed during inspection.'}
+}
+$provenance=[ordered]@{
  file=[IO.Path]::GetFileName($out);sha256=(Get-FileHash $out).Hash
  baseCrlAndGuardPayloadCommit=$ExpectedPayloadCommit;rebuiltHost=$true;engineApiWebSetupAndHostCommit=$manifest.sourceCommit
  engineSha256=(Get-FileHash $engine).Hash;manifestSha256=(Get-FileHash $manifestPath).Hash;manifestDetachedCms=$true
@@ -248,7 +399,149 @@ Test-ReleaseNeutrality $out
  receiptRequired=$false;domainRequired=$false;serviceStarts='AfterExplicitWizardConfiguration'
  managementStartup='AutomaticAtWindowsBoot';engineStartupAtWindowsBoot='DisabledUntilAuthorized'
  passwordOnCommandLine=$false;nativeGateway=$nativeGatewayManifest;siteToSiteRuntime=$siteIpsecManifest;nativeTestsPerformed=$false
-}|ConvertTo-Json -Depth 5|Set-Content (Join-Path $work 'provenance.json')
+}
+if($LabSsl){
+ $provenance['deliveryScope']='LAB_SSL_ONLY_NOT_PUBLISHED';$provenance['labBuildId']=$LabBuildId
+ $provenance['labOnly']=$true;$provenance['publicationPerformed']=$false;$provenance['productVersion']=$ProductVersion;$provenance['sourceCommit']=$buildSourceCommit
+ $provenance['sourceBranch']=$branch;$provenance['productSourceClean']=$true
+ $provenance['unrelatedWipSha256']=$initialLab.unrelatedWipSha256;$provenance['sourceFiles']=$initialLabFiles
+ $provenance['expectedServerComputer']='KVP-P0-SERVER';$provenance['serverGuidHistorical']='fde67366-90b7-412e-a5ed-c056b5071df2'
+ $provenance['serverGuidAttested']=$false;$provenance['ipsecIntegration']='NOT_INTEGRATED_NOT_QUALIFIED'
+ $provenance['labReleaseRelativePath']="Releases/Serveur/1.0.55/LAB_ONLY/$LabBuildId"
+ $provenance['labReleaseIntent']='COPY_ONLY_AFTER_VERIFICATION';$provenance['officialPublicationPerformed']=$false
+ $provenance['runtimeManifestScope']=$manifest.scope;$provenance['runtimeManifestRole']='RUNTIME_COMPATIBILITY_NOT_DISTRIBUTION_AUTHORIZATION'
+ $provenance['signerThumbprint']=$cert.Thumbprint;$provenance['commercialSignatureNeutral']=$false
+ $provenance['wixExeSha256']=(Get-FileHash -LiteralPath $WixExe).Hash
+ $provenance['wixUiExtensionSha256']=(Get-FileHash -LiteralPath $LabWixUiExtension).Hash
+ $provenance['wixUtilExtensionSha256']=(Get-FileHash -LiteralPath $LabWixUtilExtension).Hash
+ $provenance['webDependenciesSha256']=(Get-FileHash -LiteralPath (Join-Path $work 'web-dependencies.json')).Hash
+ $provenance['webDependenciesVerification']='HASH_INVENTORY_NOT_NPM_INTEGRITY'
+ $provenance['admissionCapability']='KVP4_NOT_TESTED_BY_PACKAGING';$provenance['msiInspectionSha256']=(Get-FileHash (Join-Path $work 'msi-inspection.json')).Hash
+ $provenance['payloadMappingSha256']=(Get-FileHash -LiteralPath $mappingFile).Hash
+ $provenance['manifestSignatureSha256']=$manifestSignatureHash;$provenance['generatedLabWixSha256']=(Get-FileHash -LiteralPath $packageWxs).Hash
+ foreach($auditName in @('payload-before-commercial-audit.json','payload-before-lab-audit.json','payload-signed-lab-audit.json','payload-signed-commercial-audit.json','maintenance-signed-lab-audit.json')){
+  $audit=Get-Content -LiteralPath (Join-Path $work $auditName) -Raw | ConvertFrom-Json
+  if($audit.schema -cne 'kermaria-commercial-payload-audit-v1' -or $audit.knownValueGate -notin @('PASS','FAIL')){throw 'SSL LAB audit report invalid.'}
+  if($auditName -like '*-lab-audit.json' -and ($audit.knownValueGate -cne 'PASS' -or $audit.auditMode -cne 'LAB_ONLY_VERIFIED_CERTIFICATES')){throw 'SSL LAB audit gate failed.'}
+  $provenance[$auditName]=[ordered]@{sha256=(Get-FileHash -LiteralPath (Join-Path $work $auditName)).Hash;verdict=$audit.knownValueGate}
+ }
+ Assert-LabServerProvenance $provenance $SourceCommit $LabBuildId $cert.Thumbprint
+}
+if($LabSsl){$provenance|ConvertTo-Json -Depth 8|Set-Content (Join-Path $work 'provenance.json')}
+else{$provenance|ConvertTo-Json -Depth 5|Set-Content (Join-Path $work 'provenance.json')}
+if($LabSsl){
+ $lastLab=Get-KermariaSslLabSourceState -RepositoryRoot $root -ExpectedCommit $SourceCommit -SourcePaths $sourcePaths
+ if($lastLab.unrelatedWipSha256 -cne $initialLab.unrelatedWipSha256 -or
+    (($initialLabFiles|ConvertTo-Json -Depth 4 -Compress) -cne ((@(Get-LabServerInventory))|ConvertTo-Json -Depth 4 -Compress)) -or
+    ((ConvertTo-Json -InputObject $initialWeb -Depth 4 -Compress) -cne (ConvertTo-Json -InputObject @(Get-LabServerWebInventory) -Depth 4 -Compress)) -or
+    (Get-FileHash -LiteralPath $out -Algorithm SHA256).Hash -cne $provenance.sha256 -or
+    (Get-AuthenticodeSignature -LiteralPath $out).Status -ne 'Valid'){throw 'SSL LAB final source or MSI verification failed.'}
+ if((Get-FileHash -LiteralPath $WixExe).Hash -cne '69F845C25BD485C9DB93B9D6020F4B69CC63DBB2DCAE64091EFF4AC54F67F22A' -or
+    (Get-FileHash -LiteralPath $SignTool).Hash -cne '010B6A17FD7803E3FC74AF1F2E89BBD2BD225AAB5F3368F4ED7D7EA4A09EB287' -or
+    (Get-AuthenticodeSignature -LiteralPath $SignTool).Status -ne 'Valid' -or
+    (Get-FileHash -LiteralPath $wireGuardDll).Hash -cne $wireGuardHash -or
+    (Get-FileHash -LiteralPath $wireGuardLicense).Hash -cne '899D95154986F755D02FEA5DA6781C6054C83F8B1D32BF28EADEB9FBCE0E9003' -or
+    (Get-AuthenticodeSignature -LiteralPath $wireGuardDll).Status -ne 'Valid'){throw 'SSL LAB tool or SDK changed during build.'}
+ Assert-LabServerWixExtension $LabWixUiExtension '5CE7F958B6A2B57BCB98C19615C5A3DA46976A6E78A6AF055FDEF99E9E9E8F06'
+ Assert-LabServerWixExtension $LabWixUtilExtension 'C76CD00E8800CF785FF3CFFD2ED3475915B487C7A3D441A266175CDC326912EB'
+ foreach($extension in @($LabWixUiExtension,$LabWixUtilExtension)){
+  & $SignTool verify /pa /all $extension
+  if($LASTEXITCODE -ne 0){throw 'SSL LAB final WiX extension signature verification failed.'}
+ }
+}
+if($LabSsl){
+ # LAB delivery is separate from -Publish and never replaces an existing run.
+ $labRelease=Assert-LabServerReleasePath $root $LabBuildId $false
+ $labPending=Assert-LabServerReleasePath $root $LabBuildId $true
+ $releaseBase=[IO.Path]::GetDirectoryName($labRelease)
+ [void][IO.Directory]::CreateDirectory($releaseBase)
+ Assert-LabServerInputPath $releaseBase $true
+ $labRelease=Assert-LabServerReleasePath $root $LabBuildId $false
+ $labPending=Assert-LabServerReleasePath $root $LabBuildId $true
+ [void](New-Item -ItemType Directory -Path $labPending -ErrorAction Stop)
+ Assert-LabServerInputPath $labPending $true
+ $delivery=@(
+  @{name=[IO.Path]::GetFileName($out);source=$out},
+  @{name='provenance.json';source=(Join-Path $work 'provenance.json')},
+  @{name='manifest.json';source=$manifestPath},@{name='manifest.p7s';source=$manifestSignature},
+  @{name='msi-inspection.json';source=(Join-Path $work 'msi-inspection.json')},
+  @{name='payload-mapping.json';source=$mappingFile},
+  @{name='web-dependencies.json';source=(Join-Path $work 'web-dependencies.json')},
+  @{name='Package.SSL-LAB.wxs';source=$packageWxs},
+  @{name='payload-before-commercial-audit.json';source=(Join-Path $work 'payload-before-commercial-audit.json')},
+  @{name='payload-before-lab-audit.json';source=(Join-Path $work 'payload-before-lab-audit.json')},
+  @{name='payload-signed-lab-audit.json';source=(Join-Path $work 'payload-signed-lab-audit.json')},
+  @{name='payload-signed-commercial-audit.json';source=(Join-Path $work 'payload-signed-commercial-audit.json')},
+  @{name='maintenance-signed-lab-audit.json';source=(Join-Path $work 'maintenance-signed-lab-audit.json')}
+ )
+ $provenancePath=Join-Path $work 'provenance.json'
+ $writtenProvenance=Get-Content -LiteralPath $provenancePath -Raw | ConvertFrom-Json -AsHashtable
+ Assert-LabServerProvenance $writtenProvenance $SourceCommit $LabBuildId $cert.Thumbprint
+ Assert-LabServerProvenanceExact $provenance $writtenProvenance
+ $expectedDelivery=@{
+  ([IO.Path]::GetFileName($out))=$provenance.sha256
+  'provenance.json'=(Get-FileHash -LiteralPath $provenancePath -Algorithm SHA256).Hash
+  'manifest.json'=$manifestHash;'manifest.p7s'=$manifestSignatureHash
+  'msi-inspection.json'=$provenance.msiInspectionSha256;'payload-mapping.json'=$provenance.payloadMappingSha256
+  'web-dependencies.json'=$provenance.webDependenciesSha256;'Package.SSL-LAB.wxs'=$provenance.generatedLabWixSha256
+ }
+ foreach($auditName in @('payload-before-commercial-audit.json','payload-before-lab-audit.json','payload-signed-lab-audit.json','payload-signed-commercial-audit.json','maintenance-signed-lab-audit.json')){
+  $expectedDelivery[$auditName]=$provenance[$auditName].sha256
+ }
+ if($expectedDelivery.Count -ne $delivery.Count){throw 'SSL LAB delivery inventory differs from provenance.'}
+ $copyHashes=@{}
+ foreach($item in $delivery){
+  if($item.name -cnotmatch '^[A-Za-z0-9._-]+$' -or $copyHashes.ContainsKey($item.name) -or
+     -not $expectedDelivery.ContainsKey($item.name) -or $expectedDelivery[$item.name] -notmatch '^[A-Fa-f0-9]{64}$'){throw 'Invalid or duplicate SSL LAB delivery file.'}
+  $copyHashes[$item.name]=Copy-LabServerFile $item.source (Join-Path $labPending $item.name)
+  if($copyHashes[$item.name] -cne $expectedDelivery[$item.name]){throw 'SSL LAB delivery artifact differs from recorded provenance.'}
+ }
+ Assert-LabServerDeliveryHashes $expectedDelivery $copyHashes
+ $stagedMsi=Join-Path $labPending ([IO.Path]::GetFileName($out))
+ if($copyHashes[[IO.Path]::GetFileName($out)] -cne $provenance.sha256){throw 'SSL LAB staged MSI hash differs from provenance.'}
+ $stagedSignature=Get-AuthenticodeSignature -LiteralPath $stagedMsi
+ if($stagedSignature.Status -ne 'Valid' -or $stagedSignature.SignerCertificate.Thumbprint -cne $cert.Thumbprint){throw 'SSL LAB staged MSI signature invalid.'}
+ Assert-LabServerSignTool $SignTool
+ & $SignTool verify /pa /all $stagedMsi
+ if($LASTEXITCODE -ne 0){throw 'SSL LAB staged MSI verification failed.'}
+ $copySigner=Get-KermariaCodeSigningCertificate -CertificatePath $CertificatePath -ForbiddenReleaseMarker $markers
+ if($copySigner.Thumbprint -cne $cert.Thumbprint){throw 'SSL LAB staged signer chain mismatch.'}
+ $beforeDelivery=Get-KermariaSslLabSourceState -RepositoryRoot $root -ExpectedCommit $SourceCommit -SourcePaths $sourcePaths
+ if($beforeDelivery.unrelatedWipSha256 -cne $initialLab.unrelatedWipSha256 -or
+    (($initialLabFiles|ConvertTo-Json -Depth 4 -Compress) -cne ((@(Get-LabServerInventory))|ConvertTo-Json -Depth 4 -Compress)) -or
+    ((ConvertTo-Json -InputObject $initialWeb -Depth 4 -Compress) -cne (ConvertTo-Json -InputObject @(Get-LabServerWebInventory) -Depth 4 -Compress))){throw 'SSL LAB inputs changed before delivery.'}
+ Assert-LabServerInputPath $labPending $true
+ $labRelease=Assert-LabServerReleasePath $root $LabBuildId $false
+ [IO.Directory]::Move($labPending,$labRelease)
+ Assert-LabServerInputPath $labRelease $true
+ foreach($name in $copyHashes.Keys){
+  $copied=Join-Path $labRelease $name
+  Assert-LabServerInputPath $copied $false
+  if((Get-FileHash -LiteralPath $copied -Algorithm SHA256).Hash -cne $copyHashes[$name]){throw 'SSL LAB delivered artifact hash mismatch; preserve output.'}
+ }
+ $deliveredMsi=Join-Path $labRelease ([IO.Path]::GetFileName($out))
+ $deliveredSignature=Get-AuthenticodeSignature -LiteralPath $deliveredMsi
+ if($deliveredSignature.Status -ne 'Valid' -or $deliveredSignature.SignerCertificate.Thumbprint -cne $cert.Thumbprint){throw 'SSL LAB delivered MSI signature invalid; preserve output.'}
+ Assert-LabServerSignTool $SignTool
+ & $SignTool verify /pa /all $deliveredMsi
+ if($LASTEXITCODE -ne 0){throw 'SSL LAB delivered MSI verification failed; preserve output.'}
+ $deliveredSigner=Get-KermariaCodeSigningCertificate -CertificatePath $CertificatePath -ForbiddenReleaseMarker $markers
+ if($deliveredSigner.Thumbprint -cne $cert.Thumbprint){throw 'SSL LAB delivered signer chain mismatch; preserve output.'}
+ $afterDelivery=Get-KermariaSslLabSourceState -RepositoryRoot $root -ExpectedCommit $SourceCommit -SourcePaths $sourcePaths
+ if((Test-Path -LiteralPath $webPublicPath) -ne $initialWebPublicPresent -or $afterDelivery.unrelatedWipSha256 -cne $initialLab.unrelatedWipSha256 -or
+    (($initialLabFiles|ConvertTo-Json -Depth 4 -Compress) -cne ((@(Get-LabServerInventory))|ConvertTo-Json -Depth 4 -Compress)) -or
+    ((ConvertTo-Json -InputObject $initialWeb -Depth 4 -Compress) -cne (ConvertTo-Json -InputObject @(Get-LabServerWebInventory) -Depth 4 -Compress))){throw 'SSL LAB inputs changed during delivery; preserve output.'}
+ $deliveryProof=[ordered]@{schema='kermaria-ssl-server-lab-delivery-v1';scope='LAB_SSL_ONLY_NOT_PUBLISHED';
+  verifiedUtc=[DateTimeOffset]::UtcNow.ToString('o');sourceCommit=$SourceCommit;buildId=$LabBuildId;releaseRelativePath=$provenance.labReleaseRelativePath;
+  msi=[IO.Path]::GetFileName($deliveredMsi);msiSha256=(Get-FileHash -LiteralPath $deliveredMsi).Hash;
+  signature=$deliveredSignature.Status.ToString();signerThumbprint=$deliveredSignature.SignerCertificate.Thumbprint;
+  signerChain='ONLINE_ENTIRE_CHAIN_VERIFIED';signtool='VERIFY_PA_ALL_PASS';files=$copyHashes;
+  nativeTestsPerformed=$false;labDeliveryPerformed=$true;officialPublicationPerformed=$false}
+ $proofBytes=[Text.UTF8Encoding]::new($false).GetBytes((ConvertTo-Json -InputObject $deliveryProof -Depth 8))
+ $proofFile=[IO.File]::Open((Join-Path $labRelease 'delivery-verification.json'),[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+ try{$proofFile.Write($proofBytes,0,$proofBytes.Length);$proofFile.Flush($true)}finally{$proofFile.Dispose()}
+ if((Get-FileHash -LiteralPath (Join-Path $labRelease 'delivery-verification.json')).Hash -cne [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($proofBytes))){throw 'SSL LAB delivery proof readback mismatch; preserve output.'}
+}
 if($Publish){
  $release=Join-Path $root "Releases/Serveur/$ProductVersion";New-Item -ItemType Directory -Force $release|Out-Null
  $destination=Join-Path $release ([IO.Path]::GetFileName($out))
@@ -259,4 +552,5 @@ if($Publish){
  Copy-Item -LiteralPath (Join-Path $work 'provenance.json') -Destination ($destination+'.provenance.json')
  $destination
 }
-$out
+if($LabSsl){$deliveredMsi}else{$out}
+} finally { if($bundleLease){$bundleLease.Dispose()} }
