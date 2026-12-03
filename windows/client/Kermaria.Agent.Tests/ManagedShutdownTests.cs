@@ -53,7 +53,155 @@ internal static class ManagedShutdownTests
             Check(cancellation.Reservations.Length == 1 && fourth.IsCancellationRequested, "non-cooperative cancellation is bounded without losing ownership");
         }
         finally { release.Set(); }
+        await CancellationDeadlineRegression();
+        await CancellationOwnershipRegression();
+        await ExternalLifetimeRegression();
         Console.WriteLine("PASS: shutdown ownership, confirmed cleanup, observation failure and non-cooperative cancellation (doubles; no OS/network mutation).");
+    }
+
+    private static async Task CancellationDeadlineRegression()
+    {
+        var stuck = new List<string>();
+        foreach (bool targeted in new[] { false, true })
+        {
+            using var release = new ManualResetEventSlim(false);
+            using var entered = new ManualResetEventSlim(false);
+            var owner = new ManagedWintunSessions((_, _) => true, TimeSpan.FromMilliseconds(75));
+            var lease = new ManagedSessionLease(Guid.NewGuid(), new(Guid.NewGuid(), 1, Guid.NewGuid()), TrafficMode.AllowedNetworks);
+            using var token = Track(owner, Task.CompletedTask, lease);
+            using var registration = token.Token.Register(() => { entered.Set(); release.Wait(); });
+            using var deadline = new CancellationTokenSource(75);
+            Task attempt = targeted ? owner.DisconnectAsync(lease.Target, lease.Id, CancellationToken.None) : owner.DrainAsync(deadline.Token);
+            try
+            {
+                Check(entered.Wait(TimeSpan.FromSeconds(2)), "callback not entered");
+                if (await Task.WhenAny(attempt, Task.Delay(350)) != attempt)
+                    stuck.Add(targeted ? "DisconnectAsync" : "DrainAsync");
+            }
+            finally { release.Set(); }
+            bool refused = false;
+            try { await attempt.WaitAsync(TimeSpan.FromSeconds(2)); }
+            catch (OperationCanceledException) { refused = true; }
+            catch (InvalidOperationException) { refused = true; }
+            catch (TimeoutException) { refused = true; }
+            if (!refused) stuck.Add(targeted ? "DisconnectAsync accepted" : "DrainAsync accepted");
+        }
+        Check(stuck.Count == 0, "cancellation deadline ignored: " + string.Join(", ", stuck));
+    }
+
+    private static Task RecordedCancellation(ManagedWintunSessions owner)
+    {
+        var active = (IDictionary)typeof(ManagedWintunSessions).GetField("active", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(owner)!;
+        var entry = active.Values.Cast<object>().Single();
+        var state = entry.GetType().GetField("CancellationState", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(entry)!;
+        return (Task)state.GetType().GetField("Completion", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(state)!;
+    }
+
+    private static async Task CancellationOwnershipRegression()
+    {
+        foreach (bool lateFault in new[] { false, true })
+        {
+            using var release = new ManualResetEventSlim(false);
+            using var entered = new ManualResetEventSlim(false);
+            bool clean = false;
+            var owner = new ManagedWintunSessions((_, _) => clean, TimeSpan.FromMilliseconds(75));
+            using var token = Track(owner, Task.CompletedTask);
+            using var registration = token.Token.Register(() =>
+            {
+                entered.Set(); release.Wait();
+                if (lateFault) throw new InvalidOperationException("fixture late callback failure");
+            });
+            using var deadline = new CancellationTokenSource(75);
+            Task attempt = owner.DrainAsync(deadline.Token);
+            try
+            {
+                Check(entered.Wait(TimeSpan.FromSeconds(2)), "ownership callback not entered");
+                try { await attempt.WaitAsync(TimeSpan.FromSeconds(2)); throw new Exception("cancellation deadline accepted"); }
+                catch (OperationCanceledException) { }
+                Task cancellation = RecordedCancellation(owner);
+                clean = true;
+                owner.Prune();
+                Check(owner.Reservations.Length == 1 && !cancellation.IsCompleted, "pending callback released reservation");
+                using (var retry = new CancellationTokenSource(75))
+                {
+                    try { await owner.DrainAsync(retry.Token).WaitAsync(TimeSpan.FromSeconds(2)); throw new Exception("pending cancellation reused as complete"); }
+                    catch (OperationCanceledException) { }
+                }
+                Check(ReferenceEquals(cancellation, RecordedCancellation(owner)) && owner.Reservations.Length == 1, "retry lost callback ownership");
+                release.Set();
+                try { await cancellation.WaitAsync(TimeSpan.FromSeconds(2)); if (lateFault) throw new Exception("late callback fault missing"); }
+                catch (InvalidOperationException) when (lateFault) { }
+                owner.Prune();
+                if (lateFault)
+                {
+                    Check(owner.Reservations.Length == 1 && cancellation.IsFaulted, "faulting callback released reservation");
+                    await Refused(() => owner.DrainAsync(CancellationToken.None));
+                }
+                else
+                    Check(owner.Reservations.IsEmpty, "completed callback and verified cleanup did not release reservation");
+            }
+            finally { release.Set(); }
+        }
+        // A run fault arriving after the waiter timed out is observed and cannot
+        // release ownership before the run itself finishes and cleanup is checked.
+        var lateRun = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var runOwner = new ManagedWintunSessions((_, _) => true, TimeSpan.FromMilliseconds(75));
+        using var runStop = Track(runOwner, lateRun.Task);
+        using (var runDeadline = new CancellationTokenSource(75))
+        {
+            try { await runOwner.DrainAsync(runDeadline.Token); throw new Exception("unfinished run accepted"); }
+            catch (OperationCanceledException) { }
+        }
+        runOwner.Prune();
+        Check(runOwner.Reservations.Length == 1, "unfinished run released reservation");
+        lateRun.SetException(new IOException("fixture late run failure"));
+        try { await lateRun.Task; } catch (IOException) { }
+        runOwner.Prune();
+        Check(runOwner.Reservations.IsEmpty, "finished run with confirmed cleanup was not released");
+        // A completed callback alone is insufficient if OS cleanup is uncertain.
+        bool verified = false;
+        var pendingCleanup = new ManagedWintunSessions((_, _) => verified, TimeSpan.FromMilliseconds(75));
+        using var source = Track(pendingCleanup, Task.CompletedTask);
+        Check(!await pendingCleanup.DrainAsync(CancellationToken.None) && pendingCleanup.Reservations.Length == 1, "uncertain cleanup released reservation");
+        verified = true;
+        Check(await pendingCleanup.DrainAsync(CancellationToken.None) && pendingCleanup.Reservations.IsEmpty, "confirmed cleanup retained reservation");
+    }
+
+    private static async Task ExternalLifetimeRegression()
+    {
+        using var release = new ManualResetEventSlim(false);
+        using var entered = new ManualResetEventSlim(false);
+        using var lifetime = new CancellationTokenSource();
+        bool clean = false;
+        var owner = new ManagedWintunSessions((_, _) => clean, TimeSpan.FromMilliseconds(75));
+        using var token = Track(owner, Task.CompletedTask);
+        using var callback = token.Token.Register(() => { entered.Set(); release.Wait(); });
+        var active = (IDictionary)typeof(ManagedWintunSessions).GetField("active", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(owner)!;
+        var entry = active.Values.Cast<object>().Single();
+        var state = entry.GetType().GetField("CancellationState", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(entry)!;
+        var binding = (CancellationTokenRegistration)state.GetType().GetMethod("Bind", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(state, [lifetime.Token])!;
+        entry.GetType().GetField("LifetimeRegistration", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(entry, binding);
+        try
+        {
+            owner.Prune();
+            Check(owner.Reservations.Length == 1, "unverified cleanup lost lifetime binding");
+            lifetime.Cancel();
+            clean = true;
+            Check(entered.Wait(TimeSpan.FromSeconds(2)), "external lifetime did not signal session");
+            var cancellation = RecordedCancellation(owner);
+            owner.Prune();
+            Check(owner.Reservations.Length == 1 && !cancellation.IsCompleted, "external cancellation released pending callback");
+            using var deadline = new CancellationTokenSource(75);
+            try { await owner.DrainAsync(deadline.Token); throw new Exception("external callback incorrectly drained"); }
+            catch (OperationCanceledException) { }
+            release.Set();
+            await cancellation.WaitAsync(TimeSpan.FromSeconds(2));
+            owner.Prune();
+            Check(owner.Reservations.IsEmpty, "external callback finished but cleanup was not released");
+            var afterRetirement = (Task)state.GetType().GetMethod("Cancel", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(state, null)!;
+            await afterRetirement.WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        finally { release.Set(); }
     }
 
     private static void Check(bool value, string message) { if (!value) throw new Exception(message); }
