@@ -76,9 +76,10 @@ function Get-KermariaSslLabSourceState {
 
 function Assert-KermariaSslLabPath {
     param([Parameter(Mandatory)][string]$RepositoryRoot,[Parameter(Mandatory)][string]$Path,
-          [Parameter(Mandatory)][ValidateSet('build','release')][string]$Kind)
+          [Parameter(Mandatory)][ValidateSet('build','release')][string]$Kind,
+          [ValidateSet('1.0.17','1.0.19')][string]$ProductVersion='1.0.17')
     $root=[IO.Path]::GetFullPath($RepositoryRoot).TrimEnd('\','/')
-    $base=if($Kind -eq 'build'){Join-Path $root '.codex/builds/ssl-vpn-lab'}else{Join-Path $root 'Releases/Client/1.0.17/LAB_ONLY'}
+    $base=if($Kind -eq 'build'){Join-Path $root ".codex/builds/ssl-vpn-lab/$ProductVersion"}else{Join-Path $root "Releases/Client/$ProductVersion/LAB_ONLY"}
     $base=[IO.Path]::GetFullPath($base).TrimEnd('\','/')
     $actual=[IO.Path]::GetFullPath($Path).TrimEnd('\','/')
     if(-not $actual.StartsWith($base+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw 'SSL LAB output outside its dedicated directory.'}

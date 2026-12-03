@@ -25,8 +25,12 @@ function Get-SslLabSignToolArguments {
     return $result
 }
 if ($AllowDirtyCandidate -or $QualificationRebootLabOnly -or $CandidateRemoteSigning) { throw "Production candidate refuses dirty, reboot and remote signing options." }
-if ($LabOnly -and ($SkipTests -or $ProductVersion -cne '1.0.17' -or $DeploymentScope -cne 'ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED' -or
-    $CertificatePath -notmatch '(?i)^Cert:\\(CurrentUser|LocalMachine)\\My\\77931DA59EA5084AA8538C084B816C2CBFEEA034$')) { throw 'SSL LAB requires version 1.0.17, the owner-authorized certificate and all tests.' }
+function Assert-SslLabOptions {
+    param([bool]$LabOnly,[bool]$SkipTests,[string]$ProductVersion,[string]$DeploymentScope,[string]$CertificatePath)
+    if ($LabOnly -and ($SkipTests -or $ProductVersion -cnotin @('1.0.17','1.0.19') -or $DeploymentScope -cne 'ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED' -or
+        $CertificatePath -notmatch '(?i)^Cert:\\(CurrentUser|LocalMachine)\\My\\77931DA59EA5084AA8538C084B816C2CBFEEA034$')) { throw 'SSL LAB requires version 1.0.17 or 1.0.19, the owner-authorized certificate and all tests.' }
+}
+Assert-SslLabOptions -LabOnly $LabOnly.IsPresent -SkipTests $SkipTests.IsPresent -ProductVersion $ProductVersion -DeploymentScope $DeploymentScope -CertificatePath $CertificatePath
 if ([version]$ProductVersion -lt [version]"1.0.0") { throw "A non-legacy product version is required." }
 if ($CertificatePath -notmatch '^Cert:\\(CurrentUser|LocalMachine)\\My\\[A-Fa-f0-9]{40}$') { throw 'An explicit code signing certificate in a Windows personal store is required.' }
 if ($LabOnly -and ($CandidateRemoteSigning -or $DeploymentScope -ne 'ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED')) { throw 'Le candidat LAB exige une signature locale et un scope non qualifié.' }
@@ -82,8 +86,8 @@ if ($wgSig.Status -ne 'Valid' -or $wgSig.SignerCertificate.Thumbprint -ne '1B3AF
 $output = [IO.Path]::GetFullPath($OutputDirectory)
 $allowed = [IO.Path]::GetFullPath((Join-Path $root ".codex/builds"))
 if ($LabOnly) {
-    $output=Assert-KermariaSslLabPath -RepositoryRoot $root -Path $OutputDirectory -Kind build
-    $null=Assert-KermariaSslLabPath -RepositoryRoot $root -Path $ArtifactsDirectory -Kind build
+    $output=Assert-KermariaSslLabPath -RepositoryRoot $root -Path $OutputDirectory -Kind build -ProductVersion $ProductVersion
+    $null=Assert-KermariaSslLabPath -RepositoryRoot $root -Path $ArtifactsDirectory -Kind build -ProductVersion $ProductVersion
     if (-not $SignTool -or -not (Test-Path -LiteralPath $SignTool -PathType Leaf)) { throw 'SSL LAB requires explicit Microsoft signtool.exe.' }
     $toolSignature=Get-AuthenticodeSignature -LiteralPath $SignTool
     if ($toolSignature.Status -ne 'Valid' -or $toolSignature.SignerCertificate.Subject -notmatch 'Microsoft') { throw 'SSL LAB signtool signature invalid.' }

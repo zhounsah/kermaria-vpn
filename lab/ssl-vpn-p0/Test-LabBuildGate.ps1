@@ -17,7 +17,21 @@ $dirty=@(& git -C $root status --porcelain=v1 --untracked-files=all -- 'shared/p
 if($dirty.Count){Reject { Get-KermariaSslLabSourceState -RepositoryRoot $root -ExpectedCommit $head -SourcePaths @('shared/packaging/SourceState.ps1','windows/msi/production-client') } 'clean product inputs'}
 Reject { Get-KermariaSslLabSourceState -RepositoryRoot $root -ExpectedCommit ('0'*40) -SourcePaths @('Directory.Build.props') } 'SourceCommit mismatch'
 $suffix='test-'+[guid]::NewGuid().ToString('N')
-$lab=Join-Path $root (".codex/builds/ssl-vpn-lab/"+$suffix)
+# The two supported versions must never share build or release roots.
+foreach($version in @('1.0.17','1.0.19')){
+ $other=if($version -ceq '1.0.17'){'1.0.19'}else{'1.0.17'}
+ foreach($kind in @('build','release')){
+  $relative=if($kind -ceq 'build'){".codex/builds/ssl-vpn-lab/$version/$suffix"}else{"Releases/Client/$version/LAB_ONLY/$suffix"}
+  $cross=if($kind -ceq 'build'){".codex/builds/ssl-vpn-lab/$other/$suffix"}else{"Releases/Client/$other/LAB_ONLY/$suffix"}
+  $null=Assert-KermariaSslLabPath -RepositoryRoot $root -Path (Join-Path $root $relative) -Kind $kind -ProductVersion $version
+  Reject { Assert-KermariaSslLabPath -RepositoryRoot $root -Path (Join-Path $root $cross) -Kind $kind -ProductVersion $version } 'outside its dedicated directory'
+ }
+}
+foreach($invalid in @('1.0.18','1.0.20','01.0.19','1.0.19.0','../1.0.19')){
+ try { Assert-KermariaSslLabPath -RepositoryRoot $root -Path (Join-Path $root ".codex/builds/ssl-vpn-lab/1.0.19/$suffix") -Kind build -ProductVersion $invalid | Out-Null; throw 'Unsupported version accepted' }
+ catch { if($_.FullyQualifiedErrorId -notlike 'ParameterArgumentValidationError*'){throw} }
+}
+$lab=Join-Path $root (".codex/builds/ssl-vpn-lab/1.0.17/"+$suffix)
 $null=Assert-KermariaSslLabPath -RepositoryRoot $root -Path $lab -Kind build
 $null=Assert-KermariaSslLabPath -RepositoryRoot $root -Path (Join-Path $root ("Releases/Client/1.0.17/LAB_ONLY/"+$suffix)) -Kind release
 Reject { Assert-KermariaSslLabPath -RepositoryRoot $root -Path (Join-Path $root ("Releases/Client/1.0.17/Recette-interne/"+$suffix)) -Kind release } 'outside its dedicated directory'

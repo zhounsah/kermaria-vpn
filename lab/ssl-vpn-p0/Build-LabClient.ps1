@@ -6,7 +6,8 @@ param(
  [Parameter(Mandatory)][string]$WintunDirectory,
  [Parameter(Mandatory)][string]$WireGuardSdkDirectory,
  [Parameter(Mandatory)][ValidatePattern('^[0-9A-Fa-f]{40}$')][string]$CertificateThumbprint,
- [ValidateSet('CurrentUser','LocalMachine')][string]$CertificateStore='CurrentUser'
+ [ValidateSet('CurrentUser','LocalMachine')][string]$CertificateStore='CurrentUser',
+ [ValidateSet('1.0.17','1.0.19')][string]$ProductVersion='1.0.17'
 )
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
@@ -17,12 +18,12 @@ $certificatePath='Cert:\'+$CertificateStore+'\My\'+$CertificateThumbprint.ToUppe
 $certificate=Get-KermariaCodeSigningCertificate -CertificatePath $certificatePath
 if ($certificate.Thumbprint -ine $CertificateThumbprint) { throw 'SSL LAB certificate thumbprint mismatch.' }
 $id='run-'+[guid]::NewGuid().ToString('N')
-$build=Assert-KermariaSslLabPath -RepositoryRoot $root -Path (Join-Path $root ".codex/builds/ssl-vpn-lab/$id-output") -Kind build
-$artifacts=Assert-KermariaSslLabPath -RepositoryRoot $root -Path (Join-Path $root ".codex/builds/ssl-vpn-lab/$id-artifacts") -Kind build
-$destination=Assert-KermariaSslLabPath -RepositoryRoot $root -Path (Join-Path $root "Releases/Client/1.0.17/LAB_ONLY/$id") -Kind release
-$pending=Assert-KermariaSslLabPath -RepositoryRoot $root -Path ($destination+'.pending') -Kind release
+$build=Assert-KermariaSslLabPath -RepositoryRoot $root -Path (Join-Path $root ".codex/builds/ssl-vpn-lab/$ProductVersion/$id-output") -Kind build -ProductVersion $ProductVersion
+$artifacts=Assert-KermariaSslLabPath -RepositoryRoot $root -Path (Join-Path $root ".codex/builds/ssl-vpn-lab/$ProductVersion/$id-artifacts") -Kind build -ProductVersion $ProductVersion
+$destination=Assert-KermariaSslLabPath -RepositoryRoot $root -Path (Join-Path $root "Releases/Client/$ProductVersion/LAB_ONLY/$id") -Kind release -ProductVersion $ProductVersion
+$pending=Assert-KermariaSslLabPath -RepositoryRoot $root -Path ($destination+'.pending') -Kind release -ProductVersion $ProductVersion
 $builder=Join-Path $root 'windows/msi/production-client/Build-ProductionCandidate.ps1'
-& $builder -LabOnly -ProductVersion '1.0.17' -SourceCommit $SourceCommit -OutputDirectory $build -ArtifactsDirectory $artifacts `
+& $builder -LabOnly -ProductVersion $ProductVersion -SourceCommit $SourceCommit -OutputDirectory $build -ArtifactsDirectory $artifacts `
  -WixExe $WixExe -SignTool $SignTool -WintunDirectory $WintunDirectory -WireGuardSdkDirectory $WireGuardSdkDirectory `
  -CertificatePath $certificatePath
 $manifest=Get-Content -LiteralPath (Join-Path $build 'manifest.json') -Raw | ConvertFrom-Json
@@ -36,13 +37,15 @@ function Assert-CurrentLabSource {
     if($current.unrelatedWipSha256 -cne $manifest.unrelated_wip_sha256){throw 'SSL LAB unrelated work changed before publication.'}
 }
 Assert-CurrentLabSource
-$name='Kermaria-VPN-Client-1.0.17-win-x64-LAB_ONLY.msi'
+$name="Kermaria-VPN-Client-$ProductVersion-win-x64-LAB_ONLY.msi"
+if($manifest.product_version -cne $ProductVersion -or $edition.version -cne $ProductVersion -or
+   $manifest.msi -cne $name -or $edition.package -cne $name){throw 'SSL LAB version or package provenance mismatch.'}
 $msi=Join-Path $build $name
 if((Get-FileHash -LiteralPath $msi -Algorithm SHA256).Hash -cne $manifest.msi_sha256){throw 'SSL LAB MSI digest mismatch.'}
 & $SignTool verify /pa /all $msi
 if($LASTEXITCODE -ne 0){throw 'SSL LAB MSI signature verification failed.'}
 if ((& git -C $root rev-parse HEAD).Trim() -cne $SourceCommit -or (& git -C $root branch --show-current).Trim() -cne 'qualification/ssl-vpn-final') { throw 'SSL LAB source changed before publication.' }
-$null=Assert-KermariaSslLabPath -RepositoryRoot $root -Path $pending -Kind release
+$null=Assert-KermariaSslLabPath -RepositoryRoot $root -Path $pending -Kind release -ProductVersion $ProductVersion
 New-Item -ItemType Directory -Path $pending | Out-Null
 foreach($file in @($name,'manifest.json','edition-manifest.json','build-manifest.json','payload-neutrality-audit.json',
     'payload-signed-neutrality-audit.json','maintenance-signed-neutrality-audit.json','msi-inspection.json')){
@@ -52,7 +55,7 @@ foreach($file in @($name,'manifest.json','edition-manifest.json','build-manifest
 & $SignTool verify /pa /all (Join-Path $pending $name)
 if($LASTEXITCODE -ne 0){throw 'Copied SSL LAB MSI signature verification failed.'}
 Assert-CurrentLabSource
-$null=Assert-KermariaSslLabPath -RepositoryRoot $root -Path (Join-Path $pending '.path-check') -Kind release
-$null=Assert-KermariaSslLabPath -RepositoryRoot $root -Path $destination -Kind release
+$null=Assert-KermariaSslLabPath -RepositoryRoot $root -Path (Join-Path $pending '.path-check') -Kind release -ProductVersion $ProductVersion
+$null=Assert-KermariaSslLabPath -RepositoryRoot $root -Path $destination -Kind release -ProductVersion $ProductVersion
 Move-Item -LiteralPath $pending -Destination $destination
 Write-Output $destination
