@@ -1,0 +1,16 @@
+[
+  {
+    "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\builds\\integration-20261203-ca759b1f\\server-1.0.62\\Kermaria-VPN-Server-1.0.62-x64.msi",
+    "bytes": 292696064,
+    "sha256": "908294ED0C01C222E98254476BCA1A27791B308A47466FAFB627BBA75C0CCFBC",
+    "signature": "Valid",
+    "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+  },
+  {
+    "path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\builds\\integration-20261203-ca759b1f\\client-1.0.20\\Kermaria-VPN-Client-1.0.20-x64.msi",
+    "bytes": 180547584,
+    "sha256": "F0A87F619CA2091023633343AC39E1A03316661A65952279AD98B263AE29C6EE",
+    "signature": "Valid",
+    "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+  }
+]

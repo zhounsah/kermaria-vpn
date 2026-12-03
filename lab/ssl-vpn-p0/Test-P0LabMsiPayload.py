@@ -75,7 +75,7 @@ def insert(mapping, paths, ident, relative):
     paths.add(relative.casefold())
 
 
-def source_map(base, payload):
+def source_map(base, payload, package_name='Package.SSL-LAB.wxs'):
     mapping, paths = {}, set()
     for node in ET.parse(base / 'Payload.wxs').iter():
         if local_name(node) == 'File':
@@ -85,7 +85,7 @@ def source_map(base, payload):
             if node.attrib['Id'] != expected_id:
                 fail('Generated file ID does not match payload path')
             insert(mapping, paths, node.attrib['Id'], relative)
-    for node in ET.parse(base / 'Package.SSL-LAB.wxs').iter():
+    for node in ET.parse(base / package_name).iter():
         if local_name(node) == 'File' and 'Source' in node.attrib:
             source = node.attrib['Source']
             prefix = '$(var.PayloadDir)\\'
@@ -125,7 +125,11 @@ def inspected_map(base):
     return mapping
 
 
-def verify(base, version):
+def verify(base, version, expected_scope='LAB_ONLY_NOT_PUBLISHED', package_name='Package.SSL-LAB.wxs'):
+    if expected_scope not in ('LAB_ONLY_NOT_PUBLISHED', 'PROD_CANDIDATE') or package_name not in ('Package.SSL-LAB.wxs', 'Package.wxs'):
+        fail('Unexpected verification contract')
+    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version):
+        fail('Invalid expected version')
     base = base.absolute()
     require_plain(base, directory=True)
     base = base.resolve(strict=True)
@@ -134,10 +138,10 @@ def verify(base, version):
     extraction = extraction_parent / 'File'
     for path in (payload, extraction_parent, extraction):
         require_plain(path, directory=True)
-    for name in ('manifest.json', 'Payload.wxs', 'Package.SSL-LAB.wxs', 'msi-inspection.wxs'):
+    for name in ('manifest.json', 'Payload.wxs', package_name, 'msi-inspection.wxs'):
         require_plain(base / name)
     manifest = json.loads((base / 'manifest.json').read_text(encoding='utf-8-sig'), object_pairs_hook=unique_object)
-    if manifest.get('scope') != 'LAB_ONLY_NOT_PUBLISHED' or manifest.get('product_version') != version:
+    if manifest.get('scope') != expected_scope or manifest.get('product_version') != version:
         fail('Unexpected build scope or version')
     files = manifest.get('files')
     if not isinstance(files, list) or not files:
@@ -151,7 +155,7 @@ def verify(base, version):
         if not isinstance(digest, str) or not HASH.fullmatch(digest): fail('Invalid manifest hash')
         expected[relative] = digest.upper()
         seen_paths.add(relative.casefold())
-    mapping = source_map(base, payload)
+    mapping = source_map(base, payload, package_name)
     inspected = inspected_map(base)
     if mapping != inspected or set(mapping.values()) != set(expected):
         fail('MSI file IDs or installed payload paths differ')
@@ -173,7 +177,8 @@ def verify(base, version):
                     digest.update(block)
             if digest.hexdigest().upper() != expected[relative]:
                 fail('Payload hash differs: ' + relative)
-    return {'scope':'LAB_ONLY_STATIC','version':version,'manifestFiles':len(expected),
+    return {'scope':'LAB_ONLY_STATIC' if expected_scope == 'LAB_ONLY_NOT_PUBLISHED' else 'STATIC_EXTRACTION_ONLY',
+            'buildScope':expected_scope,'version':version,'manifestFiles':len(expected),
             'mappedIds':len(mapping),'extractedFiles':len(extracted),
             'missingIds':0,'unknownIds':0,'mismatches':0}
 

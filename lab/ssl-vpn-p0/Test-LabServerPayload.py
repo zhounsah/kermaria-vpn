@@ -36,14 +36,17 @@ def relative_path(value: str) -> str:
     return value
 
 
-def verify(base: Path, expected_commit: str, manifest_hash: str, signature_hash: str) -> dict:
+def verify(base: Path, expected_commit: str, manifest_hash: str, signature_hash: str,
+           expected_version: str = "1.0.55", package_name: str = "Package.SSL-LAB.wxs") -> dict:
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", expected_version) or package_name not in ("Package.SSL-LAB.wxs", "Package.wxs"):
+        raise ValueError("Invalid expected verification contract")
     if not re.fullmatch(r"[0-9a-f]{40}", expected_commit) or not all(re.fullmatch(r"[A-Fa-f0-9]{64}", x) for x in (manifest_hash, signature_hash)):
         raise ValueError("Invalid expected commit or hash")
     no_redirect(base)
     base = base.resolve(strict=True)
     payload = base / "payload"
     extraction = base / "msi-inspection" / "File"
-    for path in (payload, extraction, base / "Payload.wxs", base / "Package.SSL-LAB.wxs", base / "msi-inspection.wxs"):
+    for path in (payload, extraction, base / "Payload.wxs", base / package_name, base / "msi-inspection.wxs"):
         no_redirect(path)
     manifest_path = payload / "manifest.json"
     signature_path = payload / "manifest.p7s"
@@ -59,7 +62,7 @@ def verify(base: Path, expected_commit: str, manifest_hash: str, signature_hash:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_object)
     if (manifest.get("schema") != "kermaria-server-production-candidate-v1" or
             manifest.get("scope") != "PRODUCTION_TARGET_CANDIDATE" or manifest.get("version") != "1.0.0" or
-            manifest.get("productVersion") != "1.0.55" or manifest.get("sourceCommit") != expected_commit or
+            manifest.get("productVersion") != expected_version or manifest.get("sourceCommit") != expected_commit or
             manifest.get("deployment") != "NO_GO" or not isinstance(manifest.get("files"), list)):
         raise ValueError("Unexpected runtime manifest")
     expected: dict[str, str] = {}
@@ -122,7 +125,7 @@ def verify(base: Path, expected_commit: str, manifest_hash: str, signature_hash:
                 raise ValueError("Unexpected explicit MSI file or directory")
             add(identifier, relative); explicit[identifier] = (relative, component_directory)
         for child in node: package_files(child, component_directory)
-    package_files(ET.parse(base / "Package.SSL-LAB.wxs").getroot())
+    package_files(ET.parse(base / package_name).getroot())
     if explicit != EXPLICIT or set(mapping.values()) != set(expected): raise ValueError("MSI mapping differs from manifest")
     inspected_root = ET.parse(base / "msi-inspection.wxs").getroot()
     install = [node for node in inspected_root.iter() if node.tag.rsplit("}", 1)[-1] == "Directory" and node.get("Id") == "SERVERFOLDER"]

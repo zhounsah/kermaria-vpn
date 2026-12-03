@@ -1,0 +1,47 @@
+{
+  "utc": "2026-12-03T04:32:09.4268771Z",
+  "mainHead": "d57433131331489187818ce5cca46fe3b6bd0e3b",
+  "sslHead": "963b3968e7d90894b93e2887fd38b778dd68ea38",
+  "ipsecHead": "9d2f5c0a94e522113d9c66454709aeebc4caa314",
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "sha256": "0F1AB5FC5B8D6E1CA3EF16EA4808DA139CFD6411106E5768A801E9F5C5059BDC",
+      "bytes": 14291
+    },
+    {
+      "path": "docs/context/PROJECT_STATE.md",
+      "sha256": "6986D1C33A4F1CDE612C4136B111DF4F435B4EAF2A0FDD2316DC055AEDA043D9",
+      "bytes": 44585
+    },
+    {
+      "path": "docs/evidence/srv25-1028-wan-20261123/PREPARATION.md",
+      "sha256": "9EFB50506291CC40F1EC4E8289A2F6240BF4CD4CA32BA6B8ED086A13FCAB0B10",
+      "bytes": 16115
+    },
+    {
+      "path": "lab/ingress-vip-handoff/Invoke-Speed8VipHandoff.ps1",
+      "sha256": "3EAF2846E0798FE0065838837F1D95D443A2D585AEECD78A53990E9BB4D379FB",
+      "bytes": 56702
+    },
+    {
+      "path": "lab/ingress-vip-handoff/LabPki.cs",
+      "sha256": "17C1C90281CD233EB3DBB6879E0747C56A103C57A2805EADFE17C53181372852",
+      "bytes": 27903
+    }
+  ],
+  "worktrees": [
+    "worktree C:/Users/zhounsah/Documents/Dev/Kermaria VPN",
+    "HEAD d57433131331489187818ce5cca46fe3b6bd0e3b",
+    "branch refs/heads/main",
+    "",
+    "worktree C:/Users/zhounsah/Documents/Dev/Kermaria VPN IPsec",
+    "HEAD 9d2f5c0a94e522113d9c66454709aeebc4caa314",
+    "branch refs/heads/feature/site-to-site",
+    "",
+    "worktree C:/Users/zhounsah/Documents/Dev/Kermaria VPN SSL",
+    "HEAD 963b3968e7d90894b93e2887fd38b778dd68ea38",
+    "branch refs/heads/qualification/ssl-vpn-final",
+    ""
+  ]
+}

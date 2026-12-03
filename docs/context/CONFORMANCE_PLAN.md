@@ -6,6 +6,8 @@ Le suivi de la [qualification SSL finale](../evidence/ssl-vpn-final-20261202/SUI
 
 ## Écarts entre la cible et l’état observé
 
+**Point du 3 décembre 2026.** Les travaux SSL et site-à-site sont fusionnés et les MSI internes 1.0.62/1.0.20 reconstruits, signés et vérifiés hors installation ; [bilan de consolidation](../evidence/multi-agent-consolidation-20261203/BILAN.md). Les tests de composants ne ferment aucun écart de recette native. Priorités bloquées : clone/TAP et OFF/reconnexion SSL, arbitrage routes/DNS Password L3, transfert et fraîcheur du journal puis premier IKEv1/PSK avec trafic inter-LAN, enfin coexistence. Le certificat courant est autorisé pour les usages internes selon la décision du propriétaire ; la neutralité commerciale de sa chaîne est reportée, la neutralité du produit et les contrôles cryptographiques restent obligatoires.
+
 | Recette | Implémentation ou preuve disponible | Écart et preuve attendue |
 |---|---|---|
 | AUTH-01, UX-01 | [Formulaire du hub](../../server/web/src/HubAccountEditor.tsx) sans empreinte pour Password. [Configuration du premier VLAN](../../server/web/src/HubPasswordNetwork.tsx), assistant moteur et export du profil présents. Essai TLS en boucle locale avec authentificateur de test. | La capture exigeant une empreinte date d’un autre état apparent de l’interface. Identifier les MSI et la révision Web réellement servis. Vérifier le parcours vierge jusqu’au client neuf et un trafic autorisé, avec droits appliqués depuis le hub et validation du certificat serveur. Vérifier l’affichage FR/EN et les parcours après erreur. |

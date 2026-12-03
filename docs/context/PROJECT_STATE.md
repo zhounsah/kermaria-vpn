@@ -1,5 +1,11 @@
 # État du projet — 27 novembre 2026
 
+## Consolidation multi-agents — 3 décembre 2026
+
+Les branches SSL 963b3968 et site-à-site 9d2f5c0a sont intégrées sur main par b1a03f4c et 4ddddd28. Les tests communs de composants/fixtures, la compilation Web et les contrôles de signature/extraction passent. Les MSI consolidés internes serveur **1.0.62** et client **1.0.20**, issus de 4ddddd28, sont signés et vérifiés statiquement, **non installés et NO-GO de qualification VPN complète**. Ils ne sont pas distribuables commercialement. [Bilan et limites](../evidence/multi-agent-consolidation-20261203/BILAN.md).
+
+La mise à niveau native SSL-P0 1.0.54→1.0.55 LAB a retourné 0 avec services actifs, politique moteur r5 et reçu inchangés ; trafic et rollback sur erreur restent à tester. Le client corrigé attend le clone sain/TAP et l'arbitrage L3. Le banc IPsec installé reste 1.0.58 LAB ; aucun premier IKEv1/PSK avec trafic entre LAN n'est qualifié. La copie WinRM et le témoin indépendant de fraîcheur du journal attendent une intervention. La coexistence SSL/site-à-site reste non exécutée. Les résultats historiques ci-dessous gardent leur portée datée.
+
 **2 décembre 2026 — chantier SSL final.** Sur SSL-P0, le client 1.0.16 a de nouveau refusé une tentative d'accès avec le compte de recette désactivé ; le motif retourné reste `authorization_denied_or_revoked`. Le TAP déconnecté conserve son bail DHCP, son DNS et sa route ; Secure Boot est actif sur ce client et la lecture Device Guard ne démontre pas HVCI actif. Une correction du planificateur de droits L3 est vérifiée sur fixtures locales : retrait complet d'une liaison et conservation des voisins et règles encore nécessaires à L2. Elle reste à qualifier sur moteur natif. Aucun candidat final ni GO SSL. [Suivi et preuves](../evidence/ssl-vpn-final-20261202/SUIVI.md)
 
 Sur ce même banc, un renouvellement puis une libération manuels du bail pendant que le TAP est actif ont retiré les paramètres DHCP observés ; après OFF, l'interface de transport reste joignable. L'adresse APIPA demeure et le client ne réalise pas encore cette libération automatiquement : la restitution OFF reste ouverte. [Relevés](../evidence/ssl-vpn-final-20261202/SUIVI.md)
