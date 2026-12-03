@@ -27,6 +27,7 @@ Statuts : VALIDÉ (exprimé par le propriétaire), ORIENTATION (choix à qualifi
 | 02/12/2026 | VALIDÉ | Assistance humaine et économie de quota : remonter au propriétaire, par le responsable et le superviseur, toute opération d’infrastructure simple après plus de dix minutes d’investigation infructueuse, ou dès qu’un refus d’autorisation nécessite une intervention humaine. Préciser opération, machine, paramètres, justification et résultat attendu. Ne pas contourner les refus ni multiplier les alternatives complexes ; poursuivre les tâches indépendantes. |
 | 03/12/2026 | VALIDÉ | L3 Password, option B : transmettre les droits réseau par un grant signé et versionné, lié à l’identité authentifiée et à la session. Le mode Password reste utilisable sans certificat client obligatoire. Les routes et DNS proviennent des droits administrés. Le contrat existant pour l’authentification par certificat est conservé. La qualification native reste à établir. |
 | 03/12/2026 | VALIDÉ | Site-à-site : en l’absence de témoin indépendant valable pour établir la fraîcheur du journal IPsec, préserver l’instance incidente et préparer une instance de qualification indépendante. Conserver les protections anti-rollback. La priorité est le premier tunnel IKEv1/PSK avec trafic réel dans les deux sens entre les LAN. Les fonctions secondaires sont reportées jusqu’à cette preuve. |
+| 03/12/2026 | VALIDÉ | Simplifier la préparation des bancs isolés et sans données réelles. Distinguer les preuves DEV / LAB, RECETTE_INTERNE et PRODUCTION / COMMERCIALISATION. Conserver les exigences de sécurité intrinsèque du produit et appliquer la règle des dix minutes. |
 
 ## Signature interne et commercialisation — arbitrage du 2 décembre 2026
 
@@ -48,6 +49,22 @@ Statuts : VALIDÉ (exprimé par le propriétaire), ORIENTATION (choix à qualifi
 - Les opérations pouvant lui être déléguées comprennent VM, installation des systèmes, commutateurs Hyper-V, checkpoints, accès administratifs, certificats, ACL, transferts d’artefacts, ressources matérielles, sessions graphiques et interventions physiques.
 - Après plus de dix minutes d’investigation infructueuse sur une opération d’infrastructure simple, ou dès qu’un refus d’autorisation exige une intervention humaine, le spécialiste remonte immédiatement au responsable, qui transmet au superviseur. Le superviseur adresse au propriétaire une demande précise sans multiplier les investigations : opération attendue, machine concernée, caractéristiques et paramètres nécessaires, justification technique, résultat attendu.
 - Les refus d’autorisation ne doivent pas être contournés. Les agents poursuivent les tâches indépendantes réalisables ; les responsables réaffectent les spécialistes disponibles dans la limite de quatre par responsable. L’objectif est la production de code fonctionnel et de preuves natives.
+
+## Préparation des bancs LAB et niveaux de qualification — 3 décembre 2026
+
+Source : arbitrage officiel du propriétaire « Assouplissement des procédures LAB ». Il s’applique aux VM dédiées à la qualification, isolées de la production et dépourvues de données réelles.
+
+- Les configurations manuelles simples et les outils standard de Windows et Hyper-V sont autorisés. Pour une opération courante telle qu’une IP statique, vérifier la cible et l’isolation, appliquer le réglage et relever l’état réel avec une trace proportionnée. Utiliser un checkpoint propre ou reconstruire un invité jetable lorsque cela coûte moins cher qu’une réparation. Préserver les instances incidentes et leurs preuves.
+- Un banc peut rester temporairement incomplet. Les composants intermédiaires et les PKI, certificats, comptes et secrets dédiés au LAB sont autorisés dans ce périmètre. Réutiliser les composants et MSI disponibles lorsqu’ils conviennent. Reconstruire un MSI lorsque le scénario exige le paquet ou lorsque le code à tester l’impose. Galileo et Turing partagent les prérequis communs.
+- La validation cryptographique des identités, le chiffrement, les ACL et l’isolation réseau, la révocation effective, les protections anti-rejeu et anti-rollback, la protection des secrets et le refus par défaut restent des exigences produit. Les livrables conservent leurs contrôles de signature et d’intégrité ainsi que la neutralité du produit. Isoler les mécanismes de test des builds destinés à la production. Remonter les refus d’autorisation plutôt que les contourner.
+
+| Niveau | Résultat et contrôles attendus |
+|---|---|
+| DEV / LAB | Démontrer le fonctionnement réel d’un chemin de code sur un banc isolé. Identifier les composants et versions exercés, l’environnement et le résultat observable. La préparation du banc peut être simplifiée. |
+| RECETTE_INTERNE | Qualifier les binaires et MSI destinés à HOME.BZH, avec les contrôles de confiance, révocation, maintenance, stabilité et sécurité du produit installé. |
+| PRODUCTION / COMMERCIALISATION | Qualifier l’exploitation, la sécurité et la distribution selon le périmètre autorisé. Toute mise en production relève d’une décision distincte du propriétaire. |
+
+Priorité immédiate SSL-VPN : ON avec trafic réel, OFF avec restitution réseau, puis reconnexion automatique après coupure contrôlée. Priorité site-à-site : un premier tunnel IKEv1/PSK avec associations IKE/CHILD et trafic bidirectionnel entre deux LAN. Les équipes qualifient ensuite les scénarios restants. Appliquer la règle des dix minutes et retenir, à chaque étape, la méthode autorisée la plus simple qui donne une preuve exploitable.
 
 ## Décisions à lire ensemble
 
