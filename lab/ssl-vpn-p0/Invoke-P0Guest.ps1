@@ -2,11 +2,11 @@
 param(
     [Parameter(Mandatory)][ValidateSet('Server','Client','Peer')][string]$Role,
     [Parameter(Mandatory)][string]$EvidenceDirectory,
-    [switch]$UseLabAdmin,
-    [pscredential]$AuthorizedBootstrapCredential,
     [Parameter(Mandatory, ParameterSetName='Command')][scriptblock]$ScriptBlock,
     [Parameter(ParameterSetName='Command')][object[]]$ArgumentList = @(),
-    [Parameter(Mandatory, ParameterSetName='Copy')][string[]]$HostFile
+    [Parameter(Mandatory, ParameterSetName='Copy')][string[]]$HostFile,
+    [switch]$UseLabAdmin,
+    [pscredential]$AuthorizedBootstrapCredential
 )
 $ErrorActionPreference = 'Stop'
 $hostname = 'KERMARIA-SRV-01.home.bzh'
