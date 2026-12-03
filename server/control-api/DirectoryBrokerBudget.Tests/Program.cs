@@ -1,5 +1,11 @@
 using Kermaria.Configuration;
 
+if (args is ["--contention-only"])
+{
+    await BrokerConnectionContention.Run();
+    return;
+}
+
 string? fixtureParent = args switch
 {
     ["--fixture-parent", var path] => path,
@@ -128,6 +134,7 @@ if (accepted != 60) throw new Exception("global reservation is not atomic");
 BrokerWireCompatibility.Run();
 await BrokerScopeIntegration.RunAsync(fixtureParent);
 await BrokerMixedRevocationTests.Run(fixtureParent);
+await BrokerConnectionContention.Run();
 Console.WriteLine("PASS directory broker account/global quotas and concurrent reservation");
 
 sealed class FixtureBudget
