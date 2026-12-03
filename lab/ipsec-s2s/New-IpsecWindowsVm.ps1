@@ -64,9 +64,9 @@ $result = & {
     }
     $volume = Get-Volume -DriveLetter F
     $memory = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory * 1KB
-    $ram = if ($role -eq 'Client') { 6GB } else { 4GB }
+    $ram = 2GB
     # 3 x 80 Gio de disques, une génération de checkpoints et 120 Gio de marge.
-    if ($volume.HealthStatus -ne 'Healthy' -or $volume.SizeRemaining -lt 600GB -or $memory -lt ($ram + 10GB)) {
+    if ($volume.HealthStatus -ne 'Healthy' -or $volume.SizeRemaining -lt 600GB -or $memory -lt (4GB + 10GB)) {
         throw "Réserve insuffisante pour les VM, leurs checkpoints ou l’hôte."
     }
     $switchMembers = @{
@@ -170,6 +170,7 @@ $result = & {
     $firstSwitch = 'KVP-IPSEC-S2S-WAN'
     $vm = New-VM -Name $name -Generation 2 -MemoryStartupBytes $ram -Path $folder -VHDPath $diskPath -SwitchName $firstSwitch
     Set-VM -VM $vm -ProcessorCount 2 -AutomaticCheckpointsEnabled $false -CheckpointType Standard -AutomaticStartAction Nothing -AutomaticStopAction ShutDown
+    Set-VMMemory -VM $vm -DynamicMemoryEnabled $true -StartupBytes 2GB -MinimumBytes 2GB -MaximumBytes 4GB -Priority 0 -ErrorAction Stop
     Get-VMNetworkAdapter -VM $vm | Rename-VMNetworkAdapter -NewName $(if ($role -eq 'Peer') { 'LAN' } else { 'Transport' })
     if ($role -eq 'Server') { Add-VMNetworkAdapter -VM $vm -Name LAN -SwitchName 'KVP-IPSEC-S2S-LAN-A' }
     Set-VMKeyProtector -VM $vm -NewLocalKeyProtector
@@ -187,7 +188,7 @@ $result = & {
     [pscustomobject]@{
         utc = [DateTimeOffset]::UtcNow.ToString('o'); role = $role; name = $name; computer = $computer; id = $vm.Id
         disk = $diskPath; isoSha256 = $expected; imageIndex = $index; imageVersion = $image.Version.ToString()
-        edition = $edition; secureBoot = 'On'; tpm = $true; fixedMemoryGiB = $ram/1GB; cpu = 2
+        edition = $edition; secureBoot = 'On'; tpm = $true; dynamicMemory = $true; startupMemoryGiB = 2; minimumMemoryGiB = 2; maximumMemoryGiB = 4; memoryPriority = 0; cpu = 2
         networkAdapters = @($adapters | Select-Object Name,SwitchName,SwitchId,MacAddress)
         freshImage = $true; answerFileProtected = $true; state = (Get-VM -Id $vm.Id).State.ToString()
     }

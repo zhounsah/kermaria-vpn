@@ -30,6 +30,7 @@ Statuts : VALIDÉ (exprimé par le propriétaire), ORIENTATION (choix à qualifi
 | 03/12/2026 | VALIDÉ | Simplifier la préparation des bancs isolés et sans données réelles. Distinguer les preuves DEV / LAB, RECETTE_INTERNE et PRODUCTION / COMMERCIALISATION. Conserver les exigences de sécurité intrinsèque du produit et appliquer la règle des dix minutes. |
 | 03/12/2026 | VALIDÉ | Standardiser le compte administrateur local `KvpLabAdmin` des seules VM Windows DEV/LAB isolées. Conserver une référence DPAPI commune dans le projet sous l’identité opérateur sur RDC‑07. Exclure les fichiers de credentials de Git. Maintenir les comptes historiques tant que le nouvel accès est à vérifier. |
 | 03/12/2026 | VALIDÉ | Dimensionner les VM Kermaria DEV/LAB sur Hyper‑V à 2–4 vCPU et utiliser la RAM dynamique avec 2 Gio au démarrage, 2 Gio minimum et 4 Gio maximum. Viser environ 24 Gio alloués au total sur SRV‑01, avec priorité à la disponibilité de la production. Mesurer la mémoire allouée avant et après intervention. |
+| 03/12/2026 | VALIDÉ | Accélérer la qualification avec trois responsables directs : Galileo, Turing et INFRA-LAB. Réserver les opérations d’infrastructure à INFRA-LAB et maintenir le LAB sous 24 Gio de RAM allouée en fonctionnement courant. Supprimer une VM abandonnée et ses seuls fichiers exclusifs après validation définitive du propriétaire sur la liste exacte. |
 
 ## Signature interne et commercialisation — arbitrage du 2 décembre 2026
 
@@ -50,7 +51,7 @@ Statuts : VALIDÉ (exprimé par le propriétaire), ORIENTATION (choix à qualifi
 
 - Les opérations pouvant lui être déléguées comprennent VM, installation des systèmes, commutateurs Hyper-V, checkpoints, accès administratifs, certificats, ACL, transferts d’artefacts, ressources matérielles, sessions graphiques et interventions physiques.
 - Après plus de dix minutes d’investigation infructueuse sur une opération d’infrastructure simple, ou dès qu’un refus d’autorisation exige une intervention humaine, le spécialiste remonte immédiatement au responsable, qui transmet au superviseur. Le superviseur adresse au propriétaire une demande précise sans multiplier les investigations : opération attendue, machine concernée, caractéristiques et paramètres nécessaires, justification technique, résultat attendu.
-- Les refus d’autorisation ne doivent pas être contournés. Les agents poursuivent les tâches indépendantes réalisables ; les responsables réaffectent les spécialistes disponibles dans la limite de quatre par responsable. L’objectif est la production de code fonctionnel et de preuves natives.
+- Les refus d’autorisation sont remontés par le canal prévu. Les agents poursuivent les tâches indépendantes réalisables. La limite de spécialistes et la répartition des rôles suivent l’arbitrage d’organisation le plus récent.
 
 ## Préparation des bancs LAB et niveaux de qualification — 3 décembre 2026
 
@@ -76,6 +77,18 @@ Source : arbitrage propriétaire « Standardisation des identifiants LAB » et p
 - Les scripts PowerShell Direct résolvent la référence commune depuis RDC‑07 après choix explicite du nouveau mode pendant la transition. Les anciens comptes et références utiles sont temporairement conservés. Une connexion réussie avec le nouveau compte et un jeton administrateur local confirmé précèdent tout retrait ou désactivation d’un ancien compte. La création d’une VM ne génère plus systématiquement un mot de passe. Toute rotation requiert l’autorisation du propriétaire.
 - L’inventaire consigne VM, GUID, comptes et références, sans mot de passe en clair. Cette décision est réservée à l’administration Windows des bancs. La production HOME.BZH, les comptes VPN, les secrets IPsec et les clés privées restent hors périmètre.
 - Priorité : reprendre le transfert du profil SSL r6 dès que l’accès légitime au serveur P0 est rétabli. En cas de refus, passer par un administrateur déjà habilité ou préparer une instance LAB de remplacement indépendante, en préservant la VM et l’export. Regrouper toute demande humaine dans un seul message précis. Voir [l’inventaire et la procédure](../../lab/common/ACCES-WINDOWS-LAB.md).
+
+## Réorganisation et accélération — 3 décembre 2026
+
+Source : arbitrage propriétaire « Réorganisation et accélération de Kermaria VPN ». Cet arbitrage remplace les anciennes règles d’organisation et la conservation systématique des VM de laboratoire. Le superviseur consacre son intervention aux arbitrages, à la coordination et à l’intégration finale.
+
+- Trois responsables directs : Galileo (SSL), Turing (IPsec) et INFRA-LAB (infrastructures). Galileo et Turing peuvent chacun mobiliser deux spécialistes au maximum. INFRA-LAB et les spécialistes ne délèguent pas. Maximum absolu de huit agents, superviseur compris.
+- INFRA-LAB prend en charge les besoins d’infrastructure des deux équipes, applique le standard de provisionnement et mesure la RAM allouée en fonctionnement courant. Les exceptions au standard sont justifiées auprès du propriétaire. La règle des dix minutes et les procédures d’autorisation applicables restent en vigueur.
+- Après confirmation d’abandon par les responsables, INFRA-LAB vérifie le périmètre, les dépendances et la chaîne disque de chaque VM. Il conserve les preuves utiles et présente la liste exacte des VM et fichiers exclusivement associés. La suppression et la mesure des ressources récupérées suivent la validation définitive du propriétaire. La production HOME.BZH reste hors du périmètre des modifications.
+- Galileo reprend sur un serveur P0 propre provisionné par INFRA-LAB et conserve les preuves utiles de l’ancien serveur avant toute suppression autorisée. Il configure le hub, le compte Password de recette, le VLAN et le profil du TAP du clone. Ordre des preuves : ON, trafic L2 réel, OFF et restitution, reconnexion automatique, puis L3.
+- Turing utilise DEV2 et les ressources existantes dès que la reprise autorisée le permet. Son premier jalon est un tunnel IKEv1/PSK avec SA IKE/CHILD et trafic bidirectionnel entre les deux LAN. Les certificats fonctionnels, tunnels multiples, IKEv2, HA et accès distants attendent cette preuve.
+
+Voir le [standard Hyper‑V et la procédure de nettoyage](../../lab/common/PROVISIONNEMENT-WINDOWS-LINUX-LAB.md).
 
 ## Décisions à lire ensemble
 

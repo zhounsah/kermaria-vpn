@@ -28,6 +28,7 @@ if ((Get-FileHash -LiteralPath $disk -Algorithm SHA256).Hash -cne 'EDAE6AA8FD14E
 Resize-VHD -Path $disk -SizeBytes 20GB
 $vm = New-VM -Name $name -Generation 2 -MemoryStartupBytes 2GB -Path $folder -VHDPath $disk -SwitchName 'KVP-IPSEC-S2S-WAN'
 Set-VM -VM $vm -ProcessorCount 2 -AutomaticCheckpointsEnabled $false -CheckpointType Standard -AutomaticStartAction Nothing -AutomaticStopAction ShutDown
+Set-VMMemory -VM $vm -DynamicMemoryEnabled $true -StartupBytes 2GB -MinimumBytes 2GB -MaximumBytes 4GB -Priority 0 -ErrorAction Stop
 Get-VMNetworkAdapter -VM $vm | Rename-VMNetworkAdapter -NewName 'Transport'
 Add-VMNetworkAdapter -VM $vm -Name 'LAN' -SwitchName 'KVP-IPSEC-S2S-LAN-B'
 $nics = @(Get-VMNetworkAdapter -VM $vm)

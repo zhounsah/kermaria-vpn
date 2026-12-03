@@ -31,8 +31,9 @@ foreach($c in $cases){
     try {$gz=[IO.Compression.GzipStream]::new($inputStream,[IO.Compression.CompressionMode]::Decompress);try {$output=[IO.File]::Open($disk,[IO.FileMode]::CreateNew);try {$gz.CopyTo($output)} finally {$output.Dispose()}} finally {$gz.Dispose()}} finally {$inputStream.Dispose()}
     if((Get-FileHash -LiteralPath $disk).Hash -cne $expectedDisk){throw 'DISK_HASH_MISMATCH'}
     Resize-VHD -Path $disk -SizeBytes 20GB
-    $vm=New-VM -Name $c.Name -Generation 2 -MemoryStartupBytes 1GB -Path $folder -VHDPath $disk -SwitchName $c.Switch
-    Set-VM -VM $vm -ProcessorCount 1 -AutomaticCheckpointsEnabled $false -CheckpointType Standard -AutomaticStartAction Nothing -AutomaticStopAction ShutDown
+    $vm=New-VM -Name $c.Name -Generation 2 -MemoryStartupBytes 2GB -Path $folder -VHDPath $disk -SwitchName $c.Switch
+    Set-VM -VM $vm -ProcessorCount 2 -AutomaticCheckpointsEnabled $false -CheckpointType Standard -AutomaticStartAction Nothing -AutomaticStopAction ShutDown
+    Set-VMMemory -VM $vm -DynamicMemoryEnabled $true -StartupBytes 2GB -MinimumBytes 2GB -MaximumBytes 4GB -Priority 0 -ErrorAction Stop
     $nic=Get-VMNetworkAdapter -VM $vm
     $assigned=@((Get-VMNetworkAdapter -All).MacAddress)+@((Get-NetAdapter).MacAddress|ForEach-Object {$_ -replace '[-:]',''})
     do {$bytes=[Security.Cryptography.RandomNumberGenerator]::GetBytes(6);$bytes[0]=2;$mac=[Convert]::ToHexString($bytes)} while($mac -in $assigned)

@@ -64,9 +64,9 @@ $result = Invoke-Command -ComputerName $hostname -ArgumentList $Role,$name,$comp
     }
     $volume = Get-Volume -DriveLetter F
     $memory = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory * 1KB
-    $ram = if ($role -eq 'Client') { 6GB } else { 4GB }
+    $ram = 2GB
     # 3 x 80 Gio de disques, une génération de checkpoints et 120 Gio de marge.
-    if ($volume.HealthStatus -ne 'Healthy' -or $volume.SizeRemaining -lt 600GB -or $memory -lt ($ram + 10GB)) {
+    if ($volume.HealthStatus -ne 'Healthy' -or $volume.SizeRemaining -lt 600GB -or $memory -lt (4GB + 10GB)) {
         throw "Réserve insuffisante pour les VM, leurs checkpoints ou l’hôte."
     }
     $desktopServer = $role -ne 'Client'
@@ -154,6 +154,7 @@ $result = Invoke-Command -ComputerName $hostname -ArgumentList $Role,$name,$comp
     $adapters = @(Get-VMNetworkAdapter -VM $vm)
     foreach ($adapter in $adapters) { Remove-VMNetworkAdapter -VMNetworkAdapter $adapter }
     Set-VM -VM $vm -ProcessorCount 2 -AutomaticCheckpointsEnabled $false -CheckpointType Standard -AutomaticStartAction Nothing -AutomaticStopAction ShutDown
+    Set-VMMemory -VM $vm -DynamicMemoryEnabled $true -StartupBytes 2GB -MinimumBytes 2GB -MaximumBytes 4GB -Priority 0 -ErrorAction Stop
     Set-VMKeyProtector -VM $vm -NewLocalKeyProtector
     Enable-VMTPM -VM $vm
     Set-VMFirmware -VM $vm -EnableSecureBoot On -SecureBootTemplate MicrosoftWindows -FirstBootDevice (Get-VMHardDiskDrive -VM $vm)
@@ -169,7 +170,7 @@ $result = Invoke-Command -ComputerName $hostname -ArgumentList $Role,$name,$comp
     [pscustomobject]@{
         utc = [DateTimeOffset]::UtcNow.ToString('o'); role = $role; name = $name; computer = $computer; id = $vm.Id
         disk = $diskPath; isoSha256 = $expected; imageIndex = $index; imageVersion = $image.Version.ToString()
-        edition = $edition; secureBoot = 'On'; tpm = $true; fixedMemoryGiB = $ram/1GB; cpu = 2
+        edition = $edition; secureBoot = 'On'; tpm = $true; dynamicMemory = $true; startupMemoryGiB = 2; minimumMemoryGiB = 2; maximumMemoryGiB = 4; memoryPriority = 0; cpu = 2
         networkAdapters = @($adapters | Select-Object Name,SwitchName,SwitchId,MacAddress)
         freshImage = $true; answerFileProtected = $true; state = (Get-VM -Id $vm.Id).State.ToString()
     }
