@@ -35,14 +35,20 @@ internal sealed record L3ActiveControlResponse(int Version, string Mode, string 
 
 internal static class L3ActiveControlPipe
 {
+    // Legacy profile stores allow distinct strings that parse to the same GUID.
+    // Never use GUID equivalence to pick between more than one such profile.
+    internal static bool AmbiguousGuidProfile(string? selected, IEnumerable<string> ids) =>
+        selected is not null && Guid.TryParse(selected, out _) &&
+        ids.Count(id => ActiveConnectionPolicy.ProfileIdEquals(id, selected)) > 1;
+
     internal static void RequireAutomaticProfile(string selected, ClientPresentationPolicy policy)
     {
-        if (policy.ForcedProfileId is not null && policy.ForcedProfileId != selected)
+        if (policy.ForcedProfileId is not null && !ActiveConnectionPolicy.ProfileIdEquals(policy.ForcedProfileId, selected))
             throw new UnauthorizedAccessException("Profil automatique interdit par la politique");
     }
     internal static bool StopAutomaticIfDisallowed(bool automatic, string? selected, ClientPresentationPolicy? policy, L3ControllerLab controller)
     {
-        if (!automatic || policy is not null && (policy.ForcedProfileId is null || policy.ForcedProfileId == selected)) return false;
+        if (!automatic || policy is not null && (policy.ForcedProfileId is null || ActiveConnectionPolicy.ProfileIdEquals(policy.ForcedProfileId, selected))) return false;
         if (controller.Status is L3ControlState.Connecting or L3ControlState.Connected)
             controller.Execute("Disconnect", true);
         return true;
@@ -261,7 +267,13 @@ internal static class L3ActiveControlPipe
             {
                 token.ThrowIfCancellationRequested();
                 if (isAutomaticAttempt && L3ActiveSession.RequirePolicyService)
-                    RequireAutomaticProfile(profile, ActiveConnectionPolicy.Load().EffectivePresentationPolicy);
+                {
+                    var policy = ActiveConnectionPolicy.Load().EffectivePresentationPolicy;
+                    RequireAutomaticProfile(profile, policy);
+                    if (policy.ForcedProfileId is not null && !string.Equals(profile, policy.ForcedProfileId, StringComparison.Ordinal) &&
+                        AmbiguousGuidProfile(profile, ClientConnectionProfiles.Load().Select(item => item.Id)))
+                        throw new UnauthorizedAccessException("Identifiant de profil imposé ambigu.");
+                }
             }
             void GuardedReady(bool value) { if (value) AuthorizeAutomatic(); ready(value); }
             try{ActiveProtocolSelection.RequireSelected(configured.Protocol,protocol);await L3ActiveSession.RunAsync(profile,GuardedReady,token,identity, value => { Volatile.Write(ref actualTransport,value); if(value is not null) Audit("transport",value); },observe: status.Observe,selectedProtocol:protocol,directoryCredential:credential,layer:(byte)layer,ethernetAdapter:ethernetAdapter,expectedProfileHash:expectedProfileHash,reconnectAuthorization:AuthorizeAutomatic,isAutomaticReconnect:isAutomaticAttempt);}
@@ -289,7 +301,7 @@ internal static class L3ActiveControlPipe
                 { Audit("policy", "policy_unavailable"); await Task.Delay(TimeSpan.FromSeconds(1), stop); }
             }
             lock(intentGate)if(selected is null && controller.Status == L3ControlState.Idle && runtime.StartupProfileId is not null && !ManagedAdapterService.NativeLifecycleEnabled) {
-                var p=L3ActiveProfiles.Load().SingleOrDefault(p=>p.Id==runtime.StartupProfileId)??throw new InvalidDataException("Profil automatique absent");
+                var p=L3ActiveProfiles.Load().SingleOrDefault(p=>ActiveConnectionPolicy.ProfileIdEquals(p.Id, runtime.StartupProfileId))??throw new InvalidDataException("Profil automatique absent");
                 if(p.WindowsAuthenticationEndpoint is not null)throw new InvalidDataException("Le démarrage avant session exige une identité machine autonome");
                 selected=p.Id;selectedProtocol=p.Protocol;selectedExpectedProfileHash=InstalledPolicy.Hash(p);desired=true;retryable=true;
             }
@@ -301,14 +313,21 @@ internal static class L3ActiveControlPipe
                 { lock (intentGate) { if (StopAutomaticIfDisallowed(automaticAttempt, selected, null, controller) || passwordIntent) { desired = false; ClearPasswordIntent(); } } Audit("policy", "policy_unavailable"); await Task.Delay(TimeSpan.FromSeconds(1), stop); continue; }
                 lock(intentGate) {
                     runtime = currentRuntime;
+                    bool ambiguousForcedProfile = currentPolicy.ForcedProfileId is not null && selected is not null &&
+                        !string.Equals(selected, currentPolicy.ForcedProfileId, StringComparison.Ordinal) &&
+                        ActiveConnectionPolicy.ProfileIdEquals(selected, currentPolicy.ForcedProfileId) &&
+                        AmbiguousGuidProfile(selected, ClientConnectionProfiles.Load().Select(item => item.Id));
+                    if (ambiguousForcedProfile && automaticAttempt && (controller.Status is L3ControlState.Connecting or L3ControlState.Connected))
+                        controller.Execute("Disconnect", true);
+                    if (ambiguousForcedProfile) { desired = false; ClearPasswordIntent(); }
                     if (StopAutomaticIfDisallowed(automaticAttempt, selected, currentPolicy, controller))
                     { desired = false; ClearPasswordIntent(); }
                     if (passwordIntent && (!PasswordReconnectIntent.RetentionAllowed(L3ActiveSession.RequirePolicyService, runtime) ||
-                        currentPolicy.ForcedProfileId is not null && selected != currentPolicy.ForcedProfileId || L3ActiveMaintenance.IsBlocked()))
+                        currentPolicy.ForcedProfileId is not null && !ActiveConnectionPolicy.ProfileIdEquals(selected, currentPolicy.ForcedProfileId) || L3ActiveMaintenance.IsBlocked()))
                     { desired = false; ClearPasswordIntent(); }
                     if(controller.Status==L3ControlState.Connected)retries=0;
                     if(desired&&controller.Status is L3ControlState.Idle or L3ControlState.Faulted) {
-                        if((currentPolicy.ForcedProfileId is not null && selected != currentPolicy.ForcedProfileId) ||
+                        if((currentPolicy.ForcedProfileId is not null && !ActiveConnectionPolicy.ProfileIdEquals(selected, currentPolicy.ForcedProfileId)) ||
                             (controller.Status==L3ControlState.Faulted&&(!runtime.Reconnect||!retryable||retries>=runtime.MaximumRetries))||L3ActiveMaintenance.IsBlocked()){desired=false;ClearPasswordIntent();Audit("reconnect","suspended");}
                         else if(DateTimeOffset.UtcNow>=retryAt){try{automaticAttempt=true;controller.Execute("Connect",true);retries++;Audit("reconnect","attempt");}catch(InvalidOperationException){ automaticAttempt=false; }}
                     }
@@ -557,7 +576,7 @@ internal static class L3ActiveControlPipe
                         {
                             if (managed is null && snapshot.State == L3ControlState.Faulted && desired && retryable &&
                                 runtime is not null && runtime.Reconnect && retries < runtime.MaximumRetries &&
-                                !L3ActiveMaintenance.IsBlocked() && (presentationPolicy.ForcedProfileId is null || selected == presentationPolicy.ForcedProfileId))
+                                !L3ActiveMaintenance.IsBlocked() && (presentationPolicy.ForcedProfileId is null || ActiveConnectionPolicy.ProfileIdEquals(selected, presentationPolicy.ForcedProfileId)))
                                 detail = "Reconnecting";
                         }
                         var info = ClientInformation.Read(managed?.Profiles, presentationPolicy, detail);
@@ -587,8 +606,12 @@ internal static class L3ActiveControlPipe
                     }
                     if (operation == "Connect")
                     {
-                        var profile = ClientConnectionProfiles.Load().SingleOrDefault(p => p.Id == request.ProfileId);
-                        string decision = ActiveProtocolSelection.Decide(profile?.Protocol, request.Protocol);
+                        var profiles = ClientConnectionProfiles.Load();
+                        var profile = profiles.SingleOrDefault(p => p.Id == request.ProfileId);
+                        string decision = presentationPolicy.ForcedProfileId is not null &&
+                            !string.Equals(request.ProfileId, presentationPolicy.ForcedProfileId, StringComparison.Ordinal) &&
+                            AmbiguousGuidProfile(request.ProfileId, profiles.Select(item => item.Id))
+                            ? "policy_profile_required" : ActiveProtocolSelection.Decide(profile?.Protocol, request.Protocol);
                         if (decision == "accepted" && !InstalledPolicy.ConnectionSnapshotMatches(profile, request.ExpectedProfileHash))
                             decision = "profile_changed";
                         if (decision != "accepted")
