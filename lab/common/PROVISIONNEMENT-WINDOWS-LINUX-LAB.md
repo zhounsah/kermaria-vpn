@@ -16,6 +16,16 @@ Avant le démarrage, vérifier le budget courant et confirmer que la VM est util
 
 Le compte commun est vérifié lors d’une seconde connexion PowerShell Direct après enrôlement. Les accès historiques nécessaires restent en place pendant la transition et le coffre DPAPI reste dans le projet local, exclu de Git. Voir [Accès administratifs Windows](ACCES-WINDOWS-LAB.md).
 
+## Confiance de signature sur les VM Windows LAB
+
+Appliquer ce prérequis aux VM Windows Kermaria VPN isolées qui exécutent des composants signés avec la chaîne `home-KERMARIA-SRV-03-CA`. Le propriétaire a autorisé l’opération sur `KVP-SSL-SRV2` et sur les futures VM LAB qui remplissent ces conditions. Le périmètre se limite aux invités LAB concernés. La PKI de production et les magasins de confiance des hôtes Hyper‑V sont hors périmètre.
+
+1. Confirmer l’identité, l’isolation et le besoin de la VM cible. Récupérer le certificat et les CRL publics par un canal interne approuvé. Vérifier la provenance du certificat, son authenticité, son statut d’autorité racine et son empreinte SHA-256 DER `FEB7EFCD197400543841FCAD35AECD4E115BC6EBCD2D0098531713A2ECA74319`.
+2. Si cette racine manque, importer uniquement son certificat public dans `LocalMachine\Root` de l’invité. Vérifier l’émetteur, la signature, la période de validité et la portée de la CRL de base. Si la vérification requiert aussi une CRL delta, contrôler les mêmes éléments et sa compatibilité avec la base. Mettre les CRL validées à disposition du service dans le magasin ou le cache prévu sur cet invité.
+3. Avant d’activer le produit, vérifier sous `LocalSystem` la chaîne du signataire des composants en mode `Online / ExcludeRoot`, puis les signatures du manifeste et des exécutables utilisés pour la recette. Relever la VM, l’empreinte de la racine, les références des CRL et le résultat. En cas d’échec, relever le statut de chaîne avant toute autre intervention. Maintenir les contrôles d’intégrité et de révocation.
+
+[Arbitrage du propriétaire](../../docs/context/DECISIONS.md)
+
 ## Remplacement du serveur SSL P0
 
 Provisionner une VM propre avec une identité et un disque distincts. Vérifier la capacité, l’accès depuis RDC‑07 et l’isolation avant le raccordement. Coordonner le basculement réseau avec Galileo pour éviter les conflits d’adresses et l’interruption d’un essai. Conserver les résultats, le journal et l’export r6 utiles de l’ancien serveur jusqu’à la décision de nettoyage. Sur le nouveau serveur, configurer depuis la console le hub, le compte Password de recette, le VLAN et un profil lié au TAP du clone.
