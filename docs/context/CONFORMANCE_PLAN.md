@@ -6,6 +6,8 @@ Le suivi de la [qualification SSL finale](../evidence/ssl-vpn-final-20261202/SUI
 
 ## Écarts entre la cible et l’état observé
 
+**Point du 5 décembre 2026.** Les [démonstrations isolées DEV/LAB](../evidence/qualification-nocturne-20261204/MATRICE.md) couvrent les 27 critères du mandat, dont le ON graphique SSL L2 et le trafic IKEv1/PSK inter-LAN. Cette preuve ferme le critère du ON sur le clone et le scénario IPsec unique sur DEV2. Le débit retour SSL, la coexistence et les essais sur les MSI internes restent suivis séparément.
+
 **Point du 3 décembre 2026.** Les travaux SSL et site-à-site sont fusionnés et les MSI internes 1.0.62/1.0.20 reconstruits, signés et vérifiés hors installation ; [bilan de consolidation](../evidence/multi-agent-consolidation-20261203/BILAN.md). Les tests de composants ne ferment aucun écart de recette native. Priorités bloquées : clone/TAP et OFF/reconnexion SSL, arbitrage routes/DNS Password L3, transfert et fraîcheur du journal puis premier IKEv1/PSK avec trafic inter-LAN, enfin coexistence. Le certificat courant est autorisé pour les usages internes selon la décision du propriétaire ; la neutralité commerciale de sa chaîne est reportée, la neutralité du produit et les contrôles cryptographiques restent obligatoires.
 
 | Recette | Implémentation ou preuve disponible | Écart et preuve attendue |

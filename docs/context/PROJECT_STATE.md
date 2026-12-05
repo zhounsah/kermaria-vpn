@@ -1,5 +1,7 @@
 # État du projet — 27 novembre 2026
 
+**5 décembre 2026 · Démonstrations DEV/LAB à 27/27.** Le ON du client Windows en mode simple a établi une session TLS/TCP L2 sur le moteur de référence avec r3, TAP actif et bail DHCP. La reprise du TAP a libéré le bail résiduel et conservé le journal original, avec son empreinte et ses droits. Les 15 critères SSL et les 12 critères IKEv1/PSK sont acquis sur leurs bancs respectifs. Le diagnostic de débit SSL et la qualification des MSI internes gardent leurs propres critères. [Matrice et reçus](../evidence/qualification-nocturne-20261204/MATRICE.md)
+
 ## Consolidation multi-agents — 3 décembre 2026
 
 Les branches SSL 963b3968 et site-à-site 9d2f5c0a sont intégrées sur main par b1a03f4c et 4ddddd28. Les tests communs de composants/fixtures, la compilation Web et les contrôles de signature/extraction passent. Les MSI consolidés internes serveur **1.0.62** et client **1.0.20**, issus de 4ddddd28, sont signés et vérifiés statiquement, **non installés et NO-GO de qualification VPN complète**. Ils ne sont pas distribuables commercialement. [Bilan et limites](../evidence/multi-agent-consolidation-20261203/BILAN.md).
