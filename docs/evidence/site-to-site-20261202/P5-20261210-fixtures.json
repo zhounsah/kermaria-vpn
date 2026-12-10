@@ -1,0 +1,37 @@
+{
+  "date": "2026-12-10",
+  "evidence": "offline committed-source fixtures only",
+  "commit": "c79f2de40247a26e1b49b30e6f1d76264dde8f6d",
+  "configuration": "Release",
+  "targeted": [
+    {
+      "test": "--site-transit-guard",
+      "exit": 0,
+      "output": "Site transit ownership fixtures passed. No WFP objects were created."
+    },
+    {
+      "test": "--automatic-renewal-settings",
+      "exit": 0,
+      "output": "Expiry recovery site grant scope passed: exact verified grant only, unchanged hub and policy rights.\r\nRecovery package fixtures passed: equivalent engine package, changed binary, dependency and writable ACL rejected.\r\nRecovery restart fixture passed: exact receipt and previously running predecessor required.\r\nAutomatic renewal settings passed: local and remote round-trip, missing remote pin and anchor refused."
+    },
+    {
+      "test": "--confirmed-rights-receipt",
+      "exit": 0,
+      "output": "PASS : 6 confirmed rights receipt contract checks"
+    },
+    {
+      "test": "--engine-preflight-diagnostics",
+      "exit": 0,
+      "output": "Engine preflight diagnostic fixtures passed; no real policy or journal accessed."
+    }
+  ],
+  "fullSuite": {
+    "exit": 0,
+    "summaries": [
+      "50 pure transition and recovery checks passed; no SCM or service operation.",
+      "Site-to-site API fixtures passed (injected validator)",
+      "Windows IPsec subnet fixtures passed"
+    ],
+    "rawSha256": "47A671D70D571B5EB50A1B49EDAAE0E1D17813CE9F2F7F618EC66AC736D38588"
+  }
+}

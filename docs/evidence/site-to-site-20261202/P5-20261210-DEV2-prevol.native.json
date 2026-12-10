@@ -1,0 +1,61 @@
+{
+  "Utc": "2026-12-10T08:55:17.8748318Z",
+  "Guest": "KVP-S2S-DEV2",
+  "SecureBoot": true,
+  "DomainJoined": false,
+  "Routes": [
+    {
+      "InterfaceAlias": "Ethernet 2",
+      "DestinationPrefix": "10.245.233.0/24",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "KvpDevWan2",
+      "DestinationPrefix": "10.245.230.0/24",
+      "NextHop": "0.0.0.0"
+    }
+  ],
+  "IP": [
+    {
+      "InterfaceAlias": "Ethernet 2",
+      "IPAddress": "10.245.233.1",
+      "PrefixLength": 24,
+      "AddressState": 4
+    },
+    {
+      "InterfaceAlias": "KvpDevWan2",
+      "IPAddress": "10.245.230.3",
+      "PrefixLength": 24,
+      "AddressState": 4
+    }
+  ],
+  "LegacyListeners": [],
+  "CRL": {
+    "Status": 200,
+    "SHA256": "CE54485B39E7E77F7D834DF952A2913C3AFBAE609804BBBB76D1A9066FDCA0C3"
+  },
+  "SCM": [
+    {
+      "Name": "KermariaVpnServerEngine",
+      "State": "Stopped",
+      "StartMode": "Manual",
+      "StartName": "LocalSystem",
+      "Pid": 0,
+      "Image": "C:\\KVP-IPSEC-DEV-TOOLS\\PAYLOADS\\lab-payload\\host\\Kermaria.ServerProduction.Host.exe",
+      "Authenticode": "UnknownError",
+      "Signer": "1918B317064FD2320295A91F9A83752FD1EE6E27",
+      "SignerExpiresUtc": "2026-12-05T12:23:24Z"
+    },
+    {
+      "Name": "KermariaVpnServerManagement",
+      "State": "Stopped",
+      "StartMode": "Manual",
+      "StartName": "LocalSystem",
+      "Pid": 0,
+      "Image": "C:\\KVP-IPSEC-DEV2-FIX-22BE59A2\\owned-wfp-lifecycle\\api\\Kermaria.ControlApi.exe",
+      "Authenticode": "UnknownError",
+      "Signer": "1918B317064FD2320295A91F9A83752FD1EE6E27",
+      "SignerExpiresUtc": "2026-12-05T12:23:24Z"
+    }
+  ]
+}
