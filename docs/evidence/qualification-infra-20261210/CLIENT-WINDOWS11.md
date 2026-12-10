@@ -10,4 +10,14 @@ Le premier `ComputerName` contenait 16 caractères. Setup l’a rejeté pendant 
 - **Sonde LocalSystem bloquée.** Retour de tâche `1`, aucun reçu, événement PowerShell/Operational `4100` enregistrement `105`. La politique effective `Restricted` a refusé le lancement du script. Sa syntaxe a passé la lecture. [Diagnostic du refus Windows](client-system-trust-policy.json)
 - **HVCI non qualifié.** La tentative de préparation système comprenant HVCI a été rejetée avant exécution avec `blocked by policy`. Le passage n’a pas été rejoué. [Reçu du refus plateforme](client-windows11-preparation-policy-refusal.json)
 
-Aucune installation du MSI client n’a été exécutée. Le propriétaire doit arbitrer une intervention habilitée sur cet invité pour activer HVCI et en vérifier le fonctionnement réel, ainsi qu’un parcours autorisé pour obtenir la preuve de chaîne et de révocation sous LocalSystem. Le clone SSL de référence reste réservé à sa recette.
+À ce stade, le MSI client n’avait pas encore été exécuté. Les refus ci-dessus restent applicables aux opérations visées.
+
+## Cycle Windows Installer du 10 décembre au soir
+
+Le banc sans interface raccordée démarre Windows 11 Pro 25H2, build 26200, avec Secure Boot actif et HVCI inactif. Sous l’identité opérateur de l’invité, les deux MSI signés passent Authenticode et la vérification de chaîne avec révocation en ligne. Checkpoint de retour ProductionOnly `f5d44964-1b45-4e04-88e2-f4ba887e1286` avant la première installation.
+
+Entre 22 h 53 et 22 h 57 Paris, Windows Installer retourne cinq fois le code 0. Le parcours couvre la 1.0.16 sur base vierge, la mise à niveau 1.0.20 avec conservation et attribution de l’accès local, puis réparation, désinstallation et réinstallation 1.0.20. Le fichier d’accès machine créé pendant la mise à niveau reste protégé et conserve son SHA-256 `1029870F81FAECBA92CFE4EEE4210BF97DF55ED02D2DB4FFB398204D627425B4` après les opérations suivantes.
+
+À 22 h 57, le callback natif annule une réparation de la 1.0.20 après observation de `InstallInitialize` et `InstallFiles`. Le code est 1602 et les états de départ sont identiques après retour arrière pour le produit enregistré, le SHA-256 de l’exécutable client, l’accès local et les cinq services. Le banc revient Off à 22 h 58 min 36 s, sans NIC raccordée. Le point de départ est conservé.
+
+La compatibilité HVCI, la preuve de chaîne propre au contexte LocalSystem, la conservation de profils peuplés et les essais de tunnel et d’Always On restent ouverts. [Reçu du cycle natif et de son annulation](client-windows11-native-cycle-1020.json).

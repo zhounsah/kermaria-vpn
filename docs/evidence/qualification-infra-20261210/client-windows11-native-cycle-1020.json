@@ -1,0 +1,454 @@
+{
+  "idleGuestPreflight": {
+    "Guest": "KVP-MSI-CLI10",
+    "At": "2026-12-10T22:51:57.7516823+01:00",
+    "Windows": "10.0.26200",
+    "SecureBoot": true,
+    "HVCIRunning": false,
+    "DefaultRoutes": 0,
+    "Packages": [
+      {
+        "File": "Kermaria-VPN-Client-1.0.16-x64.msi",
+        "Path": "C:\\ProgramData\\Kermaria-LabClientMsi-20261210-a5d72492df35460ca97b8714dd98e9ac\\Kermaria-VPN-Client-1.0.16-x64.msi",
+        "SHA": "07B0212D3E1E198C8046FDA37047FB17309910ECEC29A2FDAD9D091D6AE6FE64",
+        "Signature": "Valid",
+        "ExpectedSigner": true,
+        "OnlineChain": true,
+        "ChainErrors": []
+      },
+      {
+        "File": "Kermaria-VPN-Client-1.0.20-x64.msi",
+        "Path": "C:\\ProgramData\\Kermaria-LabClientMsi-20261210-a5d72492df35460ca97b8714dd98e9ac\\Kermaria-VPN-Client-1.0.20-x64.msi",
+        "SHA": "F0A87F619CA2091023633343AC39E1A03316661A65952279AD98B263AE29C6EE",
+        "Signature": "Valid",
+        "ExpectedSigner": true,
+        "OnlineChain": true,
+        "ChainErrors": []
+      }
+    ],
+    "Installed": []
+  },
+  "cycle": [
+    {
+      "Record": "Checkpoint",
+      "Name": "CLI1210-before-client-MSI-cycle-20261210",
+      "Id": "f5d44964-1b45-4e04-88e2-f4ba887e1286",
+      "VM": "KVP-CLI-MSI-1210",
+      "Mode": "ProductionOnly",
+      "ActiveMaxGiB": 20.0,
+      "At": "2026-12-10T22:53:42.4793270+01:00"
+    },
+    {
+      "Record": "Guest",
+      "Name": "KVP-MSI-CLI10",
+      "Build": "10.0.26200",
+      "SecureBoot": true,
+      "HVCIRunning": false,
+      "DefaultRoutes": 0
+    },
+    {
+      "Record": "Installer",
+      "Step": "fresh-1016",
+      "At": "2026-12-10T22:53:48.9791469+01:00",
+      "End": "2026-12-10T22:54:24.7081152+01:00",
+      "ExitCode": 0,
+      "Before": [],
+      "After": [
+        {
+          "DisplayVersion": "1.0.16",
+          "PSChildName": "{47857D79-ABB2-47D6-B3C6-21B76B43CF4D}"
+        }
+      ],
+      "Services": [
+        {
+          "Name": "KermariaVpnClientService",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientPolicy",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientTrayManager",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientTunnel",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientUpdater",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Disabled"
+        }
+      ],
+      "AccessBefore": {
+        "State": "Absent"
+      },
+      "AccessAfter": {
+        "State": "Absent"
+      },
+      "Log": "native-cycle-fresh-1016.log",
+      "LogSHA": "B7C4E0EA7B864AD4CFCA5C0DAC798537A0951838E3AA08D673E256A6A88A997E",
+      "Verdict": "PASS"
+    },
+    {
+      "Record": "Installer",
+      "Step": "upgrade-1020-keep",
+      "At": "2026-12-10T22:54:27.4229171+01:00",
+      "End": "2026-12-10T22:55:48.6435220+01:00",
+      "ExitCode": 0,
+      "Before": [
+        {
+          "DisplayVersion": "1.0.16",
+          "PSChildName": "{47857D79-ABB2-47D6-B3C6-21B76B43CF4D}"
+        }
+      ],
+      "After": [
+        {
+          "DisplayVersion": "1.0.20",
+          "PSChildName": "{6ED33BAA-5E32-40E8-A3EB-ECAE7D9ED411}"
+        }
+      ],
+      "Services": [
+        {
+          "Name": "KermariaVpnClientService",
+          "State": "Running",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientPolicy",
+          "State": "Running",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientTrayManager",
+          "State": "Running",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientTunnel",
+          "State": "Running",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientUpdater",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Disabled"
+        }
+      ],
+      "AccessBefore": {
+        "State": "Absent"
+      },
+      "AccessAfter": {
+        "State": "Present",
+        "SHA": "1029870F81FAECBA92CFE4EEE4210BF97DF55ED02D2DB4FFB398204D627425B4",
+        "Protected": true
+      },
+      "Log": "native-cycle-upgrade-1020-keep.log",
+      "LogSHA": "9DEFA2D9A343B75C9DB5AB814421848A4D33FDF37B0EF71B8321DE05202358CF",
+      "Verdict": "PASS"
+    },
+    {
+      "Record": "Installer",
+      "Step": "repair-1020",
+      "At": "2026-12-10T22:55:49.9962510+01:00",
+      "End": "2026-12-10T22:56:41.6680772+01:00",
+      "ExitCode": 0,
+      "Before": [
+        {
+          "DisplayVersion": "1.0.20",
+          "PSChildName": "{6ED33BAA-5E32-40E8-A3EB-ECAE7D9ED411}"
+        }
+      ],
+      "After": [
+        {
+          "DisplayVersion": "1.0.20",
+          "PSChildName": "{6ED33BAA-5E32-40E8-A3EB-ECAE7D9ED411}"
+        }
+      ],
+      "Services": [
+        {
+          "Name": "KermariaVpnClientService",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientPolicy",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientTrayManager",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientTunnel",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientUpdater",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Disabled"
+        }
+      ],
+      "AccessBefore": {
+        "State": "Present",
+        "SHA": "1029870F81FAECBA92CFE4EEE4210BF97DF55ED02D2DB4FFB398204D627425B4",
+        "Protected": true
+      },
+      "AccessAfter": {
+        "State": "Present",
+        "SHA": "1029870F81FAECBA92CFE4EEE4210BF97DF55ED02D2DB4FFB398204D627425B4",
+        "Protected": true
+      },
+      "Log": "native-cycle-repair-1020.log",
+      "LogSHA": "2F97DCA4AD57F96DFA7335A508DE21C1282013DEF91EC6F76A686334C6C42DE1",
+      "Verdict": "PASS"
+    },
+    {
+      "Record": "Installer",
+      "Step": "uninstall-1020",
+      "At": "2026-12-10T22:56:42.2272569+01:00",
+      "End": "2026-12-10T22:56:50.4003876+01:00",
+      "ExitCode": 0,
+      "Before": [
+        {
+          "DisplayVersion": "1.0.20",
+          "PSChildName": "{6ED33BAA-5E32-40E8-A3EB-ECAE7D9ED411}"
+        }
+      ],
+      "After": [],
+      "Services": [],
+      "AccessBefore": {
+        "State": "Present",
+        "SHA": "1029870F81FAECBA92CFE4EEE4210BF97DF55ED02D2DB4FFB398204D627425B4",
+        "Protected": true
+      },
+      "AccessAfter": {
+        "State": "Present",
+        "SHA": "1029870F81FAECBA92CFE4EEE4210BF97DF55ED02D2DB4FFB398204D627425B4",
+        "Protected": true
+      },
+      "Log": "native-cycle-uninstall-1020.log",
+      "LogSHA": "0A8640E19BAEFC74224C7B66E31BA6ECC5BF43C4CA2F0FE537C7C88813580A2B",
+      "Verdict": "PASS"
+    },
+    {
+      "Record": "Installer",
+      "Step": "reinstall-1020-keep",
+      "At": "2026-12-10T22:56:50.7954396+01:00",
+      "End": "2026-12-10T22:57:19.2551364+01:00",
+      "ExitCode": 0,
+      "Before": [],
+      "After": [
+        {
+          "DisplayVersion": "1.0.20",
+          "PSChildName": "{6ED33BAA-5E32-40E8-A3EB-ECAE7D9ED411}"
+        }
+      ],
+      "Services": [
+        {
+          "Name": "KermariaVpnClientService",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientPolicy",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientTrayManager",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientTunnel",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientUpdater",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Disabled"
+        }
+      ],
+      "AccessBefore": {
+        "State": "Present",
+        "SHA": "1029870F81FAECBA92CFE4EEE4210BF97DF55ED02D2DB4FFB398204D627425B4",
+        "Protected": true
+      },
+      "AccessAfter": {
+        "State": "Present",
+        "SHA": "1029870F81FAECBA92CFE4EEE4210BF97DF55ED02D2DB4FFB398204D627425B4",
+        "Protected": true
+      },
+      "Log": "native-cycle-reinstall-1020-keep.log",
+      "LogSHA": "60CE5D70F09E8E3E50966665BB4F38602C098912DEE373DB3FB7FEC3618B9E6A",
+      "Verdict": "PASS"
+    }
+  ],
+  "cancelledRepair": {
+    "At": "2026-12-10T22:57:48.3188242+01:00",
+    "Guest": "KVP-MSI-CLI10",
+    "Version": "1.0.20",
+    "Case": "Cancel native repair after InstallInitialize / InstallFiles",
+    "Cancel": {
+      "ExitCode": 1602,
+      "ActionStartMessages": 25,
+      "ProgressMessages": 2285,
+      "InstallInitializeObserved": true,
+      "InstallFilesObserved": true,
+      "CancellationRequested": true
+    },
+    "Before": {
+      "Products": [
+        {
+          "DisplayVersion": "1.0.20",
+          "PSChildName": "{6ED33BAA-5E32-40E8-A3EB-ECAE7D9ED411}"
+        }
+      ],
+      "Files": [
+        {
+          "Name": "Kermaria.L3Active.Client.exe",
+          "SHA": "BE61C35712AA1A543361A151F217438109CC657816B1B97B5217EE48F7518C3F"
+        }
+      ],
+      "AccessSha": "1029870F81FAECBA92CFE4EEE4210BF97DF55ED02D2DB4FFB398204D627425B4",
+      "Services": [
+        {
+          "Name": "KermariaVpnClientPolicy",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientService",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientTrayManager",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientTunnel",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientUpdater",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Disabled"
+        }
+      ]
+    },
+    "After": {
+      "Products": [
+        {
+          "DisplayVersion": "1.0.20",
+          "PSChildName": "{6ED33BAA-5E32-40E8-A3EB-ECAE7D9ED411}"
+        }
+      ],
+      "Files": [
+        {
+          "Name": "Kermaria.L3Active.Client.exe",
+          "SHA": "BE61C35712AA1A543361A151F217438109CC657816B1B97B5217EE48F7518C3F"
+        }
+      ],
+      "AccessSha": "1029870F81FAECBA92CFE4EEE4210BF97DF55ED02D2DB4FFB398204D627425B4",
+      "Services": [
+        {
+          "Name": "KermariaVpnClientPolicy",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientService",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientTrayManager",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientTunnel",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "KermariaVpnClientUpdater",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Disabled"
+        }
+      ]
+    },
+    "BaselineRestored": true,
+    "LogSha": "2CFF3C280EFC9E50FF44C9B8BB49A58F5EE87E2B8FF4FB21B66ED4D3ADBE47A9",
+    "InstallerMarkers": [
+      "MSI (s) (78:FC) [22:57:53:906]: MainEngineThread is returning 1602",
+      "MSI (c) (AC:DC) [22:57:53:922]: MainEngineThread is returning 1602"
+    ],
+    "Verdict": "PASS"
+  },
+  "restoredLabSeat": {
+    "At": "2026-12-10T22:58:36.0174511+01:00",
+    "Name": "KVP-CLI-MSI-1210",
+    "Id": "4e9bc068-4031-43c1-b5b5-80dc9cb7447e",
+    "State": "Off",
+    "NICsConnected": 0,
+    "CurrentLabMaxGiB": 16.0,
+    "InitialCheckpoint": "f5d44964-1b45-4e04-88e2-f4ba887e1286",
+    "CheckpointCount": 1
+  },
+  "localScripts": {
+    "Test-ClientMsiNativeCycle.ps1": "C2426CAAFDB048C14A72359889AF5FC06D895ED4A1F7826B892A7539E1385690",
+    "Test-ClientMsiNativeRollback.ps1": "9E0C03E9E6E1347F6F6BAD3869C75C785299F6E236F51B80E22220A73062A0EF"
+  },
+  "limits": [
+    "Windows 11 x64 isolated, Secure Boot active, HVCI inactive throughout.",
+    "The validation of the online signer chain is under the operator in the guest.",
+    "No new standalone LocalSystem trust probe, HVCI preparation, populated profiles, VPN traffic, or Always On tested.",
+    "Blank install exercised with 1.0.16 followed by upgrade, repair, uninstall and reinstall with exact 1.0.20.",
+    "Cancellation exercises a repair of 1.0.20."
+  ]
+}
