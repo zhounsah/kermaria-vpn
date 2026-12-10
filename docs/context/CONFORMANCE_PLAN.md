@@ -1,5 +1,8 @@
 # Plan de mise en conformité
 
+## Campagne du 10 au 12 décembre 2026
+P1 cible le retour SSL sur le LAN dédié de SRV2 avec les optimisations des postes conservées. Les mesures historiques A/B/A du 5 décembre relient les grandes indications Npcap au RSC sur ce banc. Il reste à observer les rejets au point de capture et à qualifier le correctif à volume, MTU, durée et charge comparables. P2 et P5 exigent la version réellement installée, les vérifications LocalSystem et des reçus propres à la cible. P3, P4, P6 et P7 exigent respectivement les identités réelles du LAB, le trafic, les modes client et la bascule avec conservation des droits. Le correctif de restauration et les tests du broker HA alimentent P8. Les lignes et les limites sont suivies dans le [tableau de recette](../Tableau-avancement-Kermaria-VPN.html).
+
 Établi le 27 novembre 2026 sur `0836d285`. Les identifiants renvoient aux [scénarios de recette](ACCEPTANCE_TESTS.md). L’[état du projet](PROJECT_STATE.md) porte les résultats datés. Chaque lot se termine par des verdicts rattachés aux versions effectivement testées. Le périmètre V1 doit être qualifié avant la décision de mise en production.
 
 Le suivi de la [qualification SSL finale](../evidence/ssl-vpn-final-20261202/SUIVI.md) maintient les verdicts et les preuves propres à ce chantier. La restitution TAP et la qualification L3 native restent ouvertes ; la correction du planificateur L3 dispose de tests sur fixtures seulement.

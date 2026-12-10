@@ -1,0 +1,52 @@
+[
+  {
+    "package": "Kermaria-VPN-Server-1.0.62-x64.msi",
+    "properties": {
+      "ProductVersion": "1.0.62",
+      "ProductCode": "{C895009C-0E0F-44CA-BB2D-2F70426DC4ED}",
+      "UpgradeCode": "{88A3FB49-BA45-49C7-BDC6-5C981CC22D6B}"
+    },
+    "fileRows": 2394,
+    "selectedPayloadNames": [
+      "CrlService.runtimeconfig.json",
+      "Kermaria.ControlApi.runtimeconfig.json",
+      "Kermaria.NativeGateway.Host.runtimeconfig.json",
+      "Kermaria.ProductionGuard.runtimeconfig.json",
+      "Kermaria.Server.Admin.runtimeconfig.json",
+      "Kermaria.Server.Setup.runtimeconfig.json",
+      "Kermaria.ServerProduction.Host.runtimeconfig.json",
+      "libcrypto-4-x64.dll",
+      "Transport.NativeProbe.runtimeconfig.json"
+    ],
+    "sha256": "908294ED0C01C222E98254476BCA1A27791B308A47466FAFB627BBA75C0CCFBC",
+    "authenticode": "Valid",
+    "timestamp": false,
+    "os": "10.0.26300.0",
+    "scope": "Windows operator, read-only MSI database",
+    "sourceCommit": "4ddddd289aba064e0725ce4e91acf96f1449082c",
+    "observedAt": "2026-12-10T09:49:37.7296413+01:00"
+  },
+  {
+    "package": "Kermaria-VPN-Client-1.0.20-x64.msi",
+    "properties": {
+      "ProductVersion": "1.0.20",
+      "ProductCode": "{6ED33BAA-5E32-40E8-A3EB-ECAE7D9ED411}",
+      "UpgradeCode": "{D708401E-830A-47A6-B8F0-C0B74B3935B4}"
+    },
+    "fileRows": 1118,
+    "selectedPayloadNames": [
+      "Kermaria.Agent.runtimeconfig.json",
+      "Kermaria.L3Active.Client.runtimeconfig.json",
+      "Kermaria.ServiceHost.runtimeconfig.json",
+      "Kermaria.Update.Service.runtimeconfig.json",
+      "wintun.dll"
+    ],
+    "sha256": "F0A87F619CA2091023633343AC39E1A03316661A65952279AD98B263AE29C6EE",
+    "authenticode": "Valid",
+    "timestamp": false,
+    "os": "10.0.26300.0",
+    "scope": "Windows operator, read-only MSI database",
+    "sourceCommit": "4ddddd289aba064e0725ce4e91acf96f1449082c",
+    "observedAt": "2026-12-10T09:49:39.3630860+01:00"
+  }
+]

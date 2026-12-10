@@ -1,0 +1,12 @@
+[
+  {
+    "success": true,
+    "count": 3,
+    "reason": "verified"
+  },
+  {
+    "success": false,
+    "count": 0,
+    "reason": "Exception calling \"Move\" with \"2\" argument(s): \"Cannot create '.tmp\\campaign-1210\\concurrent-shadow' because a file or directory with the same name already exists.\""
+  }
+]

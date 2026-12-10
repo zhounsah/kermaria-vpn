@@ -1,5 +1,8 @@
 # Registre des décisions
 
+## Mandat du propriétaire du 10 décembre 2026
+Galileo conserve SSL, Turing IPsec et Carver l’infrastructure du LAB. Le mandat de campagne remplace les plafonds antérieurs de spécialistes par un maximum de quatre par lead. Le coordinateur intègre les preuves et les commits. Le plafond de RAM du LAB reste fixé à 24 Gio. La campagne se termine le samedi 12 décembre au soir et porte sur les chantiers existants. La production demeure soumise à une autorisation explicite. Les numéros P0 à P9 de ce mandat désignent ses priorités et les anciens numéros de lots conservent leur sens dans leurs reçus datés.
+
 Statuts : VALIDÉ (exprimé par le propriétaire), ORIENTATION (choix à qualifier), HISTORIQUE (information datée), PROPOSITION (à confirmer). Ne pas marquer une fonctionnalité validée parce qu'une orientation est approuvée.
 
 | Date | Statut | Décision et justification |

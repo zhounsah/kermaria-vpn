@@ -1,0 +1,150 @@
+{
+  "source": "26283a1c",
+  "scope": "Windows RDC-07 local TLS sockets, fixture PKI",
+  "start": "2026-12-10T09:53:44.559798+01:00",
+  "end": "2026-12-10T09:54:19.965250+01:00",
+  "parallelProcesses": 4,
+  "testThreadsPerProcess": 3,
+  "runs": [
+    {
+      "run": 1,
+      "seconds": 6.947,
+      "exit": 0,
+      "result": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.90s",
+      "pass": true
+    },
+    {
+      "run": 2,
+      "seconds": 6.944,
+      "exit": 0,
+      "result": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.90s",
+      "pass": true
+    },
+    {
+      "run": 3,
+      "seconds": 6.96,
+      "exit": 0,
+      "result": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.92s",
+      "pass": true
+    },
+    {
+      "run": 4,
+      "seconds": 6.939,
+      "exit": 0,
+      "result": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.90s",
+      "pass": true
+    },
+    {
+      "run": 5,
+      "seconds": 6.908,
+      "exit": 0,
+      "result": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.88s",
+      "pass": true
+    },
+    {
+      "run": 6,
+      "seconds": 6.946,
+      "exit": 0,
+      "result": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.92s",
+      "pass": true
+    },
+    {
+      "run": 7,
+      "seconds": 6.901,
+      "exit": 0,
+      "result": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.88s",
+      "pass": true
+    },
+    {
+      "run": 8,
+      "seconds": 6.93,
+      "exit": 0,
+      "result": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.90s",
+      "pass": true
+    },
+    {
+      "run": 9,
+      "seconds": 6.937,
+      "exit": 0,
+      "result": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.91s",
+      "pass": true
+    },
+    {
+      "run": 10,
+      "seconds": 6.939,
+      "exit": 0,
+      "result": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.91s",
+      "pass": true
+    },
+    {
+      "run": 11,
+      "seconds": 6.938,
+      "exit": 0,
+      "result": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.91s",
+      "pass": true
+    },
+    {
+      "run": 12,
+      "seconds": 6.936,
+      "exit": 0,
+      "result": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.91s",
+      "pass": true
+    },
+    {
+      "run": 13,
+      "seconds": 6.886,
+      "exit": 0,
+      "result": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.86s",
+      "pass": true
+    },
+    {
+      "run": 14,
+      "seconds": 6.884,
+      "exit": 0,
+      "result": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.86s",
+      "pass": true
+    },
+    {
+      "run": 15,
+      "seconds": 7.571,
+      "exit": 0,
+      "result": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.94s",
+      "pass": true
+    },
+    {
+      "run": 16,
+      "seconds": 7.551,
+      "exit": 0,
+      "result": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.92s",
+      "pass": true
+    },
+    {
+      "run": 17,
+      "seconds": 7.314,
+      "exit": 0,
+      "result": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.29s",
+      "pass": true
+    },
+    {
+      "run": 18,
+      "seconds": 7.405,
+      "exit": 0,
+      "result": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.38s",
+      "pass": true
+    },
+    {
+      "run": 19,
+      "seconds": 6.993,
+      "exit": 0,
+      "result": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.97s",
+      "pass": true
+    },
+    {
+      "run": 20,
+      "seconds": 7.006,
+      "exit": 0,
+      "result": "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.95s",
+      "pass": true
+    }
+  ]
+}

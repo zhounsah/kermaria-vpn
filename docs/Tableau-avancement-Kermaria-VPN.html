@@ -158,20 +158,20 @@
   <header>
     <div class="top wrap">
       <div class="product"><span class="monogram" aria-hidden="true">K</span>Kermaria VPN</div>
-      <div class="top-right"><span>État au <time datetime="2026-12-02">2 décembre 2026</time></span><button id="print" type="button" hidden>Imprimer</button></div>
+      <div class="top-right"><span>État au <time datetime="2026-12-10">10 décembre 2026</time></span><button id="print" type="button" hidden>Imprimer</button></div>
     </div>
   </header>
   <main class="wrap">
     <section class="snapshot" aria-labelledby="titre">
       <div class="intro">
         <div><h1 id="titre">Tableau d’avancement</h1><p>Priorité au SSL-VPN TLS 1.3/TCP de bout en bout et au client Windows.</p></div>
-        <div class="release"><strong>Serveur 1.0.54 · Client 1.0.16</strong><p>Paquets internes signés du banc SSL-VPN P0.</p></div>
+        <div class="release"><strong>Recette interne · serveur 1.0.62 et client 1.0.20</strong><p>Signatures et empreintes vérifiées le 10 décembre sur RDC-07. Production : NO-GO.</p></div>
       </div>
       <dl class="metrics">
         <div class="metric"><dt>Validé dans le périmètre</dt><dd>4</dd></div>
         <div class="metric"><dt>Disponible à qualifier</dt><dd>3</dd></div>
-        <div class="metric"><dt>Partiel ou en cours</dt><dd>23</dd></div>
-        <div class="metric"><dt>À faire ou reporté</dt><dd>11</dd></div>
+        <div class="metric"><dt>Partiel ou en cours</dt><dd>24</dd></div>
+        <div class="metric"><dt>À faire ou reporté</dt><dd>10</dd></div>
       </dl>
     </section>
     <section class="priorities" aria-labelledby="priorites">
@@ -179,7 +179,7 @@
       <ul>
         <li><a href="#password">Premier accès Password</a><small>Trafic Windows, changement et retrait du droit</small></li>
         <li><a href="#windows-client">Client Windows simple, avancé et administré</a><small>Parcours standard et restrictions vérifiées par le service</small></li>
-        <li><a href="#tls">Banc Windows P0 sur SRV-01</a><small>Trois invités accessibles et checkpoints Windows propres</small></li>
+        <li><a href="#tls">Banc Windows P0 sur SRV-01</a><small>Créneau opérateur et disponibilité des CRL à confirmer</small></li>
       </ul>
     </section>
     <section class="work" aria-labelledby="chantiers">
@@ -200,8 +200,8 @@
           <tr id="livraison-serveur" data-domain="Livraison" data-status="valide" role="row">
             <th scope="row" role="rowheader"><strong>MSI serveur 1.0.49</strong><small>Livraison · Recette interne · 2 déc. 2026</small></th>
             <td role="cell"><span class="badge valide">Validé dans le périmètre</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Signature et 2 392 fichiers contrôlés. Mise à niveau 1.0.48 → 1.0.49 sur SRV‑25, code MSI 0. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier l’installation vierge et le cycle complet Windows. La publication commerciale reste soumise à décision.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>L’installation sur SRV‑25 couvre la 1.0.49. Le 10 décembre sur RDC-07, la base MSI de la 1.0.62 annonce 2 394 fichiers, avec empreinte attendue et Authenticode valide. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier le cycle de maintenance 1.0.62 sur Windows isolé et vérifier les droits et révocations après chaque opération.</td>
           </tr>
           <tr id="ecoutes" data-domain="Réseau et transport" data-status="valide" role="row">
             <th scope="row" role="rowheader"><strong>Écoutes TCP existantes</strong><small>Réseau et transport · SRV‑25 · 2 déc. 2026</small></th>
@@ -230,7 +230,7 @@
           <tr id="client-msi" data-domain="Livraison" data-status="disponible" role="row">
             <th scope="row" role="rowheader"><strong>MSI client 1.0.14</strong><small>Livraison · Recette interne · 2 déc. 2026</small></th>
             <td role="cell"><span class="badge disponible">À qualifier</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Installation et signature validées sur Windows 11. Le client vierge a refusé un profil inconnu et ouvert le mode simple déconnecté. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le 10 décembre, version 1.0.20 et signature du MSI vérifiées sous identité opérateur sur RDC-07. La preuve antérieure d’installation porte sur un autre lot. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Sur Windows 11, tester conserver/réinitialiser, échec et rollback, puis créer une connexion avec un compte standard.</td>
           </tr>
           <tr id="desinstallation" data-domain="Livraison" data-status="disponible" role="row">
@@ -279,13 +279,13 @@
             <th scope="row" role="rowheader"><strong>Password local</strong><small>Identité et sécurité · AUTH-01 à AUTH-03 · priorité P0</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Révision 2 chargée et reçu clôturé. La rotation du mot de passe a coupé la session. Le moteur 1.0.54 a appliqué la révocation signée R4, également observée après redémarrage Windows. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier la reprise automatique Password après une interruption réseau.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Reconnexion Password démontrée sur le couple DEV de SRV2 et du clone. Rejouer admission, rotation, retrait, redémarrage et reconnexion sur les MSI consolidés.</td>
           </tr>
           <tr id="ad" data-domain="Identité et sécurité" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Active Directory, comptes et groupes</strong><small>Identité et sécurité · AUTH-04 · pilote du 23 nov. 2026</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Un client AD L2 antérieur a obtenu un bail DHCP et atteint la passerelle. Le courtier et la gestion des groupes existent. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Tester le domaine de confiance, les groupes exclus, la suppression d’un membre et les pannes AD sur la version livrée.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Fixture de vérification des groupes rejouée le 10 décembre. Exercer ensuite un AD de qualification, domaine approuvé, exclusion, retrait de membre et panne depuis la console.</td>
           </tr>
           <tr id="radius" data-domain="Identité et sécurité" data-status="reporte" role="row">
             <th scope="row" role="rowheader"><strong>RADIUS et RadSec</strong><small>Identité et sécurité · AUTH-05</small></th>
@@ -302,14 +302,14 @@
           <tr id="pki" data-domain="Identité et sécurité" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>PKI, certificat serveur et révocation</strong><small>Identité et sécurité · SEC-01 · G0</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Chaîne TLS, CRL et accès aux clés Windows ont des preuves ciblées sur des versions et bancs distincts. <a class="source" href="PLAN_AVANCEMENT_KERMARIA_VPN.md">Plan d’avancement G0–G8</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier rotation, indisponibilité, certificats expirés ou révoqués et conservation des clés sur le candidat.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Sur SRV2 et DEV2, chaîne LAB, signature valide et refus du signataire de test révoqué sous LocalSystem, avant et après redémarrage du diffuseur le 5 décembre. Commit 4d4709be. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Vérifier fraîcheur de la CRL, signataire et chaîne de chaque MSI dans le contexte LocalSystem de l’installation visée.</td>
           </tr>
           <tr id="confiance" data-domain="Identité et sécurité" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Signature, anti-rejeu et anti-rollback</strong><small>Identité et sécurité · SEC-01 · CONF-02</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Les contrôles de signature et de révision protègent l’application des droits. Les modes de garde restent distincts. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Rejouer politiques falsifiées, rejeu, révision obsolète, checkpoint divergent et restauration sans droits révoqués.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Fixture du 10 décembre : rejet des anciens epochs de session après retrait/réactivation et rotation. Exercer expiration et anti-rollback sur la publication réellement appliquée au moteur installé.</td>
           </tr>
           <tr id="securite-admin" data-domain="Identité et sécurité" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>RBAC, audit et limitation des tentatives</strong><small>Identité et sécurité · SEC-01 · AUTH-02</small></th>
@@ -317,11 +317,11 @@
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Authentification admin, contrôle de portée et traces d’administration présents. L’API site-à-site refuse hors session sur SRV‑25. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Mesurer le verrouillage effectif, vérifier les rôles et contrôler l’absence de secrets dans les journaux.</td>
           </tr>
-          <tr id="tls" data-domain="Réseau et transport" data-status="partiel" role="row">
+          <tr id="tls" data-domain="Réseau et transport" data-status="bloque" role="row">
             <th scope="row" role="rowheader"><strong>SSL‑VPN TLS 1.3 sur TCP</strong><small>Réseau et transport · Transport prioritaire · G1</small></th>
-            <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Trafic L2 Password observé sur TCP 443 entre le client 1.0.16 et le serveur 1.0.54 du banc privé. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier le L3, la reconnexion automatique et la restauration des paramètres du TAP.</td>
+            <td role="cell"><span class="badge bloque">Bloqué</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Sur SRV2 et le clone, moteur DEV 1.0.55 et client DEV 1.0.19 : admission, trafic, OFF et reconnexion documentés les 4 et 5 décembre. Bilan SSL 15/15. À 09 h 52 min 31, Carver constate SRV2 démarrée, CRL n°5 servie en HTTP 200 et valide jusqu’au 17 décembre. Les deux services SCM sont arrêtés en démarrage manuel sur l’ancienne racine dont le signataire a expiré le 5 décembre. Clone et pair éteints. La recette attend la mise en service habilitée de l’unité signée et de son retour, avec vérification des empreintes. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Rejouer sur les MSI consolidés avec CRL fraîche, trafic observé et remise en état. Créneau opérateur requis pour le banc.</td>
           </tr>
           <tr id="l2" data-domain="Réseau et transport" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Ethernet L2, TAP-Windows6 et pont physique</strong><small>Réseau et transport · NET-01 · NET-02 · NET-04</small></th>
@@ -344,8 +344,8 @@
           <tr id="dhcp" data-domain="Réseau et transport" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>DHCP, DNS et NAT par hub</strong><small>Réseau et transport · Périmètre L2 initial · suivi V1</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le premier périmètre L2 s’appuie sur le routeur et le DHCP existants. Le routage IPv4 est identifié dans le suivi V1. <a class="source" href="PERIMETRE_L2_ET_REPRISE_20261118.md">Périmètre L2</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier les services intégrés par hub lorsqu’ils entrent dans le périmètre retenu.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>TAP sur le clone DEV : bail du DHCP du pair et réponse DNS SOA par TCP. Après OFF, DNS et routes VPN retirés. Voir la recette SSL des 4–5 décembre. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Rejouer sur le candidat avec bail, DNS, MTU et restitution. Les services de réseau intégrés ont un périmètre distinct.</td>
           </tr>
           <tr id="wss" data-domain="Réseau et transport" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>WSS de données et proxy HTTP CONNECT</strong><small>Réseau et transport · G6</small></th>
@@ -365,11 +365,11 @@
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Suivi et scénarios distincts identifiés dans le plan. La coexistence avec SSTP/SoftEther reste à démontrer. <a class="source" href="PLAN_AVANCEMENT_KERMARIA_VPN.md">Plan d’avancement G0–G8</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Produire une preuve d’admission et de trafic par protocole avec les cibles prévues.</td>
           </tr>
-          <tr id="site" data-domain="Protocoles VPN" data-status="reporte" role="row">
+          <tr id="site" data-domain="Protocoles VPN" data-status="bloque" role="row">
             <th scope="row" role="rowheader"><strong>Site-à-site IKEv1 · Livebox Rue de Nantes</strong><small>Protocoles VPN · SRV‑25 · 2 déc. 2026</small></th>
-            <td role="cell"><span class="badge reporte">Reporté</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Moteur intégré signé et installé avec la 1.0.49. Le brouillon existe. Aucun lancement du tunnel n’était encore observé au dernier relevé. <a class="source" href="context/NATIVE_GATEWAY_REPLACEMENT.md">Dossier IPsec Windows</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Depuis la console, activer le tunnel et contrôler IKE/ESP puis le trafic entre les LAN, sans ouverture Internet.</td>
+            <td role="cell"><span class="badge bloque">Bloqué</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>DEV2, payload DEV dérivé de 1.0.62, pair strongSwan et deux clients LAN : IKEv1/PSK, SA et trafic aller-retour observés. Les 12 critères DEV/LAB sont acquis. Le 10 à 09 h 46, les VM du banc étaient éteintes. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Installer et identifier le candidat, puis vérifier rekey, coupure, reconnexion, gardes WFP et captures hors tunnel.</td>
           </tr>
           <tr id="ikev2" data-domain="Protocoles VPN" data-status="reporte" role="row">
             <th scope="row" role="rowheader"><strong>IKEv2 d’accès distant sous Windows</strong><small>Protocoles VPN · NATIVE-01 · 30 nov. 2026</small></th>
@@ -398,14 +398,14 @@
           <tr id="windows-client" data-domain="Client Windows" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Modes simple, avancé et administré</strong><small>Client Windows · UX-02 · MAN-01</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Sur Windows 11, import du profil et invite d’authentification depuis ON. Sur le tunnel P0, état Connecté, durée, OFF et notifications observés. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>DEV 1.0.19 sur clone Windows : ON graphique accepté le 5 décembre, TAP actif, bail DHCP et génération moteur observés. OFF et restitution documentés le 4. Le MSI 1.0.20 a été identifié hors installation. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Valider un client installé en compte standard, la distribution GPO/MDM et le démarrage avant ouverture de session.</td>
           </tr>
           <tr id="alwayson" data-domain="Client Windows" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Adaptateurs gérés, enrôlement et Always On</strong><small>Client Windows · G4 · réglages par machine</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le contrôleur gère affectation, retrait et réservations. Certaines transitions ont été éprouvées avec des doubles. <a class="source" href="PLAN_ADAPTATEURS_GERES.md">Plan des adaptateurs gérés</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Observer tunnel avant ouverture de session, coupure, reconnexion et retrait de droits sur un poste enrôlé.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Suite du superviseur rejouée le 10 décembre avec doubles et journal. Vérifier le trafic avant ouverture de session, les refus et les politiques GPO/MDM sur poste enrôlé.</td>
           </tr>
           <tr id="profils" data-domain="Client Windows" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Profils, import et choix L2/L3</strong><small>Client Windows · G2 · UX-01</small></th>
@@ -423,19 +423,19 @@
             <th scope="row" role="rowheader"><strong>HA à deux nœuds, VIP et réplication</strong><small>Exploitation et disponibilité · OPS-02 · preuve du 25 nov. 2026</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Cession de VIP, services de gestion et écho TCP ont été exercés sur deux invités Windows. <a class="source" href="SUIVI_MISSION_V1.md">Suivi de la mission V1</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Valider deux installations produit et un client VPN réel, la perte d’hôte, les droits et l’effet sur les sessions.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Le 10 décembre, réplication, refus du broker suiveur, admission après promotion et retrait du compte passent sur fixtures. Mesurer bascule de deux installations, perte hôte, témoin, VIP et trafic réel.</td>
           </tr>
           <tr id="perf" data-domain="Exploitation et disponibilité" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Débit, MTU, charge et stabilité</strong><small>Exploitation et disponibilité · NET-04 · PERF-01</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Mesures anciennes sur des trajets et transports différents. Des compteurs existent dans le code. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Établir une base L2/L3 bidirectionnelle reproductible, MTU, latence, pertes et reconnexion.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Comparatif du 5 décembre, 1 Mio par sens avec SHA-256. Retour à 0,47 Mbit/s avec RSC actif et 131 indications Npcap &gt; 1 514 octets. RSC désactivé sur le seul LAN de SRV2 : 8,15–11,06 Mbit/s et zéro indication hors borne. Réactivation : 0,49–0,52 Mbit/s. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Localiser le rejet sur le chemin de capture puis comparer un correctif à réglages identiques, sur plusieurs MTU, tailles, durées et charges. Publier pertes et retransmissions par sens.</td>
           </tr>
           <tr id="supervision" data-domain="Exploitation et disponibilité" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Supervision, sauvegarde et restauration</strong><small>Exploitation et disponibilité · OPS-01 · OPS-02 · ADM-01</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Sondes, journaux et intégration Zabbix consultative existent. Des reprises locales ont été exercées à portée limitée. <a class="source" href="SUIVI_MISSION_V1.md">Suivi de la mission V1</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Tester les alertes, l’export d’audit, la restauration complète et la conservation des révocations.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Le 10 décembre, restauration DPAPI vérifiée avec trois fichiers inertes, journal avancé préservé et reprise après corruption. Exercer la restauration des installations et la conservation des révocations.</td>
           </tr>
           <tr id="extensions" data-domain="Exploitation et disponibilité" data-status="reporte" role="row">
             <th scope="row" role="rowheader"><strong>Modules, connecteurs et licence</strong><small>Exploitation et disponibilité · Mandat V1 · conception</small></th>
@@ -447,6 +447,84 @@
       </table>
       <p id="empty" hidden>Aucun chantier ne correspond aux filtres.</p>
     </section>
+    <!-- qualification-nocturne-20261204:begin -->
+<details class="references" open>
+<summary>10 décembre · Contrôles de la campagne</summary>
+<div><p>41 chantiers réconciliés. Le bandeau compte 4 validations historiques, 3 capacités disponibles, 22 chantiers partiels, 2 bloqués, 2 à faire et 8 reportés.</p>
+<p>RDC-07, Windows 10.0.26300, commit 26283a1c. Les neuf essais sur sockets TLS locales passent, dont routage IPv4, ACL, isolation, révocation, expiration et anti-rejeu. Sur fixtures Windows, admission après promotion puis révocation du compte, réplication et exclusion du pair vérifiées. Restauration DPAPI de trois fichiers inertes, refus du deuxième fichier corrompu et réessai complet. Deux restaurations concurrentes aboutissent à une seule publication. À 09 h 54, les 20 lots de neuf essais TLS sous concurrence locale passent (quatre processus, trois threads de test chacun, 35 secondes). Les 11 tests du commutateur et les trois du routeur passent aussi.</p>
+<p>MSI serveur 1.0.62 et client 1.0.20 du commit 4ddddd28 : empreintes et signatures vérifiées sous identité opérateur. Les 27 critères acquis sur les bancs DEV/LAB sont conservés. Cycle MSI, matrice de débit SSL et bascule entre deux installations à qualifier.</p></div>
+</details>
+<details class="references" id="qualification-nocturne-20261204">
+<summary>Qualification DEV/LAB des 4 et 5 décembre · 15 critères SSL et 12 IPsec acquis</summary>
+<div>
+<p>Relevé historique du 04/12/2026 13:07, heure de Paris. Mandat 13 h 30. Essais clos et preuves sauvegardées. IPsec 12/12, SSL 14/15. La connexion par soumission du dialogue ON graphique reste à exercer.</p>
+<h3>SSL-VPN L2</h3>
+<ul>
+<li><strong>Signature du payload DEV vérifiée · PASS</strong> — L’inventaire des 2 392 fichiers et le CMS détaché ont été vérifiés après transfert. Manifeste SHA-256 4144E6E9570D0B4C26DA9C4A4033E1E161C2F00FEC4A25BC50A3E151F04562C7. Les quatre exécutables principaux examinés sont Valid.</li>
+<li><strong>Chaîne et révocation sous LocalSystem · PASS</strong> — Deux certificats, aucun statut de chaîne, usage signature de code, Online / ExcludeRoot / NoFlag.</li>
+<li><strong>Moteur SSL-VPN démarré et vérifié · PASS</strong> — L’API produit a renvoyé Running et engineVerified=true, opération 0cfc358fc27341a597c8e20e40ed084b.</li>
+<li><strong>Certificat TLS chargé · PASS</strong> — À 22 h 41 min 30 s le 3/12, le moteur a rapporté l’empreinte DER attendue 23C855B992D2A85D7C62A31AE0A3A5DE74DF851E73938499C96E80D23A4E09A9.</li>
+<li><strong>Droits Password L2 appliqués · PASS</strong> — Le moteur rapporte le compte LAB et la liaison TAP appliqués.</li>
+<li><strong>Pont Npcap ouvert sur VLAN 61 · PASS</strong> — À 23 h 19 min 55 s le 3/12, port open sur la MAC LAN LAB 00-15-5D-00-D4-88. Le pilote Npcap est Running.</li>
+<li><strong>Politique r3 appliquée · PASS</strong> — Révision 3 applied, SHA-256 f020d73c47b434783b64f13b69c72856935e89545349e258815e3dfaebea42cd.</li>
+<li><strong>Profil r3 exporté et transféré au clone · PASS</strong> — Export produit et empreinte identique à destination B7A4C31DA8FEB60FA2394C9BE9D9006073DB5BB82FDC4E7FC8CCBA145C84A81E.</li>
+<li><strong>Import du profil réussi · PASS</strong> — À 23 h 32 min 42 s le 3/12, le service client a relu le profil 95a7b7dc0401470bacb59f77daf0c59c, état Idle.</li>
+<li><strong>Connexion depuis ON, mode simple · PASS</strong> — Le 5 décembre à 11 h 33, le propriétaire observe Connecté dans le mode simple après reprise du TAP et conservation du journal. Connect accepté, TLS/TCP, TAP Up et bail DHCP confirmés. Génération active observée sur le moteur de référence avec r3. Bilan DEV/LAB 27/27. Preuves SSL 4c9ef221 et afa7f7c8, matrice 7270292d.</li>
+<li><strong>Attribution DHCP et résolution DNS · PASS</strong> — Le TAP a reçu 10.193.72.101/24 par DHCP. Le pair confirme le bail Active. Le DNS attribué est 10.193.72.2, qui a répondu en TCP à la requête SOA pour ssl-p0.test.</li>
+<li><strong>Trafic client–LAN bidirectionnel · PASS</strong> — Les routes observées utilisent TAP côté clone et la carte du LAN privé côté pair. À 09 h 55 min 45 s, deux réponses ICMP dans chaque sens, échange DNS/TCP depuis le clone et écho TCP initié par le pair, avec validation du contenu aller-retour.</li>
+<li><strong>Déconnexion depuis OFF · PASS</strong> — Le clic OFF est observé dans VMConnect à 12 h 58. L’interface passe de « Connecté » à « Déconnecté » et l’audit du client confirme Disconnect accepted à 12 h 58 min 40,942 s.</li>
+<li><strong>Restitution des paramètres réseau du VPN · PASS</strong> — À 12 h 59 min 25 s après OFF, Idle, TAP déconnecté, DHCP actif, IPv4 APIPA, DNS et routes VPN retirés. La carte physique conserve 192.0.2.3 et 10.193.71.3.</li>
+<li><strong>Reconnexion automatique après interruption · PASS</strong> — Coupure à 12 h 28 min 58 s, ancienne session fermée et FDB purgée à 12 h 29 min 06 s. Nouvelle session automatique à 12 h 29 min 24 s, sans nouvel ON. DHCP renouvelé à 12 h 29 min 25 s. DNS/TCP SOA vérifié et trois ICMP sur trois dans chaque sens avec les règles LAB temporaires retirées ensuite. Transfert TCP intégral de 1 Mio vérifié dans les deux sens.</li>
+</ul>
+<h3>Site-à-site IPsec</h3>
+<ul>
+<li><strong>DEV2 démarrée et accessible · PASS</strong> — Session Windows KvpLabAdmin confirmée le 4/12 à 00 h 05 min 29 s.</li>
+<li><strong>Pair strongSwan Linux configuré · PASS</strong> — À 07 h 32 le 4/12, strongSwan est actif et le profil kvp-dev2-peer est chargé en IKEv1/PSK avec les sélecteurs LAB attendus.</li>
+<li><strong>Clients LAN disponibles · PASS</strong> — À 07 h 32, accès SSH strict aux deux invités et routes LAN attendues relues. Le trafic par tunnel reste à éprouver.</li>
+<li><strong>Transfert IPv4 actif · PASS</strong> — Transfert Windows constaté actif. À 07 h 34 min 17 s, Carver a activé le transfert à l’exécution sur le seul kvp-ipsec-dev-peer et relu net.ipv4.ip_forward=1, SSH code 0.</li>
+<li><strong>Diffuseurs CRL opérationnels · PASS</strong> — Les deux points locaux répondent HTTP 200 le 4/12 à 00 h 05 min 29 s. Ce relevé porte sur leur disponibilité.</li>
+<li><strong>Services Kermaria démarrés · PASS</strong> — Les deux services DEV2 sont Running au même relevé, et l’endpoint public répond HTTP 200.</li>
+<li><strong>Politique signée valide effectivement appliquée · PASS</strong> — Le moteur observe la r3 au SHA-256 6dfe547853670a2e195b3d1ed5a261d841529d498bf34a8d6f2b884f9f8541f5 à 09 h 40 min 55 s puis confirme à 09 h 41. À 09 h 44 min 51 s, le reçu confirme outcome=applied pour la même révision et empreinte.</li>
+<li><strong>Tunnel IKEv1/PSK activé · PASS</strong> — Activation du premier tunnel ipsec-dev-tunnel par le produit et nouvelle génération après reprise du crash contrôlé.</li>
+<li><strong>Association IKE établie · PASS</strong> — Même IKE SA IKEv1 observée sur DEV2 et le pair strongSwan Linux.</li>
+<li><strong>CHILD SA établie · PASS</strong> — SPI CHILD réciproques observés sur les deux extrémités pour les sélecteurs 10.245.233.0/24 ↔ 10.245.232.0/24.</li>
+<li><strong>Trafic bidirectionnel réel entre les LAN · PASS</strong> — 3/3 ICMP et un écho TCP dans chaque sens avant et après reprise. Au premier passage, la même CHILD SA Linux gagne 16 paquets et 1 126 octets par direction. Après reprise, +17 paquets dans chaque sens. Les compteurs swanctl Windows restent à zéro avec ce backend.</li>
+<li><strong>Absence de communication directe hors tunnel · PASS</strong> — Après terminaison contrôlée de la gestion et sortie du démon, les deux refus sont restés présents malgré la route encore installée. Les sondes échouent sans paquet en clair correspondant sur wan0. Après reprise, l’arrêt normal par l’API retire la nouvelle génération et sa route attestée, avec zéro paquet en clair correspondant aux sondes.</li>
+</ul>
+<h3>Débit TCP utile mesuré sur les LAB privés</h3>
+<ul>
+<li>SSL clone vers pair : 21,63 Mbit/s sur 1 Mio en 0,388 s.</li>
+<li>SSL pair vers clone : 0,43 Mbit/s sur 1 Mio en 19,366 s. Les retours de 4 et 16 Mio dépassent le délai.</li>
+<li>IPsec LAN A vers B : 382,876 Mbit/s sur 256 Mio en 5,609 s.</li>
+<li>IPsec LAN B vers A : 379,027 Mbit/s sur 256 Mio en 5,666 s.</li>
+</ul>
+<p>Règles et écouteurs temporaires retirés. Tunnel DEV2 arrêté avec garde WFP et r3 appliquée. Sur SSL, OFF graphique et restitution confirmés, secret VPN LAB renouvelé et aucune session active. Correctif du bandeau WPF validé localement, en attente de déploiement.</p>
+<h3>Mandat final 13 h 12–13 h 30</h3>
+<p>Gel des essais respecté à 13 h 25. Les 26 critères validés restent acquis.</p>
+<ul>
+<li>SSL : 27,07 Mbit/s vers le pair sur 1 Mio. Au retour, 786 940 / 1 048 576 octets reçus avant le délai. Pendant la rafale, SRV2 a journalisé 69 saturations de la file du pont et 56 de la file de la session.</li>
+<li>SSL, contrôle espacé : 42,78 Mbit/s vers le pair et 1 045 336 / 1 048 576 octets au retour. Aucune saturation de ces files dans la fenêtre, retour toujours incomplet. Référence complète maintenue à 21,63 / 0,43 Mbit/s.</li>
+<li>IPsec : 377,718 et 378,742 Mbit/s sur 256 Mio dans chaque sens, contre 382,876 et 379,027 Mbit/s à la référence. Les DPC du vCPU 0 de DEV2 atteignent 79,04 % et 83,06 %. Réglage RSS initial relu après l’essai.</li>
+</ul>
+<p>SSL rendu sûr à 13 h 20. IPsec vérifié inactif à 13 h 22, route possédée retirée, garde WFP et r3 présentes. Comparatifs directs non réalisés sans trajet privé distinct autorisé.</p>
+<p>Preuves locales Git : SSL 0f295620, IPsec 710e678a, matrice 41521cbd. Publication vérifiée le 04/12/2026 13:25, heure de Paris.</p>
+<h3>Créneau DEV/LAB de 20 h 51</h3>
+<p>26 PASS sur 27 conservés. Le comparatif natif de ce créneau est NOT RUN. Les ouvertures WinRM sur SRV-01 ont expiré avant toute session invité.</p>
+<ul>
+<li>SSL : 56 rejets à l’entrée de la file de session dans le sens pair vers clone et 69 à l’entrée de la file du pont dans le sens session vers LAN. Les événements regroupent les cas file pleine et file fermée. Il reste 3 240 octets manquants lors du contrôle espacé sans saturation journalisée.</li>
+<li>SSL : candidat DEV local avec une seule écriture logique TLS pour le préfixe et la trame. Format et capacité des files conservés. 17 tests de transport passent, une fixture CRL externe ignorée. Aucune signature, bascule ni mesure native. Référence complète maintenue à 21,63 / 0,43 Mbit/s.</li>
+<li>IPsec : une seule file RSS par carte et DPC sur vCPU 0 à 79,04 % et 83,06 % dans les fenêtres déjà mesurées. Aucun essai A/B ni gain qualifié. Référence maintenue à 377,718 / 378,742 Mbit/s.</li>
+</ul>
+<p>Aucun essai à arrêter à 21 h 15. Derniers états sûrs attestés à 13 h 20 pour SSL et 13 h 22 pour IPsec. Commits de ce créneau : SSL d89ac16f, IPsec c7f3d4c6, matrice 26e8b4e2.</p>
+<p><strong>Reprise SSL du 5 décembre 2026.</strong> Comparatif DEV sur le même trajet privé, 1 Mio par sens vérifié par SHA-256. Référence 36,78–46,91 Mbit/s vers le pair et 0,50–0,51 Mbit/s vers le clone. Candidat d89ac16f 19,04–30,02 et 0,49–0,52 Mbit/s. Aucun gain prouvé. Reconnexion et DNS/TCP confirmés. Moteur de référence restauré, r3 appliquée et zéro session à 09 h 24. ON graphique NOT RUN. Preuves SSL 97e3fb1a et matrice 8b0e1035.</p>
+<p><strong>Comparatif LSO IPv4 du 5 décembre.</strong> Sur la session issue du ON graphique et à 1 Mio par sens vérifié par SHA-256, le retour mesure 0,50 Mbit/s avec le LSO IPv4 du pair actif, 18,96 Mbit/s désactivé temporairement et 0,27 Mbit/s après restauration. Les retransmissions diminuent avec le LSO désactivé. Point de perte précis indéterminé. Réglage initial restauré. À 11 h 51 le clone est Idle et le moteur de référence observe r3 avec zéro session. Preuves b3122680, matrice 7bb6d191.</p>
+<p><strong>Lots P0, P2, P3 et P4 du 5 décembre.</strong> Le RSC IPv4 de la carte LAN de SRV2 explique les indications trop grandes sur ce banc. Retour à 0,47 Mbit/s RSC actif, 8,15–11,06 désactivé sur cette carte, 0,49–0,52 après restauration. P2 Full/Closed signé en DEV, activation bloquée par PowerShell Direct. IPsec A1 366,401/379,491 Mbit/s sur 256 Mio par sens, aucun gain RSS qualifié. Test SMT bloqué avant arrêt sur la relance des CRL et services. Prévol des MSI internes existants effectué. Les 27 critères DEV/LAB acquis sont conservés. Bilan f3f929fb, preuves SSL 257aecdd, IPsec 650bdbc0 et 570f3930.</p>
+<p><strong>Reprise à 17 h, le 5 décembre.</strong> PowerShell Direct rétabli sur SRV2. P2 reste gelé avant bascule sur expiration du signataire et de la racine DEV. La filière propriétaire ne passe pas la révocation en ligne sous LocalSystem. DEV2 reste en topologie initiale, tunnel inactif, avec la même signature DEV échue et deux CRL locales échues. B et A2 non exécutées. Les 27 critères acquis sont historiques. Reçus SSL 3509e279 et 3f878e29, DEV2 8e8bf47a, matrice 09e2e74a.</p>
+<p><strong>Chaîne PKI LAB commune.</strong> Chaîne et révocation validées sur SRV2 et DEV2 sous LocalSystem, avant et après redémarrage du seul éditeur sans session ouverte. Diffuseur et tâche de démarrage repartis automatiquement, CRL n°2 vérifiée, déclencheur quotidien à 03 h 15 configuré. Paquets de maintien, retours et outil signé vérifiés à chaud. Aucun service des deux bancs arrêté et aucune bascule effectuée. La procédure habilitée de remise en service des deux SCM doit être confirmée avant revue à froid. Les 27 critères historiques sont conservés. Bilan 8b8decb6, preuve de reprise 4d4709be et prévols 188b7ff8/c79f2de4.</p>
+<p>Infrastructure · 17,80 Gio alloués au LAB lors du relevé de 09 h 18 pour un plafond de 24 Gio.</p>
+</div>
+</details>
+<!-- qualification-nocturne-20261204:end -->
     <details class="references">
       <summary>Sources et lecture des états</summary>
       <div class="notes">

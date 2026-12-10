@@ -1,0 +1,92 @@
+[
+  {
+    "command": "Configuration.Tests --local-passwords",
+    "source": "8b8decb6",
+    "verdict": "PASS",
+    "observed": "2026-12-10T09:46:55.257925+01:00",
+    "output": "PASS local password compatibility, Argon2id, revision and digest checks"
+  },
+  {
+    "command": "Configuration.Tests --ha-authority <fixture>",
+    "source": "8b8decb6",
+    "verdict": "PASS",
+    "observed": "2026-12-10T09:46:54.925445+01:00",
+    "output": "PASS async authority contention, cancellation, exact transfer and journal existence\nPASS role journals independent, operating-system handle contention across processes, real configuration commit guarded\nPASS pending release survives restart; inactive peer, stale proof and unverified effects fail closed (fixture effects)\nPASS surviving peer refuses reverted epoch; cooperative return advances authority; incomplete journal closes writes"
+  },
+  {
+    "command": "Configuration.Tests --ha-configuration-store <fixture>",
+    "source": "8b8decb6",
+    "verdict": "PASS",
+    "observed": "2026-12-10T09:46:54.341376+01:00",
+    "output": "PASS HA configuration store: standalone, enrollment, scoped live permits, rollback and full-history hashes (local fixture)"
+  },
+  {
+    "command": "Configuration.Tests --ha-replication <fixture>",
+    "source": "8b8decb6",
+    "verdict": "PASS",
+    "observed": "2026-12-10T09:46:57.876020+01:00",
+    "output": "PASS HA replication: history, CAS, divergence, tampering, authority and REP-01 local-history restrictions (local fixtures)"
+  },
+  {
+    "command": "Configuration.Tests --ha-external-exclusion <fixture>",
+    "source": "8b8decb6",
+    "verdict": "PASS",
+    "observed": "2026-12-10T09:46:54.986597+01:00",
+    "output": "PASS external exclusion: RSA-PSS, scoped proof, replay, audit ordering, expiry, journal, live permit, reauthorization and independent VIP"
+  },
+  {
+    "command": "Configuration.Tests --ha-coordination",
+    "source": "8b8decb6",
+    "verdict": "PASS",
+    "observed": "2026-12-10T09:46:53.989530+01:00",
+    "output": "PASS 64 HA coordination assertions (in-memory fixtures; no network)"
+  },
+  {
+    "command": "CommercialAuth.Tests --ad-membership",
+    "source": "8b8decb6",
+    "verdict": "PASS",
+    "observed": "2026-12-10T09:47:21.856542+01:00",
+    "output": "PASS injected AD membership verification fixture"
+  },
+  {
+    "command": "CommercialAuth.Tests --renewed-authorization <fixture>",
+    "source": "8b8decb6",
+    "verdict": "PASS",
+    "observed": "2026-12-10T09:47:22.686283+01:00",
+    "output": "PASS renewed authorization fixture: groups, disable, malformed, HA-independent framing and mixed protocol"
+  },
+  {
+    "command": "CommercialAuth.Tests --ha-account-broker <fixture>",
+    "source": "8b8decb6",
+    "verdict": "FAIL",
+    "observed": "2026-12-10T09:47:22.542969+01:00",
+    "output": "Unhandled exception. System.InvalidOperationException: Promoted broker failed to authenticate the replicated account.\n   at Program.<<Main>$>g__RunHaAccountBrokerAsync|0_1(String fixture)\n   at Program.<Main>$(String[] args)\n   at Program.<Main>(String[] args)"
+  },
+  {
+    "command": "CommercialAuth.Tests --ha-account-broker <fixture>",
+    "source": "26283a1c",
+    "verdict": "PASS",
+    "observed": "2026-12-10T09:48:33.201699+01:00",
+    "output": "PASS protected local broker and renewed authorization: HA lease and account disable"
+  },
+  {
+    "command": "AlwaysOn.Tests",
+    "source": "8b8decb6",
+    "verdict": "PASS",
+    "observed": "2026-12-10T09:47:22.507778+01:00",
+    "output": "Sprint 12.2 : signature, identitÃ©s et superviseur sur doubles OK\nPASS LAB_ONLY politique client indisponible/observe puis reprise\nPASS LAB_ONLY politique client indisponible/connect puis reprise\nPASS LAB_ONLY politique client et nettoyage incertain\nPASS LAB_ONLY politique client indisponible pendant session active\nPASS LAB_ONLY Connecting/source\nPASS LAB_ONLY Connecting/anchor\nPASS LAB_ONLY Connecting/identity\nPASS LAB_ONLY Connecting/session\nPASS LAB_ONLY Connecting/none\nPASS LAB_ONLY Connected/source\nPASS LAB_ONLY Connected/anchor\nPASS LAB_ONLY Connected/identity\nPASS LAB_ONLY Connected/session\nPASS LAB_ONLY Connected/none\nPASS LAB_ONLY arrÃªt/connexion-en-attente=False\nPASS LAB_ONLY arrÃªt/connexion-en-attente=True\nPASS LAB_ONLY arrÃªt/nettoyage-incertain\nPASS LAB_ONLY arrÃªt/nettoyage-non-cooperatif\nPASS LAB_ONLY arrÃªt/sans-ressource-gÃ©rÃ©e\nÃ‰checs de rÃ©gression : 0"
+  },
+  {
+    "command": "cargo +stable-x86_64-pc-windows-gnu test --offline --locked -p kvp-server --test ssl_tls_fabric",
+    "source": "26283a1c",
+    "verdict": "PASS",
+    "observed": "2026-12-10T09:51:53.346302+01:00",
+    "output": "running 9 tests\ntest tls_v3_nonce_binding_and_fresh_session_on_distinct_connections ... ok\ntest wss_data_uses_existing_signed_fabric_bidirectionally_and_isolates_hubs ... ok\ntest tls_tcp_signed_fabric_routes_ipv4_bidirectionally_and_rejects_expired_ttl ... ok\ntest signed_ip_acl_is_enforced_on_real_tls_fabric ... ok\ntest published_signed_policy_is_observed_and_changes_tls_traffic_rights ... ok\ntest tls_tcp_signed_fabric_forwards_and_isolates ... ok\ntest tls_v3_policy_expiry_closes_session_and_rejects_new_admission ... ok\ntest tls_v3_reload_rejects_bad_signature_and_replay_then_revokes ... ok\ntest tls_v3_restoring_current_signature_after_refusal_keeps_sessions ... ok\n\ntest result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.05s"
+  },
+  {
+    "command": "cargo +stable-x86_64-pc-windows-gnu test --offline --locked --lib -p kvp-switch -p kvp-router",
+    "source": "26283a1c",
+    "verdict": "PASS",
+    "output": "running 3 tests\ntest tests::prefixes_are_canonical_and_handle_boundary_lengths ... ok\ntest tests::checksum_detects_corruption_without_mutating_input ... ok\ntest neighbors::tests::scope_capacity_expiry_and_clock_fail_closed ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n     Running unittests src\\lib.rs (.tmp/campaign-1210/rust-gnu\\debug\\deps\\kvp_switch-6ec13d8b633e9bd2.exe)\n\nrunning 11 tests\ntest tests::acl_default_deny_learning_and_unicast ... ok\ntest guard_tests::guards_reject_rogue_servers_router_ads_and_fragment_bypasses ... ok\ntest tests::forgetting_a_port_preserves_other_entries_ports_and_acl ... ok\ntest tests::arp_icmp_broadcast_multicast_and_isolation ... ok\ntest tests::limits_aging_flap_and_clock ... ok\ntest tests::vlan_access_trunk_prevents_tag_injection_and_rewrites ... ok\ntest tests::rate_guard_and_source_allowlist ... ok\ntest tests::unicast_quota_does_not_bypass_vlan_acl_or_mac_guards ... ok\ntest tests::expired_or_disabled_destination_uses_ordinary_quota ... ok\ntest tests::signed_quota_buckets_preserve_flood_and_legacy_limits ... ok\ntest tests::parser_bounds_tags_and_fuzz_inputs ... ok\n\ntest result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s"
+  }
+]
