@@ -55,3 +55,5 @@ Le MSI interne signé `574A7DB416B8398E652CC3DA08452351ACFD2D20ED91F704F964618D1
 À 19 h 35, un appel natif en lecture seule au catalogue installé retourne exactement `Ethernet 2` et son GUID `f8d65e2b-25f2-4a11-af4a-c1f204014c7d`, état Up, zéro interface de filtre de cet adaptateur et `InterfacePresent=true`. La recette de signature du pont, d’admission et de trafic reste ouverte. [Reçu du candidat installé](srv25-recette-1065-native.json).
 
 À 20 h 36, la DLL exacte du MSI 1.0.65, de même SHA‑256 que celle installée sur SRV‑25, retrouve une entrée exacte et désactivée sur la base de domaine HOME via LDAPS. La sonde s’exécute sous le compte opérateur de RDC‑07. Le parcours de recherche depuis la console sous l’identité du service reste à exercer. [Reçu du candidat](srv25-recette-1065-native.json).
+
+À 21 h 37, le service du client installé 1.0.20 accepte la revue du certificat de SRV‑25 1.0.65 sur TCP 18443, avec le transport de gestion déjà utilisé sur RDC‑07. L’empreinte correspond à celle publiée pour l’écoute. L’état reste Idle et aucune connexion ou trame du TAP n’est demandée. [Reçu du candidat](srv25-recette-1065-native.json).

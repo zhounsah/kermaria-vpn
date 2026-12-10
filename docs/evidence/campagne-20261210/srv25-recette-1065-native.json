@@ -195,5 +195,17 @@
     "FoundExactly": true,
     "Disabled": true,
     "Access": "Read-only release DLL invoked as the RDC-07 operator, not the SRV-25 service."
+  },
+  "installedClientCertificateReview": {
+    "At": "2026-12-10T21:37:54.5884370+01:00",
+    "Client": "1.0.20",
+    "State": "Idle",
+    "Result": "accepted",
+    "Server": "kermaria-srv-25.home.bzh",
+    "Port": 18443,
+    "LeafSha256": "EDB4799B4929A48E5025A153C6489046A7416D9918EEB72FFDD4FA43EE368899",
+    "InterfaceGuid": "{5AD52236-8993-436B-BB33-0CF31F055618}",
+    "NativeService": true,
+    "TunnelExercise": false
   }
 }
