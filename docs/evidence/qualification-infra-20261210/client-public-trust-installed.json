@@ -1,0 +1,14 @@
+{
+  "Utc": "2026-12-10T09:53:15.3197377Z",
+  "RootAdded": true,
+  "CRLs": 2,
+  "Guest": "KVP-MSI-CLI10",
+  "Stage": {
+    "value": "C:\\ProgramData\\Kermaria-LabClientMsi-20261210-a5d72492df35460ca97b8714dd98e9ac",
+    "PSComputerName": "KVP-CLI-MSI-1210",
+    "RunspaceId": "9bfcc884-7216-4302-9cae-c7e8a9d2a9e9",
+    "PSShowComputerName": true
+  },
+  "TaskCode": 1,
+  "Native": {}
+}

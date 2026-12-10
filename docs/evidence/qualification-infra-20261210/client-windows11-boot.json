@@ -1,0 +1,27 @@
+{
+  "Utc": "2026-12-10T09:48:12.8139644Z",
+  "Guest": "KVP-MSI-CLI10",
+  "Edition": "Microsoft Windows 11 Professionnel",
+  "Build": "26200",
+  "Domain": false,
+  "BootUtc": "2026-12-10T09:44:50.503646Z",
+  "ImageState": "IMAGE_STATE_COMPLETE",
+  "Oobe": 0,
+  "Setup": 0,
+  "SecureBoot": true,
+  "TPM": true,
+  "VbsStatus": 0,
+  "HVCIConfigured": false,
+  "HVCIRunning": false,
+  "CodeIntegrityStatus": 2,
+  "RootFound": false,
+  "DefaultRoutes": 0,
+  "SetupProcesses": [],
+  "AnswerFileReceipts": [
+    {
+      "Path": "C:\\Windows\\Panther\\unattend.xml",
+      "Size": 1109,
+      "SHA256": "167C434EF9E8853689F105B7DF889DFD423FA98729FF9DD076FE4222E00289CE"
+    }
+  ]
+}

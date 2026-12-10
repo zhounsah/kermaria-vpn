@@ -1,0 +1,64 @@
+{
+  "Utc": "2026-12-10T09:54:11.4381224Z",
+  "Guest": "KVP-MSI-CLI10",
+  "Path": "C:\\ProgramData\\Kermaria-LabClientMsi-20261210-a5d72492df35460ca97b8714dd98e9ac\\Read-ClientSystemTrust.ps1",
+  "ExecutionPolicy": "Restricted",
+  "Scopes": [
+    {
+      "Scope": 4,
+      "ExecutionPolicy": 5
+    },
+    {
+      "Scope": 3,
+      "ExecutionPolicy": 5
+    },
+    {
+      "Scope": 0,
+      "ExecutionPolicy": 5
+    },
+    {
+      "Scope": 1,
+      "ExecutionPolicy": 5
+    },
+    {
+      "Scope": 2,
+      "ExecutionPolicy": 5
+    }
+  ],
+  "SyntaxErrors": [],
+  "Events": [
+    {
+      "Log": "Microsoft-Windows-PowerShell/Operational",
+      "ID": 4100,
+      "RecordID": 105,
+      "UTC": "2026-12-10T09:51:47.1725786Z",
+      "Restricted": true,
+      "Parser": false,
+      "NoPath": false,
+      "Code": []
+    },
+    {
+      "Log": "Microsoft-Windows-PowerShell/Operational",
+      "ID": 4104,
+      "RecordID": 75,
+      "UTC": "2026-12-10T09:51:39.6168957Z",
+      "Restricted": false,
+      "Parser": false,
+      "NoPath": false,
+      "Code": []
+    },
+    {
+      "Log": "Microsoft-Windows-CodeIntegrity/Operational",
+      "ReadError": "NoMatchingEventsFound,Microsoft.PowerShell.Commands.GetWinEventCommand"
+    },
+    {
+      "Log": "Microsoft-Windows-AppLocker/MSI and Script",
+      "ReadError": "NoMatchingEventsFound,Microsoft.PowerShell.Commands.GetWinEventCommand"
+    },
+    {
+      "Log": "Microsoft-Windows-TaskScheduler/Operational",
+      "ReadError": "NoMatchingEventsFound,Microsoft.PowerShell.Commands.GetWinEventCommand"
+    }
+  ],
+  "ReceiptExists": false
+}

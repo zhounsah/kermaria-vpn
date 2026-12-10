@@ -1,0 +1,86 @@
+{
+  "Utc": "2026-12-10T09:33:50.419831Z",
+  "VM": "KVP-CLI-MSI-1210",
+  "Id": "4e9bc068-4031-43c1-b5b5-80dc9cb7447e",
+  "ReadOnly": true,
+  "AnswerComputerName": {
+    "Name": "KVP-CLI-MSI-1210",
+    "Length": 16
+  },
+  "Logs": [
+    {
+      "File": "Windows\\Panther\\setupact.log",
+      "Bytes": 197668,
+      "WriteUtc": "2026-12-10T09:33:08.9761019Z",
+      "Matches": [
+        {
+          "Timestamp": "2026-12-10 10:28:52",
+          "SetupCode": [],
+          "ComputerNameMention": true,
+          "ShellSetup": false,
+          "Error": false,
+          "PasswordDecode": false,
+          "Specialize": false
+        },
+        {
+          "Timestamp": "2026-12-10 10:28:53",
+          "SetupCode": [],
+          "ComputerNameMention": true,
+          "ShellSetup": false,
+          "Error": false,
+          "PasswordDecode": false,
+          "Specialize": false
+        },
+        {
+          "Timestamp": "2026-12-10 10:28:53",
+          "SetupCode": [],
+          "ComputerNameMention": true,
+          "ShellSetup": false,
+          "Error": false,
+          "PasswordDecode": false,
+          "Specialize": false
+        },
+        {
+          "Timestamp": "2026-12-10 10:28:53",
+          "SetupCode": [],
+          "ComputerNameMention": true,
+          "ShellSetup": false,
+          "Error": false,
+          "PasswordDecode": false,
+          "Specialize": false
+        },
+        {
+          "Timestamp": "2026-12-10 10:32:00",
+          "SetupCode": [],
+          "ComputerNameMention": true,
+          "ShellSetup": true,
+          "Error": true,
+          "PasswordDecode": false,
+          "Specialize": false
+        }
+      ]
+    },
+    {
+      "File": "Windows\\Panther\\setuperr.log",
+      "Bytes": 1385,
+      "WriteUtc": "2026-12-10T09:32:00.4904783Z",
+      "Matches": [
+        {
+          "Timestamp": "2026-12-10 10:32:00",
+          "SetupCode": [],
+          "ComputerNameMention": true,
+          "ShellSetup": true,
+          "Error": true,
+          "PasswordDecode": false,
+          "Specialize": false
+        }
+      ]
+    },
+    {
+      "File": "Windows\\Panther\\UnattendGC\\setuperr.log",
+      "Bytes": 0,
+      "WriteUtc": "2026-12-10T09:28:52.5198993Z",
+      "Matches": []
+    }
+  ]
+}

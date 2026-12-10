@@ -1,0 +1,17 @@
+{
+  "Utc": "2026-12-10T11:04:58.6855528+01:00",
+  "Bank": "DEV2",
+  "VMName": "KVP-S2S-DEV2",
+  "Operation": "fa14d5443cd1454f88abc5273ccf4435",
+  "PolicyNotAfterUtc": "2026-12-11T09:02:15+01:00",
+  "ExpiresUtc": "2026-12-10T12:44:58.6855528+01:00",
+  "Attestation": "C:\\Users\\zhounsah\\Documents\\Codex\\2026-12-10\\kermaria-cold-approvals\\DEV2\\fa14d5443cd1454f88abc5273ccf4435.json",
+  "AttestationSHA256": "EA627C794C307E250C8CDB532363B1047E9A2BD8C4FACB22723BAD277524433C",
+  "Hot": "C:\\Users\\zhounsah\\Documents\\Codex\\2026-12-10\\kermaria-cold-approvals\\DEV2\\fa14d5443cd1454f88abc5273ccf4435.hot.json",
+  "HotSHA256": "9AFE0F9A6653C08C9B95FB3E278D3B505026415AEB2AFF8A6DF4B3CAE79C97CD",
+  "Decision": "C:\\Users\\zhounsah\\Documents\\Codex\\2026-12-10\\kermaria-cold-approvals\\DEV2\\fa14d5443cd1454f88abc5273ccf4435.stop-review.json",
+  "DecisionSHA256": "754FAC12EA384005B2BAE0B7942402A8361D44DC6B51B0A3E47B6992EBC6A2B9",
+  "NativeDigestReceipt": "C:\\ProgramData\\Kermaria-LAB-MaintenanceProof-580af5823c1cb2621f1afccbc05aa6bb\\ColdDigest-79b441882bbb404da6eebddbe865ce7a\\cold-digest-proof.json",
+  "PlacedInGuest": false,
+  "ReviewExecuted": false
+}

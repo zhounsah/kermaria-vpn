@@ -1,0 +1,16 @@
+{
+  "Utc": "2026-12-10T09:19:16.6911312Z",
+  "ISO": "C:\\ISO\\fr-fr_windows_11_business_editions_version_25h2_updated_july_2026_x64_dvd_71bc1fef.iso",
+  "MediaExpected": "2F11A0D7698209DB2D3D78C66DF53FE571433B5E7604E02578F103E772A378D3",
+  "MediaActual": "2F11A0D7698209DB2D3D78C66DF53FE571433B5E7604E02578F103E772A378D3",
+  "Attached": false,
+  "Wim": {},
+  "Image": {},
+  "DiskVolumeStatus": "Healthy",
+  "FreeF": 3768.524,
+  "BasePresent": true,
+  "FolderExists": false,
+  "Name": "KVP-CLI-MSI-1210",
+  "Existing": 0,
+  "AssignedGiB": 0
+}

@@ -1,0 +1,44 @@
+{
+  "Utc": "2026-12-10T09:27:25.91618Z",
+  "Files": [
+    {
+      "Path": "C:\\Users\\zhounsah\\Documents\\Dev\\KermariaVPN-IPsecBuild-20261202\\PublicSigning-20261203\\signer-issuer.cer",
+      "SHA256": "FEB7EFCD197400543841FCAD35AECD4E115BC6EBCD2D0098531713A2ECA74319"
+    },
+    {
+      "Path": "C:\\Users\\zhounsah\\Documents\\Dev\\KermariaVPN-IPsecBuild-20261202\\PublicSigning-20261203\\signer-base.crl",
+      "SHA256": "17B414ED5A5562DADEB72848191C31D1006FE199C85578DD95124C3B03EE7BED"
+    },
+    {
+      "Path": "C:\\Users\\zhounsah\\Documents\\Dev\\KermariaVPN-IPsecBuild-20261202\\PublicSigning-20261203\\signer-delta.crl",
+      "SHA256": "1A3AB943562187D77C1F038951C23CB4014CFA80E36F0525EF964FF53D0F0D14"
+    }
+  ],
+  "Thumbprint": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+  "CRL": [
+    {
+      "Label": "base",
+      "DumpCode": 0,
+      "Dates": [
+        ">  ThisUpdate�: 14/11/2026 08:59",
+        ">  NextUpdate�: 14/02/2027 21:19\r\n  Entr�es liste de r�vocation des certificats�: 74"
+      ]
+    },
+    {
+      "Label": "delta",
+      "DumpCode": 0,
+      "Dates": [
+        ">  ThisUpdate�: 14/11/2026 08:59",
+        ">  NextUpdate�: 14/12/2026 21:19\r\n  Entr�es liste de r�vocation des certificats�: 0",
+        ">     2.5.29.27�: indicateurs�= 1(Critique), longueur�= 4\r\n      Indicateur de Liste de r�vocation des certificats delta"
+      ]
+    }
+  ],
+  "PairVerify": 0,
+  "Summary": [
+    "de la liste de r�vocation des certificats delta",
+    "",
+    "C:\\Users\\zhounsah\\Documents\\Dev\\KermariaVPN-IPsecBuild-20261202\\PublicSigning-20261203\\signer-base.crl a �t� d�livr� par C:\\Users\\zhounsah\\Documents\\Dev\\KermariaVPN-IPsecBuild-20261202\\PublicSigning-20261203\\signer-issuer.cer",
+    "CertUtil: -verify La commande s�est termin�e correctement."
+  ]
+}

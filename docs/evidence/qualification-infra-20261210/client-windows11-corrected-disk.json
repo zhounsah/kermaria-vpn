@@ -1,0 +1,22 @@
+{
+  "Utc": "2026-12-10T09:40:39.266678Z",
+  "Name": "KVP-CLI-MSI-1210",
+  "Id": "4e9bc068-4031-43c1-b5b5-80dc9cb7447e",
+  "WindowsName": "KVP-MSI-CLI10",
+  "State": "Running",
+  "Disk": "F:\\KermariaVPN\\VM\\MSI-CLIENT-20261210\\system-v2.vhdx",
+  "Parent": "",
+  "PreviousDisk": "F:\\KermariaVPN\\VM\\MSI-CLIENT-20261210\\system.vhdx",
+  "Image": "Windows 11 Professionnel",
+  "ImageVersion": "10.0.26200.8875",
+  "Index": 5,
+  "ISOHash": "2F11A0D7698209DB2D3D78C66DF53FE571433B5E7604E02578F103E772A378D3",
+  "SecureBoot": "On",
+  "TPM": true,
+  "HyperVLinks": 0,
+  "CPU": 2,
+  "DynamicRamMinGiB": 2,
+  "DynamicRamBootGiB": 2,
+  "DynamicRamMaxGiB": 4,
+  "Priority": 40
+}
