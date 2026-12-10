@@ -1,0 +1,188 @@
+{
+  "scope": "RDC-07, Windows 10.0.26300, loopback TLS, two continuous sessions; 5 ms pacing; bytes compared in both directions",
+  "toolchain": "stable-x86_64-pc-windows-gnu",
+  "seconds": 180,
+  "frameSizes": [
+    60,
+    512,
+    1514
+  ],
+  "summary": {
+    "privateBytes": [
+      4689920,
+      4689920
+    ],
+    "workingSetBytes": [
+      17952768,
+      17956864
+    ],
+    "handles": [
+      141,
+      141
+    ],
+    "threads": [
+      3,
+      3
+    ],
+    "cpuSeconds": [
+      1.21875,
+      15.828125
+    ]
+  },
+  "run": "running 1 test\n{\"event\":\"session_open\",\"hub_id\":\"lab\",\"listener_id\":\"tls-test-e30bb5fc6ea0267c-r1\",\"mode\":\"LAB_ONLY\",\"organization_id\":\"org-a\",\"port_id\":1,\"timestamp_unix_ms\":1796893190452,\"transport\":\"tls_tcp\"}\n{\"event\":\"session_open\",\"hub_id\":\"lab\",\"listener_id\":\"tls-test-e30bb5fc6ea0267c-r1\",\"mode\":\"LAB_ONLY\",\"organization_id\":\"org-a\",\"port_id\":2,\"timestamp_unix_ms\":1796893190456,\"transport\":\"tls_tcp\"}\ntest tls_fabric_keeps_bidirectional_sessions_during_sustained_traffic has been running for over 60 seconds\n35999 frames and 25030486 verified bytes per direction in 180 seconds\ntest tls_fabric_keeps_bidirectional_sessions_during_sustained_traffic ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 180.04s\n\n",
+  "samples": [
+    {
+      "utc": "2026-12-10T09:00:02.4590468Z",
+      "pid": 45340,
+      "privateBytes": 4689920,
+      "workingSetBytes": 17952768,
+      "handles": 141,
+      "threads": 3,
+      "cpuSeconds": 1.21875
+    },
+    {
+      "utc": "2026-12-10T09:00:12.4730698Z",
+      "pid": 45340,
+      "privateBytes": 4689920,
+      "workingSetBytes": 17952768,
+      "handles": 141,
+      "threads": 3,
+      "cpuSeconds": 2.15625
+    },
+    {
+      "utc": "2026-12-10T09:00:22.4785728Z",
+      "pid": 45340,
+      "privateBytes": 4689920,
+      "workingSetBytes": 17952768,
+      "handles": 141,
+      "threads": 3,
+      "cpuSeconds": 3.078125
+    },
+    {
+      "utc": "2026-12-10T09:00:32.4837421Z",
+      "pid": 45340,
+      "privateBytes": 4689920,
+      "workingSetBytes": 17952768,
+      "handles": 141,
+      "threads": 3,
+      "cpuSeconds": 4.09375
+    },
+    {
+      "utc": "2026-12-10T09:00:42.4895328Z",
+      "pid": 45340,
+      "privateBytes": 4689920,
+      "workingSetBytes": 17952768,
+      "handles": 141,
+      "threads": 3,
+      "cpuSeconds": 5.109375
+    },
+    {
+      "utc": "2026-12-10T09:00:52.4966328Z",
+      "pid": 45340,
+      "privateBytes": 4689920,
+      "workingSetBytes": 17956864,
+      "handles": 141,
+      "threads": 3,
+      "cpuSeconds": 6.09375
+    },
+    {
+      "utc": "2026-12-10T09:01:02.5032155Z",
+      "pid": 45340,
+      "privateBytes": 4689920,
+      "workingSetBytes": 17956864,
+      "handles": 141,
+      "threads": 3,
+      "cpuSeconds": 6.953125
+    },
+    {
+      "utc": "2026-12-10T09:01:12.5089761Z",
+      "pid": 45340,
+      "privateBytes": 4689920,
+      "workingSetBytes": 17956864,
+      "handles": 141,
+      "threads": 3,
+      "cpuSeconds": 7.578125
+    },
+    {
+      "utc": "2026-12-10T09:01:22.5142572Z",
+      "pid": 45340,
+      "privateBytes": 4689920,
+      "workingSetBytes": 17956864,
+      "handles": 141,
+      "threads": 3,
+      "cpuSeconds": 8.484375
+    },
+    {
+      "utc": "2026-12-10T09:01:32.5212522Z",
+      "pid": 45340,
+      "privateBytes": 4689920,
+      "workingSetBytes": 17956864,
+      "handles": 141,
+      "threads": 3,
+      "cpuSeconds": 9.46875
+    },
+    {
+      "utc": "2026-12-10T09:01:42.5264011Z",
+      "pid": 45340,
+      "privateBytes": 4689920,
+      "workingSetBytes": 17956864,
+      "handles": 141,
+      "threads": 3,
+      "cpuSeconds": 10.53125
+    },
+    {
+      "utc": "2026-12-10T09:01:52.5325019Z",
+      "pid": 45340,
+      "privateBytes": 4689920,
+      "workingSetBytes": 17956864,
+      "handles": 141,
+      "threads": 3,
+      "cpuSeconds": 11.4375
+    },
+    {
+      "utc": "2026-12-10T09:02:02.5383027Z",
+      "pid": 45340,
+      "privateBytes": 4689920,
+      "workingSetBytes": 17956864,
+      "handles": 141,
+      "threads": 3,
+      "cpuSeconds": 12.390625
+    },
+    {
+      "utc": "2026-12-10T09:02:12.5444991Z",
+      "pid": 45340,
+      "privateBytes": 4689920,
+      "workingSetBytes": 17956864,
+      "handles": 141,
+      "threads": 3,
+      "cpuSeconds": 13.28125
+    },
+    {
+      "utc": "2026-12-10T09:02:22.5498919Z",
+      "pid": 45340,
+      "privateBytes": 4689920,
+      "workingSetBytes": 17956864,
+      "handles": 141,
+      "threads": 3,
+      "cpuSeconds": 14.125
+    },
+    {
+      "utc": "2026-12-10T09:02:32.5546924Z",
+      "pid": 45340,
+      "privateBytes": 4689920,
+      "workingSetBytes": 17956864,
+      "handles": 141,
+      "threads": 3,
+      "cpuSeconds": 14.90625
+    },
+    {
+      "utc": "2026-12-10T09:02:42.5609082Z",
+      "pid": 45340,
+      "privateBytes": 4689920,
+      "workingSetBytes": 17956864,
+      "handles": 141,
+      "threads": 3,
+      "cpuSeconds": 15.828125
+    }
+  ]
+}
