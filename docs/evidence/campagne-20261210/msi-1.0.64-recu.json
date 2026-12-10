@@ -1,0 +1,73 @@
+{
+  "delivery": {
+    "schema": "kermaria-consolidated-internal-delivery-v1",
+    "classification": "RECETTE_INTERNE",
+    "commercialDistribution": false,
+    "qualification": "NO_GO",
+    "nativeVpnTestsPerformed": false,
+    "installed": false,
+    "sourceCommit": "505e3517cff0bb041f7b67b71e9e1829dff2aeeb",
+    "version": "1.0.64",
+    "edition": "Serveur",
+    "msi": "Kermaria-VPN-Server-1.0.64-x64.msi",
+    "sha256": "B4FBBEAA72FFD18EE32528067BB0FF39B2B9AF58ABBF0960C47C8AA7B5D69810",
+    "signature": "Valid",
+    "signerThumbprint": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+    "timestamped": false,
+    "verificationReport": "docs/evidence/campagne-20261210/MSI-SERVEUR-1.0.64.md"
+  },
+  "size": 292716544,
+  "build": {
+    "file": "Kermaria-VPN-Server-1.0.64-x64.msi",
+    "sha256": "B4FBBEAA72FFD18EE32528067BB0FF39B2B9AF58ABBF0960C47C8AA7B5D69810",
+    "baseCrlAndGuardPayloadCommit": "618d912a13cdcc016d5f0debfa2594676d47d25e",
+    "rebuiltHost": true,
+    "engineApiWebSetupAndHostCommit": "505e3517cff0bb041f7b67b71e9e1829dff2aeeb",
+    "engineSha256": "28DC6F7915D5E71D98DF2A4705C7FBB0C54B40360BB3414D407CED09E939F72B",
+    "manifestSha256": "5E02AE0755B751FC40A7BCA94F7606741CA9C049215A2C2C41036A3895D68C6F",
+    "manifestDetachedCms": true,
+    "bundleSha256": "BA9F85C326EFCB5234D0AF3BE11AD82068CFC0CF27909E1D564A54C3E25F1F06",
+    "installationMode": "EMPTY_WITH_LOCAL_ADMIN_WIZARD",
+    "receiptRequired": false,
+    "domainRequired": false,
+    "serviceStarts": "AfterExplicitWizardConfiguration",
+    "managementStartup": "AutomaticAtWindowsBoot",
+    "engineStartupAtWindowsBoot": "DisabledUntilAuthorized",
+    "passwordOnCommandLine": false,
+    "nativeGateway": {
+      "directory": "native-gateway",
+      "protocols": [
+        "ikev2",
+        "l2tp_ipsec",
+        "wireguard"
+      ],
+      "activation": "MANUAL",
+      "requiresManagedNativeBroker": true,
+      "wireGuardNtSha256": "B1B85E072C45D81358BE29D94C599DC76652F912BE8C0F0A41E2D5D89A6461D3"
+    },
+    "siteToSiteRuntime": {
+      "directory": "site-to-site",
+      "activation": "MANUAL",
+      "inputSha256": {
+        "Kermaria.SiteIpsec.exe": "1fb45fe8d845d85a9da31717ced1601bbf18d17560490307ebef0c6d98273473",
+        "swanctl.exe": "0a73b57d8795903c540da4dcfce8e3f6725e0256b043937329e84d2606308264",
+        "libcrypto-4-x64.dll": "ff5bd426835acf70a03e6fd8bb51b60441806bf228de608caf4355b57f0c2340",
+        "COPYING-strongSwan": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+        "LICENSE-OpenSSL": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
+      }
+    },
+    "nativeTestsPerformed": false
+  },
+  "manifestCms": "Verified",
+  "chain": "Online / ExcludeRoot / NoFlag, operator",
+  "filesMapped": 2394,
+  "auditContent": {
+    "files": 2394,
+    "findings": 0
+  },
+  "auditMaintenance": {
+    "files": 1,
+    "findings": 0
+  },
+  "aclTables": "PASS"
+}

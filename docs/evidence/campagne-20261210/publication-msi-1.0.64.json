@@ -1,0 +1,13 @@
+{
+  "server": "KERMARIA-SRV-09",
+  "directory": "/opt/kermaria-vpn-progress/docs",
+  "originalCopies": "/tmp/kvp-campaign-1210.bRy1M1nG/originals",
+  "before": {
+    "context/PROJECT_STATE.md": "e6aa27374796f064724df2f6aeaedc1549254c9ddf60718dcb218784624ea7a9",
+    "Tableau-avancement-Kermaria-VPN.html": "553792b9202643ed5129eef60cf9a64b9ca96816fbe8e5700967e14c506f605c"
+  },
+  "httpVerified": {
+    "context/PROJECT_STATE.md": "c931e41f183651bade6373850e7cb64d9316e10358ba679f410c3bba37c936c0",
+    "Tableau-avancement-Kermaria-VPN.html": "7362318142a361b6e1356d36d3fe05f1115070a1e7ab4dc2f20e767832e97e87"
+  }
+}

@@ -95,3 +95,7 @@ Le protocole de débit SSL et ses outils épinglés sont archivés dans `bdd5290
 ## Recherche AD complète et perte de fraîcheur
 
 Le parcours AD refuse désormais une réponse de recherche partielle ou en échec avant de retenir un utilisateur. Sur RDC‑07, le scénario C# a exercé les objets de réponse LDAP et les tests Rust sur sockets locales ont vérifié le retrait de groupe et la fermeture des droits lors d’une panne simulée du courtier. Tester la forêt de ressources A et LDAPS de la forêt B sur installations isolées, avec l’identité effective de la gestion, les groupes B inclus et hors périmètre, le retrait et la panne réelle. Le parcours livré cible une seule configuration LDAPS, suffixe UPN et base de recherche par organisation. L’imputation des groupes de ressources de A via FSP et l’arbitrage d’un conflit entre deux groupes de sens opposé relèvent de leur propre contrat. [Tests du commit 1286b77a](ad-recherche-complete.json).
+
+## Serveur de recette interne 1.0.64
+
+Serveur 1.0.64 de recette interne construit sur 505e3517, signé et vérifié hors installation le 10 décembre. La garde de transit IPsec et sa reconfiguration après retrait vérifié sont intégrées. Qualification native ouverte. [Build, signature, extraction et limites](MSI-SERVEUR-1.0.64.md).
