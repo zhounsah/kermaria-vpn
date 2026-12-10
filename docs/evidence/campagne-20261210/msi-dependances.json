@@ -1,0 +1,102 @@
+{
+  "observed": "2026-12-10T12:03:43.0603994+01:00",
+  "sourceCommit": "4ddddd289aba064e0725ce4e91acf96f1449082c",
+  "scope": "RDC-07, read-only Windows Installer File tables, included files only",
+  "tables": "FileName, Version, FileSize",
+  "packages": [
+    {
+      "package": "Kermaria-VPN-Server-1.0.62-x64.msi",
+      "sha256": "908294ED0C01C222E98254476BCA1A27791B308A47466FAFB627BBA75C0CCFBC",
+      "selectedRows": [
+        {
+          "file": "COPYING-strongSwan",
+          "version": "",
+          "bytes": 18092,
+          "count": 1
+        },
+        {
+          "file": "Kermaria.SiteIpsec.exe",
+          "version": "",
+          "bytes": 1801808,
+          "count": 1
+        },
+        {
+          "file": "libcrypto-4-x64.dll",
+          "version": "4.1.0.0",
+          "bytes": 5592656,
+          "count": 1
+        },
+        {
+          "file": "LICENSE-OpenSSL",
+          "version": "",
+          "bytes": 10175,
+          "count": 1
+        },
+        {
+          "file": "swanctl.exe",
+          "version": "",
+          "bytes": 1011472,
+          "count": 1
+        },
+        {
+          "file": "System.Private.CoreLib.dll",
+          "version": "10.0.1426.52326",
+          "bytes": 16033616,
+          "count": 8
+        },
+        {
+          "file": "wireguard.dll",
+          "version": "1.1.0.0",
+          "bytes": 1352800,
+          "count": 1
+        },
+        {
+          "file": "WireGuardNT-LICENSE.txt",
+          "version": "",
+          "bytes": 5445,
+          "count": 1
+        }
+      ]
+    },
+    {
+      "package": "Kermaria-VPN-Client-1.0.20-x64.msi",
+      "sha256": "F0A87F619CA2091023633343AC39E1A03316661A65952279AD98B263AE29C6EE",
+      "selectedRows": [
+        {
+          "file": "System.Private.CoreLib.dll",
+          "version": "10.0.1426.52326",
+          "bytes": 16033616,
+          "count": 4
+        },
+        {
+          "file": "Wintun-LICENSE.txt",
+          "version": "",
+          "bytes": 5431,
+          "count": 1
+        },
+        {
+          "file": "wintun.dll",
+          "version": "0.14.1.0",
+          "bytes": 427552,
+          "count": 1
+        },
+        {
+          "file": "wireguard.dll",
+          "version": "1.1.0.0",
+          "bytes": 1352800,
+          "count": 1
+        },
+        {
+          "file": "WireGuardNT-LICENSE.txt",
+          "version": "",
+          "bytes": 5445,
+          "count": 1
+        }
+      ]
+    }
+  ],
+  "externalDriversExpected": [
+    "TAP-Windows6 for Windows L2 client",
+    "Npcap for the Windows server physical Ethernet bridge"
+  ]
+}
