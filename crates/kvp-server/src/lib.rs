@@ -2592,6 +2592,61 @@ async fn serve_session(
 #[cfg(test)]
 mod generation_tests {
     use super::*;
+
+    #[test]
+    fn p1_signed_client_unicast_quota_does_not_change_physical_bridge_ingress_quota() {
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+
+        let signer = Ed25519KeyPair::from_seed_unchecked(&[38; 32]).unwrap();
+        let client_mac = [2, 0, 0, 0, 0, 1];
+        let lan_mac = [2, 0, 0, 0, 0, 2];
+        let document = serde_json::to_vec(&serde_json::json!({
+            "version": 2, "lab_only": false, "organization_id": "org",
+            "revision": 1, "issued_at": 10, "expires_at": 100,
+            "max_sessions": 2, "queue_capacity": 4, "revoked_subjects": [],
+            "bindings": [{
+                "certificate_der": [1], "organization_id": "org",
+                "hub_id": "hub", "port_id": 1, "vlan_id": 7,
+                "source_mac": client_mac, "max_unicast_frames_per_second": 10_000
+            }],
+            "rules": [],
+            "ethernet_segments": [{ "hub_id": "hub", "vlan_id": 7, "bridge": {
+                "port_id": 9, "interface_id": "71d03153-a018-4273-b773-95c3db2df9e7"
+            }}]
+        })).unwrap();
+        let verified = VerifiedPolicy::verify_active_candidate_readonly(
+            &document, signer.sign(&document).as_ref(), signer.public_key().as_ref(),
+            "org", 20, |_| Ok(()),
+        ).unwrap();
+        let (mut fabric, _) = build_commercial_fabric(&verified).unwrap();
+        let hub = fabric.hub_mut("org", "org", "hub").unwrap();
+        let unicast = |source: [u8; 6], destination: [u8; 6]| {
+            let mut frame = vec![0; 1514];
+            frame[..6].copy_from_slice(&destination);
+            frame[6..12].copy_from_slice(&source);
+            frame[12..14].copy_from_slice(&0x88b5u16.to_be_bytes());
+            frame
+        };
+        let from_lan = unicast(lan_mac, client_mac);
+        let from_client = unicast(client_mac, lan_mac);
+
+        for _ in 0..1000 {
+            let delivery = hub.forward(9, &from_lan, 1).unwrap();
+            assert_eq!(delivery.len(), 1);
+            assert_eq!(delivery[0].port, 1);
+        }
+        assert!(matches!(hub.forward(9, &from_lan, 999), Err(kvp_switch::Error::RateLimited)));
+
+        for _ in 0..1001 {
+            let delivery = hub.forward(1, &from_client, 999).unwrap();
+            assert_eq!(delivery.len(), 1);
+            assert_eq!(delivery[0].port, 9);
+        }
+        assert_eq!(hub.stats().rate_limited, 1);
+        assert_eq!(hub.forward(9, &from_lan, 1001).unwrap()[0].port, 1);
+        println!("bridge ingress: 1000 forwarded, frame 1001 rate limited, next window forwarded; signed client ingress: 1001 forwarded");
+    }
+
     #[test]
     fn signed_ip_acl_filters_both_bridge_directions() {
         use ring::signature::{Ed25519KeyPair, KeyPair};

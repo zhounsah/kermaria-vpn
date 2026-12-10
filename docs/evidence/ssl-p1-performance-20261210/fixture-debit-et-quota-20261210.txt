@@ -1,0 +1,87 @@
+Start: 2026-12-10T22:40:04.4431496+01:00
+Run 1
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\.codex\worktrees\ssl-p1-tls-boundary\Kermaria VPN\crates\kvp-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.33s
+     Running unittests src\lib.rs (target\debug\deps\kvp_server-fdf20c9e5995ad8f.exe)
+
+running 1 test
+bridge ingress: 1000 forwarded, frame 1001 rate limited, next window forwarded; signed client ingress: 1001 forwarded
+test generation_tests::p1_signed_client_unicast_quota_does_not_change_physical_bridge_ingress_quota ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 82 filtered out; finished in 0.00s
+
+     Running tests\ssl_tls_fabric.rs (target\debug\deps\ssl_tls_fabric-3aa0ddf5dbe77d0c.exe)
+
+running 1 test
+{"event":"session_open","hub_id":"lab","listener_id":"tls-test-d6595353092b269d-r1","mode":"LAB_ONLY","organization_id":"org-a","port_id":1,"timestamp_unix_ms":1796938811045,"transport":"tls_tcp"}
+{"event":"session_open","hub_id":"lab","listener_id":"tls-test-d6595353092b269d-r1","mode":"LAB_ONLY","organization_id":"org-a","port_id":2,"timestamp_unix_ms":1796938811049,"transport":"tls_tcp"}
+tls_loopback batch=1 interval_ms=0
+a_to_b payload_bytes=1048576 receiver_ms=149.664 mbit_s=56.05 sha256=128054edd41abed36a621f4299458599727a302e8aeec9e016ba2b2914176dcf
+b_to_a payload_bytes=1048576 receiver_ms=149.671 mbit_s=56.05 sha256=2788ddd9f03d79098ad16e710f5a3c1ada6e99999021a175b9c2dd1f018ffb69
+tls_loopback batch=4 interval_ms=0
+a_to_b payload_bytes=1048576 receiver_ms=117.737 mbit_s=71.25 sha256=128054edd41abed36a621f4299458599727a302e8aeec9e016ba2b2914176dcf
+b_to_a payload_bytes=1048576 receiver_ms=117.769 mbit_s=71.23 sha256=2788ddd9f03d79098ad16e710f5a3c1ada6e99999021a175b9c2dd1f018ffb69
+tls_loopback batch=4 interval_ms=5
+a_to_b payload_bytes=4194304 receiver_ms=3497.277 mbit_s=9.59 sha256=dc258ca76dc6fbe9b3448ec1e209a77fdbc620b03138112b8e092a37ea2572c5
+b_to_a payload_bytes=4194304 receiver_ms=3497.287 mbit_s=9.59 sha256=966ae9560ecb38aab2fce8dce111b08b8041d1572cbeb65f40fc21e22e779531
+test p1_tls_fabric_preserves_bidirectional_mib_payloads_at_queue_boundary ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out; finished in 6.87s
+
+Run 2
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.31s
+     Running unittests src\lib.rs (target\debug\deps\kvp_server-fdf20c9e5995ad8f.exe)
+
+running 1 test
+bridge ingress: 1000 forwarded, frame 1001 rate limited, next window forwarded; signed client ingress: 1001 forwarded
+test generation_tests::p1_signed_client_unicast_quota_does_not_change_physical_bridge_ingress_quota ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 82 filtered out; finished in 0.01s
+
+     Running tests\ssl_tls_fabric.rs (target\debug\deps\ssl_tls_fabric-3aa0ddf5dbe77d0c.exe)
+
+running 1 test
+{"event":"session_open","hub_id":"lab","listener_id":"tls-test-f1453c8a191861a5-r1","mode":"LAB_ONLY","organization_id":"org-a","port_id":1,"timestamp_unix_ms":1796938818450,"transport":"tls_tcp"}
+{"event":"session_open","hub_id":"lab","listener_id":"tls-test-f1453c8a191861a5-r1","mode":"LAB_ONLY","organization_id":"org-a","port_id":2,"timestamp_unix_ms":1796938818456,"transport":"tls_tcp"}
+tls_loopback batch=1 interval_ms=0
+a_to_b payload_bytes=1048576 receiver_ms=250.744 mbit_s=33.45 sha256=128054edd41abed36a621f4299458599727a302e8aeec9e016ba2b2914176dcf
+b_to_a payload_bytes=1048576 receiver_ms=250.753 mbit_s=33.45 sha256=2788ddd9f03d79098ad16e710f5a3c1ada6e99999021a175b9c2dd1f018ffb69
+tls_loopback batch=4 interval_ms=0
+a_to_b payload_bytes=1048576 receiver_ms=137.475 mbit_s=61.02 sha256=128054edd41abed36a621f4299458599727a302e8aeec9e016ba2b2914176dcf
+b_to_a payload_bytes=1048576 receiver_ms=137.518 mbit_s=61.00 sha256=2788ddd9f03d79098ad16e710f5a3c1ada6e99999021a175b9c2dd1f018ffb69
+tls_loopback batch=4 interval_ms=5
+a_to_b payload_bytes=4194304 receiver_ms=3496.873 mbit_s=9.60 sha256=dc258ca76dc6fbe9b3448ec1e209a77fdbc620b03138112b8e092a37ea2572c5
+b_to_a payload_bytes=4194304 receiver_ms=3496.896 mbit_s=9.60 sha256=966ae9560ecb38aab2fce8dce111b08b8041d1572cbeb65f40fc21e22e779531
+test p1_tls_fabric_preserves_bidirectional_mib_payloads_at_queue_boundary ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out; finished in 7.00s
+
+Run 3
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+     Running unittests src\lib.rs (target\debug\deps\kvp_server-fdf20c9e5995ad8f.exe)
+
+running 1 test
+bridge ingress: 1000 forwarded, frame 1001 rate limited, next window forwarded; signed client ingress: 1001 forwarded
+test generation_tests::p1_signed_client_unicast_quota_does_not_change_physical_bridge_ingress_quota ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 82 filtered out; finished in 0.00s
+
+     Running tests\ssl_tls_fabric.rs (target\debug\deps\ssl_tls_fabric-3aa0ddf5dbe77d0c.exe)
+
+running 1 test
+{"event":"session_open","hub_id":"lab","listener_id":"tls-test-edeeaa67eaf4e995-r1","mode":"LAB_ONLY","organization_id":"org-a","port_id":1,"timestamp_unix_ms":1796938825690,"transport":"tls_tcp"}
+{"event":"session_open","hub_id":"lab","listener_id":"tls-test-edeeaa67eaf4e995-r1","mode":"LAB_ONLY","organization_id":"org-a","port_id":2,"timestamp_unix_ms":1796938825694,"transport":"tls_tcp"}
+tls_loopback batch=1 interval_ms=0
+a_to_b payload_bytes=1048576 receiver_ms=158.186 mbit_s=53.03 sha256=128054edd41abed36a621f4299458599727a302e8aeec9e016ba2b2914176dcf
+b_to_a payload_bytes=1048576 receiver_ms=158.195 mbit_s=53.03 sha256=2788ddd9f03d79098ad16e710f5a3c1ada6e99999021a175b9c2dd1f018ffb69
+tls_loopback batch=4 interval_ms=0
+a_to_b payload_bytes=1048576 receiver_ms=113.258 mbit_s=74.07 sha256=128054edd41abed36a621f4299458599727a302e8aeec9e016ba2b2914176dcf
+b_to_a payload_bytes=1048576 receiver_ms=113.296 mbit_s=74.04 sha256=2788ddd9f03d79098ad16e710f5a3c1ada6e99999021a175b9c2dd1f018ffb69
+tls_loopback batch=4 interval_ms=5
+a_to_b payload_bytes=4194304 receiver_ms=3496.312 mbit_s=9.60 sha256=dc258ca76dc6fbe9b3448ec1e209a77fdbc620b03138112b8e092a37ea2572c5
+b_to_a payload_bytes=4194304 receiver_ms=3496.322 mbit_s=9.60 sha256=966ae9560ecb38aab2fce8dce111b08b8041d1572cbeb65f40fc21e22e779531
+test p1_tls_fabric_preserves_bidirectional_mib_payloads_at_queue_boundary ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out; finished in 6.85s
+
+End: 2026-12-10T22:40:32.5480379+01:00

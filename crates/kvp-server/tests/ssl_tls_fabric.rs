@@ -392,6 +392,118 @@ async fn tls_fabric_keeps_bidirectional_sessions_during_sustained_traffic() {
 }
 
 #[tokio::test]
+async fn p1_tls_fabric_preserves_bidirectional_mib_payloads_at_queue_boundary() {
+    use kvp_transport_quic::transport::{Receiver, Sender};
+    use ring::digest::{Context, SHA256};
+    use std::{fmt::Write as _, time::Instant};
+
+    fn frames(source: u8, destination: u8, marker: u8, volume: usize) -> Vec<Vec<u8>> {
+        const PAYLOAD: usize = 1500;
+        (0..volume.div_ceil(PAYLOAD))
+            .map(|sequence| {
+                let payload = (volume - sequence * PAYLOAD).min(PAYLOAD);
+                let mut frame = ethernet(source, destination, marker);
+                frame.resize(14 + payload, marker);
+                frame[14..22].copy_from_slice(&(sequence as u64).to_be_bytes());
+                frame
+            })
+            .collect()
+    }
+
+    async fn send(sender: &mut Sender, frames: &[Vec<u8>]) {
+        for frame in frames {
+            sender.send_frame(frame).await.expect("TLS frame send");
+        }
+    }
+
+    async fn receive_batch(
+        receiver: &mut Receiver,
+        frames: &[Vec<u8>],
+        expected_hash: &mut Context,
+        received_hash: &mut Context,
+    ) -> Instant {
+        for expected in frames {
+            let actual = receiver.receive_frame().await.expect("TLS frame receive");
+            assert_eq!(actual, *expected, "lost, reordered or altered frame");
+            expected_hash.update(&expected[14..]);
+            received_hash.update(&actual[14..]);
+        }
+        Instant::now()
+    }
+
+    fn report(direction: &str, volume: usize, duration: Duration, expected: Context, actual: Context) {
+        let actual = actual.finish();
+        assert_eq!(expected.finish().as_ref(), actual.as_ref());
+        let hash = actual.as_ref().iter().fold(String::new(), |mut output, byte| {
+            write!(&mut output, "{byte:02x}").unwrap();
+            output
+        });
+        let rate = volume as f64 * 8.0 / duration.as_secs_f64() / 1_000_000.0;
+        println!(
+            "{direction} payload_bytes={volume} receiver_ms={:.3} mbit_s={rate:.2} sha256={hash}",
+            duration.as_secs_f64() * 1_000.0
+        );
+    }
+
+    let f = Fixture::new();
+    let (server, addr) = start_server(&f, verified(&f)).await;
+    let (stop, shutdown) = tokio::sync::oneshot::channel::<()>();
+    let task = tokio::spawn(server.run(async {
+        let _ = shutdown.await;
+    }));
+    let (mut a_tx, mut a_rx) = peer(&f, addr, 6, "lab").await.split();
+    let (mut b_tx, mut b_rx) = peer(&f, addr, 8, "lab").await.split();
+    const MIB: usize = 1024 * 1024;
+    for (volume, batch, interval) in [
+        (MIB, 1, None),
+        (MIB, f.policy.queue_capacity, None),
+        (4 * MIB, f.policy.queue_capacity, Some(Duration::from_millis(5))),
+    ] {
+        // A cell starts with a fresh one-second ingress quota window. The
+        // sustained cell stays below the existing 1,000 frame/s limit.
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let ab = frames(1, 2, 0xa1, volume);
+        let ba = frames(2, 1, 0xb2, volume);
+        let (mut expected_ab, mut actual_ab) = (Context::new(&SHA256), Context::new(&SHA256));
+        let (mut expected_ba, mut actual_ba) = (Context::new(&SHA256), Context::new(&SHA256));
+        let started = Instant::now();
+        let (finished_ab, finished_ba) = tokio::time::timeout(Duration::from_secs(30), async {
+            let mut last = (started, started);
+            let mut pacing = interval.map(tokio::time::interval);
+            if let Some(pacing) = &mut pacing {
+                pacing.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            }
+            for (ab, ba) in ab.chunks(batch).zip(ba.chunks(batch)) {
+                if let Some(pacing) = &mut pacing {
+                    pacing.tick().await;
+                }
+                let ((), (), finish_ab, finish_ba) = tokio::join!(
+                    send(&mut a_tx, ab),
+                    send(&mut b_tx, ba),
+                    receive_batch(&mut b_rx, ab, &mut expected_ab, &mut actual_ab),
+                    receive_batch(&mut a_rx, ba, &mut expected_ba, &mut actual_ba),
+                );
+                last = (finish_ab, finish_ba);
+            }
+            last
+        })
+        .await
+        .unwrap_or_else(|_| panic!("fixture timed out for payload_bytes={volume} batch={batch}"));
+        println!(
+            "tls_loopback batch={batch} interval_ms={}",
+            interval.map_or(0, |value| value.as_millis())
+        );
+        report("a_to_b", volume, finished_ab - started, expected_ab, actual_ab);
+        report("b_to_a", volume, finished_ba - started, expected_ba, actual_ba);
+    }
+    stop.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(3), task)
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
 async fn signed_ip_acl_is_enforced_on_real_tls_fabric() {
     use kvp_policy::ip_access::{Action, IpAccessRule, Protocol};
     let mut f = Fixture::new();
