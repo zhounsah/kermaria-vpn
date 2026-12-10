@@ -231,13 +231,13 @@
             <th scope="row" role="rowheader"><strong>MSI client 1.0.14</strong><small>Livraison · Recette interne · 2 déc. 2026</small></th>
             <td role="cell"><span class="badge disponible">À qualifier</span></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le 10 décembre, version 1.0.20 et signature du MSI vérifiées sous identité opérateur sur RDC-07. La preuve antérieure d’installation porte sur un autre lot. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Sur Windows 11, tester conserver/réinitialiser, échec et rollback, puis créer une connexion avec un compte standard.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Carver prépare un Windows 11 isolé pour qualifier le cycle de maintenance, les profils et un compte standard.</td>
           </tr>
           <tr id="desinstallation" data-domain="Livraison" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Désinstallation, mise à niveau et retour arrière</strong><small>Livraison · OPS-01 · 10 déc. 2026</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Désinstallation 1.0.62 avec code 0 : produit, service, répertoire installé et données absents au relevé. Réinstallation 1.0.62 depuis cet état vide avec code 0, binaire API 1.0.62.0. Secure Boot actif et HVCI inactif. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier la réparation, le rollback après interruption et la conservation des profils, des droits et des révocations sous les protections prévues.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le MSI serveur 1.0.62 a passé la mise à niveau 1.0.54, la désinstallation, l’installation vierge et la réparation /fvamus sur KVP-MSI-FRESH, codes 0. La chaîne avec révocation en ligne a été acceptée sous LocalSystem pour le MSI et la gestion. Après démarrage explicite de la gestion, l’API locale a répondu 200 et a confirmé le refus des données ainsi que l’absence de configuration initiale. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Exercer l’interruption avec annulation Windows Installer et vérifier profils, droits et révocations. HVCI était inactif sur ce banc.</td>
           </tr>
           <tr id="signature" data-domain="Livraison" data-status="a-faire" role="row">
             <th scope="row" role="rowheader"><strong>Signature commerciale et droits de redistribution</strong><small>Livraison · OPS-01 · périmètre commercial</small></th>
@@ -332,8 +332,8 @@
           <tr id="vlan" data-domain="Réseau et transport" data-status="disponible" role="row">
             <th scope="row" role="rowheader"><strong>VLAN access/trunk, ACL et isolation inter-hubs</strong><small>Réseau et transport · NET-02</small></th>
             <td role="cell"><span class="badge disponible">À qualifier</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Contrats access et trunk et mécanismes d’admission présents dans le dépôt. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Observer les tags 802.1Q sur une carte physique, les refus de VLAN et l’absence de fuite entre hubs.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le commit 737b10ec accepte 1 518 octets en capture pour le trunk signé avec trame complète et tag 802.1Q unique validé. La limite access est de 1 514 octets. L2 IPv6, isolation et ACL sont exercés sur fixtures du fabric et TLS local. Le transport actif L3/Wintun reste IPv4. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Capturer les trames 802.1Q sur une carte physique, vérifier les VLAN refusés, les ACL et l’isolation sur installations.</td>
           </tr>
           <tr id="l3" data-domain="Réseau et transport" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>L3 Windows avec Wintun et routage</strong><small>Réseau et transport · NET-03 · G2</small></th>

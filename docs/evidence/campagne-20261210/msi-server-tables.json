@@ -1,0 +1,248 @@
+{
+  "observed": "2026-12-10T10:13:14.8753389+01:00",
+  "source": "4ddddd289aba064e0725ce4e91acf96f1449082c",
+  "scope": "RDC-07, read-only Windows Installer tables",
+  "result": "Maintenance captures and stops owned services. The management service has Stop and Remove events, without Start; restoring previously running management is a deferred rollback action.",
+  "packages": [
+    {
+      "package": "Kermaria-VPN-Server-1.0.54-x64.msi",
+      "sha256": "1D2B774034F3442A724ABA9650EC52AD27093E2F6B1E24BD15AAF1FFF300844C",
+      "sequence": [
+        {
+          "action": "CheckServerFilesReady",
+          "condition": "NOT (REMOVE~=\"ALL\")",
+          "sequence": "1399"
+        },
+        {
+          "action": "RejectFullServerUninstallWithoutRollback",
+          "condition": "RollbackDisabled AND REMOVE~=\"ALL\" AND NOT UPGRADINGPRODUCTCODE",
+          "sequence": "1499"
+        },
+        {
+          "action": "InstallInitialize",
+          "condition": "",
+          "sequence": "1500"
+        },
+        {
+          "action": "RestoreKermariaServerServices",
+          "condition": "NOT (REMOVE~=\"ALL\") AND (Installed OR WIX_UPGRADE_DETECTED)",
+          "sequence": "1530"
+        },
+        {
+          "action": "StopKermariaServerServices",
+          "condition": "NOT (REMOVE~=\"ALL\") AND (Installed OR WIX_UPGRADE_DETECTED)",
+          "sequence": "1540"
+        },
+        {
+          "action": "InstallExecute",
+          "condition": "NOT (REMOVE~=\"ALL\") AND (Installed OR WIX_UPGRADE_DETECTED)",
+          "sequence": "1550"
+        },
+        {
+          "action": "RemoveExistingProducts",
+          "condition": "",
+          "sequence": "1551"
+        },
+        {
+          "action": "StopServices",
+          "condition": "VersionNT",
+          "sequence": "1900"
+        },
+        {
+          "action": "DeleteServices",
+          "condition": "VersionNT",
+          "sequence": "2000"
+        },
+        {
+          "action": "InstallFiles",
+          "condition": "",
+          "sequence": "4000"
+        },
+        {
+          "action": "InstallServices",
+          "condition": "VersionNT",
+          "sequence": "5800"
+        },
+        {
+          "action": "RestoreServerEnginePackageBinding",
+          "condition": "NOT (REMOVE~=\"ALL\") AND (Installed OR WIX_UPGRADE_DETECTED)",
+          "sequence": "5801"
+        },
+        {
+          "action": "ClearServerServiceJournal",
+          "condition": "NOT (REMOVE~=\"ALL\") AND (Installed OR WIX_UPGRADE_DETECTED)",
+          "sequence": "5803"
+        },
+        {
+          "action": "StartServices",
+          "condition": "VersionNT",
+          "sequence": "5900"
+        },
+        {
+          "action": "InstallFinalize",
+          "condition": "",
+          "sequence": "6600"
+        }
+      ],
+      "serviceControl": [
+        {
+          "name": "KermariaVpnServerManagement",
+          "event": "162",
+          "wait": "1"
+        }
+      ],
+      "serviceInstall": [
+        {
+          "name": "KermariaVpnServerManagement",
+          "startType": "2"
+        }
+      ],
+      "customActionType": [
+        {
+          "action": "RejectFullServerUninstallWithoutRollback",
+          "type": "19"
+        },
+        {
+          "action": "CheckServerFilesReady",
+          "type": "2"
+        },
+        {
+          "action": "RestoreKermariaServerServices",
+          "type": "3394"
+        },
+        {
+          "action": "StopKermariaServerServices",
+          "type": "3074"
+        },
+        {
+          "action": "ClearServerServiceJournal",
+          "type": "3650"
+        },
+        {
+          "action": "RestoreServerEnginePackageBinding",
+          "type": "3394"
+        }
+      ]
+    },
+    {
+      "package": "Kermaria-VPN-Server-1.0.62-x64.msi",
+      "sha256": "908294ED0C01C222E98254476BCA1A27791B308A47466FAFB627BBA75C0CCFBC",
+      "sequence": [
+        {
+          "action": "CheckServerFilesReady",
+          "condition": "NOT (REMOVE~=\"ALL\")",
+          "sequence": "1399"
+        },
+        {
+          "action": "RejectFullServerUninstallWithoutRollback",
+          "condition": "RollbackDisabled AND REMOVE~=\"ALL\" AND NOT UPGRADINGPRODUCTCODE",
+          "sequence": "1499"
+        },
+        {
+          "action": "InstallInitialize",
+          "condition": "",
+          "sequence": "1500"
+        },
+        {
+          "action": "RestoreKermariaServerServices",
+          "condition": "NOT (REMOVE~=\"ALL\") AND (Installed OR WIX_UPGRADE_DETECTED)",
+          "sequence": "1530"
+        },
+        {
+          "action": "StopKermariaServerServices",
+          "condition": "NOT (REMOVE~=\"ALL\") AND (Installed OR WIX_UPGRADE_DETECTED)",
+          "sequence": "1540"
+        },
+        {
+          "action": "InstallExecute",
+          "condition": "NOT (REMOVE~=\"ALL\") AND (Installed OR WIX_UPGRADE_DETECTED)",
+          "sequence": "1550"
+        },
+        {
+          "action": "RemoveExistingProducts",
+          "condition": "",
+          "sequence": "1551"
+        },
+        {
+          "action": "StopServices",
+          "condition": "VersionNT",
+          "sequence": "1900"
+        },
+        {
+          "action": "DeleteServices",
+          "condition": "VersionNT",
+          "sequence": "2000"
+        },
+        {
+          "action": "InstallFiles",
+          "condition": "",
+          "sequence": "4000"
+        },
+        {
+          "action": "InstallServices",
+          "condition": "VersionNT",
+          "sequence": "5800"
+        },
+        {
+          "action": "RestoreServerEnginePackageBinding",
+          "condition": "NOT (REMOVE~=\"ALL\") AND (Installed OR WIX_UPGRADE_DETECTED)",
+          "sequence": "5801"
+        },
+        {
+          "action": "ClearServerServiceJournal",
+          "condition": "NOT (REMOVE~=\"ALL\") AND (Installed OR WIX_UPGRADE_DETECTED)",
+          "sequence": "5803"
+        },
+        {
+          "action": "StartServices",
+          "condition": "VersionNT",
+          "sequence": "5900"
+        },
+        {
+          "action": "InstallFinalize",
+          "condition": "",
+          "sequence": "6600"
+        }
+      ],
+      "serviceControl": [
+        {
+          "name": "KermariaVpnServerManagement",
+          "event": "162",
+          "wait": "1"
+        }
+      ],
+      "serviceInstall": [
+        {
+          "name": "KermariaVpnServerManagement",
+          "startType": "2"
+        }
+      ],
+      "customActionType": [
+        {
+          "action": "RejectFullServerUninstallWithoutRollback",
+          "type": "19"
+        },
+        {
+          "action": "CheckServerFilesReady",
+          "type": "2"
+        },
+        {
+          "action": "RestoreKermariaServerServices",
+          "type": "3394"
+        },
+        {
+          "action": "StopKermariaServerServices",
+          "type": "3074"
+        },
+        {
+          "action": "ClearServerServiceJournal",
+          "type": "3650"
+        },
+        {
+          "action": "RestoreServerEnginePackageBinding",
+          "type": "3394"
+        }
+      ]
+    }
+  ]
+}

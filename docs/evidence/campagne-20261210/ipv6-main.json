@@ -1,0 +1,32 @@
+{
+  "commit": "737b10ec",
+  "patchSha256": "A2DB47B645874081D1AD2AE62BCA52C08ABC6643768007D6ED7FBF7961EFED60",
+  "environment": "RDC-07, Windows 10.0.26300, Rust GNU Windows et .NET 10",
+  "verdict": "PASS fixtures",
+  "results": {
+    "ipv6-main-all.log": [
+      "test result: ok. 81 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.11s",
+      "test result: ok. 10 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 5.06s"
+    ],
+    "ipv6-main.log": [
+      "test ethernet_bridge::capture_tests::ipv6_p4_capture_allows_full_single_tag_only_on_trunk ... ok",
+      "test ipv6_p4_tests::ipv6_p4_signed_bridge_and_opt_in_guards ... ok",
+      "test ipv6_p4_tls_delivers_only_allowed_l2_control_traffic ... ok"
+    ],
+    "tap-ipv6-main.log": [
+      "PASS TAP/QUIC boundary: 21 checks; endpoints in memory; no native driver or network."
+    ],
+    "wintun-ipv6-main.log": [
+      "PASS : Wintun actif conserve le contrat IPv4 en émission et en réception (doubles)",
+      "PASS : RX active filtre une trame étrangère et propage la perte de droits (doubles)",
+      "PASS : lookup IP Helper natif en lecture seule, interface active et GUID absent ; aucun VPN",
+      "PASS : absence d'instance PnP native en lecture seule ; aucune attribution Wintun ni aucun VPN exercé ici",
+      "PASS : retrait PnP du GUID possédé, autre interface préservée, expiration et annulation (snapshots simulés)",
+      "PASS : causes de session/nettoyage, politique de reprise et observation PnP tardive (doubles)",
+      "PASS mTLS 1.3 loopback: either approved leaf, isolated pins, unlisted leaf, wrong name and revoked pinned leaf rejected",
+      "PASS : plage benchmark TLS limitée à une autorisation LAB valide, autres restrictions conservées (validation locale)",
+      "PASS : validation des adresses, port et nom serveur",
+      "PASS : identité d'interface stable et bornée au profil sur doubles"
+    ]
+  }
+}
