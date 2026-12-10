@@ -1,0 +1,38 @@
+{
+  "At": "2026-12-10T22:41:58.8143701+01:00",
+  "Started": "2026-12-10T22:41:49.8933502+01:00",
+  "VM": "KVP-SSL-MSI-FRESH",
+  "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+  "Power": "Off",
+  "NicCount": 0,
+  "GuestShutdownIntegration": "OK",
+  "BeforeAssignedGiB": 2,
+  "AssignedGiB": 0,
+  "CheckpointCount": 11,
+  "HvciPoint": "e2575c2d-148c-432e-b2ca-cf94bce0c3c6",
+  "ReturnPoint": "28b23b98-7130-4d2a-abd2-dcda86b57313",
+  "Disk": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_1C98E2EB-DB49-460D-B8B5-23F9A0736DC2.avhdx",
+  "Parent": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_0915FB2B-6C85-4B19-ABFA-981D4E60D905.avhdx",
+  "LabAssignedGiB": 8,
+  "LabMaxActiveGiB": 16,
+  "P5MaxGiB": 8,
+  "ProjectedMaxGiB": 24,
+  "P5": [
+    {
+      "Name": "KVP-IPSEC-DEV-CLIENT-A",
+      "State": "Off"
+    },
+    {
+      "Name": "KVP-IPSEC-DEV-CLIENT-B",
+      "State": "Off"
+    },
+    {
+      "Name": "KVP-IPSEC-DEV-PEER",
+      "State": "Off"
+    },
+    {
+      "Name": "KVP-IPSEC-S2S-DEV2",
+      "State": "Off"
+    }
+  ]
+}

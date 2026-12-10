@@ -1,0 +1,20 @@
+{
+  "sourceCommit": "54a2566b3bee524e288345523711f8de04a886c0",
+  "environment": "RDC-07 Windows, journal de fixture et sockets de boucle locale",
+  "command": "dotnet run --project server/tcp-ingress/TcpIngress.Tests/TcpIngress.Tests.csproj --configuration Release --artifacts-path <sortie-isolée> -- --ha-role-evidence <fixture-neuve>",
+  "exitCode": 0,
+  "outputs": [
+    "P7 front Windows, source=54a2566b3bee524e288345523711f8de04a886c0, fixture=C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\builds\\p7-ingress-20261210-48bff9215379487484cc0235514bb7d4",
+    "PASS heartbeat pinned mTLS: matching topology, mismatches, identity and pin refusal, legacy null, ordinary passthrough",
+    "PASS remote observation mTLS, name and pins, revoked client rejected using a signed online test CRL",
+    "PASS mTLS evidence drives relay routing, generation/scope checked, peer loss guards new connections",
+    "PASS durable mTLS catch-up, v1 compatibility, v2 short response, cold read-only recovery and authority transfer",
+    "PASS mTLS follower mutations, opt-in, lost acknowledgement, retries and rollback across promotion",
+    "PASS mTLS local accounts opt-in, persisted authentication after promotion and immediate disable",
+    "PASS mTLS ingress VIP authority checks descriptor, failed withdrawal, exact fencing, handoff and orderly stop (effect fixtures)",
+    "PASS mTLS local-account migration publishes once, archives its source and preserves account state",
+    "PASS mTLS local-account migration resumes interrupted archive and preserves account state",
+    "PASS Windows gate keeps the relay dormant, forwards TCP under the live activation, closes it on revocation and rebinds for a fresh activation"
+  ],
+  "scope": "mTLS et révocation, écho TCP réel et contrôle Windows du permis. Effets d’attribution et d’exclusion VIP sur fixtures, sans bascule d’hyperviseur."
+}

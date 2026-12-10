@@ -20,3 +20,9 @@ Les essais ciblés du commit `dc6ae270` ont abouti avec le code 0, sur des journ
 P1 conserve le trio privé SRV2, clone TAP et pair. Sa remise exige une unité signée effectivement admise et son retour. Le refus de revue native reste documenté et n’a pas été rejoué. [Revue froide et restitution](../qualification-infra-20261210/REVUE-FROIDE.md)
 
 La fenêtre P5 demandée pour DEV2, le pair et les deux clients représente 8 Gio maximum supplémentaires. À 22 h 37 min 46 s, SRV‑01 utilise 10 Gio et réserve une enveloppe maximale de 20 Gio pour les invités déjà actifs. Ouvrir les quatre invités porterait l’enveloppe à 28 Gio. Aucune réservation ni opération sur ces quatre VM n’a été engagée.
+
+Après libération par les deux leads et confirmation de l’état hors réseau et sans tâche Hyper‑V en cours, MSI-FRESH a été arrêté normalement à 22 h 41 min 58 s Paris. Ses 11 checkpoints et le même disque différentiel et parent sont relus. Sur SRV‑01, 8 Gio alloués et 16 Gio d’enveloppe active laissent exactement 8 Gio pour P5. Les quatre invités P5 restent `Off`. Turing confirme l’absence de preuve neuve d’admission et de démarrage habilité de DEV2 et a annulé le créneau. [Arrêt et budget P5](../qualification-infra-20261210/p5-msi-fresh-off-2241.json)
+
+## Frontal TCP et perte du permis
+
+L’essai ciblé `--ha-role-evidence` a abouti sur Windows en boucle locale au commit `54a2566b`. Il vérifie le mTLS et le refus d’un certificat client révoqué à l’aide d’une CRL de test signée et vérifiée en ligne. Le frontal reste en veille sans permis, transmet réellement des octets sous permis, ferme les flux à sa révocation et se remet à écouter après une nouvelle activation. L’attribution VIP et les effets d’exclusion utilisent les fixtures du scénario. [Sortie et commande](FRONTAL-NATIF.json)
