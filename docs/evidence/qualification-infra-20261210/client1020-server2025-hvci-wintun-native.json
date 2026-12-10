@@ -1,0 +1,218 @@
+{
+  "scope": "P2 DEV/LAB, Wintun installé par client 1.0.20 sur Server 2025 avec HVCI actif",
+  "source": "4ddddd289aba064e0725ce4e91acf96f1449082c",
+  "host": {
+    "At": "2026-12-10T23:44:16.0802314+01:00",
+    "VM": "KVP-SSL-MSI-FRESH",
+    "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+    "Power": "Running",
+    "NicCount": 0,
+    "ColdCheckpoint": "2977965f-e9d7-44a5-9c73-eb277001facd",
+    "Disk": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_AF2E405B-2937-4A2D-AE25-9D1247033C20.avhdx",
+    "Parent": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_1C98E2EB-DB49-460D-B8B5-23F9A0736DC2.avhdx",
+    "ProjectedLabMaxGiB": 20
+  },
+  "msi": [
+    {
+      "Phase": "Preinstall",
+      "At": "2026-12-10T23:45:35.8701809+01:00",
+      "Guest": "KVP-MSI-FRESH",
+      "Build": "26100",
+      "Edition": "Microsoft Windows Server 2025 Standard",
+      "Operator": "KVP-MSI-FRESH\\KvpP0Admin",
+      "SecureBoot": true,
+      "TPM": true,
+      "HVCIRunning": true,
+      "VBS": 2,
+      "HVCIServices": [
+        2
+      ],
+      "DefaultRoutes": 0,
+      "PhysicalNicCount": 0,
+      "SHA": "F0A87F619CA2091023633343AC39E1A03316661A65952279AD98B263AE29C6EE",
+      "Authenticode": "Valid",
+      "Online": true,
+      "Server": {
+        "Version": "1.0.64",
+        "ApiSHA": "C79ABF7690DFD5CF3F661069DEE0C83A73755DC0A71E562FB55CA9013A908DE0",
+        "Pid": 2640,
+        "State": "Running",
+        "Mode": "Auto",
+        "Account": "LocalSystem",
+        "Engine": []
+      }
+    },
+    {
+      "Phase": "Install",
+      "At": "2026-12-10T23:45:52.1048796+01:00",
+      "ExitCode": 0,
+      "Log": "C:\\ProgramData\\Kermaria-P2-Client1020-HVCI-20261210\\msiexec-client1020-hvci.log",
+      "LogSHA": "16123E5572074B14E48E9C1CA7A6FC514BF338DC31208C097E54BB7759D31682"
+    },
+    {
+      "Phase": "DriverFixtureReady",
+      "At": "2026-12-10T23:45:55.9616242+01:00",
+      "Version": "1.0.20",
+      "ProductCode": "{6ED33BAA-5E32-40E8-A3EB-ECAE7D9ED411}",
+      "HVCIRunning": true,
+      "SecureBoot": true,
+      "TPM": true,
+      "ServerIntact": true,
+      "ManualServices": [
+        "KermariaVpnClientService",
+        "KermariaVpnClientPolicy",
+        "KermariaVpnClientTrayManager",
+        "KermariaVpnClientTunnel"
+      ]
+    }
+  ],
+  "preflight": {
+    "context": "Le magasin IPv4 persistant vide renvoie ObjectNotFound. Le premier prévol s’est arrêté avant le lancement natif.",
+    "native": {
+      "At": "2026-12-10T23:48:44.1707351+01:00",
+      "Guest": "KVP-MSI-FRESH",
+      "ProbeFiles": [
+        {
+          "Name": "Kermaria.Agent.Tests.exe",
+          "Length": 76717827
+        }
+      ],
+      "Queries": [
+        {
+          "Store": "ActiveStore",
+          "Type": "Address",
+          "Count": 1
+        },
+        {
+          "Store": "ActiveStore",
+          "Type": "Route",
+          "Count": 5
+        },
+        {
+          "Store": "PersistentStore",
+          "Type": "Address",
+          "ErrorId": "CmdletizationQuery_NotFound_AddressFamily,Get-NetIPAddress",
+          "Category": "ObjectNotFound"
+        },
+        {
+          "Store": "PersistentStore",
+          "Type": "Route",
+          "ErrorId": "CmdletizationQuery_NotFound_AddressFamily,Get-NetRoute",
+          "Category": "ObjectNotFound"
+        }
+      ],
+      "FixtureAdapters": 0
+    }
+  },
+  "driver": {
+    "Phase": "WintunNative",
+    "At": "2026-12-10T23:49:13.4504939+01:00",
+    "End": "2026-12-10T23:49:28.3388071+01:00",
+    "Guest": "KVP-MSI-FRESH",
+    "Build": "26100",
+    "Version": "1.0.20",
+    "InstalledDLL": "C:\\Program Files\\Kermaria VPN\\Client\\service\\wintun.dll",
+    "WintunSHA": "E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE",
+    "Signature": "Valid",
+    "ProbeSHA": "857B7C19F17D4C3CC306B07E2F4FA09FAB6C82013B7C8EB824DA383F212ED9D4",
+    "Local": "10.254.91.1",
+    "Peer": "10.254.91.2",
+    "ExitCode": null,
+    "DriverSample": {
+      "At": "2026-12-10T23:49:17.7826745+01:00",
+      "Name": "wintun",
+      "State": "Running",
+      "Started": true,
+      "Image": "C:\\Windows\\system32\\drivers\\wintun.sys"
+    },
+    "RemainingAdapters": 0,
+    "RemainingAddresses": 0,
+    "RemainingRoutes": 0,
+    "PhysicalNICs": 0,
+    "DefaultRoutes": 0,
+    "VBS": 2,
+    "HVCIRunning": true,
+    "SecureBoot": true,
+    "TPM": true
+  },
+  "recheck": {
+    "At": "2026-12-10T23:50:27.8899773+01:00",
+    "Guest": "KVP-MSI-FRESH",
+    "Stdout": [
+      "PASS native Wintun: Windows IPv4 echo request/reply and owned adapter cleanup."
+    ],
+    "Stderr": [],
+    "StdoutSHA": "F56E3579EB5D7B5766D8D42C5B481C8C49AC3ECFAE47BD45C85282124A57EF93",
+    "StderrSHA": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+    "ProbeRunningPids": [],
+    "Matching4689": [],
+    "CodeIntegrityBlocks": []
+  },
+  "driverWrapper": {
+    "exit": 1,
+    "reason": "Le conteneur PowerShell n’a pas récupéré le code de sortie du processus. Le verdict repose sur la ligne finale du harnais, l’observation du pilote et le nettoyage réseau. Aucun rejeu."
+  },
+  "systemTrust": {
+    "At": "2026-12-10T23:50:56.5799770+01:00",
+    "Task": "Kermaria-P2-Client1020-HVCI-SystemTrust-20261210",
+    "Finished": true,
+    "TaskCode": 0,
+    "TaskRemoved": true,
+    "ScriptSHA": "767243E2FB821F7B8397D26918359A0C93C7A28888B6DCE682604804B9982E65",
+    "Native": {
+      "At": "2026-12-10T23:50:54.8492178+01:00",
+      "Guest": "KVP-MSI-FRESH",
+      "SID": "S-1-5-18",
+      "SHA": "F0A87F619CA2091023633343AC39E1A03316661A65952279AD98B263AE29C6EE",
+      "Authenticode": "Valid",
+      "Online": true,
+      "Revocation": "Online/ExcludeRoot/NoFlag",
+      "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+      "Anchor": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+      "ChainStatus": [],
+      "HVCI": true,
+      "Pass": true
+    }
+  },
+  "restoration": [
+    {
+      "At": "2026-12-10T23:51:17.6649264+01:00",
+      "Phase": "RestoredCold",
+      "Point": "2977965f-e9d7-44a5-9c73-eb277001facd",
+      "OriginalParent": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_1C98E2EB-DB49-460D-B8B5-23F9A0736DC2.avhdx",
+      "ActiveDisk": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_7D553C49-D4F1-42C5-840A-F46AB9ED5831.avhdx",
+      "Snapshots": 12,
+      "NicCount": 0
+    },
+    {
+      "At": "2026-12-10T23:52:09.8389351+01:00",
+      "Phase": "GuestRestored",
+      "FixtureAdapterAbsent": true,
+      "FixtureStageAbsent": true,
+      "WintunDriverPresent": false,
+      "Guest": "KVP-MSI-FRESH",
+      "Version": "1.0.64",
+      "ServerAPIHash": "C79ABF7690DFD5CF3F661069DEE0C83A73755DC0A71E562FB55CA9013A908DE0",
+      "ServerState": "Running",
+      "HVCI": true,
+      "SecureBoot": true,
+      "TPM": true,
+      "ClientAbsent": true,
+      "PhysicalNics": 0
+    },
+    {
+      "At": "2026-12-10T23:52:13.5858950+01:00",
+      "Phase": "FinalOff",
+      "VM": "KVP-SSL-MSI-FRESH",
+      "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+      "Power": "Off",
+      "NicCount": 0,
+      "AssignedGiB": 0,
+      "Checkpoints": 12,
+      "ReturnPoint": "2977965f-e9d7-44a5-9c73-eb277001facd",
+      "OriginalHvciPoint": "e2575c2d-148c-432e-b2ca-cf94bce0c3c6",
+      "OriginalMsi1054Point": "28b23b98-7130-4d2a-abd2-dcda86b57313"
+    }
+  ],
+  "limits": "Paquets IPv4 via l’interface temporaire et un répondant local sur le même Windows. Aucun VPN authentifié, pair physique ni HVCI Windows 11."
+}

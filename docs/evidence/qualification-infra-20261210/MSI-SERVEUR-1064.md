@@ -45,4 +45,12 @@ Dans le créneau du 10 décembre au soir, la seule VM MSI-FRESH a démarré hors
 
 Après restauration à froid du point avant essai, la relecture invitée observe le client absent, le serveur 1.0.64 en marche avec la même empreinte et HVCI, Secure Boot et TPM actifs. Dernier état `Off` à 23 h 37 min 36 s Paris avec les douze checkpoints, dont les points historiques HVCI et 1.0.54. Aucune activation de pilote, aucun test Wintun et aucune preuve HVCI Windows 11 dans ce lot. [Reçu du cycle client et de restitution](client1020-server2025-hvci-native.json)
 
+## Wintun installé et chaîne LocalSystem sous HVCI
+
+Lors d’une fenêtre distincte, MSI-FRESH a repris le même point froid et réinstallé le MSI client 1.0.20 épinglé, code 0. Le harnais exact `857B7C19…E9D4` ouvre la DLL officielle `wintun.dll` installée par le MSI, Authenticode `Valid`, SHA‑256 `E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE`.
+
+À 23 h 49 Paris, un aller-retour IPv4 a été effectué entre Windows et le harnais local via l’interface Wintun temporaire. Windows observe `wintun.sys` en cours d’exécution pendant l’essai. Le harnais imprime `PASS native Wintun` après réception de l’écho et vérification du retrait PnP. Les compteurs de résidu retournent zéro adaptateur, adresse et route de fixture. HVCI, Secure Boot et TPM sont actifs. Le collecteur PowerShell n’a pas récupéré le code de sortie du processus. La ligne finale, son SHA‑256, stderr vide et l’absence du processus ont été relus sans rejouer le pilote.
+
+À 23 h 50, une tâche ponctuelle sous LocalSystem, SID `S-1-5-18`, confirme la confiance en ligne du MSI exact sous HVCI et rend le code 0. La tâche est retirée. Le point froid est restauré à 23 h 51. La relecture Windows confirme le client, le pilote et le dossier de fixture absents, le serveur 1.0.64 intact et les protections actives. MSI-FRESH revient `Off` à 23 h 52 min 13 s Paris, sans NIC et avec les douze checkpoints. Aucun tunnel VPN de bout en bout et aucun HVCI Windows 11 exercé. [Reçus Wintun et LocalSystem](client1020-server2025-hvci-wintun-native.json)
+
 Le périmètre couvre la réparation du MSI serveur et le démarrage de la gestion. Les pilotes tiers, le serveur moteur en service, le trafic et le client Windows 11 restent hors de ce résultat.
