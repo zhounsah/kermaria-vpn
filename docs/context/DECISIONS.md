@@ -13,6 +13,8 @@ Le 10 décembre, le propriétaire délègue au coordinateur les décisions coura
 
 Le 10 décembre, le propriétaire confirme le mot de passe interactif standard commun des VM Windows DEV/LAB de Kermaria VPN. L’utiliser pour les comptes d’ouverture de session des invités configurés dans ce périmètre, sans soumettre à nouveau un choix de mot de passe. Le propriétaire autorise aussi l’acceptation des conditions Windows sur KVP-P3-VPN et KVP-P3-CLIENT. Les politiques d’exécution de la plateforme et les exigences d’authentification du produit restent celles du mandat.
 
+Le 10 décembre, le propriétaire demande une conduite directe des essais isolés : réutiliser les bancs, comptes, paquets et procédures existants, proportionner les prévols au risque et documenter les preuves lorsqu’elles changent le verdict. La priorité est l’authentification, les tunnels et leur trafic, les mesures et les bascules. Les décisions réversibles courantes relèvent du coordinateur et des responsables de lot. Les signatures, la révocation et les protections de la plateforme restent vérifiées. La production et les opérations irréversibles restent soumises à validation.
+
 Statuts : VALIDÉ (exprimé par le propriétaire), ORIENTATION (choix à qualifier), HISTORIQUE (information datée), PROPOSITION (à confirmer). Ne pas marquer une fonctionnalité validée parce qu'une orientation est approuvée.
 
 | Date | Statut | Décision et justification |
