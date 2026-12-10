@@ -185,5 +185,15 @@
     "No new bridge attached.",
     "No VPN session, DHCP lease or traffic exercised.",
     "Native inventory observed via a read-only call to the installed catalog. The Web bridge authoring flow still needs a test."
-  ]
+  ],
+  "adRootSearchFromRDC07": {
+    "At": "2026-12-10T20:36:52.4149416+01:00",
+    "From": "RDC-07",
+    "Source": "708461aec62fd70c7fca3921cca1cf1188a66338",
+    "DllSHA": "0A187958DF98740108C2FAFE27E2D562F5E800DDEACABB3FDEDD21FCB91AC8A5",
+    "Base": "DC=home,DC=bzh",
+    "FoundExactly": true,
+    "Disabled": true,
+    "Access": "Read-only release DLL invoked as the RDC-07 operator, not the SRV-25 service."
+  }
 }
