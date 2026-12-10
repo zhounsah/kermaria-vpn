@@ -57,3 +57,9 @@ Le MSI interne signé `574A7DB416B8398E652CC3DA08452351ACFD2D20ED91F704F964618D1
 À 20 h 36, la DLL exacte du MSI 1.0.65, de même SHA‑256 que celle installée sur SRV‑25, retrouve une entrée exacte et désactivée sur la base de domaine HOME via LDAPS. La sonde s’exécute sous le compte opérateur de RDC‑07. Le parcours de recherche depuis la console sous l’identité du service reste à exercer. [Reçu du candidat](srv25-recette-1065-native.json).
 
 À 21 h 37, le service du client installé 1.0.20 accepte la revue du certificat de SRV‑25 1.0.65 sur TCP 18443, avec le transport de gestion déjà utilisé sur RDC‑07. L’empreinte correspond à celle publiée pour l’écoute. L’état reste Idle et aucune connexion ou trame du TAP n’est demandée. [Reçu du candidat](srv25-recette-1065-native.json).
+
+## Groupes AD et commandes du client installé
+
+À 22 h 39, le code exact du MSI 1.0.65 exécuté sur RDC‑07 authentifie un compte de recette par LDAPS sur chacun des trois domaines HOME.BZH. Pour chaque base de domaine, l’ajout au groupe de sécurité de recette autorise l’identité, l’énumération retrouve exactement ce membre, puis son retrait et la désactivation du compte rendent chacun un refus. Le compte HOME existant a été réutilisé. Un compte dédié a été créé dans chaque domaine enfant et un groupe dédié dans chacun des trois domaines. Les trois comptes sont désactivés et les groupes vides après l’essai. La console de la passerelle, l’application du droit de groupe et le trafic VPN restent à exercer.
+
+Sur le client 1.0.20 installé, sous jeton Windows standard, les commandes d’état, de liste des profils et d’inventaire retrouvent le TAP de recette. Une demande de revue du certificat par adresse IP est refusée pour le nom du serveur, et le pipe se ferme sur la demande de revue d’un fichier depuis ce jeton. L’état reste Idle et la liste des profils est inchangée. [Reçu du candidat](srv25-recette-1065-native.json).
