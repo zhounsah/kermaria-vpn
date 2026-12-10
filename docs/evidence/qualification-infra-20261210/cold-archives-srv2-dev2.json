@@ -1,0 +1,132 @@
+{
+  "Utc": "2026-12-10T09:25:02.5702479Z",
+  "Host": "RDC-07",
+  "Roles": [
+    {
+      "Bank": "SRV2",
+      "ProgramRole": "engine",
+      "Packages": [
+        {
+          "Role": "maintain",
+          "Path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN SSL\\.tmp\\lab-pki-20261205\\srv2-complete-reference-packages\\maintain\\SRV2-engine-signed.zip",
+          "SHA256": "DC1A97F9C4A18DB0C1624DA8F4749AC41B206515FE33B2BFEBDE273BF174A63D",
+          "Bytes": 487728397
+        },
+        {
+          "Role": "return",
+          "Path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN SSL\\.tmp\\lab-pki-20261205\\srv2-complete-reference-packages\\return\\SRV2-engine-signed.zip",
+          "SHA256": "DC1A97F9C4A18DB0C1624DA8F4749AC41B206515FE33B2BFEBDE273BF174A63D",
+          "Bytes": 487728397
+        }
+      ],
+      "ArchiveEntries": 2394,
+      "ManifestSHA256": "1CF2F76F377413EEDF2CF1CAE4254C61943B498B43DF3C1A3E304708079E6AE7",
+      "CmsSHA256": "EEE39AB8D36961C08F05D20F4EC67C1FB3E4A859B485FF5AFEAA52CDA000BB05",
+      "CmsSignatureCryptographic": true,
+      "SignerSHA256": "22A8444136F6316DEEFFC60A982158DBAAB6FD2F251699DC01F31DA20B6EA7F1",
+      "ValidToUtc": "2027-03-05T18:48:47Z",
+      "ManifestKeys": [
+        "schema",
+        "scope",
+        "version",
+        "productVersion",
+        "sourceCommit",
+        "baseCrlAndGuardPayloadCommit",
+        "rebuiltHost",
+        "configurationState",
+        "dataAdmissionDefault",
+        "defaultNetworkObjectsCreated",
+        "nativeGateway",
+        "siteToSiteRuntime",
+        "nativeRuntimeReady",
+        "deployment",
+        "files"
+      ],
+      "OnlineRevocationInThisCheck": false
+    },
+    {
+      "Bank": "DEV2",
+      "ProgramRole": "engine",
+      "Packages": [
+        {
+          "Role": "maintain",
+          "Path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN SSL\\.tmp\\lab-pki-20261205\\dev2-complete-reference-packages\\maintain\\DEV2-engine-signed.zip",
+          "SHA256": "9EF660403F7ABA40278EEDCDF32FF43DD7C7E16DF9B3970DCCE20BA5CB25047C",
+          "Bytes": 487801706
+        },
+        {
+          "Role": "return",
+          "Path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN SSL\\.tmp\\lab-pki-20261205\\dev2-complete-reference-packages\\return\\DEV2-engine-signed.zip",
+          "SHA256": "9EF660403F7ABA40278EEDCDF32FF43DD7C7E16DF9B3970DCCE20BA5CB25047C",
+          "Bytes": 487801706
+        }
+      ],
+      "ArchiveEntries": 2394,
+      "ManifestSHA256": "3C07F2E75A726E5F0A5986F3AD95413259D318F0D555B9C810C55E28B0FE9DED",
+      "CmsSHA256": "E6320DA3D2F24793F7D2715A243189250A5C799F711A862B63F32669BF69C57F",
+      "CmsSignatureCryptographic": true,
+      "SignerSHA256": "22A8444136F6316DEEFFC60A982158DBAAB6FD2F251699DC01F31DA20B6EA7F1",
+      "ValidToUtc": "2027-03-05T18:48:47Z",
+      "ManifestKeys": [
+        "schema",
+        "scope",
+        "version",
+        "productVersion",
+        "sourceCommit",
+        "baseCrlAndGuardPayloadCommit",
+        "rebuiltHost",
+        "configurationState",
+        "dataAdmissionDefault",
+        "defaultNetworkObjectsCreated",
+        "nativeGateway",
+        "siteToSiteRuntime",
+        "nativeRuntimeReady",
+        "deployment",
+        "files"
+      ],
+      "OnlineRevocationInThisCheck": false
+    },
+    {
+      "Bank": "DEV2",
+      "ProgramRole": "management",
+      "Packages": [
+        {
+          "Role": "maintain",
+          "Path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN SSL\\.tmp\\lab-pki-20261205\\dev2-complete-reference-packages\\maintain\\DEV2-management-signed.zip",
+          "SHA256": "E4288B51C84CEFF924BC7DF5C82CA5636CA95E40E992BB56D2F24AC6CDD06973",
+          "Bytes": 487830161
+        },
+        {
+          "Role": "return",
+          "Path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN SSL\\.tmp\\lab-pki-20261205\\dev2-complete-reference-packages\\return\\DEV2-management-signed.zip",
+          "SHA256": "E4288B51C84CEFF924BC7DF5C82CA5636CA95E40E992BB56D2F24AC6CDD06973",
+          "Bytes": 487830161
+        }
+      ],
+      "ArchiveEntries": 2394,
+      "ManifestSHA256": "E8B33580BABDBA61A4798C8AD92344C8A0A983750165893CB795E6110767B434",
+      "CmsSHA256": "C3F5AB6B987A5B108AB3CC0B92256C8250111F6C5213FC8783F0E579E199DB54",
+      "CmsSignatureCryptographic": true,
+      "SignerSHA256": "22A8444136F6316DEEFFC60A982158DBAAB6FD2F251699DC01F31DA20B6EA7F1",
+      "ValidToUtc": "2027-03-05T18:48:47Z",
+      "ManifestKeys": [
+        "schema",
+        "scope",
+        "version",
+        "productVersion",
+        "sourceCommit",
+        "baseCrlAndGuardPayloadCommit",
+        "rebuiltHost",
+        "configurationState",
+        "dataAdmissionDefault",
+        "defaultNetworkObjectsCreated",
+        "nativeGateway",
+        "siteToSiteRuntime",
+        "nativeRuntimeReady",
+        "deployment",
+        "files"
+      ],
+      "OnlineRevocationInThisCheck": false
+    }
+  ]
+}

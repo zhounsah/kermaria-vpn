@@ -1,0 +1,157 @@
+[
+  {
+    "Utc": "2026-12-10T09:27:38.552401Z",
+    "Guest": "KVP-SSL-SRV2",
+    "Operation": "b4b87faa245e4bdda7a8d50168477e30",
+    "Services": [
+      {
+        "Name": "KermariaVpnServerEngine",
+        "State": "Stopped",
+        "StartName": "LocalSystem",
+        "StartMode": "Manual",
+        "ProcessId": 0
+      },
+      {
+        "Name": "KermariaVpnServerManagement",
+        "State": "Stopped",
+        "StartName": "LocalSystem",
+        "StartMode": "Manual",
+        "ProcessId": 0
+      }
+    ],
+    "Tool": {
+      "Path": "C:\\ProgramData\\Kermaria-LAB-MaintenanceProof-580af5823c1cb2621f1afccbc05aa6bb\\package\\api\\Kermaria.ControlApi.exe",
+      "Exists": true,
+      "Directory": false,
+      "Size": 164296,
+      "CreationUtc": "2026-12-05T20:29:48.4728322Z",
+      "WriteUtc": "2026-12-05T20:11:18Z",
+      "SHA256": "DB491DD3A9EA228958E77D9928065D0B4DDC1DF64EE19AFBBB5011075779D40C"
+    },
+    "Approvals": [
+      {
+        "Path": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\lab-signer-approvals\\b4b87faa245e4bdda7a8d50168477e30.json",
+        "Exists": false,
+        "Error": "PathNotFound,Microsoft.PowerShell.Commands.GetItemCommand",
+        "Message": "Impossible de trouver le chemin d'accès « C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\lab-signer-approvals\\b4b87faa245e4bdda7a8d50168477e30.json », car il n'existe pas."
+      },
+      {
+        "Path": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\lab-signer-approvals\\b4b87faa245e4bdda7a8d50168477e30.hot.json",
+        "Exists": false,
+        "Error": "PathNotFound,Microsoft.PowerShell.Commands.GetItemCommand",
+        "Message": "Impossible de trouver le chemin d'accès « C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\lab-signer-approvals\\b4b87faa245e4bdda7a8d50168477e30.hot.json », car il n'existe pas."
+      },
+      {
+        "Path": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\lab-signer-approvals\\b4b87faa245e4bdda7a8d50168477e30.stop-review.json",
+        "Exists": false,
+        "Error": "PathNotFound,Microsoft.PowerShell.Commands.GetItemCommand",
+        "Message": "Impossible de trouver le chemin d'accès « C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\lab-signer-approvals\\b4b87faa245e4bdda7a8d50168477e30.stop-review.json », car il n'existe pas."
+      }
+    ],
+    "PlannedRoots": [
+      {
+        "Path": "C:\\Kermaria-SSL-SignedDev-89dc51447cbc418c9c44f02bdae23a20\\payload.rotation-b4b87faa245e4bdda7a8d50168477e30.candidate",
+        "Exists": false,
+        "Error": "PathNotFound,Microsoft.PowerShell.Commands.GetItemCommand",
+        "Message": "Impossible de trouver le chemin d'accès « C:\\Kermaria-SSL-SignedDev-89dc51447cbc418c9c44f02bdae23a20\\payload.rotation-b4b87faa245e4bdda7a8d50168477e30.candidate », car il n'existe pas."
+      },
+      {
+        "Path": "C:\\Kermaria-SSL-SignedDev-89dc51447cbc418c9c44f02bdae23a20\\payload.rotation-b4b87faa245e4bdda7a8d50168477e30.return",
+        "Exists": false,
+        "Error": "PathNotFound,Microsoft.PowerShell.Commands.GetItemCommand",
+        "Message": "Impossible de trouver le chemin d'accès « C:\\Kermaria-SSL-SignedDev-89dc51447cbc418c9c44f02bdae23a20\\payload.rotation-b4b87faa245e4bdda7a8d50168477e30.return », car il n'existe pas."
+      }
+    ],
+    "InstalledPins": [
+      {
+        "Role": "engine",
+        "ServiceImageExpected": "C:\\Kermaria-SSL-SignedDev-89dc51447cbc418c9c44f02bdae23a20\\payload\\host\\Kermaria.ServerProduction.Host.exe",
+        "ServiceMatches": true,
+        "Manifest": {
+          "Path": "C:\\Kermaria-SSL-SignedDev-89dc51447cbc418c9c44f02bdae23a20\\payload\\manifest.json",
+          "Exists": true,
+          "Directory": false,
+          "Size": 622352,
+          "CreationUtc": "2026-12-03T21:06:35.8284385Z",
+          "WriteUtc": "2026-12-05T08:23:52.4389053Z",
+          "SHA256": "7D8E4258CA0FF83254BBB78F52609B904C9C4E27E0B61F9E02D97D0F0572BDCD"
+        },
+        "Cms": {
+          "Path": "C:\\Kermaria-SSL-SignedDev-89dc51447cbc418c9c44f02bdae23a20\\payload\\manifest.p7s",
+          "Exists": true,
+          "Directory": false,
+          "Size": 1705,
+          "CreationUtc": "2026-12-03T21:06:35.8523122Z",
+          "WriteUtc": "2026-12-05T08:23:52.5245781Z",
+          "SHA256": "04261981A6ED41D8034E8B5F3A0615C4BF2ADD0F0C1D7D56EF4EBF8EF0DE2881"
+        },
+        "PinsMatch": true
+      },
+      {
+        "Role": "management",
+        "ServiceImageExpected": "C:\\Kermaria-SSL-SignedDev-89dc51447cbc418c9c44f02bdae23a20\\payload\\api\\Kermaria.ControlApi.exe",
+        "ServiceMatches": true,
+        "Manifest": {
+          "Path": "C:\\Kermaria-SSL-SignedDev-89dc51447cbc418c9c44f02bdae23a20\\payload\\manifest.json",
+          "Exists": true,
+          "Directory": false,
+          "Size": 622352,
+          "CreationUtc": "2026-12-03T21:06:35.8284385Z",
+          "WriteUtc": "2026-12-05T08:23:52.4389053Z",
+          "SHA256": "7D8E4258CA0FF83254BBB78F52609B904C9C4E27E0B61F9E02D97D0F0572BDCD"
+        },
+        "Cms": {
+          "Path": "C:\\Kermaria-SSL-SignedDev-89dc51447cbc418c9c44f02bdae23a20\\payload\\manifest.p7s",
+          "Exists": true,
+          "Directory": false,
+          "Size": 1705,
+          "CreationUtc": "2026-12-03T21:06:35.8523122Z",
+          "WriteUtc": "2026-12-05T08:23:52.5245781Z",
+          "SHA256": "04261981A6ED41D8034E8B5F3A0615C4BF2ADD0F0C1D7D56EF4EBF8EF0DE2881"
+        },
+        "PinsMatch": true
+      }
+    ],
+    "HostConfig": {
+      "Path": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\host.json",
+      "Exists": true,
+      "Directory": false,
+      "Size": 760,
+      "CreationUtc": "2026-12-05T08:23:59.6531283Z",
+      "WriteUtc": "2026-12-05T08:23:59.6531283Z",
+      "SHA256": "5FB5F2D8F3C191A20067EA28AF9D27453060C4E317150672C3165ED0CA741EA2"
+    },
+    "HostConfigMatchesDraft": true,
+    "PolicyState": {
+      "Path": "C:\\ProgramData\\KermariaVPN\\Server\\engine-preparation-42796fe4ae56488e8c3df291397bdb07\\policy.state",
+      "Exists": true,
+      "Directory": false,
+      "Size": 834,
+      "CreationUtc": "2026-12-03T21:29:02.4011825Z",
+      "WriteUtc": "2026-12-03T22:17:57.6476624Z",
+      "SHA256": "534F7A9E2602E28B39C76C1F25E959759B250885B7B2ADA59B4238908468F43A"
+    },
+    "PolicyStateComparedToOldMetadata": true,
+    "OperationMarkers": [
+      {
+        "Path": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\transition-b4b87faa245e4bdda7a8d50168477e30\\pending.json",
+        "Exists": false,
+        "Error": "PathNotFound,Microsoft.PowerShell.Commands.GetItemCommand",
+        "Message": "Impossible de trouver le chemin d'accès « C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\transition-b4b87faa245e4bdda7a8d50168477e30\\pending.json », car il n'existe pas."
+      },
+      {
+        "Path": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\transition-b4b87faa245e4bdda7a8d50168477e30\\resolved.json",
+        "Exists": false,
+        "Error": "PathNotFound,Microsoft.PowerShell.Commands.GetItemCommand",
+        "Message": "Impossible de trouver le chemin d'accès « C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\transition-b4b87faa245e4bdda7a8d50168477e30\\resolved.json », car il n'existe pas."
+      }
+    ],
+    "JournalAuthenticated": false,
+    "PlacementPerformed": false
+  },
+  {
+    "ReturnedState": "Off",
+    "AssignedGiB": 0,
+    "Utc": "2026-12-10T09:27:41.6703124Z"
+  }
+]

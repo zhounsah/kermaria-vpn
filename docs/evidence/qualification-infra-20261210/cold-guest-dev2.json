@@ -1,0 +1,169 @@
+[
+  {
+    "Utc": "2026-12-10T09:28:36.5633682Z",
+    "Guest": "KVP-S2S-DEV2",
+    "Operation": "fa14d5443cd1454f88abc5273ccf4435",
+    "Services": [
+      {
+        "Name": "KermariaVpnServerEngine",
+        "State": "Stopped",
+        "StartName": "LocalSystem",
+        "StartMode": "Manual",
+        "ProcessId": 0
+      },
+      {
+        "Name": "KermariaVpnServerManagement",
+        "State": "Stopped",
+        "StartName": "LocalSystem",
+        "StartMode": "Manual",
+        "ProcessId": 0
+      }
+    ],
+    "Tool": {
+      "Path": "C:\\ProgramData\\Kermaria-LAB-MaintenanceProof-580af5823c1cb2621f1afccbc05aa6bb\\package\\api\\Kermaria.ControlApi.exe",
+      "Exists": true,
+      "Directory": false,
+      "Size": 164296,
+      "CreationUtc": "2026-12-05T20:18:22.5369776Z",
+      "WriteUtc": "2026-12-05T20:11:18Z",
+      "SHA256": "DB491DD3A9EA228958E77D9928065D0B4DDC1DF64EE19AFBBB5011075779D40C"
+    },
+    "Approvals": [
+      {
+        "Path": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\lab-signer-approvals\\fa14d5443cd1454f88abc5273ccf4435.json",
+        "Exists": false,
+        "Error": "PathNotFound,Microsoft.PowerShell.Commands.GetItemCommand",
+        "Message": "Impossible de trouver le chemin d'accès « C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\lab-signer-approvals\\fa14d5443cd1454f88abc5273ccf4435.json », car il n'existe pas."
+      },
+      {
+        "Path": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\lab-signer-approvals\\fa14d5443cd1454f88abc5273ccf4435.hot.json",
+        "Exists": false,
+        "Error": "PathNotFound,Microsoft.PowerShell.Commands.GetItemCommand",
+        "Message": "Impossible de trouver le chemin d'accès « C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\lab-signer-approvals\\fa14d5443cd1454f88abc5273ccf4435.hot.json », car il n'existe pas."
+      },
+      {
+        "Path": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\lab-signer-approvals\\fa14d5443cd1454f88abc5273ccf4435.stop-review.json",
+        "Exists": false,
+        "Error": "PathNotFound,Microsoft.PowerShell.Commands.GetItemCommand",
+        "Message": "Impossible de trouver le chemin d'accès « C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\lab-signer-approvals\\fa14d5443cd1454f88abc5273ccf4435.stop-review.json », car il n'existe pas."
+      }
+    ],
+    "PlannedRoots": [
+      {
+        "Path": "C:\\KVP-IPSEC-DEV-TOOLS\\PAYLOADS\\lab-payload.rotation-fa14d5443cd1454f88abc5273ccf4435.candidate",
+        "Exists": false,
+        "Error": "PathNotFound,Microsoft.PowerShell.Commands.GetItemCommand",
+        "Message": "Impossible de trouver le chemin d'accès « C:\\KVP-IPSEC-DEV-TOOLS\\PAYLOADS\\lab-payload.rotation-fa14d5443cd1454f88abc5273ccf4435.candidate », car il n'existe pas."
+      },
+      {
+        "Path": "C:\\KVP-IPSEC-DEV2-FIX-22BE59A2\\owned-wfp-lifecycle.rotation-fa14d5443cd1454f88abc5273ccf4435.candidate",
+        "Exists": false,
+        "Error": "PathNotFound,Microsoft.PowerShell.Commands.GetItemCommand",
+        "Message": "Impossible de trouver le chemin d'accès « C:\\KVP-IPSEC-DEV2-FIX-22BE59A2\\owned-wfp-lifecycle.rotation-fa14d5443cd1454f88abc5273ccf4435.candidate », car il n'existe pas."
+      },
+      {
+        "Path": "C:\\KVP-IPSEC-DEV-TOOLS\\PAYLOADS\\lab-payload.rotation-fa14d5443cd1454f88abc5273ccf4435.return",
+        "Exists": false,
+        "Error": "PathNotFound,Microsoft.PowerShell.Commands.GetItemCommand",
+        "Message": "Impossible de trouver le chemin d'accès « C:\\KVP-IPSEC-DEV-TOOLS\\PAYLOADS\\lab-payload.rotation-fa14d5443cd1454f88abc5273ccf4435.return », car il n'existe pas."
+      },
+      {
+        "Path": "C:\\KVP-IPSEC-DEV2-FIX-22BE59A2\\owned-wfp-lifecycle.rotation-fa14d5443cd1454f88abc5273ccf4435.return",
+        "Exists": false,
+        "Error": "PathNotFound,Microsoft.PowerShell.Commands.GetItemCommand",
+        "Message": "Impossible de trouver le chemin d'accès « C:\\KVP-IPSEC-DEV2-FIX-22BE59A2\\owned-wfp-lifecycle.rotation-fa14d5443cd1454f88abc5273ccf4435.return », car il n'existe pas."
+      }
+    ],
+    "InstalledPins": [
+      {
+        "Role": "engine",
+        "ServiceImageExpected": "C:\\KVP-IPSEC-DEV-TOOLS\\PAYLOADS\\lab-payload\\host\\Kermaria.ServerProduction.Host.exe",
+        "ServiceMatches": true,
+        "Manifest": {
+          "Path": "C:\\KVP-IPSEC-DEV-TOOLS\\PAYLOADS\\lab-payload\\manifest.json",
+          "Exists": true,
+          "Directory": false,
+          "Size": 432670,
+          "CreationUtc": "2026-12-03T12:31:32.6424749Z",
+          "WriteUtc": "2026-12-03T12:31:32.6424749Z",
+          "SHA256": "A75E749BD4A012557B7A149326B4DE156C239E034E9EC1EC7A12BE4A8BAE02C3"
+        },
+        "Cms": {
+          "Path": "C:\\KVP-IPSEC-DEV-TOOLS\\PAYLOADS\\lab-payload\\manifest.p7s",
+          "Exists": true,
+          "Directory": false,
+          "Size": 1699,
+          "CreationUtc": "2026-12-03T12:31:32.7634449Z",
+          "WriteUtc": "2026-12-03T12:31:32.7634449Z",
+          "SHA256": "5E90D07EBD43FAC9307AD9A57FB0C427BCBD5D80918E6528C0E1262EE734833D"
+        },
+        "PinsMatch": true
+      },
+      {
+        "Role": "management",
+        "ServiceImageExpected": "C:\\KVP-IPSEC-DEV2-FIX-22BE59A2\\owned-wfp-lifecycle\\api\\Kermaria.ControlApi.exe",
+        "ServiceMatches": true,
+        "Manifest": {
+          "Path": "C:\\KVP-IPSEC-DEV2-FIX-22BE59A2\\owned-wfp-lifecycle\\manifest.json",
+          "Exists": true,
+          "Directory": false,
+          "Size": 432670,
+          "CreationUtc": "2026-12-04T11:02:31.1867981Z",
+          "WriteUtc": "2026-12-04T11:02:31.1888048Z",
+          "SHA256": "394C3F6C2A64404BBB63D6620879CDAC7DB4E63130FA04CC015AF5533C54D5D5"
+        },
+        "Cms": {
+          "Path": "C:\\KVP-IPSEC-DEV2-FIX-22BE59A2\\owned-wfp-lifecycle\\manifest.p7s",
+          "Exists": true,
+          "Directory": false,
+          "Size": 1699,
+          "CreationUtc": "2026-12-04T11:02:31.2931523Z",
+          "WriteUtc": "2026-12-04T11:02:31.2951618Z",
+          "SHA256": "76D6C9F21BF3C7269183F21F12791CAEFD75FFD1E94095EE8188DDF75F6EB662"
+        },
+        "PinsMatch": true
+      }
+    ],
+    "HostConfig": {
+      "Path": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\host.json",
+      "Exists": true,
+      "Directory": false,
+      "Size": 716,
+      "CreationUtc": "2026-12-04T08:32:14.8849646Z",
+      "WriteUtc": "2026-12-04T08:32:14.8849646Z",
+      "SHA256": "A5EB37225183AC04910876D953516314FFAE0C60E626178CB2144BDBE1E806B0"
+    },
+    "HostConfigMatchesDraft": true,
+    "PolicyState": {
+      "Path": "C:\\ProgramData\\KermariaVPN\\Server\\engine-preparation-56b639049a354327b8b048aaf110ebad\\policy.state",
+      "Exists": true,
+      "Directory": false,
+      "Size": 550,
+      "CreationUtc": "2026-12-03T12:37:10.3908883Z",
+      "WriteUtc": "2026-12-04T08:40:18.2377275Z",
+      "SHA256": "1355467A7C4DEA2C4019111138B4151C7B8F26A8913B3D31F90878C8EADE45FA"
+    },
+    "PolicyStateComparedToOldMetadata": true,
+    "OperationMarkers": [
+      {
+        "Path": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\transition-fa14d5443cd1454f88abc5273ccf4435\\pending.json",
+        "Exists": false,
+        "Error": "PathNotFound,Microsoft.PowerShell.Commands.GetItemCommand",
+        "Message": "Impossible de trouver le chemin d'accès « C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\transition-fa14d5443cd1454f88abc5273ccf4435\\pending.json », car il n'existe pas."
+      },
+      {
+        "Path": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\transition-fa14d5443cd1454f88abc5273ccf4435\\resolved.json",
+        "Exists": false,
+        "Error": "PathNotFound,Microsoft.PowerShell.Commands.GetItemCommand",
+        "Message": "Impossible de trouver le chemin d'accès « C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\transition-fa14d5443cd1454f88abc5273ccf4435\\resolved.json », car il n'existe pas."
+      }
+    ],
+    "JournalAuthenticated": false,
+    "PlacementPerformed": false
+  },
+  {
+    "ReturnedState": "Off",
+    "AssignedGiB": 0,
+    "Utc": "2026-12-10T09:28:43.2416236Z"
+  }
+]
