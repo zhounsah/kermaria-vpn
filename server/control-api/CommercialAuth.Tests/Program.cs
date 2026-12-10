@@ -204,6 +204,9 @@ static async Task RunHaAccountBrokerAsync(string fixture)
         a.CompleteRelease(role, transfer.Transfer, () => true);
         using var promoted = await b.AcquireAsync(role, (challenge, _) =>
             Task.FromResult<HaRoleExclusion?>(a.ProveExclusion(challenge, () => true)), CancellationToken.None);
+        // The rejected follower login consumed this identity's admission budget.
+        // Exercise the new lease once the same broker can accept a fresh attempt.
+        await Task.Delay(TimeSpan.FromSeconds(3.1));
         using var accepted = await BrokerAsync(() => promoted);
         if (!accepted.RootElement.GetProperty("authenticated").GetBoolean() ||
             accepted.RootElement.GetProperty("subjectId").GetString() != account.SubjectId)

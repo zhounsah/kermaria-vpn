@@ -82,31 +82,44 @@ function Test-ProtectedMigrationRestore {
  $raw=Unprotect-MigrationBytes ([IO.File]::ReadAllBytes((Join-Path $backup 'manifest.dpapi')))
  $manifest=[Text.Encoding]::UTF8.GetString($raw)|ConvertFrom-Json
  if($manifest.schema -cne 'kermaria-protected-backup-v1' -or $manifest.machine -cne $env:COMPUTERNAME -or $manifest.sid -cne [Security.Principal.WindowsIdentity]::GetCurrent().User.Value){throw 'Backup machine/SID mismatch.'}
- $shadow=New-PrivateBackupDirectory $shadow;$count=0
- foreach($file in $manifest.files){
-  $relative=Assert-BackupRelative $file.relative
-  if($file.blob -notmatch '^[0-9]{4}\.dpapi$'){throw 'Backup blob path invalid.'}
-  $plain=Unprotect-MigrationBytes ([IO.File]::ReadAllBytes((Join-Path $backup $file.blob)))
-  if($plain.Length -ne $file.size -or [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($plain)) -cne $file.sha256){throw 'Backup content mismatch.'}
-  $target=Assert-BackupPath (Join-Path $shadow $relative)
-  if(-not $target.StartsWith($shadow+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Shadow path escaped.'}
-  [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))|Out-Null
-  [IO.File]::WriteAllBytes($target,$plain);[Array]::Clear($plain,0,$plain.Length)
-  $acl=[Security.AccessControl.FileSecurity]::new();$acl.SetSecurityDescriptorSddlForm($file.sddl,[Security.AccessControl.AccessControlSections]'Access,Owner,Group');Set-Acl -LiteralPath $target -AclObject $acl
-  if((Get-FileHash -LiteralPath $target).Hash -cne $file.sha256){throw 'Shadow restoration verification failed.'}
-  $restored=(Get-Acl -LiteralPath $target).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]'Access,Owner,Group')
-  $expectedDescriptor=[Security.AccessControl.RawSecurityDescriptor]::new([string]$file.sddl)
-  $actualDescriptor=[Security.AccessControl.RawSecurityDescriptor]::new($restored)
-  $expectedDacl=[byte[]]::new($expectedDescriptor.DiscretionaryAcl.BinaryLength);$expectedDescriptor.DiscretionaryAcl.GetBinaryForm($expectedDacl,0)
-  $actualDacl=[byte[]]::new($actualDescriptor.DiscretionaryAcl.BinaryLength);$actualDescriptor.DiscretionaryAcl.GetBinaryForm($actualDacl,0)
-  # Windows may set the informational AUTO_INHERITED bit while applying an
-  # otherwise identical inherited ACL. Compare every ACE, owner/group and all
-  # other control flags, including DACL protection; never ignore permissions.
-  $mask=-bnot [int][Security.AccessControl.ControlFlags]::DiscretionaryAclAutoInherited
-  if($expectedDescriptor.Owner.Value -cne $actualDescriptor.Owner.Value -or $expectedDescriptor.Group.Value -cne $actualDescriptor.Group.Value -or
-   ([int]$expectedDescriptor.ControlFlags -band $mask) -ne ([int]$actualDescriptor.ControlFlags -band $mask) -or
-   [Convert]::ToBase64String($expectedDacl) -cne [Convert]::ToBase64String($actualDacl)){throw 'Shadow ACL restoration differs from snapshot.'}
-  $count++
+ if(Test-Path -LiteralPath $shadow){throw 'Fresh private directory required.'}
+ # A sibling on the same volume can be published with one non-overwriting rename.
+ $parent=[IO.Path]::GetDirectoryName($shadow)
+ $staging=New-PrivateBackupDirectory (Join-Path $parent ('.kvp-restore-'+[Guid]::NewGuid().ToString('N')))
+ try {
+  $count=0
+  foreach($file in $manifest.files){
+   $relative=Assert-BackupRelative $file.relative
+   if($file.blob -notmatch '^[0-9]{4}\.dpapi$'){throw 'Backup blob path invalid.'}
+   $plain=Unprotect-MigrationBytes ([IO.File]::ReadAllBytes((Join-Path $backup $file.blob)))
+   if($plain.Length -ne $file.size -or [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($plain)) -cne $file.sha256){throw 'Backup content mismatch.'}
+   $target=Assert-BackupPath (Join-Path $staging $relative)
+   if(-not $target.StartsWith($staging+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Shadow path escaped.'}
+   [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))|Out-Null
+   [IO.File]::WriteAllBytes($target,$plain);[Array]::Clear($plain,0,$plain.Length)
+   $acl=[Security.AccessControl.FileSecurity]::new();$acl.SetSecurityDescriptorSddlForm($file.sddl,[Security.AccessControl.AccessControlSections]'Access,Owner,Group');Set-Acl -LiteralPath $target -AclObject $acl
+   if((Get-FileHash -LiteralPath $target).Hash -cne $file.sha256){throw 'Shadow restoration verification failed.'}
+   $restored=(Get-Acl -LiteralPath $target).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]'Access,Owner,Group')
+   $expectedDescriptor=[Security.AccessControl.RawSecurityDescriptor]::new([string]$file.sddl)
+   $actualDescriptor=[Security.AccessControl.RawSecurityDescriptor]::new($restored)
+   $expectedDacl=[byte[]]::new($expectedDescriptor.DiscretionaryAcl.BinaryLength);$expectedDescriptor.DiscretionaryAcl.GetBinaryForm($expectedDacl,0)
+   $actualDacl=[byte[]]::new($actualDescriptor.DiscretionaryAcl.BinaryLength);$actualDescriptor.DiscretionaryAcl.GetBinaryForm($actualDacl,0)
+   # Windows may set the informational AUTO_INHERITED bit while applying an
+   # otherwise identical inherited ACL. Compare every ACE, owner/group and all
+   # other control flags, including DACL protection; never ignore permissions.
+   $mask=-bnot [int][Security.AccessControl.ControlFlags]::DiscretionaryAclAutoInherited
+   if($expectedDescriptor.Owner.Value -cne $actualDescriptor.Owner.Value -or $expectedDescriptor.Group.Value -cne $actualDescriptor.Group.Value -or
+    ([int]$expectedDescriptor.ControlFlags -band $mask) -ne ([int]$actualDescriptor.ControlFlags -band $mask) -or
+    [Convert]::ToBase64String($expectedDacl) -cne [Convert]::ToBase64String($actualDacl)){throw 'Shadow ACL restoration differs from snapshot.'}
+   $count++
+  }
+  [IO.Directory]::Move($staging,$shadow)
+ } catch {
+  $checked=Assert-BackupPath $staging
+  if([IO.Path]::GetDirectoryName($checked) -ieq $parent -and [IO.Directory]::Exists($checked)){
+   [IO.Directory]::Delete($checked,$true)
+  }
+  throw
  }
  [ordered]@{scope='SHADOW_RESTORE_ONLY';filesVerified=$count;contentVerified=$true;aclApplied=$true;liveDataOverwritten=$false;antiReplayStateRewound=$false;cngReferences=$manifest.cngReferences.Count;nativeKeyUsabilityVerified=$false;productionGoIssued=$false}
 }

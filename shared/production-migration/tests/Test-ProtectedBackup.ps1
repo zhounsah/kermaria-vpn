@@ -22,8 +22,13 @@ $referenceRejected=$false;try{New-ProtectedMigrationBackup -DataRoot $source -Re
 if(-not $referenceRejected -or (Test-Path -LiteralPath (Join-Path $FixtureRoot 'must-not-create'))){throw 'Private CNG dictionary payload accepted.'}
 $storeRejected=$false;try{New-ProtectedMigrationBackup -DataRoot (Join-Path $FixtureRoot 'Microsoft/Crypto/Keys') -RelativeFiles @('opaque') -Destination (Join-Path $FixtureRoot 'must-not-create-store-copy') -Edition client|Out-Null}catch{if($_.Exception.Message -match 'key stores are reference-only'){$storeRejected=$true}else{throw}}
 if(-not $storeRejected){throw 'Cryptographic store backup was not refused before reading.'}
-$blob=Join-Path $backup '0000.dpapi';$tamper=[IO.File]::ReadAllBytes($blob);$tamper[25]=$tamper[25] -bxor 1;[IO.File]::WriteAllBytes($blob,$tamper)
+$blob=Join-Path $backup '0001.dpapi';$original=[IO.File]::ReadAllBytes($blob);$tamper=$original.Clone();$tamper[25]=$tamper[25] -bxor 1;[IO.File]::WriteAllBytes($blob,$tamper)
 $badBlob=$false;try{Test-ProtectedMigrationRestore -BackupDirectory $backup -ShadowRestoreRoot (Join-Path $FixtureRoot 'tamper-shadow')|Out-Null}catch{$badBlob=$true}
 if(-not ($badKey -and $badTraversal -and $overwrite -and $badBlob)){throw 'Unsafe backup input accepted'}
-[ordered]@{scope='INERT_FILES_NATIVE_WINDOWS_DPAPI_SHADOW_RESTORE';filesRestored=3;encryption='DPAPI CurrentUser';aclApplied=$true;liveJournalAdvancedAndPreserved=$true;existingDataOverwriteRefused=$overwrite;privateKeyFileRefused=$badKey;traversalRefused=$badTraversal;tamperedBlobRefused=$badBlob;nativeCngKeyUsabilityQualified=$false;productionGoIssued=$false;productionDataRead=$false;servicesMutated=$false}|ConvertTo-Json|Set-Content -LiteralPath $EvidencePath -Encoding utf8
+if(Test-Path -LiteralPath (Join-Path $FixtureRoot 'tamper-shadow')){throw 'Failed restore published a partial destination.'}
+if(Get-ChildItem -LiteralPath $FixtureRoot -Filter '.kvp-restore-*' -Force){throw 'Failed restore left staging data.'}
+[IO.File]::WriteAllBytes($blob,$original)
+$retry=Test-ProtectedMigrationRestore -BackupDirectory $backup -ShadowRestoreRoot (Join-Path $FixtureRoot 'tamper-shadow')
+if($retry.filesVerified -ne 3){throw 'Retry after a rejected restore was incomplete.'}
+[ordered]@{scope='INERT_FILES_NATIVE_WINDOWS_DPAPI_SHADOW_RESTORE';filesRestored=3;encryption='DPAPI CurrentUser';aclApplied=$true;liveJournalAdvancedAndPreserved=$true;existingDataOverwriteRefused=$overwrite;privateKeyFileRefused=$badKey;traversalRefused=$badTraversal;tamperedBlobRefused=$badBlob;retryFilesVerified=$retry.filesVerified;partialDestinationSuppressed=$true;nativeCngKeyUsabilityQualified=$false;productionGoIssued=$false;productionDataRead=$false;servicesMutated=$false}|ConvertTo-Json|Set-Content -LiteralPath $EvidencePath -Encoding utf8
 'PASS native DPAPI encrypted backup/shadow restore, advanced live journal preserved, unsafe/altered inputs refused (inert fixtures)'
