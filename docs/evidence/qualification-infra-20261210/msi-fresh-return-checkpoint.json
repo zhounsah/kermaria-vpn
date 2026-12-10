@@ -1,0 +1,10 @@
+{
+  "Utc": "2026-12-10T08:56:21.6994672Z",
+  "VM": "KVP-SSL-MSI-FRESH",
+  "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+  "ProtectedBaseline": "ffd9c8c3-1a71-4802-a068-28c9146d8faa",
+  "Backup": "ab9c266a-bd93-4d9d-aa19-b32c41eafda5",
+  "BackupName": "MSI-FRESH-PRE-CYCLE-20261210-0955",
+  "FreeDiskGiB": 3773.684,
+  "State": "Running"
+}

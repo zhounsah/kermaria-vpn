@@ -1,0 +1,31 @@
+{
+  "Utc": "2026-12-10T08:58:27.3526609Z",
+  "Running": [
+    {
+      "Name": "KVP-IPSEC-S2S-DEV2",
+      "Id": "3f23e695-2ce7-467b-ac6c-1b7dedc6f2be",
+      "AssignedGiB": 2,
+      "Heartbeat": "OkApplicationsUnknown"
+    },
+    {
+      "Name": "KVP-NDIS080-LOAD-LAB-20261111",
+      "Id": "ab807f94-6e74-4c11-88a7-c3fa9dfb129c",
+      "AssignedGiB": 2,
+      "Heartbeat": "OkApplicationsUnknown"
+    },
+    {
+      "Name": "KVP-SSL-DEV-SRV2",
+      "Id": "432fb4cc-bc26-4bd1-84df-3e3f0e77b0ea",
+      "AssignedGiB": 2,
+      "Heartbeat": "OkApplicationsUnknown"
+    },
+    {
+      "Name": "KVP-SSL-MSI-FRESH",
+      "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+      "AssignedGiB": 2,
+      "Heartbeat": "OkApplicationsUnknown"
+    }
+  ],
+  "Total": 8,
+  "FreeHost": 66.102
+}

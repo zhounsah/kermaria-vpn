@@ -1,0 +1,569 @@
+{
+  "Utc": "2026-12-10T08:46:58.784877Z",
+  "Host": "KERMARIA-SRV-01",
+  "FreeGiB": 74.374,
+  "KvpAssignedGiB": 0,
+  "Rows": [
+    {
+      "Name": "KVP-IPSEC-DEV-CLIENT-A",
+      "Id": "3e940b47-98c1-405e-b666-c38b7555e6dc",
+      "State": "Off",
+      "AssignedGiB": 0,
+      "CPU": 1,
+      "Dynamic": false,
+      "MinGiB": 0.5,
+      "StartGiB": 1,
+      "MaxGiB": 1024,
+      "Weight": 50,
+      "AutoStart": "Nothing",
+      "Heartbeat": "",
+      "Switches": [
+        {
+          "Connected": true,
+          "Switch": "KVP-IPSEC-DEV-LAN-A",
+          "Type": "Private",
+          "Mac": "02FC3C2EBB8D"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-IPSEC-DEV-CLIENT-B",
+      "Id": "1cd0e1c8-d330-40b8-b7e5-b382b9ca7861",
+      "State": "Off",
+      "AssignedGiB": 0,
+      "CPU": 1,
+      "Dynamic": false,
+      "MinGiB": 0.5,
+      "StartGiB": 1,
+      "MaxGiB": 1024,
+      "Weight": 50,
+      "AutoStart": "Nothing",
+      "Heartbeat": "",
+      "Switches": [
+        {
+          "Connected": true,
+          "Switch": "KVP-IPSEC-DEV-LAN-B",
+          "Type": "Private",
+          "Mac": "02168D5923E2"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-IPSEC-DEV-PEER",
+      "Id": "761428cb-84c4-42ee-8ac5-9c5541d23a3d",
+      "State": "Off",
+      "AssignedGiB": 0,
+      "CPU": 2,
+      "Dynamic": false,
+      "MinGiB": 0.5,
+      "StartGiB": 2,
+      "MaxGiB": 1024,
+      "Weight": 50,
+      "AutoStart": "Nothing",
+      "Heartbeat": "",
+      "Switches": [
+        {
+          "Connected": true,
+          "Switch": "KVP-IPSEC-DEV-WAN",
+          "Type": "Private",
+          "Mac": "02FFF4D665C4"
+        },
+        {
+          "Connected": true,
+          "Switch": "KVP-IPSEC-DEV-LAN-B",
+          "Type": "Private",
+          "Mac": "022D0BBC5246"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-IPSEC-S2S-CLIENT-A",
+      "Id": "47f3c7aa-8ea8-4e5c-a656-5230075727b4",
+      "State": "Off",
+      "AssignedGiB": 0,
+      "CPU": 1,
+      "Dynamic": false,
+      "MinGiB": 0.5,
+      "StartGiB": 1,
+      "MaxGiB": 1024,
+      "Weight": 50,
+      "AutoStart": "Nothing",
+      "Heartbeat": "",
+      "Switches": [
+        {
+          "Connected": true,
+          "Switch": "KVP-IPSEC-S2S-LAN-A",
+          "Type": "Private",
+          "Mac": "02B3B275914D"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-IPSEC-S2S-CLIENT-B",
+      "Id": "b164f540-dab9-4a69-b7e1-76713a07c5f4",
+      "State": "Off",
+      "AssignedGiB": 0,
+      "CPU": 1,
+      "Dynamic": false,
+      "MinGiB": 0.5,
+      "StartGiB": 1,
+      "MaxGiB": 1024,
+      "Weight": 50,
+      "AutoStart": "Nothing",
+      "Heartbeat": "",
+      "Switches": [
+        {
+          "Connected": true,
+          "Switch": "KVP-IPSEC-S2S-LAN-B",
+          "Type": "Private",
+          "Mac": "028D226ACF53"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-IPSEC-S2S-DEV2",
+      "Id": "3f23e695-2ce7-467b-ac6c-1b7dedc6f2be",
+      "State": "Off",
+      "AssignedGiB": 0,
+      "CPU": 2,
+      "Dynamic": true,
+      "MinGiB": 2,
+      "StartGiB": 2,
+      "MaxGiB": 4,
+      "Weight": 50,
+      "AutoStart": "Nothing",
+      "Heartbeat": "",
+      "Switches": [
+        {
+          "Connected": true,
+          "Switch": "KVP-IPSEC-DEV-WAN",
+          "Type": "Private",
+          "Mac": "00155D00D485"
+        },
+        {
+          "Connected": true,
+          "Switch": "KVP-IPSEC-DEV-LAN-A",
+          "Type": "Private",
+          "Mac": "00155D00D486"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-IPSEC-S2S-LINUX",
+      "Id": "decccc50-034d-4743-a326-43788b270638",
+      "State": "Off",
+      "AssignedGiB": 0,
+      "CPU": 2,
+      "Dynamic": false,
+      "MinGiB": 0.5,
+      "StartGiB": 2,
+      "MaxGiB": 1024,
+      "Weight": 50,
+      "AutoStart": "Nothing",
+      "Heartbeat": "",
+      "Switches": [
+        {
+          "Connected": true,
+          "Switch": "KVP-IPSEC-S2S-WAN",
+          "Type": "Private",
+          "Mac": "00155D00D47F"
+        },
+        {
+          "Connected": true,
+          "Switch": "KVP-IPSEC-S2S-LAN-B",
+          "Type": "Private",
+          "Mac": "00155D00D480"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-IPSEC-S2S-NEW",
+      "Id": "83c8f95f-f77e-49c6-b98c-545b728d9943",
+      "State": "Off",
+      "AssignedGiB": 0,
+      "CPU": 2,
+      "Dynamic": false,
+      "MinGiB": 0.5,
+      "StartGiB": 4,
+      "MaxGiB": 1024,
+      "Weight": 50,
+      "AutoStart": "Nothing",
+      "Heartbeat": "",
+      "Switches": [
+        {
+          "Connected": true,
+          "Switch": "KVP-IPSEC-DEV-WAN",
+          "Type": "Private",
+          "Mac": "00155D00D482"
+        },
+        {
+          "Connected": true,
+          "Switch": "KVP-IPSEC-DEV-LAN-A",
+          "Type": "Private",
+          "Mac": "00155D00D483"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-IPSEC-S2S-WINDOWS",
+      "Id": "85e509cf-fc64-42de-92bd-f7aa3da20516",
+      "State": "Off",
+      "AssignedGiB": 0,
+      "CPU": 2,
+      "Dynamic": false,
+      "MinGiB": 0.5,
+      "StartGiB": 4,
+      "MaxGiB": 1024,
+      "Weight": 50,
+      "AutoStart": "Nothing",
+      "Heartbeat": "",
+      "Switches": [
+        {
+          "Connected": true,
+          "Switch": "KVP-IPSEC-S2S-WAN",
+          "Type": "Private",
+          "Mac": "00155D00D47D"
+        },
+        {
+          "Connected": true,
+          "Switch": "KVP-IPSEC-S2S-LAN-A",
+          "Type": "Private",
+          "Mac": "00155D00D47E"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-MANAGED-CTRL-LAB",
+      "Id": "0634154f-b832-42cd-8d81-d556349e5a4f",
+      "State": "Off",
+      "AssignedGiB": 0,
+      "CPU": 4,
+      "Dynamic": true,
+      "MinGiB": 4,
+      "StartGiB": 8,
+      "MaxGiB": 12,
+      "Weight": 50,
+      "AutoStart": "Nothing",
+      "Heartbeat": "",
+      "Switches": [
+        {
+          "Connected": true,
+          "Switch": null,
+          "Type": "",
+          "Mac": "00155D00D46A"
+        },
+        {
+          "Connected": true,
+          "Switch": "vSwitch-VM",
+          "Type": "External",
+          "Mac": "00155D00D472"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-NATIVE-WIN-GW-20261110",
+      "Id": "453abdbd-cfe2-4d26-8db5-ba168b248606",
+      "State": "Off",
+      "AssignedGiB": 0,
+      "CPU": 8,
+      "Dynamic": false,
+      "MinGiB": 0.5,
+      "StartGiB": 4,
+      "MaxGiB": 1024,
+      "Weight": 50,
+      "AutoStart": "StartIfRunning",
+      "Heartbeat": "",
+      "Switches": [
+        {
+          "Connected": true,
+          "Switch": null,
+          "Type": "",
+          "Mac": "00155D00D469"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-NDIS080-CLIENT-B-20261111",
+      "Id": "095c8116-de1c-4ae7-806b-a2f8145ce849",
+      "State": "Off",
+      "AssignedGiB": 0,
+      "CPU": 2,
+      "Dynamic": false,
+      "MinGiB": 0.5,
+      "StartGiB": 4,
+      "MaxGiB": 1024,
+      "Weight": 50,
+      "AutoStart": "Nothing",
+      "Heartbeat": "",
+      "Switches": [
+        {
+          "Connected": true,
+          "Switch": null,
+          "Type": "",
+          "Mac": "00155D00D46D"
+        },
+        {
+          "Connected": true,
+          "Switch": "vSwitch-VM",
+          "Type": "External",
+          "Mac": "00155D00D471"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-NDIS080-LOAD-LAB-20261111",
+      "Id": "ab807f94-6e74-4c11-88a7-c3fa9dfb129c",
+      "State": "Off",
+      "AssignedGiB": 0,
+      "CPU": 4,
+      "Dynamic": true,
+      "MinGiB": 2,
+      "StartGiB": 2,
+      "MaxGiB": 4,
+      "Weight": 0,
+      "AutoStart": "Nothing",
+      "Heartbeat": "",
+      "Switches": [
+        {
+          "Connected": false,
+          "Switch": null,
+          "Type": "",
+          "Mac": "00155D00D46C"
+        },
+        {
+          "Connected": true,
+          "Switch": "KVP-SSL-D2-TRANS",
+          "Type": "Private",
+          "Mac": "00155D00D48A"
+        },
+        {
+          "Connected": true,
+          "Switch": "KVP-IPSEC-DEV-WAN",
+          "Type": "Private",
+          "Mac": "00155D00D48B"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-NDIS080-SERVEUR-20261111",
+      "Id": "f0e86583-b527-4462-b8cf-54f9d9a9ac8f",
+      "State": "Off",
+      "AssignedGiB": 0,
+      "CPU": 4,
+      "Dynamic": false,
+      "MinGiB": 0.5,
+      "StartGiB": 4,
+      "MaxGiB": 1024,
+      "Weight": 50,
+      "AutoStart": "StartIfRunning",
+      "Heartbeat": "",
+      "Switches": [
+        {
+          "Connected": true,
+          "Switch": null,
+          "Type": "",
+          "Mac": "00155D00D46E"
+        },
+        {
+          "Connected": true,
+          "Switch": null,
+          "Type": "",
+          "Mac": "00155D00D46F"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-SPEED8-CLIENT-20261110",
+      "Id": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+      "State": "Off",
+      "AssignedGiB": 0,
+      "CPU": 8,
+      "Dynamic": false,
+      "MinGiB": 0.5,
+      "StartGiB": 4,
+      "MaxGiB": 1024,
+      "Weight": 50,
+      "AutoStart": "StartIfRunning",
+      "Heartbeat": "",
+      "Switches": [
+        {
+          "Connected": true,
+          "Switch": null,
+          "Type": "",
+          "Mac": "00155D77AA10"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-SPEED8-SERVER-20261110",
+      "Id": "f4a2b1ce-d6e3-46c1-9318-7079afdd1765",
+      "State": "Off",
+      "AssignedGiB": 0,
+      "CPU": 8,
+      "Dynamic": false,
+      "MinGiB": 0.5,
+      "StartGiB": 4,
+      "MaxGiB": 1024,
+      "Weight": 50,
+      "AutoStart": "StartIfRunning",
+      "Heartbeat": "",
+      "Switches": [
+        {
+          "Connected": true,
+          "Switch": null,
+          "Type": "",
+          "Mac": "00155D00D468"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-SSL-DEV-SRV2",
+      "Id": "432fb4cc-bc26-4bd1-84df-3e3f0e77b0ea",
+      "State": "Off",
+      "AssignedGiB": 0,
+      "CPU": 2,
+      "Dynamic": true,
+      "MinGiB": 2,
+      "StartGiB": 2,
+      "MaxGiB": 4,
+      "Weight": 0,
+      "AutoStart": "Nothing",
+      "Heartbeat": "",
+      "Switches": [
+        {
+          "Connected": true,
+          "Switch": "KVP-SSL-D2-TRANS",
+          "Type": "Private",
+          "Mac": "00155D00D487"
+        },
+        {
+          "Connected": true,
+          "Switch": "KVP-SSL-D2-LAN",
+          "Type": "Private",
+          "Mac": "00155D00D488"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-SSL-MSI-FRESH",
+      "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+      "State": "Off",
+      "AssignedGiB": 0,
+      "CPU": 2,
+      "Dynamic": true,
+      "MinGiB": 2,
+      "StartGiB": 2,
+      "MaxGiB": 4,
+      "Weight": 50,
+      "AutoStart": "Nothing",
+      "Heartbeat": "",
+      "Switches": []
+    },
+    {
+      "Name": "KVP-SSL-P0-CLIENT",
+      "Id": "6ea7a841-899e-4635-be76-39f0795ee371",
+      "State": "Off",
+      "AssignedGiB": 0,
+      "CPU": 2,
+      "Dynamic": false,
+      "MinGiB": 0.5,
+      "StartGiB": 6,
+      "MaxGiB": 1024,
+      "Weight": 50,
+      "AutoStart": "Nothing",
+      "Heartbeat": "",
+      "Switches": [
+        {
+          "Connected": true,
+          "Switch": "KVP-SSL-P0-TRANSPORT",
+          "Type": "Private",
+          "Mac": "00155D00D47B"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-SSL-P0-CLIENT-CLONE",
+      "Id": "371a79f4-724c-47d5-ba99-501df8ea3db9",
+      "State": "Off",
+      "AssignedGiB": 0,
+      "CPU": 2,
+      "Dynamic": true,
+      "MinGiB": 2,
+      "StartGiB": 2,
+      "MaxGiB": 4,
+      "Weight": 50,
+      "AutoStart": "Nothing",
+      "Heartbeat": "",
+      "Switches": [
+        {
+          "Connected": false,
+          "Switch": null,
+          "Type": "",
+          "Mac": "00155D00D481"
+        },
+        {
+          "Connected": true,
+          "Switch": "KVP-SSL-D2-TRANS",
+          "Type": "Private",
+          "Mac": "00155D00D484"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-SSL-P0-PEER",
+      "Id": "af6eee36-b2de-4ea6-a02c-b0b7497f7280",
+      "State": "Off",
+      "AssignedGiB": 0,
+      "CPU": 2,
+      "Dynamic": true,
+      "MinGiB": 2,
+      "StartGiB": 2,
+      "MaxGiB": 4,
+      "Weight": 50,
+      "AutoStart": "Nothing",
+      "Heartbeat": "",
+      "Switches": [
+        {
+          "Connected": true,
+          "Switch": "KVP-SSL-P0-LAN",
+          "Type": "Private",
+          "Mac": "00155D00D47C"
+        },
+        {
+          "Connected": true,
+          "Switch": "KVP-SSL-D2-LAN",
+          "Type": "Private",
+          "Mac": "00155D00D489"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-SSL-P0-SERVER",
+      "Id": "fde67366-90b7-412e-a5ed-c056b5071df2",
+      "State": "Off",
+      "AssignedGiB": 0,
+      "CPU": 2,
+      "Dynamic": false,
+      "MinGiB": 0.5,
+      "StartGiB": 4,
+      "MaxGiB": 1024,
+      "Weight": 50,
+      "AutoStart": "Nothing",
+      "Heartbeat": "",
+      "Switches": [
+        {
+          "Connected": true,
+          "Switch": "KVP-SSL-P0-TRANSPORT",
+          "Type": "Private",
+          "Mac": "00155D00D479"
+        },
+        {
+          "Connected": true,
+          "Switch": "KVP-SSL-P0-LAN",
+          "Type": "Private",
+          "Mac": "00155D00D47A"
+        }
+      ]
+    }
+  ]
+}

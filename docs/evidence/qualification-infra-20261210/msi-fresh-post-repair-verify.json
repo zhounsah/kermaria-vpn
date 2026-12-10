@@ -1,0 +1,24 @@
+{
+  "Utc": "2026-12-10T09:18:08.6107254Z",
+  "Guest": "KVP-MSI-FRESH",
+  "Products": [
+    {
+      "DisplayName": "Kermaria VPN Server",
+      "DisplayVersion": "1.0.54",
+      "ProductCode": "{747C007D-6137-4962-B84A-DF40A001D687}"
+    }
+  ],
+  "SCM": [
+    {
+      "Name": "KermariaVpnServerManagement",
+      "State": "Running",
+      "StartName": "LocalSystem",
+      "StartMode": "Auto",
+      "ProcessId": 2692
+    }
+  ],
+  "DataPresent": true,
+  "SecureBoot": true,
+  "TPM": true,
+  "MatchesBaseline": true
+}

@@ -1,0 +1,24 @@
+{
+  "Utc": "2026-12-10T09:02:25.5355721Z",
+  "LogUtc": "2026-12-10T09:02:09.35676Z",
+  "LogBytes": 8998422,
+  "Processes": [
+    {
+      "Name": "msiexec.exe",
+      "PID": 2328,
+      "Parent": 784,
+      "CPU": 45.65625,
+      "Handles": 509,
+      "Operation": {}
+    }
+  ],
+  "Milestones": [
+    "ActionStart(Name=StopKermariaServerServices",
+    "ActionStart(Name=InstallFiles",
+    "ActionStart(Name=VerifyInstalledServerFiles",
+    "ActionStart(Name=BindInstalledServerEnginePackage",
+    "ActionStart(Name=ClearServerServiceJournal",
+    "MainEngineThread is returning 0",
+    "MainEngineThread is returning 0"
+  ]
+}

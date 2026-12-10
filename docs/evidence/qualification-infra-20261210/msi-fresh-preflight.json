@@ -1,0 +1,39 @@
+{
+  "Utc": "2026-12-10T08:51:45.4828519Z",
+  "Guest": "KVP-MSI-FRESH",
+  "OS": "Microsoft Windows Server 2025 Standard",
+  "Build": "26100",
+  "DomainJoined": false,
+  "Image": "IMAGE_STATE_COMPLETE",
+  "Oobe": 0,
+  "Setup": 0,
+  "PendingReboot": false,
+  "SecureBoot": true,
+  "TPM": true,
+  "Hvci": false,
+  "Roots": [
+    {
+      "Thumbprint": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+      "NotAfter": "2045-10-23T07:33:20Z"
+    }
+  ],
+  "Network": [],
+  "KermariaServices": [
+    {
+      "Name": "KermariaVpnServerManagement",
+      "State": "Running",
+      "StartName": "LocalSystem",
+      "StartMode": "Auto",
+      "ProcessId": 2760
+    }
+  ],
+  "Products": [
+    {
+      "DisplayName": "Kermaria VPN Server",
+      "DisplayVersion": "1.0.54",
+      "PSChildName": "{747C007D-6137-4962-B84A-DF40A001D687}"
+    }
+  ],
+  "ProductDataPresent": true,
+  "InstallRunning": []
+}

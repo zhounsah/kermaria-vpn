@@ -1,0 +1,52 @@
+{
+  "Utc": "2026-12-10T08:49:49.539484Z",
+  "Guest": "DESKTOP-R6F4OV7",
+  "BootUtc": "2026-12-10T08:48:40.103789Z",
+  "SCM": {
+    "Name": "KermariaLabCodeCrl",
+    "StartName": "NT AUTHORITY\\LocalService",
+    "StartMode": "Auto",
+    "State": "Running",
+    "ProcessId": 3260
+  },
+  "Listeners": [
+    {
+      "LocalAddress": "10.245.230.253",
+      "LocalPort": 18090,
+      "OwningProcess": 3260
+    },
+    {
+      "LocalAddress": "10.193.71.253",
+      "LocalPort": 18090,
+      "OwningProcess": 3260
+    }
+  ],
+  "Maintenance": {
+    "State": "Ready",
+    "Principal": "Système",
+    "LastRunUtc": "2026-12-10T08:49:04Z",
+    "Result": 0
+  },
+  "SHA256": "CE54485B39E7E77F7D834DF952A2913C3AFBAE609804BBBB76D1A9066FDCA0C3",
+  "MatchesAuthenticatedNumber2": false,
+  "CrlDump": [
+    ">  ThisUpdateá: 10/12/2026 09:48",
+    ">  NextUpdateá: 17/12/2026 09:49\r\n  EntrÚes liste de rÚvocation des certificatsá: 1",
+    ">     2.5.29.20á: indicateursá= 0, longueurá= 3\r\n      NumÚro de la liste de rÚvocation des certificats"
+  ],
+  "DumpCode": 0,
+  "Http": [
+    {
+      "Address": "10.193.71.253",
+      "Status": 200,
+      "SHA256": "CE54485B39E7E77F7D834DF952A2913C3AFBAE609804BBBB76D1A9066FDCA0C3",
+      "MatchesDisk": true
+    },
+    {
+      "Address": "10.245.230.253",
+      "Status": 200,
+      "SHA256": "CE54485B39E7E77F7D834DF952A2913C3AFBAE609804BBBB76D1A9066FDCA0C3",
+      "MatchesDisk": true
+    }
+  ]
+}

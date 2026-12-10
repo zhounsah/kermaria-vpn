@@ -1,0 +1,15 @@
+{
+  "Utc": "2026-12-10T08:50:47.1825511Z",
+  "RootSha256": "02BB31E4315460BF5B5792C207B8337021912475194A328F384276E1FE3E45B5",
+  "CrlSha256": "CE54485B39E7E77F7D834DF952A2913C3AFBAE609804BBBB76D1A9066FDCA0C3",
+  "VerifyCode": 0,
+  "Summary": [
+    "Aucun numÚro de sÚrie de lÆautoritÚ de clÚ",
+    "",
+    "C:\\ProgramData\\Kermaria-LAB-CodeSigning-20261205\\public\\dev-signing.crl a ÚtÚ dÚlivrÚ par C:\\ProgramData\\Kermaria-LAB-CodeSigning-20261205\\public\\issuer.cer",
+    "CertUtil: -verify La commande sÆest terminÚe correctement."
+  ],
+  "Number": [
+    ">     2.5.29.20á: indicateursá= 0, longueurá= 3\r\n      NumÚro de la liste de rÚvocation des certificats\r\n          Nombres de CRL =05\r\n  "
+  ]
+}

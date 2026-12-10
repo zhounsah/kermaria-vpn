@@ -1,0 +1,143 @@
+{
+  "Utc": "2026-12-10T09:10:04.2490258Z",
+  "KvpCount": 22,
+  "Running": [],
+  "AssignedGiB": 0,
+  "FreeGiB": 74.364,
+  "HistoricalSpeed8Switch": [],
+  "ClientTargets": [
+    {
+      "Name": "KVP-SSL-P0-CLIENT-CLONE",
+      "Id": "371a79f4-724c-47d5-ba99-501df8ea3db9",
+      "State": "Off",
+      "Ports": [
+        {
+          "Connected": false,
+          "Mac": "00155D00D481",
+          "SwitchName": null,
+          "SwitchId": null,
+          "Resolved": false,
+          "SwitchType": ""
+        },
+        {
+          "Connected": true,
+          "Mac": "00155D00D484",
+          "SwitchName": "KVP-SSL-D2-TRANS",
+          "SwitchId": "ebd88cb9-03c2-4518-9696-0c7ba1ebe290",
+          "Resolved": true,
+          "SwitchType": "Private"
+        }
+      ],
+      "Checkpoints": [
+        {
+          "Name": "SSL-P0-DEVPKI-PRE-4ec0e807c2b240c086a195c6686cea8e",
+          "Id": "2774ff93-08d4-4736-b4ae-387f408d28eb"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-SSL-P0-CLIENT",
+      "Id": "6ea7a841-899e-4635-be76-39f0795ee371",
+      "State": "Off",
+      "Ports": [
+        {
+          "Connected": true,
+          "Mac": "00155D00D47B",
+          "SwitchName": "KVP-SSL-P0-TRANSPORT",
+          "SwitchId": "36845542-86df-429a-bedf-792474872bfa",
+          "Resolved": true,
+          "SwitchType": "Private"
+        }
+      ],
+      "Checkpoints": [
+        {
+          "Name": "SSL-P0-WINDOWS-CLEAN",
+          "Id": "4858e2a2-114b-4777-8b4a-76c7fd1798a4"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-SPEED8-CLIENT-20261110",
+      "Id": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+      "State": "Off",
+      "Ports": [
+        {
+          "Connected": true,
+          "Mac": "00155D77AA10",
+          "SwitchName": null,
+          "SwitchId": null,
+          "Resolved": false,
+          "SwitchType": ""
+        }
+      ],
+      "Checkpoints": [
+        {
+          "Name": "KVP-S11S12-PRE-20261113-2245",
+          "Id": "87b76c72-f77e-4195-99c8-db4bc865452b"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-NDIS080-CLIENT-B-20261111",
+      "Id": "095c8116-de1c-4ae7-806b-a2f8145ce849",
+      "State": "Off",
+      "Ports": [
+        {
+          "Connected": true,
+          "Mac": "00155D00D46D",
+          "SwitchName": null,
+          "SwitchId": null,
+          "Resolved": false,
+          "SwitchType": ""
+        },
+        {
+          "Connected": true,
+          "Mac": "00155D00D471",
+          "SwitchName": "vSwitch-VM",
+          "SwitchId": "de462c29-c53e-4f5a-8cce-5b5cb70f2713",
+          "Resolved": true,
+          "SwitchType": "External"
+        }
+      ],
+      "Checkpoints": [
+        {
+          "Name": "PRE-TESTSIGNING-CLIENT-B-20261111",
+          "Id": "23beeef6-6caf-4ab9-b949-a20c03adc208"
+        },
+        {
+          "Name": "PRE-NATIVE-TLS-20261117",
+          "Id": "25934ef4-d1a5-4711-abe8-5c659401da72"
+        },
+        {
+          "Name": "PRE-OOBE-NATIVE-PKI-20261117",
+          "Id": "2a6b022e-63d9-41be-8829-3ce5474e1f5a"
+        },
+        {
+          "Name": "PRE-L2-DRIVER-20261118",
+          "Id": "ad16d71d-e88b-48cc-98f3-a3f3d4b0709c"
+        }
+      ]
+    },
+    {
+      "Name": "KVP-NATIVE-WIN-GW-20261110",
+      "Id": "453abdbd-cfe2-4d26-8db5-ba168b248606",
+      "State": "Off",
+      "Ports": [
+        {
+          "Connected": true,
+          "Mac": "00155D00D469",
+          "SwitchName": null,
+          "SwitchId": null,
+          "Resolved": false,
+          "SwitchType": ""
+        }
+      ],
+      "Checkpoints": [
+        {
+          "Name": "KVP-S11S12-PRE-20261113-2245",
+          "Id": "79d41efe-8ac2-4d73-b867-675722e8cbc9"
+        }
+      ]
+    }
+  ]
+}

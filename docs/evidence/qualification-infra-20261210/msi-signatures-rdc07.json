@@ -1,0 +1,72 @@
+{
+  "Utc": "2026-12-10T08:47:50.3623542Z",
+  "Host": "RDC-07",
+  "Rows": [
+    {
+      "Path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\Releases\\Serveur\\1.0.54\\Recette-interne\\Kermaria-VPN-Server-1.0.54-x64.msi",
+      "SHA256": "1D2B774034F3442A724ABA9650EC52AD27093E2F6B1E24BD15AAF1FFF300844C",
+      "MatchesManifest": true,
+      "Authenticode": "Valid",
+      "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+      "ValidFromUtc": "2026-11-03T18:16:21Z",
+      "ExpiresUtc": "2027-11-03T18:16:21Z",
+      "Timestamp": false,
+      "ChainOnline": true,
+      "Status": [],
+      "Elements": [
+        {
+          "TH": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+          "Status": []
+        },
+        {
+          "TH": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+          "Status": []
+        }
+      ]
+    },
+    {
+      "Path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\Releases\\Serveur\\1.0.62\\Recette-interne\\Kermaria-VPN-Server-1.0.62-x64.msi",
+      "SHA256": "908294ED0C01C222E98254476BCA1A27791B308A47466FAFB627BBA75C0CCFBC",
+      "MatchesManifest": true,
+      "Authenticode": "Valid",
+      "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+      "ValidFromUtc": "2026-11-03T18:16:21Z",
+      "ExpiresUtc": "2027-11-03T18:16:21Z",
+      "Timestamp": false,
+      "ChainOnline": true,
+      "Status": [],
+      "Elements": [
+        {
+          "TH": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+          "Status": []
+        },
+        {
+          "TH": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+          "Status": []
+        }
+      ]
+    },
+    {
+      "Path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\Releases\\Client\\1.0.20\\Recette-interne\\Kermaria-VPN-Client-1.0.20-x64.msi",
+      "SHA256": "F0A87F619CA2091023633343AC39E1A03316661A65952279AD98B263AE29C6EE",
+      "MatchesManifest": true,
+      "Authenticode": "Valid",
+      "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+      "ValidFromUtc": "2026-11-03T18:16:21Z",
+      "ExpiresUtc": "2027-11-03T18:16:21Z",
+      "Timestamp": false,
+      "ChainOnline": true,
+      "Status": [],
+      "Elements": [
+        {
+          "TH": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+          "Status": []
+        },
+        {
+          "TH": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+          "Status": []
+        }
+      ]
+    }
+  ]
+}

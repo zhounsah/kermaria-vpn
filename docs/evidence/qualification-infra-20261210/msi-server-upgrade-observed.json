@@ -1,0 +1,43 @@
+{
+  "Utc": "2026-12-10T09:02:42.14034Z",
+  "Guest": "KVP-MSI-FRESH",
+  "Phase": "upgrade-observed",
+  "CallerStillRunning": false,
+  "TerminalMarker": "MainEngineThread is returning 0",
+  "Products": [
+    {
+      "DisplayName": "Kermaria VPN Server",
+      "DisplayVersion": "1.0.62",
+      "ProductCode": "{C895009C-0E0F-44CA-BB2D-2F70426DC4ED}"
+    }
+  ],
+  "SCM": [
+    {
+      "Name": "KermariaVpnServerManagement",
+      "State": "Stopped",
+      "StartName": "LocalSystem",
+      "StartMode": "Auto",
+      "ProcessId": 0
+    }
+  ],
+  "WindowsInstallerEvents": [
+    {
+      "Id": 1033,
+      "RecordId": 120,
+      "TimeCreated": "2026-12-10T09:02:09.197Z"
+    },
+    {
+      "Id": 11707,
+      "RecordId": 119,
+      "TimeCreated": "2026-12-10T09:02:09.196Z"
+    }
+  ],
+  "Log": "C:\\ProgramData\\Kermaria-LabMsi-20261210-61f538746ec34fe181f1671857dc0f47\\upgrade-msiexec.log",
+  "LogBytes": 8998422,
+  "LogUtc": "2026-12-10T09:02:09.356Z",
+  "LogSha256": "3009F608DCBEF656FD121964B303AD6B565B82F061D7622200077825677F561C",
+  "Markers": [
+    "MainEngineThread is returning 0",
+    "MainEngineThread is returning 0"
+  ]
+}

@@ -1,0 +1,118 @@
+{
+  "Msi": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\Releases\\Serveur\\1.0.62\\Recette-interne\\Kermaria-VPN-Server-1.0.62-x64.msi",
+  "Actions": [
+    [
+      "RestoreFullServerUninstall",
+      "3394",
+      "ServerMsiMaintenance",
+      "restore-uninstall \"[SERVERFOLDER].\" [ProductCode]"
+    ],
+    [
+      "PrepareFullServerUninstall",
+      "3074",
+      "ServerMsiMaintenance",
+      "prepare-uninstall \"[SERVERFOLDER].\" [ProductCode]"
+    ],
+    [
+      "CommitFullServerUninstall",
+      "3586",
+      "ServerMsiMaintenance",
+      "commit-uninstall \"[SERVERFOLDER].\" [ProductCode]"
+    ],
+    [
+      "RestoreKermariaServerServices",
+      "3394",
+      "ServerMsiMaintenance",
+      "restore-services \"[SERVERFOLDER].\" [ProductCode]"
+    ],
+    [
+      "StopKermariaServerServices",
+      "3074",
+      "ServerMsiMaintenance",
+      "stop-services \"[SERVERFOLDER].\" [ProductCode]"
+    ],
+    [
+      "ClearServerServiceJournal",
+      "3650",
+      "ServerMsiMaintenance",
+      "commit-engine-binding \"[SERVERFOLDER].\" [ProductCode] E3A881600DE9488DF755E21C80F0D6BB944F5907A15EC85DE0EC92B27ACA7013"
+    ],
+    [
+      "VerifyInstalledServerFiles",
+      "3074",
+      "ServerMsiMaintenance",
+      "verify \"[SERVERFOLDER].\" EAD2BFB4F0A71ED7E564958D19BFE17670060EBF0A44F61C0B79391D493464B1 DABE7492704D2C34A5FB50ADDE00E3548CAF5FB5CD6569082AB736CC40BA6508"
+    ],
+    [
+      "RestoreServerEnginePackageBinding",
+      "3394",
+      "ServerMsiMaintenance",
+      "restore-engine-binding \"[SERVERFOLDER].\" [ProductCode] E3A881600DE9488DF755E21C80F0D6BB944F5907A15EC85DE0EC92B27ACA7013"
+    ],
+    [
+      "BindInstalledServerEnginePackage",
+      "3074",
+      "ServerMsiMaintenance",
+      "rebind-engine \"[SERVERFOLDER].\" [ProductCode] E3A881600DE9488DF755E21C80F0D6BB944F5907A15EC85DE0EC92B27ACA7013"
+    ]
+  ],
+  "Sequence": [
+    [
+      "RestoreFullServerUninstall",
+      "REMOVE~=\"ALL\" AND NOT UPGRADINGPRODUCTCODE",
+      "1510"
+    ],
+    [
+      "PrepareFullServerUninstall",
+      "REMOVE~=\"ALL\" AND NOT UPGRADINGPRODUCTCODE",
+      "1520"
+    ],
+    [
+      "CommitFullServerUninstall",
+      "REMOVE~=\"ALL\" AND NOT UPGRADINGPRODUCTCODE",
+      "3501"
+    ],
+    [
+      "RestoreKermariaServerServices",
+      "NOT (REMOVE~=\"ALL\") AND (Installed OR WIX_UPGRADE_DETECTED)",
+      "1530"
+    ],
+    [
+      "StopKermariaServerServices",
+      "NOT (REMOVE~=\"ALL\") AND (Installed OR WIX_UPGRADE_DETECTED)",
+      "1540"
+    ],
+    [
+      "ClearServerServiceJournal",
+      "NOT (REMOVE~=\"ALL\") AND (Installed OR WIX_UPGRADE_DETECTED)",
+      "5803"
+    ],
+    [
+      "VerifyInstalledServerFiles",
+      "NOT (REMOVE~=\"ALL\")",
+      "4001"
+    ],
+    [
+      "RestoreServerEnginePackageBinding",
+      "NOT (REMOVE~=\"ALL\") AND (Installed OR WIX_UPGRADE_DETECTED)",
+      "5801"
+    ],
+    [
+      "BindInstalledServerEnginePackage",
+      "NOT (REMOVE~=\"ALL\") AND (Installed OR WIX_UPGRADE_DETECTED)",
+      "5802"
+    ]
+  ],
+  "TestHookMatches": [
+    "VpnAdmissionDefault",
+    "DefaultUIFont"
+  ],
+  "MatchReview": {
+    "BroadCandidates": [
+      "VpnAdmissionDefault",
+      "DefaultUIFont"
+    ],
+    "ConfirmedLabPoint": [],
+    "Notes": "VpnAdmissionDefault and DefaultUIFont are defaults. They match the substring fault, with no test hook."
+  }
+}

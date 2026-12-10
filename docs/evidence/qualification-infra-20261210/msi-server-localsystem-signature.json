@@ -1,0 +1,31 @@
+{
+  "Utc": "2026-12-10T09:07:54.2687469Z",
+  "Task": "Kermaria-MsiSystemSignature-7ee8c7db146f4d4a94231c37f0effe3e",
+  "State": "Ready",
+  "Result": 0,
+  "Native": {
+    "Utc": "2026-12-10T09:07:52.3958697Z",
+    "Guest": "KVP-MSI-FRESH",
+    "SID": "S-1-5-18",
+    "Rows": [
+      {
+        "Role": "MSI",
+        "SHA256": "908294ED0C01C222E98254476BCA1A27791B308A47466FAFB627BBA75C0CCFBC",
+        "Authenticode": "Valid",
+        "Online": true,
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+        "Status": []
+      },
+      {
+        "Role": "Management",
+        "SHA256": "E3A881600DE9488DF755E21C80F0D6BB944F5907A15EC85DE0EC92B27ACA7013",
+        "Authenticode": "Valid",
+        "Online": true,
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+        "Status": []
+      }
+    ]
+  },
+  "ProbeSHA256": "717E588FB0AAF7DF749F8D41FCCE878A7FCB4FFF83B56764F85414ADB3E786CA",
+  "TaskRemoved": true
+}

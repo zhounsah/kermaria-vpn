@@ -1,0 +1,26 @@
+{
+  "Utc": "2026-12-10T08:47:45.5613474Z",
+  "VM": "KVP-SSL-MSI-FRESH",
+  "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+  "Gen": 2,
+  "State": "Off",
+  "SecureBoot": "On",
+  "Tpm": true,
+  "Cards": [],
+  "Checkpoints": [
+    {
+      "Name": "SSL-MSI-FRESH-WINDOWS-CLEAN",
+      "Id": "ffd9c8c3-1a71-4802-a068-28c9146d8faa",
+      "SnapshotType": 0,
+      "CreationTime": "2026-12-02T13:17:32.553Z"
+    }
+  ],
+  "Disks": [
+    {
+      "Path": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_B98AE332-231A-46E1-ACDE-0E37FBB2A1A1.avhdx",
+      "ParentPath": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system.vhdx",
+      "FileSize": 5986320384,
+      "Size": 85899345920
+    }
+  ]
+}

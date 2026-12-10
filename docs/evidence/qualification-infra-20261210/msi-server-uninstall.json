@@ -1,0 +1,46 @@
+{
+  "Utc": "2026-12-10T09:03:48.9930532Z",
+  "StartUtc": "2026-12-10T09:03:03.9966632Z",
+  "Guest": "KVP-MSI-FRESH",
+  "Phase": "uninstall",
+  "MSICommand": "/x",
+  "SHA256": "908294ED0C01C222E98254476BCA1A27791B308A47466FAFB627BBA75C0CCFBC",
+  "ExitCode": 0,
+  "PID": 1076,
+  "Before": {
+    "Products": [
+      {
+        "DisplayName": "Kermaria VPN Server",
+        "DisplayVersion": "1.0.62",
+        "ProductCode": "{C895009C-0E0F-44CA-BB2D-2F70426DC4ED}"
+      }
+    ],
+    "Services": [
+      {
+        "Name": "KermariaVpnServerManagement",
+        "State": "Stopped",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 0
+      }
+    ],
+    "InstallDirectory": true,
+    "DataDirectory": true,
+    "ApiVersion": "1.0.62.0",
+    "ApiSha256": "E3A881600DE9488DF755E21C80F0D6BB944F5907A15EC85DE0EC92B27ACA7013"
+  },
+  "After": {
+    "Products": [],
+    "Services": [],
+    "InstallDirectory": false,
+    "DataDirectory": false,
+    "ApiVersion": {},
+    "ApiSha256": {}
+  },
+  "Log": "C:\\ProgramData\\Kermaria-LabMsi-20261210-61f538746ec34fe181f1671857dc0f47\\uninstall-msiexec.log",
+  "LogSHA256": "1C0BD2047F991CEF37B34D66F5414B9EE901111CE187B4AE8E2936296A9168B3",
+  "InstallerMarkers": [
+    "MainEngineThread is returning 0",
+    "MainEngineThread is returning 0"
+  ]
+}
