@@ -169,8 +169,8 @@
       </div>
       <dl class="metrics">
         <div class="metric"><dt>Validé dans le périmètre</dt><dd>4</dd></div>
-        <div class="metric"><dt>Disponible à qualifier</dt><dd>2</dd></div>
-        <div class="metric"><dt>Partiel ou en cours</dt><dd>25</dd></div>
+        <div class="metric"><dt>Disponible à qualifier</dt><dd>1</dd></div>
+        <div class="metric"><dt>Partiel ou en cours</dt><dd>26</dd></div>
         <div class="metric"><dt>À faire ou reporté</dt><dd>10</dd></div>
       </dl>
     </section>
@@ -227,11 +227,11 @@
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Sur KVP-MSI-FRESH, Server 2025 build 26100, le MSI serveur 1.0.62 a remplacé la 1.0.54. Journal Windows Installer terminé à 0, version 1.0.62 enregistrée. Service de gestion arrêté après installation silencieuse. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier la réparation, le rollback après interruption et la conservation des profils, des droits et des révocations sous les protections prévues.</td>
           </tr>
-          <tr id="client-msi" data-domain="Livraison" data-status="disponible" role="row">
+          <tr id="client-msi" data-domain="Livraison" data-status="bloque" role="row">
             <th scope="row" role="rowheader"><strong>MSI client 1.0.14</strong><small>Livraison · Recette interne · 2 déc. 2026</small></th>
-            <td role="cell"><span class="badge disponible">À qualifier</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le 10 décembre, version 1.0.20 et signature du MSI vérifiées sous identité opérateur sur RDC-07. La preuve antérieure d’installation porte sur un autre lot. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Carver prépare un Windows 11 isolé pour qualifier le cycle de maintenance, les profils et un compte standard.</td>
+            <td role="cell"><span class="badge bloque">Bloqué</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>KVP-MSI-CLI10, invité Windows 11 distinct, a terminé son installation initiale. La plateforme a refusé la préparation système avant exécution. Le MSI 1.0.20 reste à installer et HVCI à observer. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Terminer la préparation de cet invité par la voie habilitée, observer HVCI actif et vérifier la chaîne sous LocalSystem avant le cycle MSI.</td>
           </tr>
           <tr id="desinstallation" data-domain="Livraison" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Désinstallation, mise à niveau et retour arrière</strong><small>Livraison · OPS-01 · 10 déc. 2026</small></th>
@@ -450,9 +450,10 @@
     <!-- qualification-nocturne-20261204:begin -->
 <details class="references" open>
 <summary>10 décembre · Contrôles de la campagne</summary>
-<div><p>41 chantiers réconciliés. Le bandeau compte 4 validations historiques, 2 capacités disponibles, 23 chantiers partiels, 2 bloqués, 2 à faire et 8 reportés.</p>
+<div><p>41 chantiers réconciliés. Le bandeau compte 4 validations historiques, 1 capacité disponible, 23 chantiers partiels, 3 bloqués, 2 à faire et 8 reportés.</p>
 <p>RDC-07, Windows 10.0.26300, commit 26283a1c. Les neuf essais sur sockets TLS locales passent, dont routage IPv4, ACL, isolation, révocation, expiration et anti-rejeu. Sur fixtures Windows, admission après promotion puis révocation du compte, réplication et exclusion du pair vérifiées. Restauration DPAPI de trois fichiers inertes, refus du deuxième fichier corrompu et réessai complet. Deux restaurations concurrentes aboutissent à une seule publication. À 09 h 54, les 20 lots de neuf essais TLS sous concurrence locale passent (quatre processus, trois threads de test chacun, 35 secondes). Les 11 tests du commutateur et les trois du routeur passent aussi. Sur main, le test par terminaison de processus confirme la détection et l’attribution de la préparation privée interrompue (9364af8b). Deux sessions TLS locales continues ont livré 35 999 trames et 25 030 486 octets par sens en 180 secondes (352f1e15).</p>
 <p>À 10 h 27 et 10 h 28, la revue préliminaire à froid a confirmé les chemins SCM et les empreintes des ensembles installés. Les six archives de préparation et de retour correspondent aux empreintes attendues. Les bancs ont été remis à l’arrêt. Le propriétaire autorise la préparation des six dossiers frères et demande les octets et empreintes des entrées avant la revue native.</p>
+<p>À 10 h 48, SRV2 confirme les deux dossiers candidat et retour, 2 392 fichiers par dossier et validation de chaîne en ligne sous LocalSystem. La VM a été arrêtée proprement après ce contrôle. La revue des journaux reste en attente.</p>
 <p>MSI serveur 1.0.62 et client 1.0.20 du commit 4ddddd28 : empreintes et signatures vérifiées sous identité opérateur. Les 27 critères acquis sur les bancs DEV/LAB sont conservés. Cycle MSI, matrice de débit SSL et bascule entre deux installations à qualifier.</p></div>
 </details>
 <details class="references" id="qualification-nocturne-20261204">

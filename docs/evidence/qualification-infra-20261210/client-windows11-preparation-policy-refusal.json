@@ -1,0 +1,11 @@
+{
+  "VM": "KVP-CLI-MSI-1210",
+  "Guest": "KVP-MSI-CLI10",
+  "Id": "4e9bc068-4031-43c1-b5b5-80dc9cb7447e",
+  "BeforeExecution": true,
+  "Result": "blocked by policy",
+  "Operation": "Préparation système et contrôle HVCI",
+  "Executed": false,
+  "Replayed": false,
+  "HVCIValidated": false
+}
