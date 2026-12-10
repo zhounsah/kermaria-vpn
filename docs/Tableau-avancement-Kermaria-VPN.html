@@ -225,7 +225,7 @@
             <th scope="row" role="rowheader"><strong>Installation neutre et assistant serveur</strong><small>Livraison · OPS-01 · 10 déc. 2026</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Sur MSI-FRESH hors réseau, mise à niveau 1.0.54 → 1.0.64 code 0. Le MSI exact et le binaire de gestion installé passent la chaîne avec révocation sous LocalSystem. Après démarrage explicite de la gestion, l’API confirme par HTTP 200 l’état neutre et l’admission fermée. Retour Hyper‑V à 1.0.54 vérifié. Secure Boot et TPM actifs, HVCI inactif. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Jouer les autres scénarios de maintenance sur 1.0.64 et vérifier les droits et révocations sur un serveur provisionné.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Vérifier HVCI actif, le rollback sur un serveur provisionné avec droits et révocations, et l’interruption brutale de l’hôte.</td>
           </tr>
           <tr id="client-msi" data-domain="Livraison" data-status="bloque" role="row">
             <th scope="row" role="rowheader"><strong>MSI client 1.0.14</strong><small>Livraison · Recette interne · 2 déc. 2026</small></th>
@@ -236,8 +236,8 @@
           <tr id="desinstallation" data-domain="Livraison" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Désinstallation, mise à niveau et retour arrière</strong><small>Livraison · OPS-01 · 10 déc. 2026</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Sur Windows Server 2025 isolé, mise à niveau, désinstallation, installation vierge et réparation 1.0.62 réussies. À 11 h 15, le rejeu ca5ce9bf sur MSI-FRESH a annulé le MSI serveur 1.0.62 pendant la transaction, code 1602. Le journal confirme le rollback de la gestion. Seul 1.0.54 reste enregistré, service Running et trois empreintes restaurées. Le relevé du répertoire de données est identique. HVCI est inactif sur ce banc. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier la conservation des profils, droits et révocations sur un serveur provisionné, HVCI actif et l’interruption brutale de l’hôte.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Sur Windows Server 2025 isolé, le MSI 1.0.64 réussit l’installation vierge, la mise à niveau 1.0.54, la réparation et la désinstallation avec code 0. L’annulation contrôlée retourne 1602 et Windows Installer restaure 1.0.54, la gestion et les trois empreintes relevées. Secure Boot et TPM actifs, HVCI inactif. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Vérifier HVCI actif, le rollback sur un serveur provisionné avec droits et révocations, et l’interruption brutale de l’hôte.</td>
           </tr>
           <tr id="signature" data-domain="Livraison" data-status="a-faire" role="row">
             <th scope="row" role="rowheader"><strong>Signature commerciale et droits de redistribution</strong><small>Livraison · OPS-01 · périmètre commercial</small></th>
