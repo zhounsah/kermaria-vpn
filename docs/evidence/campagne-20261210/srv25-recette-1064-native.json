@@ -592,5 +592,107 @@
     "No VPN user authenticated and no data tunnel exercised.",
     "No IPsec SA exercised.",
     "TCP 5201 closed at preflight."
+  ],
+  "tls13Port2026FromRDC07": {
+    "At": "2026-12-10T18:49:17.2692708+01:00",
+    "SNI": "KERMARIA-SRV-25.home.bzh",
+    "Endpoint": "[::ffff:192.168.100.225]:2026",
+    "Source": "[::ffff:172.16.90.1]:63306",
+    "Version": "Tls13",
+    "ALPN": "kermaria/4",
+    "LeafSha256": "EDB4799B4929A48E5025A153C6489046A7416D9918EEB72FFDD4FA43EE368899"
+  },
+  "p5ExistingPeerInventory": [
+    {
+      "HyperV": "KERMARIA-SRV-02",
+      "VM": "KERMARIA-SRV-25.home.bzh",
+      "State": "Running",
+      "Links": [
+        {
+          "Adapter": "Carte réseau",
+          "Switch": "vSwitch-VM",
+          "SwitchType": "External",
+          "IP": [
+            "192.168.100.225"
+          ]
+        },
+        {
+          "Adapter": "Kermaria-L2-VLAN61",
+          "Switch": "vSwitch-VM",
+          "SwitchType": "External",
+          "IP": []
+        }
+      ]
+    },
+    {
+      "HyperV": "KERMARIA-SRV-01",
+      "VM": "Kermaria-IPsec-A",
+      "State": "Off",
+      "Links": [
+        {
+          "Adapter": "Network Adapter",
+          "Switch": "vSwitch-VM",
+          "SwitchType": "External",
+          "IP": []
+        },
+        {
+          "Adapter": "Kermaria-DRBD",
+          "Switch": "vSwitch-VM",
+          "SwitchType": "External",
+          "IP": []
+        },
+        {
+          "Adapter": "Kermaria-IPsec-Service",
+          "Switch": null,
+          "SwitchType": "",
+          "IP": []
+        }
+      ]
+    },
+    {
+      "HyperV": "KERMARIA-SRV-01",
+      "VM": "KVP-IPSEC-DEV-CLIENT-A",
+      "State": "Off",
+      "Links": [
+        {
+          "Adapter": "Primary",
+          "Switch": "KVP-IPSEC-DEV-LAN-A",
+          "SwitchType": "Private",
+          "IP": []
+        }
+      ]
+    },
+    {
+      "HyperV": "KERMARIA-SRV-01",
+      "VM": "KVP-IPSEC-DEV-CLIENT-B",
+      "State": "Off",
+      "Links": [
+        {
+          "Adapter": "Primary",
+          "Switch": "KVP-IPSEC-DEV-LAN-B",
+          "SwitchType": "Private",
+          "IP": []
+        }
+      ]
+    },
+    {
+      "HyperV": "KERMARIA-SRV-01",
+      "VM": "KVP-IPSEC-DEV-PEER",
+      "State": "Off",
+      "Links": [
+        {
+          "Adapter": "Primary",
+          "Switch": "KVP-IPSEC-DEV-WAN",
+          "SwitchType": "Private",
+          "IP": []
+        },
+        {
+          "Adapter": "LAN",
+          "Switch": "KVP-IPSEC-DEV-LAN-B",
+          "SwitchType": "Private",
+          "IP": []
+        }
+      ]
+    }
   ]
 }
