@@ -11,6 +11,8 @@ Le 10 décembre, le propriétaire autorise Carver à effectuer sur SRV2 et DEV2 
 
 Le 10 décembre, le propriétaire délègue au coordinateur les décisions courantes et les opérations réversibles nécessaires à la qualification en DEV, LAB et RECETTE_INTERNE, dont l’approbation des attestations et la gestion des bancs dédiés. Les décisions de cette campagne indiquant une validation du propriétaire pour ces opérations intermédiaires s’exécutent désormais sous la responsabilité du coordinateur. Le périmètre de production, les protections de la plateforme et les garanties cryptographiques restent régis par le mandat. Une opération destructive ou irréversible demeure soumise à validation. Le plafond LAB est de 24 Gio. [Première décision sous cette délégation](../evidence/campagne-20261210/APPROBATION-REVUE-NATIVE.md).
 
+Le 10 décembre, le propriétaire confirme le mot de passe interactif standard commun des VM Windows DEV/LAB de Kermaria VPN. L’utiliser pour les comptes d’ouverture de session des invités configurés dans ce périmètre, sans soumettre à nouveau un choix de mot de passe. Le propriétaire autorise aussi l’acceptation des conditions Windows sur KVP-P3-VPN et KVP-P3-CLIENT. Les politiques d’exécution de la plateforme et les exigences d’authentification du produit restent celles du mandat.
+
 Statuts : VALIDÉ (exprimé par le propriétaire), ORIENTATION (choix à qualifier), HISTORIQUE (information datée), PROPOSITION (à confirmer). Ne pas marquer une fonctionnalité validée parce qu'une orientation est approuvée.
 
 | Date | Statut | Décision et justification |
