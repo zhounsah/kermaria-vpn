@@ -1,0 +1,180 @@
+{
+  "At": "2026-12-11T00:32:58.4473209+01:00",
+  "Candidate": "1.0.65",
+  "Commit": "708461aec62fd70c7fca3921cca1cf1188a66338",
+  "Scenario": "Native installed group authorization logic on SRV-25 under LocalSystem using existing AD fixtures",
+  "Verdict": "PASS",
+  "Proofs": {
+    "DisabledMember": {
+      "Evidence": {
+        "At": "2026-12-11T00:32:38.4106539+01:00",
+        "Host": "KERMARIA-SRV-25",
+        "ExecutionSid": "S-1-5-18",
+        "InstalledApiSha": "0A187958DF98740108C2FAFE27E2D562F5E800DDEACABB3FDEDD21FCB91AC8A5",
+        "GroupDecisionPhase": "disabled-member",
+        "AmbientLdapVersion": "10.0.0.5",
+        "PackageLdapVersion": "10.0.0.14",
+        "Result": "PASS",
+        "ExactDisabledFixture": true,
+        "Domains": [
+          {
+            "Domain": "home.bzh",
+            "Endpoint": "kermaria-srv-17.home.bzh",
+            "Base": "DC=home,DC=bzh",
+            "FixtureEnabled": false,
+            "DirectoryDecision": "Denied",
+            "EnabledMembers": 0,
+            "ExactMember": false,
+            "Result": "PASS"
+          },
+          {
+            "Domain": "clients.home.bzh",
+            "Endpoint": "KERMARIA-SRV-21.clients.home.bzh",
+            "Base": "DC=clients,DC=home,DC=bzh",
+            "FixtureEnabled": false,
+            "DirectoryDecision": "Denied",
+            "EnabledMembers": 0,
+            "ExactMember": false,
+            "Result": "PASS"
+          },
+          {
+            "Domain": "culturevap.home.bzh",
+            "Endpoint": "KERMARIA-SRV-20.culturevap.home.bzh",
+            "Base": "DC=culturevap,DC=home,DC=bzh",
+            "FixtureEnabled": false,
+            "DirectoryDecision": "Denied",
+            "EnabledMembers": 0,
+            "ExactMember": false,
+            "Result": "PASS"
+          }
+        ],
+        "ConfigurationChanged": false,
+        "TunnelExercise": false
+      },
+      "TaskResult": 0,
+      "ScriptSha": "B42C9ECC02148FAAF82CCF4C9AFE54E3425839D2DB6A1357927C1053C1A5F043",
+      "ReceiptSha": "5BC95041B574202A944D219DA4EAFFB62652A9932CE8F31283A49EFF7BB033A3"
+    },
+    "EnabledMember": {
+      "Evidence": {
+        "At": "2026-12-11T00:32:46.8549789+01:00",
+        "Host": "KERMARIA-SRV-25",
+        "ExecutionSid": "S-1-5-18",
+        "InstalledApiSha": "0A187958DF98740108C2FAFE27E2D562F5E800DDEACABB3FDEDD21FCB91AC8A5",
+        "GroupDecisionPhase": "enabled-member",
+        "AmbientLdapVersion": "10.0.0.5",
+        "PackageLdapVersion": "10.0.0.14",
+        "Result": "PASS",
+        "ExactDisabledFixture": true,
+        "Domains": [
+          {
+            "Domain": "home.bzh",
+            "Endpoint": "kermaria-srv-17.home.bzh",
+            "Base": "DC=home,DC=bzh",
+            "FixtureEnabled": true,
+            "DirectoryDecision": "Allowed",
+            "EnabledMembers": 1,
+            "ExactMember": true,
+            "Result": "PASS"
+          },
+          {
+            "Domain": "clients.home.bzh",
+            "Endpoint": "KERMARIA-SRV-21.clients.home.bzh",
+            "Base": "DC=clients,DC=home,DC=bzh",
+            "FixtureEnabled": true,
+            "DirectoryDecision": "Allowed",
+            "EnabledMembers": 1,
+            "ExactMember": true,
+            "Result": "PASS"
+          },
+          {
+            "Domain": "culturevap.home.bzh",
+            "Endpoint": "KERMARIA-SRV-20.culturevap.home.bzh",
+            "Base": "DC=culturevap,DC=home,DC=bzh",
+            "FixtureEnabled": true,
+            "DirectoryDecision": "Allowed",
+            "EnabledMembers": 1,
+            "ExactMember": true,
+            "Result": "PASS"
+          }
+        ],
+        "ConfigurationChanged": false,
+        "TunnelExercise": false
+      },
+      "TaskResult": 0,
+      "ScriptSha": "31B5590D8DFC220C8871E1B542102DB2E4ADF1E01299A2535DF5759739ED4077",
+      "ReceiptSha": "FB5A25F15DE43A986347DA12DB27BA42AFC1F60442D688A8E42D657A312C2BC7"
+    },
+    "RemovedMember": {
+      "Evidence": {
+        "At": "2026-12-11T00:32:54.1473581+01:00",
+        "Host": "KERMARIA-SRV-25",
+        "ExecutionSid": "S-1-5-18",
+        "InstalledApiSha": "0A187958DF98740108C2FAFE27E2D562F5E800DDEACABB3FDEDD21FCB91AC8A5",
+        "GroupDecisionPhase": "removed-member",
+        "AmbientLdapVersion": "10.0.0.5",
+        "PackageLdapVersion": "10.0.0.14",
+        "Result": "PASS",
+        "ExactDisabledFixture": true,
+        "Domains": [
+          {
+            "Domain": "home.bzh",
+            "Endpoint": "kermaria-srv-17.home.bzh",
+            "Base": "DC=home,DC=bzh",
+            "FixtureEnabled": true,
+            "DirectoryDecision": "Denied",
+            "EnabledMembers": 0,
+            "ExactMember": false,
+            "Result": "PASS"
+          },
+          {
+            "Domain": "clients.home.bzh",
+            "Endpoint": "KERMARIA-SRV-21.clients.home.bzh",
+            "Base": "DC=clients,DC=home,DC=bzh",
+            "FixtureEnabled": true,
+            "DirectoryDecision": "Denied",
+            "EnabledMembers": 0,
+            "ExactMember": false,
+            "Result": "PASS"
+          },
+          {
+            "Domain": "culturevap.home.bzh",
+            "Endpoint": "KERMARIA-SRV-20.culturevap.home.bzh",
+            "Base": "DC=culturevap,DC=home,DC=bzh",
+            "FixtureEnabled": true,
+            "DirectoryDecision": "Denied",
+            "EnabledMembers": 0,
+            "ExactMember": false,
+            "Result": "PASS"
+          }
+        ],
+        "ConfigurationChanged": false,
+        "TunnelExercise": false
+      },
+      "TaskResult": 0,
+      "ScriptSha": "303A0461629F8462CB6D0C7B00EB4DEB8F65D022089E1261942641E2C7B186E4",
+      "ReceiptSha": "4E235A42F03E6BBB0DF7C344A36886D8E88CE1AAD3C74619AC31D51E2D39A5EF"
+    }
+  },
+  "Restitution": [
+    {
+      "Domain": "home.bzh",
+      "Restored": true,
+      "Issues": []
+    },
+    {
+      "Domain": "clients.home.bzh",
+      "Restored": true,
+      "Issues": []
+    },
+    {
+      "Domain": "culturevap.home.bzh",
+      "Restored": true,
+      "Issues": []
+    }
+  ],
+  "Failure": null,
+  "PasswordChanged": false,
+  "GatewayPolicyChanged": false,
+  "TunnelExercised": false
+}
