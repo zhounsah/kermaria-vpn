@@ -1,0 +1,83 @@
+{
+  "scope": "OFFLINE_SYNTHETIC_HEADERS_ONLY",
+  "filter": "(ip and host 10.245.230.3 and host 10.245.230.2 and (ip proto 50 or udp port 500 or udp port 4500)) or (ip and host 10.245.233.2 and host 10.245.232.2 and (icmp or tcp port 39491 or tcp port 39492))",
+  "clearReadbackFilter": "ip and host 10.245.233.2 and host 10.245.232.2 and (icmp or tcp port 39491 or tcp port 39492)",
+  "checks": [
+    {
+      "case": "esp-a-b",
+      "input": 1,
+      "retained": 1
+    },
+    {
+      "case": "esp-b-a",
+      "input": 1,
+      "retained": 1
+    },
+    {
+      "case": "natt-a-b",
+      "input": 1,
+      "retained": 1
+    },
+    {
+      "case": "natt-b-a",
+      "input": 1,
+      "retained": 1
+    },
+    {
+      "case": "ike-a-b",
+      "input": 1,
+      "retained": 1
+    },
+    {
+      "case": "ike-b-a",
+      "input": 1,
+      "retained": 1
+    },
+    {
+      "case": "clear-icmp-a-b",
+      "input": 1,
+      "retained": 1
+    },
+    {
+      "case": "clear-icmp-b-a",
+      "input": 1,
+      "retained": 1
+    },
+    {
+      "case": "clear-tcp-a-b",
+      "input": 1,
+      "retained": 1
+    },
+    {
+      "case": "clear-tcp-b-a",
+      "input": 1,
+      "retained": 1
+    },
+    {
+      "case": "other-lan-port",
+      "input": 1,
+      "retained": 0
+    },
+    {
+      "case": "other-outer-port",
+      "input": 1,
+      "retained": 0
+    },
+    {
+      "case": "wrong-pair",
+      "input": 1,
+      "retained": 0
+    },
+    {
+      "case": "old-outer-only-blind-to-clear",
+      "input": 4,
+      "retained": 0
+    },
+    {
+      "case": "clear-companion-filter-sees-clear",
+      "input": 4,
+      "retained": 4
+    }
+  ],
+  "nativeVpnTest": false
+}
