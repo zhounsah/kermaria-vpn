@@ -9,6 +9,8 @@ Le 10 décembre, le propriétaire autorise la préparation sans écrasement des 
 
 Le 10 décembre, le propriétaire autorise Carver à effectuer sur SRV2 et DEV2 le prévol documenté sous LocalSystem. Le périmètre couvre les empreintes et la cohérence de `engine.json`, `ownership.json` et `administration.journal`. Le reçu contient les empreintes et les verdicts. Les ACL, les services et les journaux sont préservés. Les trois entrées exactes par opération et leurs empreintes sont soumises ensuite au propriétaire avant dépôt et revue native.
 
+Le 10 décembre, le propriétaire délègue au coordinateur les décisions courantes et les opérations réversibles nécessaires à la qualification en DEV, LAB et RECETTE_INTERNE, dont l’approbation des attestations et la gestion des bancs dédiés. Les décisions de cette campagne indiquant une validation du propriétaire pour ces opérations intermédiaires s’exécutent désormais sous la responsabilité du coordinateur. Le périmètre de production, les protections de la plateforme et les garanties cryptographiques restent régis par le mandat. Une opération destructive ou irréversible demeure soumise à validation. Le plafond LAB est de 24 Gio. [Première décision sous cette délégation](../evidence/campagne-20261210/APPROBATION-REVUE-NATIVE.md).
+
 Statuts : VALIDÉ (exprimé par le propriétaire), ORIENTATION (choix à qualifier), HISTORIQUE (information datée), PROPOSITION (à confirmer). Ne pas marquer une fonctionnalité validée parce qu'une orientation est approuvée.
 
 | Date | Statut | Décision et justification |
