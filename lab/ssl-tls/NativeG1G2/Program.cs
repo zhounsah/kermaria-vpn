@@ -15,7 +15,7 @@ record Config(string Mode, string Machine, Guid Smbios, string Role, string Tran
     string TransportRemote, ushort TransportPort, string LocalIp, string PeerIp,
     string Adapter, Guid AdapterId, string LocalMac, string PeerMac, uint Port, ushort Vlan,
     ulong Revision, string[] DnsServers, int MaximumSeconds = 900, int MaximumReconnects = 4,
-    string? CrlUrl = null, SplitRoute[]? Routes = null);
+    string? CrlUrl = null, SplitRoute[]? Routes = null, string? TapPnpInstanceId = null);
 
 static class Program
 {
@@ -50,13 +50,16 @@ static class Program
     {
         try
         {
-            if (args.Length != 2) throw new ArgumentException("tunnel|probe|serve-probes CONFIG");
+            if (args.Length != 2) throw new ArgumentException("tunnel|tap-tunnel|probe|serve-probes CONFIG");
             var c = Load(args[1]);
             RunningConfig = c;
             if (args[0] == "probe") { await Probe(c); return 0; }
             if (args[0] == "serve-probes") { await ServeProbes(c); return 0; }
-            if (args[0] != "tunnel") throw new ArgumentException();
+            bool useTap = args[0] == "tap-tunnel";
+            if (args[0] != "tunnel" && !useTap) throw new ArgumentException();
             string dir = Path.GetDirectoryName(Path.GetFullPath(args[1]))!;
+            var stopFile = Path.Combine(dir, "stop-" + c.Role);
+            if (useTap && File.Exists(stopFile)) throw new InvalidDataException("A fresh fixture stop marker is required");
             using var root = X509CertificateLoader.LoadCertificateFromFile(Path.Combine(dir, "ca.der"));
             using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(c.MaximumSeconds));
             X509Certificate2? client = null;
@@ -69,13 +72,18 @@ static class Program
                 privateKey = client.GetECDsaPrivateKey() as ECDsaCng ?? throw new AuthenticationException("CNG fixture key required");
                 File.WriteAllText(Path.Combine(dir, "owned-key-" + c.Role + ".json"), JsonSerializer.Serialize(new {
                     name = privateKey.Key.KeyName, provider = privateKey.Key.Provider!.Provider, machine = privateKey.Key.IsMachineKey }));
-                watch = Task.Run(async () => { while (!stop.IsCancellationRequested && !File.Exists(Path.Combine(dir, "stop-" + c.Role))) await Task.Delay(200); stop.Cancel(); });
-                for (int attempt = 0; ; attempt++)
+                watch = Task.Run(async () => { while (!stop.IsCancellationRequested && !File.Exists(stopFile)) await Task.Delay(200); stop.Cancel(); });
+                if (useTap)
+                    await TapTunnel(c, dir, root, client, stopFile, stop.Token);
+                else
                 {
-                    try { await Tunnel(c, dir, root, client, stop.Token); break; }
-                    catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
-                    catch (Exception e) when (e is IOException or ActiveConnectivityException && !stop.IsCancellationRequested && attempt < c.MaximumReconnects)
-                    { Emit(new { eventName = "reconnecting", attempt, error = e.GetType().Name, utc = DateTimeOffset.UtcNow }); await Task.Delay(1000, stop.Token); }
+                    for (int attempt = 0; ; attempt++)
+                    {
+                        try { await Tunnel(c, dir, root, client, stop.Token); break; }
+                        catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
+                        catch (Exception e) when (e is IOException or ActiveConnectivityException && !stop.IsCancellationRequested && attempt < c.MaximumReconnects)
+                        { Emit(new { eventName = "reconnecting", attempt, error = e.GetType().Name, utc = DateTimeOffset.UtcNow }); await Task.Delay(1000, stop.Token); }
+                    }
                 }
             }
             finally
@@ -117,11 +125,8 @@ static class Program
             return 1;
         }
     }
-    static async Task Tunnel(Config c, string dir, X509Certificate2 root, X509Certificate2 client, CancellationToken stop)
+    static CandidateVpnRevocation FixtureRevocation(Config c, string dir, X509Certificate2 root)
     {
-        var mac = Convert.FromHexString(c.LocalMac);
-        var codec = new IpOverEthernetAdapter(mac, Convert.FromHexString(c.PeerMac), IPAddress.Parse(c.LocalIp), IPAddress.Parse(c.PeerIp));
-        using var server = X509CertificateLoader.LoadCertificateFromFile(Path.Combine(dir, "server.der"));
         if (!Uri.TryCreate(c.CrlUrl, UriKind.Absolute, out var crlUri) || crlUri.Scheme != "http" || crlUri.UserInfo.Length != 0)
             throw new InvalidDataException("Explicit fixture CRL URL required");
         string checkpoint = Path.Combine(dir, "checkpoint-" + c.Role);
@@ -136,8 +141,83 @@ static class Program
                 System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow));
             new DirectoryInfo(checkpoint).Create(acl);
         }
-        var fresh = new CandidateVpnRevocation(new("kermaria-candidate-trust-v1", "independent-fixture",
+        return new CandidateVpnRevocation(new("kermaria-candidate-trust-v1", "independent-fixture",
             root.GetCertHashString(HashAlgorithmName.SHA256), c.CrlUrl!, checkpoint));
+    }
+
+    static async Task TapTunnel(Config c, string dir, X509Certificate2 root, X509Certificate2 client,
+        string stopFile, CancellationToken stop)
+    {
+        if (c.Role is not ("a" or "b") || c.DnsServers is not { Length: 0 } || c.Routes is { Length: > 0 })
+            throw new InvalidDataException("TAP fixture requires a bound peer and no fixture DNS or routes");
+        var binding = new TapWindows6Binding(c.AdapterId, c.TapPnpInstanceId ?? "", c.LocalMac);
+        binding.Validate();
+        TapWindows6NativeDevice.VerifyInstalledBinding(binding);
+        var local = IPAddress.Parse(c.LocalIp);
+        var source = IPAddress.Parse(c.TransportLocal);
+        var remote = IPAddress.Parse(c.TransportRemote);
+        var peerIp = IPAddress.Parse(c.PeerIp);
+        const string serverName = "server.g1g2.invalid";
+        TlsTransportActive.ValidateEndpoint(new(source, 0), new(remote, c.TransportPort), serverName, null);
+        if (source.Equals(local) || source.Equals(peerIp) || remote.Equals(local) || remote.Equals(peerIp) ||
+            !ActiveTransportBinding.IsAssigned(source, c.Adapter))
+            throw new InvalidDataException("TAP data and TLS transport must use distinct interfaces and addresses");
+
+        NetworkInterface ReadTap()
+        {
+            var nic = NetworkInterface.GetAllNetworkInterfaces().Single(n =>
+                Guid.TryParse(n.Id, out var guid) && guid == binding.InterfaceId);
+            if (!string.Equals(nic.Name, c.Adapter, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(Convert.ToHexString(nic.GetPhysicalAddress().GetAddressBytes()), binding.MacHex, StringComparison.OrdinalIgnoreCase) ||
+                nic.GetIPProperties().GetIPv4Properties()?.IsDhcpEnabled != false)
+                throw new InvalidDataException("TAP fixture interface identity or static IPv4 changed");
+            return nic;
+        }
+
+        var baseline = ReadTap().OperationalStatus;
+        if (baseline is not (OperationalStatus.Down or OperationalStatus.LowerLayerDown))
+            throw new InvalidDataException("TAP fixture expects media down before ON");
+        using var server = X509CertificateLoader.LoadCertificateFromFile(Path.Combine(dir, "server.der"));
+        var profile = new L3ActiveProfile("tap-fixture-" + c.Role, "Independent TAP fixture",
+            c.LocalMac, c.PeerMac, c.LocalIp, c.PeerIp, c.Port, c.Vlan, c.Revision, c.Adapter,
+            c.TransportLocal, c.TransportRemote, c.TransportPort, serverName, "independent-g1g2-fixture", "fixture",
+            root.GetCertHashString(HashAlgorithmName.SHA256), client.GetCertHashString(HashAlgorithmName.SHA256),
+            TlsServerCertificateSha256: server.GetCertHashString(HashAlgorithmName.SHA256));
+
+        bool ready = false;
+        string? kind = null;
+        try
+        {
+            await ActiveEthernetSession.RunAsync(profile, binding.InterfaceId, null, root, client,
+                FixtureRevocation(c, dir, root), source, null, null, connected =>
+                {
+                    if (!connected) return;
+                    if (kind != "tls_tcp") throw new InvalidDataException("TAP fixture requires TLS/TCP");
+                    ready = true;
+                    Emit(new { eventName = "tap_ready", c.Role, c.AdapterId, c.LocalIp, c.PeerIp,
+                        c.Port, c.Vlan, c.Revision, transport = kind, utc = DateTimeOffset.UtcNow });
+                }, value => kind = value, stop);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        TapWindows6NativeDevice.VerifyInstalledBinding(binding);
+        if (!ready || !stop.IsCancellationRequested || !File.Exists(stopFile))
+            throw new IOException("TAP activation or requested OFF was not confirmed");
+        long closedAt = Stopwatch.GetTimestamp();
+        while (ReadTap().OperationalStatus != baseline)
+        {
+            if (Stopwatch.GetElapsedTime(closedAt) >= TimeSpan.FromSeconds(5))
+                throw new IOException("TAP media did not return to baseline after OFF");
+            await Task.Delay(100);
+        }
+        Emit(new { eventName = "tap_media_restored", c.Role, c.AdapterId, media = baseline.ToString(), utc = DateTimeOffset.UtcNow });
+    }
+
+    static async Task Tunnel(Config c, string dir, X509Certificate2 root, X509Certificate2 client, CancellationToken stop)
+    {
+        var mac = Convert.FromHexString(c.LocalMac);
+        var codec = new IpOverEthernetAdapter(mac, Convert.FromHexString(c.PeerMac), IPAddress.Parse(c.LocalIp), IPAddress.Parse(c.PeerIp));
+        using var server = X509CertificateLoader.LoadCertificateFromFile(Path.Combine(dir, "server.der"));
+        var fresh = FixtureRevocation(c, dir, root);
         var transport = await TlsTransportActive.ConnectAsync(new(IPAddress.Parse(c.TransportLocal), 0),
             new(IPAddress.Parse(c.TransportRemote), c.TransportPort), "server.g1g2.invalid", root, client,
             "independent-g1g2-fixture", "fixture", fresh, stop, serverCertificateSha256: server.GetCertHashString(HashAlgorithmName.SHA256));

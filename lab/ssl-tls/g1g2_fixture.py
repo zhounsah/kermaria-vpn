@@ -7,6 +7,7 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import re
 from pathlib import Path
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -15,7 +16,18 @@ from cryptography.hazmat.primitives.serialization import pkcs12
 from cryptography.x509.oid import NameOID, ExtendedKeyUsageOID
 
 
-def create(destination: Path, server_ip: str, port: int, crl_port: int, allowed_peers: list[str]):
+def tap_mac(text: str) -> bytes:
+    if not re.fullmatch(r"[a-fA-F0-9]{12}", text):
+        raise argparse.ArgumentTypeError("TAP MAC must be twelve hexadecimal digits")
+    mac = bytes.fromhex(text)
+    if not any(mac) or mac[0] & 1:
+        raise argparse.ArgumentTypeError("TAP MAC must be nonzero unicast")
+    return mac
+
+
+def create(destination: Path, server_ip: str, port: int, crl_port: int,
+           allowed_peers: list[str], tap_macs: tuple[bytes, bytes] | None = None):
+    macs = tap_macs or (bytes.fromhex("020000000001"), bytes.fromhex("020000000002"))
     destination.mkdir(exist_ok=False)
     now = dt.datetime.now(dt.timezone.utc)
     expiry = now + dt.timedelta(hours=3)
@@ -70,7 +82,7 @@ def create(destination: Path, server_ip: str, port: int, crl_port: int, allowed_
                   router=None, max_sessions=8, queue_capacity=128,
                   bindings=[dict(certificate_der=list(issued[r].public_bytes(serialization.Encoding.DER)),
                                  organization_id="independent-g1g2-fixture", hub_id="fixture", port_id=i,
-                                 vlan_id=10, source_mac=[2, 0, 0, 0, 0, i], max_unicast_frames_per_second=None)
+                                 vlan_id=10, source_mac=list(macs[i-1]), max_unicast_frames_per_second=None)
                             for i, r in enumerate(("a", "b"), 1)],
                   rules=[dict(organization_id="independent-g1g2-fixture", hub_id="fixture", from_port=a, to_port=b)
                          for a, b in ((1, 2), (2, 1))])
@@ -96,7 +108,12 @@ if __name__ == "__main__":
     p.add_argument("--port", required=True, type=int)
     p.add_argument("--crl-port", required=True, type=int)
     p.add_argument("--allowed-peer", required=True, action="append")
+    p.add_argument("--tap-macs", nargs=2, type=tap_mac, metavar=("ROLE_A", "ROLE_B"),
+                   help="native TAP MACs in role order; preserve assigned MACs")
     a = p.parse_args()
     if not all(0 < n < 65536 for n in (a.port, a.crl_port)) or a.port == a.crl_port:
         p.error("distinct explicit ports required")
-    create(a.destination, a.server_ip, a.port, a.crl_port, a.allowed_peer)
+    if a.tap_macs is not None and a.tap_macs[0] == a.tap_macs[1]:
+        p.error("the two TAP MACs must be distinct")
+    create(a.destination, a.server_ip, a.port, a.crl_port, a.allowed_peer,
+           tuple(a.tap_macs) if a.tap_macs is not None else None)
