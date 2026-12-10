@@ -1,0 +1,225 @@
+{
+  "scope": "P1 L3 indépendant DEV/LAB, SRV-01, deux invités approuvés",
+  "switch": [
+    {
+      "At": "2026-12-11T00:05:49.0603009+01:00",
+      "Phase": "Created",
+      "Name": "KVP-SSL-L3-RECETTE-1211",
+      "Id": "4b2660e0-1de5-453e-8798-3b4aee1d59c5",
+      "Type": "Private",
+      "LabMaxWithDuoGiB": 24,
+      "OriginalCliNic": "Microsoft:4E9BC068-4031-43C1-B5B5-80DC9CB7447E\\118879C2-B926-4B71-8EFB-F5DC1F597986",
+      "BeforeACheckpoints": [
+        "ffd9c8c3-1a71-4802-a068-28c9146d8faa",
+        "ab9c266a-bd93-4d9d-aa19-b32c41eafda5",
+        "5c1d706d-22b9-4afe-bbed-2078ea43319b",
+        "340103b8-1a33-4b32-bbdb-cb0541423ced",
+        "81580a56-2d88-41b2-8c92-86e653db2dd3",
+        "28b23b98-7130-4d2a-abd2-dcda86b57313",
+        "56aaf52c-2c00-4e15-b1e7-501441e4e373",
+        "a97ed338-3730-40d4-88e9-2513da6d38a6",
+        "5aec338a-aa56-4c70-a728-09247c4b8300",
+        "dd433f83-b08f-48cd-b4c9-134077af6118",
+        "e2575c2d-148c-432e-b2ca-cf94bce0c3c6",
+        "2977965f-e9d7-44a5-9c73-eb277001facd"
+      ],
+      "BeforeBCheckpoints": [
+        "f5d44964-1b45-4e04-88e2-f4ba887e1286",
+        "ddc2e53b-f35c-4d4e-8977-2450ce8f4026"
+      ]
+    },
+    {
+      "At": "2026-12-11T00:05:54.4679019+01:00",
+      "Phase": "AttachedOff",
+      "Id": "4b2660e0-1de5-453e-8798-3b4aee1d59c5",
+      "HostPorts": 0,
+      "ANic": "Microsoft:A2E92F39-CA7E-4212-8C24-DB74665E9EB8\\B5861BC6-1C15-4B4C-A807-C754E59CB2E8",
+      "BNic": "Microsoft:4E9BC068-4031-43C1-B5B5-80DC9CB7447E\\118879C2-B926-4B71-8EFB-F5DC1F597986",
+      "ANicName": "KVP-L3-FIXTURE-1211",
+      "BNicName": "Carte réseau",
+      "A": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+      "B": "4e9bc068-4031-43c1-b5b5-80dc9cb7447e"
+    }
+  ],
+  "boot": {
+    "At": "2026-12-11T00:08:31.7290429+01:00",
+    "Switch": "KVP-SSL-L3-RECETTE-1211",
+    "Id": "4b2660e0-1de5-453e-8798-3b4aee1d59c5",
+    "ProjectedMaxGiB": 24,
+    "Members": 2,
+    "States": [
+      {
+        "Name": "KVP-SSL-MSI-FRESH",
+        "State": "Running"
+      },
+      {
+        "Name": "KVP-CLI-MSI-1210",
+        "State": "Running"
+      }
+    ]
+  },
+  "setup": {
+    "At": "2026-12-11T00:17:41.3655009+01:00",
+    "Phase": "Prepared",
+    "A": {
+      "Guest": "KVP-MSI-FRESH",
+      "SMBIOS": "7A0BB641-25F7-44F3-99B5-BF907D7F1ABC",
+      "MAC": "00155D00D496",
+      "Index": 6,
+      "Alias": "Ethernet",
+      "Transport": "10.245.244.1",
+      "SecureBoot": true,
+      "Domain": false,
+      "PSComputerName": "KVP-SSL-MSI-FRESH",
+      "RunspaceId": "6dc4c268-f932-4aee-9b4b-e00149789fb0",
+      "PSShowComputerName": true
+    },
+    "B": {
+      "Guest": "KVP-MSI-CLI10",
+      "SMBIOS": "E1800CCC-0239-4739-B44C-0694A3EA2CD8",
+      "MAC": "00155D00D48F",
+      "Index": 5,
+      "Alias": "Ethernet",
+      "Transport": "10.245.244.2",
+      "SecureBoot": true,
+      "Domain": false,
+      "PSComputerName": "KVP-CLI-MSI-1210",
+      "RunspaceId": "6064e6de-7863-4d65-a268-fadfe3186418",
+      "PSShowComputerName": true
+    },
+    "NetworkA": {
+      "Guest": "KVP-MSI-FRESH",
+      "IP": "10.245.244.1",
+      "Prefix": 30,
+      "Store": "ActiveStore",
+      "DefaultRoutes": 0,
+      "PSComputerName": "KVP-SSL-MSI-FRESH",
+      "RunspaceId": "6dc4c268-f932-4aee-9b4b-e00149789fb0",
+      "PSShowComputerName": true
+    },
+    "NetworkB": {
+      "Guest": "KVP-MSI-CLI10",
+      "IP": "10.245.244.2",
+      "Prefix": 30,
+      "Store": "ActiveStore",
+      "DefaultRoutes": 0,
+      "PSComputerName": "KVP-CLI-MSI-1210",
+      "RunspaceId": "6064e6de-7863-4d65-a268-fadfe3186418",
+      "PSShowComputerName": true
+    },
+    "Root": "C:\\ProgramData\\Kermaria-L3-RECETTE-1211-4b2660e0"
+  },
+  "native": [
+    {
+      "At": "2026-12-11T00:18:18.8037097+01:00",
+      "Phase": "CRL",
+      "Data": [
+        {
+          "Guest": "KVP-MSI-FRESH",
+          "HTTP": 200,
+          "SHA": "1218FE278396050C33C850E81EB2C602FDDF7FBB029ACCA2E0FA19FF55B5FC88",
+          "PSComputerName": "KVP-SSL-MSI-FRESH",
+          "RunspaceId": "e17bd9b1-19b8-4407-8440-89054688fb71",
+          "PSShowComputerName": true
+        },
+        {
+          "Guest": "KVP-MSI-CLI10",
+          "HTTP": 200,
+          "SHA": "1218FE278396050C33C850E81EB2C602FDDF7FBB029ACCA2E0FA19FF55B5FC88",
+          "PSComputerName": "KVP-CLI-MSI-1210",
+          "RunspaceId": "e94c694e-d778-4f4b-9c7c-975343cb9914",
+          "PSShowComputerName": true
+        }
+      ]
+    },
+    {
+      "eventName": "fixture_key_deleted",
+      "remains": false
+    },
+    {
+      "eventName": "failed",
+      "type": "ArgumentException",
+      "message": "Paramètres de transport actif invalides",
+      "utc": "2026-12-10T23:18:26.8573492+00:00"
+    },
+    {
+      "At": "2026-12-11T00:18:37.2562530+01:00",
+      "Phase": "GuestCleanup",
+      "Data": {
+        "Guest": "KVP-MSI-FRESH",
+        "Adapters": 0,
+        "TunnelAddresses": 0,
+        "TunnelRoutes": 0,
+        "FixtureRules": 0,
+        "DefaultRoutes": 0,
+        "PSComputerName": "KVP-SSL-MSI-FRESH",
+        "RunspaceId": "e17bd9b1-19b8-4407-8440-89054688fb71",
+        "PSShowComputerName": true
+      }
+    },
+    {
+      "At": "2026-12-11T00:18:44.3199877+01:00",
+      "Phase": "GuestCleanup",
+      "Data": {
+        "Guest": "KVP-MSI-CLI10",
+        "Adapters": 0,
+        "TunnelAddresses": 0,
+        "TunnelRoutes": 0,
+        "FixtureRules": 0,
+        "DefaultRoutes": 0,
+        "PSComputerName": "KVP-CLI-MSI-1210",
+        "RunspaceId": "e94c694e-d778-4f4b-9c7c-975343cb9914",
+        "PSShowComputerName": true
+      }
+    },
+    {
+      "At": "2026-12-11T00:18:44.3359198+01:00",
+      "Phase": "ScenarioEnd",
+      "Data": {
+        "Error": "Processus de fixture arrêté avant authenticated_admission",
+        "CleanupErrors": []
+      }
+    }
+  ],
+  "firstAttempt": {
+    "verdict": "STOP_TRANSPORT_ENDPOINT_VALIDATION_BEFORE_TLS",
+    "role": "A",
+    "source": "10.245.244.1",
+    "destination": "10.245.244.1",
+    "port": 18443,
+    "cause": "TlsTransportActive.ValidateEndpoint exige des adresses source et destination différentes.",
+    "measurements": false,
+    "reconnect": false
+  },
+  "nextGeneration": {
+    "crlSha256": "19EA86B897981A5A45270F725F67959B6AF9300043470BE4858E3A24E4F14159",
+    "verdict": "BLOCKED_BEFORE_EXECUTION",
+    "control": "CreateProcess Rejected: blocked by policy",
+    "guestStarted": false,
+    "hostRoleFilesFromFirstRun": "Staging protégé conservé. Le retrait inclus dans la commande rejetée n’a pas été exécuté."
+  },
+  "restitution": {
+    "virtualSwitchOperational": {
+      "At": "2026-12-11T00:21:20.7864713+01:00",
+      "Switch": "KVP-SSL-L3-RECETTE-1211",
+      "Ports": [],
+      "References": [
+        {
+          "InstanceID": "Microsoft:4E9BC068-4031-43C1-B5B5-80DC9CB7447E\\118879C2-B926-4B71-8EFB-F5DC1F597986\\C",
+          "EnabledState": 3,
+          "ElementName": ""
+        }
+      ]
+    },
+    "verifiedRemoval": {
+      "At": "2026-12-11T00:25:12.0146263+01:00",
+      "SwitchRemoved": true,
+      "Name": "KVP-SSL-L3-RECETTE-1211",
+      "Id": "4b2660e0-1de5-453e-8798-3b4aee1d59c5",
+      "LivePorts": 0,
+      "DisabledReservations": 1,
+      "A": "Off",
+      "B": "Off"
+    }
+  }
+}
