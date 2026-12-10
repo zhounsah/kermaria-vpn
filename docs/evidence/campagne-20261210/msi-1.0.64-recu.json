@@ -69,5 +69,9 @@
     "files": 1,
     "findings": 0
   },
-  "aclTables": "PASS"
+  "aclTables": "PASS",
+  "msiMaintenanceBinary": {
+    "sha256": "601ADAF03BDE50550648CB4B358E24214CA9AD41BA10795A3AB30B1ADF41CBAA",
+    "matchesAuditedBuild": true
+  }
 }
