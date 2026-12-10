@@ -335,6 +335,60 @@ async fn tls_tcp_signed_fabric_forwards_and_isolates() {
 }
 
 #[tokio::test]
+#[ignore = "timed TLS soak; KVP_TLS_SOAK_SECONDS controls the run length"]
+async fn tls_fabric_keeps_bidirectional_sessions_during_sustained_traffic() {
+    let seconds = std::env::var("KVP_TLS_SOAK_SECONDS").map_or(60, |value| {
+        value.parse::<u64>().expect("invalid soak duration")
+    });
+    assert!(
+        (1..=1800).contains(&seconds),
+        "soak must fit the fixture policy lifetime"
+    );
+    let f = Fixture::new();
+    let (server, addr) = start_server(&f, verified(&f)).await;
+    let (stop, shutdown) = tokio::sync::oneshot::channel::<()>();
+    let task = tokio::spawn(server.run(async {
+        let _ = shutdown.await;
+    }));
+    let (mut a_tx, mut a_rx) = peer(&f, addr, 6, "lab").await.split();
+    let (mut b_tx, mut b_rx) = peer(&f, addr, 8, "lab").await.split();
+    let start = std::time::Instant::now();
+    let mut pairs = 0u64;
+    let mut bytes_per_direction = 0u64;
+    let sizes = [60, 512, 1514];
+    // Keep sustained traffic within the fixture's ordinary port quota.
+    let mut pacing = tokio::time::interval(Duration::from_millis(5));
+    pacing.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    while start.elapsed() < Duration::from_secs(seconds) {
+        pacing.tick().await;
+        let size = sizes[(pairs % 3) as usize];
+        let mut ab = ethernet(1, 2, 0xa1);
+        let mut ba = ethernet(2, 1, 0xb2);
+        for frame in [&mut ab, &mut ba] {
+            frame.resize(size, frame[14]);
+            frame[14..22].copy_from_slice(&pairs.to_be_bytes());
+        }
+        tokio::time::timeout(Duration::from_secs(3), async {
+            a_tx.send_frame(&ab).await.unwrap();
+            b_tx.send_frame(&ba).await.unwrap();
+        })
+        .await
+        .expect("send stalled");
+        receive(&mut b_rx, &ab).await;
+        receive(&mut a_rx, &ba).await;
+        pairs += 1;
+        bytes_per_direction += size as u64;
+    }
+    stop.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(3), task)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(pairs >= 3, "did not exercise all frame sizes");
+    println!("{pairs} frames and {bytes_per_direction} verified bytes per direction in {seconds} seconds");
+}
+
+#[tokio::test]
 async fn signed_ip_acl_is_enforced_on_real_tls_fabric() {
     use kvp_policy::ip_access::{Action, IpAccessRule, Protocol};
     let mut f = Fixture::new();
