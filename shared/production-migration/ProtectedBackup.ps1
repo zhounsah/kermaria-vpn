@@ -74,19 +74,85 @@ function New-ProtectedMigrationBackup {
   [ordered]@{backupDirectory=$dest;files=$files.Count;protectedWith='Windows DPAPI CurrentUser';privateKeysExported=$false;verifiedRestore=$false;sourceDataModified=$false}
  } finally {foreach($stream in $locks){$stream.Dispose()}}
 }
+function Stop-ForShadowRestoreReservation([string]$Reservation,[string]$Shadow) {
+ $manual="Use the original Windows account and machine to verify ownership and ACLs before handling any artifacts. Remove a reservation or preparation only after confirming that it belongs to the stopped restore. Retry from the protected backup to a fresh destination."
+ try {
+  $null=Assert-BackupPath $Reservation
+  # Readers can inspect an abandoned reservation together. The live writer denies read access.
+  $probe=[IO.File]::Open($Reservation,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+ } catch {
+  $cause=$_.Exception.GetBaseException()
+  if(($cause.HResult -band 0xffff) -eq 32){
+   throw "Shadow restore in progress for '$Shadow'. Reservation '$Reservation' is held open. Wait for it to be released and retry."
+  }
+  throw "Shadow restore reservation could not be inspected for '$Shadow' at '$Reservation'. $manual"
+ }
+ try {
+  try {
+   if($probe.Length -lt 1 -or $probe.Length -gt 16384){throw 'Invalid reservation size.'}
+   $sealed=[byte[]]::new([int]$probe.Length)
+   $probe.ReadExactly($sealed,0,$sealed.Length)
+   $record=[Text.Encoding]::UTF8.GetString((Unprotect-MigrationBytes $sealed))|ConvertFrom-Json
+   if($record.schema -cne 'kermaria-shadow-restore-v1' -or
+      -not [string]::Equals($record.shadow,$Shadow,[StringComparison]::OrdinalIgnoreCase) -or
+      $record.id -isnot [string] -or $record.id -cnotmatch '^[a-f0-9]{32}$'){
+    throw 'Reservation does not match the requested destination.'
+   }
+  } catch {
+   throw "Unverified shadow restore reservation for '$Shadow' at '$Reservation'. No preparation can be safely attributed. $manual"
+  }
+  $prepared=Join-Path ([IO.Path]::GetDirectoryName($Reservation)) ('.kvp-restore-'+$record.id)
+  throw "Interrupted shadow restore for '$Shadow'. Reservation '$Reservation' identifies preparation '$prepared', which may contain plaintext. Leave any published destination intact. $manual"
+ } finally {
+  $probe.Dispose()
+ }
+}
+
 function Test-ProtectedMigrationRestore {
  [CmdletBinding()]param([Parameter(Mandatory)][string]$BackupDirectory,[Parameter(Mandatory)][string]$ShadowRestoreRoot)
  $ErrorActionPreference='Stop';Add-Type -AssemblyName System.Security.Cryptography.ProtectedData
  $backup=Assert-BackupPath $BackupDirectory;$shadow=Assert-BackupPath $ShadowRestoreRoot
  if($shadow.StartsWith($backup+'\',[StringComparison]::OrdinalIgnoreCase) -or $backup.StartsWith($shadow+'\',[StringComparison]::OrdinalIgnoreCase) -or $shadow -ieq $backup){throw 'Shadow and backup overlap.'}
+ $parent=[IO.Path]::GetDirectoryName($shadow)
+ $leaf=[IO.Path]::GetFileName($shadow)
+ if($leaf.EndsWith('.') -or $leaf.EndsWith(' ')){throw 'Canonical shadow destination name required.'}
+ # Keeping the reservation in the same parent also covers aliases of that parent.
+ $destinationKey=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::Unicode.GetBytes($leaf.ToUpperInvariant())))
+ $reservation=Join-Path $parent ('.kvp-shadow-'+$destinationKey+'.dpapi')
+ if(Test-Path -LiteralPath $reservation){Stop-ForShadowRestoreReservation $reservation $shadow}
+ if(Test-Path -LiteralPath $shadow){throw 'Fresh private directory required.'}
+ $current=[Security.Principal.WindowsIdentity]::GetCurrent().User
  $raw=Unprotect-MigrationBytes ([IO.File]::ReadAllBytes((Join-Path $backup 'manifest.dpapi')))
  $manifest=[Text.Encoding]::UTF8.GetString($raw)|ConvertFrom-Json
- if($manifest.schema -cne 'kermaria-protected-backup-v1' -or $manifest.machine -cne $env:COMPUTERNAME -or $manifest.sid -cne [Security.Principal.WindowsIdentity]::GetCurrent().User.Value){throw 'Backup machine/SID mismatch.'}
- if(Test-Path -LiteralPath $shadow){throw 'Fresh private directory required.'}
- # A sibling on the same volume can be published with one non-overwriting rename.
- $parent=[IO.Path]::GetDirectoryName($shadow)
- $staging=New-PrivateBackupDirectory (Join-Path $parent ('.kvp-restore-'+[Guid]::NewGuid().ToString('N')))
+ if($manifest.schema -cne 'kermaria-protected-backup-v1' -or $manifest.machine -cne $env:COMPUTERNAME -or $manifest.sid -cne $current.Value){throw 'Backup machine/SID mismatch.'}
+ [IO.Directory]::CreateDirectory($parent)|Out-Null
+ $access=[Security.AccessControl.FileSecurity]::new()
+ $access.SetAccessRuleProtection($true,$false)
+ $access.SetOwner($current)
+ foreach($sid in @($current.Value,'S-1-5-18','S-1-5-32-544')){
+  $access.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
+   [Security.Principal.SecurityIdentifier]::new($sid),'FullControl','Allow'))
+ }
  try {
+  $lease=[IO.FileSystemAclExtensions]::Create([IO.FileInfo]::new($reservation),[IO.FileMode]::CreateNew,
+   [Security.AccessControl.FileSystemRights]::FullControl,[IO.FileShare]::Delete,4096,[IO.FileOptions]::None,$access)
+ } catch {
+  if(Test-Path -LiteralPath $reservation){Stop-ForShadowRestoreReservation $reservation $shadow}
+  throw
+ }
+ $releaseReservation=$true
+ $staging=$null
+ try {
+  if(Test-Path -LiteralPath $shadow){throw 'Fresh private directory required.'}
+
+  # Record the exact private staging path before writing any plaintext.
+  $id=[Guid]::NewGuid().ToString('N')
+  $record=@{schema='kermaria-shadow-restore-v1';shadow=$shadow;id=$id}|ConvertTo-Json -Compress
+  $sealed=Protect-MigrationBytes ([Text.Encoding]::UTF8.GetBytes($record))
+  $lease.Write($sealed,0,$sealed.Length)
+  $lease.Flush($true)
+  $releaseReservation=$false
+  $staging=New-PrivateBackupDirectory (Join-Path $parent ('.kvp-restore-'+$id))
   $count=0
   foreach($file in $manifest.files){
    $relative=Assert-BackupRelative $file.relative
@@ -113,13 +179,28 @@ function Test-ProtectedMigrationRestore {
     [Convert]::ToBase64String($expectedDacl) -cne [Convert]::ToBase64String($actualDacl)){throw 'Shadow ACL restoration differs from snapshot.'}
    $count++
   }
+  # Publication is one non-overwriting rename on the same volume.
   [IO.Directory]::Move($staging,$shadow)
+  $releaseReservation=$true
  } catch {
-  $checked=Assert-BackupPath $staging
-  if([IO.Path]::GetDirectoryName($checked) -ieq $parent -and [IO.Directory]::Exists($checked)){
-   [IO.Directory]::Delete($checked,$true)
+  if($staging){
+   $failure=$_
+   try {
+    $checked=Assert-BackupPath $staging
+    if([IO.Directory]::Exists($checked)){[IO.Directory]::Delete($checked,$true)}
+    $releaseReservation=$true
+   } catch {
+    throw "Shadow restore failed and preparation '$staging' could not be cleaned. Reservation '$reservation' is retained. Restore error: $($failure.Exception.Message) Cleanup error: $($_.Exception.Message)"
+   }
   }
   throw
+ } finally {
+  try {
+   # Mark for deletion while the lease is still open, so a contender cannot adopt it.
+   if($releaseReservation){[IO.File]::Delete($reservation)}
+  } finally {
+   $lease.Dispose()
+  }
  }
  [ordered]@{scope='SHADOW_RESTORE_ONLY';filesVerified=$count;contentVerified=$true;aclApplied=$true;liveDataOverwritten=$false;antiReplayStateRewound=$false;cngReferences=$manifest.cngReferences.Count;nativeKeyUsabilityVerified=$false;productionGoIssued=$false}
 }
