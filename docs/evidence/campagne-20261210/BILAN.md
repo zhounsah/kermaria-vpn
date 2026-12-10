@@ -99,3 +99,7 @@ Le parcours AD refuse désormais une réponse de recherche partielle ou en éche
 ## Serveur de recette interne 1.0.64
 
 Serveur 1.0.64 de recette interne construit sur 505e3517, signé et vérifié hors installation le 10 décembre. La garde de transit IPsec et sa reconfiguration après retrait vérifié sont intégrées. Qualification native ouverte. [Build, signature, extraction et limites](MSI-SERVEUR-1.0.64.md).
+
+## Coupure du détenteur d’autorité HA
+
+Douze essais locaux ont interrompu le processus détenteur après enregistrement de l’intention. Le journal reste inchangé après la coupure. L’autorité ne passe au successeur qu’après preuve d’exclusion de l’effet dans la fixture. Le processus enfant Windows est effectivement terminé, code -1. Les octets du journal de transfert restent identiques. Les deux acquisitions et la clôture du transfert sont refusées tant que l’effet de fixture persiste. Après retrait de cet effet, le successeur obtient l’époque 2 et peut écrire dans un magasin réel de configuration de test. L’ancien titulaire reste refusé. Douze répétitions réussies. Les temps couvrent la reprise locale après preuve de fixture, sans représenter une indisponibilité VPN. La perte d’un hôte, la VIP, les sessions et le témoin réel restent à exercer. [Preuve et commandes](ha-crash-transfert.json).

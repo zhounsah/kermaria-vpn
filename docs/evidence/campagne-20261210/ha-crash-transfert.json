@@ -1,0 +1,33 @@
+{
+  "sourceCommit": "5c952b99",
+  "environment": "RDC-07, Windows 10.0.26300, SDK .NET 10.0.403. Build Release -warnaserror.",
+  "command": "Kermaria.Configuration.Tests.exe --ha-crash-transfer <dossier-fixture>",
+  "repetitions": 12,
+  "verdict": "PASS processus Windows et journaux de fixture",
+  "scope": "Arrêt réel du processus détenteur après journalisation durable du fencing. Effet externe représenté par un fichier de fixture. Aucun témoin, VIP, serveur VPN ni domaine effectif.",
+  "recoveryMsMinMax": [
+    82,
+    108
+  ],
+  "recoveryTimingScope": "Du constat d’exclusion fourni par la fixture au contrôle final, incluant la première écriture et le refus de l’ancien titulaire.",
+  "runs": [
+    "PASS LAB HA crash: exit -1, epoch 1 to 2, journal preserved, fixture exclusion required, successor can write after 99 ms.",
+    "PASS LAB HA crash: exit -1, epoch 1 to 2, journal preserved, fixture exclusion required, successor can write after 91 ms.",
+    "PASS LAB HA crash: exit -1, epoch 1 to 2, journal preserved, fixture exclusion required, successor can write after 101 ms.",
+    "PASS LAB HA crash: exit -1, epoch 1 to 2, journal preserved, fixture exclusion required, successor can write after 92 ms.",
+    "PASS LAB HA crash: exit -1, epoch 1 to 2, journal preserved, fixture exclusion required, successor can write after 108 ms.",
+    "PASS LAB HA crash: exit -1, epoch 1 to 2, journal preserved, fixture exclusion required, successor can write after 100 ms.",
+    "PASS LAB HA crash: exit -1, epoch 1 to 2, journal preserved, fixture exclusion required, successor can write after 99 ms.",
+    "PASS LAB HA crash: exit -1, epoch 1 to 2, journal preserved, fixture exclusion required, successor can write after 89 ms.",
+    "PASS LAB HA crash: exit -1, epoch 1 to 2, journal preserved, fixture exclusion required, successor can write after 89 ms.",
+    "PASS LAB HA crash: exit -1, epoch 1 to 2, journal preserved, fixture exclusion required, successor can write after 84 ms.",
+    "PASS LAB HA crash: exit -1, epoch 1 to 2, journal preserved, fixture exclusion required, successor can write after 88 ms.",
+    "PASS LAB HA crash: exit -1, epoch 1 to 2, journal preserved, fixture exclusion required, successor can write after 82 ms."
+  ],
+  "existingAuthorityRegression": [
+    "PASS async authority contention, cancellation, exact transfer and journal existence",
+    "PASS role journals independent, operating-system handle contention across processes, real configuration commit guarded",
+    "PASS pending release survives restart; inactive peer, stale proof and unverified effects fail closed (fixture effects)",
+    "PASS surviving peer refuses reverted epoch; cooperative return advances authority; incomplete journal closes writes"
+  ]
+}
