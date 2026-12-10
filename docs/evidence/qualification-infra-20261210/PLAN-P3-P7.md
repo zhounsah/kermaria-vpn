@@ -35,3 +35,15 @@ Sur **SRV‑01 seul**, réserver après P3 un créneau de **préparation de 90 �
 Avant la restitution, relever l’unicité de la VIP, les permis, l’époque et la fin des flux. Réconcilier la configuration et les journaux par les mécanismes du produit avant de rouvrir l’ancien nœud. Conserver les preuves, arrêter les VM du lot et retirer les seules liaisons de fixture attribuées à l’essai. Préserver les points de retour propres avant enrôlement. Les checkpoints des deux nœuds en fonctionnement ne servent pas à ramener simultanément l’état de l’autorité à une époque antérieure.
 
 Faire succéder P3 et P7. Les enveloppes maximales des configurations de base totalisent **32 Gio** et dépassent le plafond LAB de 24 Gio. Les travaux de préparation des dossiers et les contrôles d’artefacts peuvent avancer en parallèle hors invités.
+
+## Séquence P7 proposée pour la perte d’une VM
+
+La reprise du 10 décembre ne fournit ni deux installations Windows libres et attribuées, ni un service d’exclusion positif attesté. MSI-FRESH reste réservée à sa preuve WFP. Les consoles P3 attendent leur opérateur. Les 16 Gio prévus pour la configuration de base tiennent sous 24 Gio sur un créneau dédié. Les ressources et l’autorité de preuve doivent être attribuées avant lancement.
+
+1. Épingler les deux installations de test, l’identité DHCP/DNS de fixture si elle est utilisée, les réseaux dédiés, le certificat mTLS de chaque nœud et ceux du service de preuve. Le témoin doit pouvoir vérifier l’embargo effectif et le maintenir indépendamment de la santé de la VM A. Son identité et ses clés de signature restent propres au banc. Décrire le mécanisme de clôture et de réouverture sous contrôle opérateur.
+2. Partir de deux réplicas convergents, relever l’époque, le permis, l’historique et la VIP réellement détenue par A, puis établir depuis le client le trafic de fixture et sa référence temporelle.
+3. Exercer l’arrêt contrôlé de la seule VM A. Vérifier depuis le client la perte du trajet et depuis B l’absence de promotion avant preuve. Le témoin vérifie la clôture attribuée à A et les données de référence. Une simple absence de battement ou l’état Hyper-V `Off` ne constitue pas un embargo maintenu.
+4. Après le reçu signé `fenced-until-reconciled`, vérifier la promotion légitime de B, l’avancement attendu de l’époque, l’unicité de la VIP et la reprise du trafic observée depuis le client. Consigner séparément les refus sans témoin, avec reçu périmé ou identité divergente. Le test reste fermé en cas de preuve absente ou invalide.
+5. Réconcilier A avec l’époque courante avant de permettre son retour. Vérifier qu’il ne reprend pas l’ancien permis. Préserver les preuves, arrêter les trois rôles et le client et restituer leurs seuls liens. Cette séquence couvre la perte d’une VM sur le même hôte. Elle laisse la perte d’un hyperviseur hors du verdict.
+
+Le contrat produit sait consommer et vérifier le reçu. Les pièces actuellement disponibles couvrent des fixtures et le chemin coopératif. Elles ne fournissent pas un émetteur opérationnel qui constate et maintient l’exclusion. [Contrat de preuve externe](../../HA_AUTORITE_V1.md:224)

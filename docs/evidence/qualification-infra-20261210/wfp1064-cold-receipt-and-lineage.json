@@ -1,0 +1,18 @@
+{
+  "Utc": "2026-12-10T13:42:11.6829083Z",
+  "VM": "KVP-SSL-MSI-FRESH",
+  "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+  "State": "Off",
+  "NICs": 0,
+  "Disk": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_1C98E2EB-DB49-460D-B8B5-23F9A0736DC2.avhdx",
+  "Parent": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_0915FB2B-6C85-4B19-ABFA-981D4E60D905.avhdx",
+  "HVCICheckpoint": "e2575c2d-148c-432e-b2ca-cf94bce0c3c6",
+  "HVCICheckpointDisk": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_0915FB2B-6C85-4B19-ABFA-981D4E60D905.avhdx",
+  "ParentMatches": true,
+  "RecoveryCheckpoint": "28b23b98-7130-4d2a-abd2-dcda86b57313",
+  "MountedReadOnly": true,
+  "NativeReceiptSHA256": "38B94985F96DA52926BD75A6E9D7C6BCCD1BA637B8D71BE3AB5E03CDEA557375",
+  "ExecutionTaskFilePresent": false,
+  "TrustTaskFilePresent": false,
+  "DetachedAfter": true
+}

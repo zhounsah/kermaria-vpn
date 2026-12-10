@@ -1,0 +1,102 @@
+{
+  "Utc": "2026-12-10T13:25:54.9661873Z",
+  "Guests": [
+    {
+      "VM": "KVP-P3-DCA",
+      "Id": "29bbf96b-2033-4836-ad13-16df47d1edf9",
+      "State": "Running",
+      "Heartbeat": "OkApplicationsUnknown",
+      "AssignedGiB": 2,
+      "SecureBoot": "On",
+      "TPM": true,
+      "VbsOptOut": false,
+      "NIC": [
+        {
+          "Name": "Carte réseau",
+          "SwitchName": null,
+          "SwitchId": null,
+          "Connected": false
+        }
+      ],
+      "Disk": {},
+      "RelevantCheckpoints": {}
+    },
+    {
+      "VM": "KVP-P3-DCB",
+      "Id": "1061fe2b-6686-4d1a-855a-a155af629a00",
+      "State": "Running",
+      "Heartbeat": "OkApplicationsUnknown",
+      "AssignedGiB": 2,
+      "SecureBoot": "On",
+      "TPM": true,
+      "VbsOptOut": false,
+      "NIC": [
+        {
+          "Name": "Carte réseau",
+          "SwitchName": null,
+          "SwitchId": null,
+          "Connected": false
+        }
+      ],
+      "Disk": {},
+      "RelevantCheckpoints": {}
+    },
+    {
+      "VM": "KVP-CLI-MSI-1210",
+      "Id": "4e9bc068-4031-43c1-b5b5-80dc9cb7447e",
+      "State": "Off",
+      "Heartbeat": "",
+      "AssignedGiB": 0,
+      "SecureBoot": "On",
+      "TPM": true,
+      "VbsOptOut": false,
+      "NIC": [
+        {
+          "Name": "Carte réseau",
+          "SwitchName": null,
+          "SwitchId": null,
+          "Connected": false
+        }
+      ],
+      "Disk": {
+        "Path": "F:\\KermariaVPN\\VM\\MSI-CLIENT-20261210\\system-v2.vhdx",
+        "ParentPath": ""
+      },
+      "RelevantCheckpoints": {}
+    },
+    {
+      "VM": "KVP-SSL-MSI-FRESH",
+      "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+      "State": "Off",
+      "Heartbeat": "",
+      "AssignedGiB": 0,
+      "SecureBoot": "On",
+      "TPM": true,
+      "VbsOptOut": false,
+      "NIC": [],
+      "Disk": {
+        "Path": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_1C98E2EB-DB49-460D-B8B5-23F9A0736DC2.avhdx",
+        "ParentPath": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_0915FB2B-6C85-4B19-ABFA-981D4E60D905.avhdx"
+      },
+      "RelevantCheckpoints": [
+        {
+          "Name": "MSI-FRESH-PRE-P5-20261210-1216",
+          "Id": "28b23b98-7130-4d2a-abd2-dcda86b57313",
+          "Disk": [
+            "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_17F4BD75-39E9-4A14-BBDD-99B1C7355ADE.avhdx"
+          ]
+        },
+        {
+          "Name": "MSI-FRESH-1064-HVCI-20261210",
+          "Id": "e2575c2d-148c-432e-b2ca-cf94bce0c3c6",
+          "Disk": [
+            "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_0915FB2B-6C85-4B19-ABFA-981D4E60D905.avhdx"
+          ]
+        }
+      ]
+    }
+  ],
+  "LabAssignedGiB": 4,
+  "LabMaximumGiB": 8,
+  "FreeHostGiB": 66.078
+}
