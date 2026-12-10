@@ -1,0 +1,51 @@
+{
+  "host": "KERMARIA-SRV-25.home.bzh",
+  "transport": "Remote PowerShell / Kerberos / opérateur RDC-07",
+  "approvedEdit": {
+    "at": "2026-12-10T17:51:32.8076315+01:00",
+    "fields": [
+      "custodianPin",
+      "renewal.custodianServerCertificateSha256"
+    ],
+    "values": [
+      null,
+      null
+    ],
+    "originalSHA256": "1112CFE2007D69B6A1544C475E0528011DB9C76887CC82D04E5DB1048A9DEC02",
+    "replacementSHA256": "EB749FE44D2C15B76C59007C5135567497E1F1DA1657FE443E653EC474EE436F",
+    "protectedBackupDirectory": "C:\\ProgramData\\KermariaVPN\\Server\\.renewal-r4-maintenance-82cf0826b7af44f4a866afb0cd6259f4",
+    "aclChange": "Seul marqueur AI ajouté par Windows ; owner/groupe/ACE binaires/protection identiques.",
+    "publishedPolicyModified": false,
+    "serviceRestartRequested": false
+  },
+  "nativeObservation": {
+    "at": "2026-12-10T17:54:17.1859774+01:00",
+    "http": 200,
+    "organization": "Kermaria",
+    "mode": "COMMERCIAL",
+    "revision": 4,
+    "sha256": "f905800867eb62d7084741edc6dcb2b6e685b87d441c33493c465e8f83671509",
+    "policyTimeValid": true,
+    "controlHealthy": true,
+    "listenerBound": true,
+    "admissionLoopRunning": true,
+    "enginePreviousPid": 1096,
+    "engineNewPid": 7576
+  },
+  "aggregateStatus": {
+    "at": "2026-12-10T17:56:04.4112169+01:00",
+    "http": 200,
+    "engineState": "available",
+    "hubs": 0,
+    "sessions": 0,
+    "effectiveSessionsHttpWithReadToken": 401,
+    "receiptOutcome": null,
+    "services": {
+      "KermariaVpnServerEngine": 4568,
+      "KermariaVpnServerManagement": 2868,
+      "RemoteAccess": 2260,
+      "SstpSvc": 1276
+    }
+  },
+  "scope": "Politique native et écoutes Kermaria ; aucun trafic VPN ni authentification de compte de recette exécutés."
+}

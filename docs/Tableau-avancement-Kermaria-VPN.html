@@ -272,8 +272,8 @@
           <tr id="droits" data-domain="Administration" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Application et renouvellement des droits</strong><small>Administration · CONF-01 · CONF-02</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>La reprise automatique est indisponible : la 1.0.49 écrit la délégation locale sans custodianServerCertificateSha256 lorsqu’il est nul, puis exige ce champ à la lecture. Correction du lecteur intégrée sur main (8adfee89), avec rejeu C# local réussi. Le renouvellement a publié r4 après correction approuvée de la délégation. La r4 reste en attente d’application. Le canal opérateur Kerberos lit le reçu intact et se voit refuser la lecture de la publication signée. Kermaria, RRAS et SSTP gardent leurs processus au relevé de 17 h 46. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Obtenir la preuve de la publication et du plancher par une identité habilitée, puis vérifier l’application moteur avant toute admission.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le lecteur de renouvellement corrigé est sur main (8adfee89). La maintenance ciblée du reçu a permis au mécanisme existant de charger la r4 exacte. Le reçu du worker reste en attente au dernier relevé. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Identifier un hub et un compte de recette effectivement autorisés, puis établir la session et observer le flux attribué sans modifier les services tiers.</td>
           </tr>
           <tr id="password" data-domain="Identité et sécurité" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Password local</strong><small>Identité et sécurité · AUTH-01 à AUTH-03 · priorité P0</small></th>
@@ -320,8 +320,8 @@
           <tr id="tls" data-domain="Réseau et transport" data-status="bloque" role="row">
             <th scope="row" role="rowheader"><strong>SSL‑VPN TLS 1.3 sur TCP</strong><small>Réseau et transport · Transport prioritaire · G1</small></th>
             <td role="cell"><span class="badge bloque">Bloqué</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le moteur en service répond administration_only / policy_expired. La politique r3 de Kermaria a expiré le 4 décembre à 15 h 48 min 26 s Paris. TCP 18443 et 2026 restent en écoute et refusent les admissions VPN. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Obtenir la preuve de la publication et du plancher par une identité habilitée, puis vérifier l’application moteur avant toute admission.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>À 17 h 54 Paris sur SRV-25, le moteur confirme la politique Kermaria r4 exacte, valide, avec contrôle sain et boucle d’admission active. À 17 h 56, l’état agrégé disponible rapporte zéro hub et zéro session. RRAS et SSTP sont Running, aux mêmes PID. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Identifier un hub et un compte de recette effectivement autorisés, puis établir la session et observer le flux attribué sans modifier les services tiers.</td>
           </tr>
           <tr id="l2" data-domain="Réseau et transport" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Ethernet L2, TAP-Windows6 et pont physique</strong><small>Réseau et transport · NET-01 · NET-02 · NET-04</small></th>
