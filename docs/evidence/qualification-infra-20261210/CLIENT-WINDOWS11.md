@@ -41,3 +41,11 @@ Le test retourne 0. Après clôture, il ne reste ni adaptateur de fixture, ni ad
 À 23 h 46–47, sur KVP-CLI-MSI-1210 sans lien externe, le programme d’installation officiel OpenVPN épinglé passe Authenticode dans l’invité. Le transform audité sélectionne seulement Drivers et Drivers.TAPWindows6. L’installation et la désinstallation retournent 0. Le pilote natif signé 9.27.0.0 effectue deux cycles avec la pile Windows, ARP diffusion/réponse et aller-retour ICMP de 1 500 octets IPv4. Les deux ouvertures du TAP temporaire précèdent son retrait.
 
 Le produit de test est retiré. Il reste zéro TAP, zéro adresse de test et zéro route par défaut. La VM est Off sans NIC, avec ses deux checkpoints à 23 h 47 min 47 s Paris. La preuve porte sur la carte et la pile IPv4 locales. Le pont, les flux dans le tunnel et la reconnexion VPN restent distincts. [Reçu Windows et restitution](client-windows11-tap-1020.json).
+
+## Démarrage avant ouverture de session
+
+Le 11 décembre, le MSI client 1.0.20 (`4ddddd28`, SHA‑256 `F0A87F61…C6EE`) enregistre quatre services à la demande et laisse le service de mise à jour désactivé. La lecture de la table `ServiceInstall` et le démarrage natif de Windows 11 build 26200 sans session interactive concordent. L’essai utilise le banc sans NIC, Secure Boot actif et HVCI inactif.
+
+Le passage temporaire du superviseur et du tunnel en mode automatique lance le superviseur, la politique et le gestionnaire de notification sous LocalSystem. Le service tunnel est arrêté à la fin de la fenêtre d’observation. Windows enregistre l’événement SCM 7023, numéro 1265, à 00 h 42 min 09 s, avec une exception générique. Le code exact du candidat impose le mode manuel au service tunnel canonique via `RequireConfiguredStart` et `L3ActiveScmPolicy.ValidStartType`. La suite `--canonical-root` confirme cette règle. Always On reste à qualifier via un enrôlement et un démarrage autorisés.
+
+Le mode manuel des deux services est rétabli puis relu après le démarrage suivant. L’invité revient Off, sans NIC et avec ses checkpoints inchangés à 00 h 45 min 23 s Paris. Aucun trafic, aucune ouverture de session et aucune distribution GPO/MDM dans ce scénario. [MSI, démarrages et restitution](client-windows11-prelogon-1020.json).

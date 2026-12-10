@@ -1,0 +1,274 @@
+{
+  "Version": "1.0.20",
+  "Source": "4ddddd289aba064e0725ce4e91acf96f1449082c",
+  "MsiSha256": "F0A87F619CA2091023633343AC39E1A03316661A65952279AD98B263AE29C6EE",
+  "ScmTable": {
+    "Supervisor": 3,
+    "Policy": 3,
+    "TrayManager": 3,
+    "Tunnel": 3,
+    "Updater": 4
+  },
+  "Scenario": "Cold startup before user logon on isolated Windows 11",
+  "Verdict": "Automatic startup of the canonical tunnel refused",
+  "DefaultStartup": {
+    "Boot": {
+      "At": "2026-12-11T00:38:23.5056068+01:00",
+      "Guest": "KVP-MSI-CLI10",
+      "WindowsBuild": "26200",
+      "InstalledVersion": "1.0.20",
+      "Boot": "2026-12-11T00:38:09.060483+01:00",
+      "SecureBoot": true,
+      "UserSessions": 0,
+      "QuserExitCode": 1,
+      "ExplorerProcesses": 0,
+      "HVCI": false,
+      "DefaultIPv4Routes": 0,
+      "Services": [
+        {
+          "Name": "KermariaVpnClientService",
+          "State": "Stopped",
+          "StartMode": "Manual",
+          "Account": "LocalSystem",
+          "ProcessId": 0,
+          "OwnerSid": {},
+          "ProcessStart": null
+        },
+        {
+          "Name": "KermariaVpnClientPolicy",
+          "State": "Stopped",
+          "StartMode": "Manual",
+          "Account": "LocalSystem",
+          "ProcessId": 0,
+          "OwnerSid": {},
+          "ProcessStart": null
+        },
+        {
+          "Name": "KermariaVpnClientTrayManager",
+          "State": "Stopped",
+          "StartMode": "Manual",
+          "Account": "LocalSystem",
+          "ProcessId": 0,
+          "OwnerSid": {},
+          "ProcessStart": null
+        },
+        {
+          "Name": "KermariaVpnClientTunnel",
+          "State": "Stopped",
+          "StartMode": "Manual",
+          "Account": "LocalSystem",
+          "ProcessId": 0,
+          "OwnerSid": {},
+          "ProcessStart": null
+        },
+        {
+          "Name": "KermariaVpnClientUpdater",
+          "State": "Stopped",
+          "StartMode": "Disabled",
+          "Account": "LocalSystem",
+          "ProcessId": 0,
+          "OwnerSid": {},
+          "ProcessStart": null
+        }
+      ],
+      "PSComputerName": "KVP-CLI-MSI-1210",
+      "RunspaceId": "5e5c9200-ba1f-487a-84f6-34b3bad5fdbb",
+      "PSShowComputerName": true
+    },
+    "Restitution": {
+      "At": "2026-12-11T00:38:33.7420962+01:00",
+      "VM": "KVP-CLI-MSI-1210",
+      "State": "Off",
+      "AttachedNics": 0,
+      "CheckpointsUnchanged": true,
+      "MaxAssignedGiB": 24
+    },
+    "Failure": null,
+    "BootScope": "Installed service startup before interactive Windows logon",
+    "VpnSessionExercised": false
+  },
+  "ExplicitAutomaticStartup": {
+    "Boot": {
+      "At": "2026-12-11T00:43:28.6433934+01:00",
+      "Guest": "KVP-MSI-CLI10",
+      "WindowsBuild": "26200",
+      "InstalledVersion": "1.0.20",
+      "Boot": "2026-12-11T00:41:50.334019+01:00",
+      "SecureBoot": true,
+      "UserSessions": 0,
+      "QuserExitCode": 1,
+      "ExplorerProcesses": 0,
+      "HVCI": false,
+      "DefaultIPv4Routes": 0,
+      "Services": [
+        {
+          "Name": "KermariaVpnClientService",
+          "State": "Running",
+          "StartMode": "Auto",
+          "Account": "LocalSystem",
+          "ProcessId": 3568,
+          "OwnerSid": "S-1-5-18",
+          "ProcessStart": "2026-12-11T00:42:06.948088+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientPolicy",
+          "State": "Running",
+          "StartMode": "Manual",
+          "Account": "LocalSystem",
+          "ProcessId": 2192,
+          "OwnerSid": "S-1-5-18",
+          "ProcessStart": "2026-12-11T00:41:57.942496+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientTrayManager",
+          "State": "Running",
+          "StartMode": "Manual",
+          "Account": "LocalSystem",
+          "ProcessId": 2316,
+          "OwnerSid": "S-1-5-18",
+          "ProcessStart": "2026-12-11T00:41:57.973895+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientTunnel",
+          "State": "Stopped",
+          "StartMode": "Auto",
+          "Account": "LocalSystem",
+          "ProcessId": 0,
+          "OwnerSid": null,
+          "ProcessStart": null
+        },
+        {
+          "Name": "KermariaVpnClientUpdater",
+          "State": "Stopped",
+          "StartMode": "Disabled",
+          "Account": "LocalSystem",
+          "ProcessId": 0,
+          "OwnerSid": null,
+          "ProcessStart": null
+        }
+      ],
+      "PSComputerName": "KVP-CLI-MSI-1210",
+      "RunspaceId": "cf3daf6d-5e25-4478-a421-762195b14958",
+      "PSShowComputerName": true,
+      "StartupErrors": [
+        {
+          "Id": 7023,
+          "RecordId": 1265,
+          "TimeCreated": "2026-12-11T00:42:09.6810822+01:00",
+          "Message": "Le service Kermaria VPN — tunnel s’est arrêté avec l’erreur : \r\nUne exception s’est produite dans le service lors du traitement de la commande.",
+          "PSComputerName": "KVP-CLI-MSI-1210",
+          "RunspaceId": "37752ed7-8de2-44c0-876d-53800e5d7b2c",
+          "PSShowComputerName": true
+        }
+      ]
+    },
+    "Restitution": {
+      "At": "2026-12-11T00:43:45.0659236+01:00",
+      "VM": "KVP-CLI-MSI-1210",
+      "State": "Off",
+      "AttachedNics": 0,
+      "CheckpointsUnchanged": true,
+      "MaxAssignedGiB": 24,
+      "StartupRestored": {
+        "value": true,
+        "PSComputerName": "KVP-CLI-MSI-1210",
+        "RunspaceId": "9dca2931-b8ce-43d4-922f-a69858487f46",
+        "PSShowComputerName": true
+      }
+    },
+    "Failure": "The expected LocalSystem services did not all reach Running during the pre-logon window.",
+    "ManagedBoot": true,
+    "BootScope": "Installed service startup before interactive Windows logon",
+    "VpnSessionExercised": false
+  },
+  "RestoredStartup": {
+    "Boot": {
+      "At": "2026-12-11T00:45:13.9879399+01:00",
+      "Guest": "KVP-MSI-CLI10",
+      "WindowsBuild": "26200",
+      "InstalledVersion": "1.0.20",
+      "Boot": "2026-12-11T00:44:59.235166+01:00",
+      "SecureBoot": true,
+      "UserSessions": 0,
+      "QuserExitCode": 1,
+      "ExplorerProcesses": 0,
+      "HVCI": false,
+      "DefaultIPv4Routes": 0,
+      "Services": [
+        {
+          "Name": "KermariaVpnClientService",
+          "State": "Stopped",
+          "StartMode": "Manual",
+          "Account": "LocalSystem",
+          "ProcessId": 0,
+          "OwnerSid": null,
+          "ProcessStart": null
+        },
+        {
+          "Name": "KermariaVpnClientPolicy",
+          "State": "Stopped",
+          "StartMode": "Manual",
+          "Account": "LocalSystem",
+          "ProcessId": 0,
+          "OwnerSid": null,
+          "ProcessStart": null
+        },
+        {
+          "Name": "KermariaVpnClientTrayManager",
+          "State": "Stopped",
+          "StartMode": "Manual",
+          "Account": "LocalSystem",
+          "ProcessId": 0,
+          "OwnerSid": null,
+          "ProcessStart": null
+        },
+        {
+          "Name": "KermariaVpnClientTunnel",
+          "State": "Stopped",
+          "StartMode": "Manual",
+          "Account": "LocalSystem",
+          "ProcessId": 0,
+          "OwnerSid": null,
+          "ProcessStart": null
+        },
+        {
+          "Name": "KermariaVpnClientUpdater",
+          "State": "Stopped",
+          "StartMode": "Disabled",
+          "Account": "LocalSystem",
+          "ProcessId": 0,
+          "OwnerSid": null,
+          "ProcessStart": null
+        }
+      ],
+      "PSComputerName": "KVP-CLI-MSI-1210",
+      "RunspaceId": "94afb1f1-9f8e-46fd-9b13-396430259ee7",
+      "PSShowComputerName": true
+    },
+    "Restitution": {
+      "At": "2026-12-11T00:45:23.5507977+01:00",
+      "VM": "KVP-CLI-MSI-1210",
+      "State": "Off",
+      "AttachedNics": 0,
+      "CheckpointsUnchanged": true,
+      "MaxAssignedGiB": 24,
+      "StartupRestored": null
+    },
+    "Failure": null,
+    "ManagedBoot": false,
+    "PriorEvents": [],
+    "BootScope": "Installed service startup before interactive Windows logon",
+    "VpnSessionExercised": false
+  },
+  "Contract": [
+    "windows/client/Kermaria.Agent/L3ActiveScmPolicy.cs",
+    "windows/client/Kermaria.Agent/Program.cs",
+    "windows/client/Kermaria.Agent.Tests/CanonicalRootTests.cs"
+  ],
+  "ExactSourceTest": "--canonical-root: exit 0",
+  "Limitations": [
+    "No installed Always On authority was exercised",
+    "No group-policy distribution or VPN traffic was exercised",
+    "Application event did not contain an additional diagnostic; Windows event 7023 and exact source were reviewed"
+  ]
+}
