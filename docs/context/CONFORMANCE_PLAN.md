@@ -2,6 +2,8 @@
 
 **11 décembre, AUTH-04.** Le composant LDAPS du MSI 1.0.65 installé sur SRV-25 retrouve le compte désactivé et le groupe de recette sous LocalSystem dans chacun des trois domaines. Le scénario VPN reste ouvert jusqu’à l’observation des droits appliqués par groupe, de l’admission et du trafic pour les trois domaines. [Reçus Windows et versions](../evidence/campagne-20261210/SRV25-RECETTE.md#recherche-home-sous-localsystem).
 
+**11 décembre, NET-01 et NET-03.** Le harnais LAB à deux TAP compile sur `84459880`. Sur le banc L3 indépendant, le prévol CDP réussit et la configuration identique en source et destination est refusée avant TLS. Le lancement corrigé a été rejeté par le contrôle de plateforme avant exécution. Les deux invités et le commutateur ont été restitués. Trafic, OFF et reconnexion restent à exercer. [Harnais L2](../../lab/ssl-tls/NativeG1G2/README.md) · [Reçu du banc L3](../evidence/qualification-infra-20261210/l3-independent-1211-blocked.json).
+
 ## Campagne du 10 au 12 décembre 2026
 P1 cible le retour SSL sur le LAN dédié de SRV2 avec les optimisations des postes conservées. Les mesures historiques A/B/A du 5 décembre relient les grandes indications Npcap au RSC sur ce banc. Il reste à observer les rejets au point de capture et à qualifier le correctif à volume, MTU, durée et charge comparables. P2 et P5 exigent la version réellement installée, les vérifications LocalSystem et des reçus propres à la cible. P3, P4, P6 et P7 exigent respectivement les identités réelles du LAB, le trafic, les modes client et la bascule avec conservation des droits. Le correctif de restauration et les tests du broker HA alimentent P8. Les lignes et les limites sont suivies dans le [tableau de recette](../Tableau-avancement-Kermaria-VPN.html).
 
