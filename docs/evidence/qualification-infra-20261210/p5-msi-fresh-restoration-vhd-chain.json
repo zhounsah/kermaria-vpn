@@ -1,0 +1,12 @@
+{
+  "Utc": "2026-12-10T11:37:22.8279981Z",
+  "VM": "KVP-SSL-MSI-FRESH",
+  "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+  "ReturnCheckpoint": "28b23b98-7130-4d2a-abd2-dcda86b57313",
+  "Vhdx": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_1278DBEC-A4A3-4F22-B7F8-617C9B6651A2.avhdx",
+  "Parent": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_17F4BD75-39E9-4A14-BBDD-99B1C7355ADE.avhdx",
+  "BaselineVhdx": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_17F4BD75-39E9-4A14-BBDD-99B1C7355ADE.avhdx",
+  "ParentMatchesBaseline": true,
+  "State": "Off",
+  "NICs": 0
+}

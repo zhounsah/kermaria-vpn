@@ -1,0 +1,71 @@
+{
+  "Utc": "2026-12-10T11:18:49.9144809Z",
+  "Guest": "KVP-MSI-FRESH",
+  "Operator": "KVP-MSI-FRESH\\KvpP0Admin",
+  "Edition": "Microsoft Windows Server 2025 Standard",
+  "BootUtc": "2026-12-10T11:17:30.167365Z",
+  "MSI": "1.0.62",
+  "ProductCode": "{C895009C-0E0F-44CA-BB2D-2F70426DC4ED}",
+  "MsiSHA256": "908294ED0C01C222E98254476BCA1A27791B308A47466FAFB627BBA75C0CCFBC",
+  "SecureBoot": true,
+  "TPM": true,
+  "HVCI": false,
+  "Management": {
+    "Name": "KermariaVpnServerManagement",
+    "State": "Running",
+    "StartName": "LocalSystem",
+    "StartMode": "Auto",
+    "ProcessId": 2864
+  },
+  "EnginePresent": false,
+  "ConsoleUrl": "http://127.0.0.1:49670",
+  "Product": {
+    "productName": "Kermaria VPN",
+    "configured": false,
+    "administratorConfigured": false,
+    "authenticationMode": "unconfigured",
+    "dataAdmission": "denied_until_independently_authorized_policy",
+    "networkObjectsCreatedAutomatically": false,
+    "standaloneIpsec": false
+  },
+  "Adapters": [
+    {
+      "Name": "Ethernet",
+      "InterfaceGuid": "{57494E45-0ADC-450B-B28F-072F525E4A8E}",
+      "MacAddress": "00-15-5D-00-D4-90",
+      "ifIndex": 6,
+      "Status": "Disconnected"
+    },
+    {
+      "Name": "Ethernet 2",
+      "InterfaceGuid": "{38B7FAB0-9260-4478-BDA3-1B6F36A33FB3}",
+      "MacAddress": "00-15-5D-00-D4-91",
+      "ifIndex": 7,
+      "Status": "Disconnected"
+    }
+  ],
+  "NativeTrustCode": 0,
+  "NativeTrust": {
+    "Utc": "2026-12-10T11:18:48.7013668Z",
+    "Guest": "KVP-MSI-FRESH",
+    "SID": "S-1-5-18",
+    "Rows": [
+      {
+        "Role": "MSI",
+        "SHA256": "908294ED0C01C222E98254476BCA1A27791B308A47466FAFB627BBA75C0CCFBC",
+        "Authenticode": "Valid",
+        "Online": true,
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+        "Status": []
+      },
+      {
+        "Role": "Management",
+        "SHA256": "E3A881600DE9488DF755E21C80F0D6BB944F5907A15EC85DE0EC92B27ACA7013",
+        "Authenticode": "Valid",
+        "Online": true,
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+        "Status": []
+      }
+    ]
+  }
+}

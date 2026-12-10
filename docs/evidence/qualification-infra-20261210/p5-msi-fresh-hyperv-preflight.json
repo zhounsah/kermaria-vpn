@@ -1,0 +1,131 @@
+{
+  "Utc": "2026-12-10T11:15:25.2293281Z",
+  "Msi": {
+    "Name": "KVP-SSL-MSI-FRESH",
+    "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+    "State": "Off",
+    "SecureBoot": "On",
+    "Tpm": true,
+    "NICs": 0,
+    "CP": [
+      {
+        "Name": "SSL-MSI-FRESH-WINDOWS-CLEAN",
+        "Id": "ffd9c8c3-1a71-4802-a068-28c9146d8faa"
+      },
+      {
+        "Name": "MSI-FRESH-PRE-CYCLE-20261210-0955",
+        "Id": "ab9c266a-bd93-4d9d-aa19-b32c41eafda5"
+      },
+      {
+        "Name": "MSI-FRESH-POST-CYCLE-20261210-1008",
+        "Id": "5c1d706d-22b9-4afe-bbed-2078ea43319b"
+      },
+      {
+        "Name": "MSI-FRESH-POST-REPAIR-20261210-1017",
+        "Id": "340103b8-1a33-4b32-bbdb-cb0541423ced"
+      },
+      {
+        "Name": "MSI-FRESH-CANCEL-NOT-REQUESTED-20261210-1058",
+        "Id": "81580a56-2d88-41b2-8c92-86e653db2dd3"
+      }
+    ]
+  },
+  "DEV2": {
+    "Name": "KVP-IPSEC-S2S-DEV2",
+    "Id": "3f23e695-2ce7-467b-ac6c-1b7dedc6f2be",
+    "State": "Off",
+    "NICs": [
+      {
+        "Name": "Transport",
+        "MacAddress": "00155D00D485",
+        "SwitchId": "40a8f8cb-0b51-4fd6-8704-9238f0439be7",
+        "SwitchName": "KVP-IPSEC-DEV-WAN"
+      },
+      {
+        "Name": "LAN",
+        "MacAddress": "00155D00D486",
+        "SwitchId": "7189118e-5957-4b5a-bdf3-ff93fa967264",
+        "SwitchName": "KVP-IPSEC-DEV-LAN-A"
+      }
+    ]
+  },
+  "Participants": [
+    {
+      "Name": "KVP-IPSEC-DEV-CLIENT-B",
+      "Id": "1cd0e1c8-d330-40b8-b7e5-b382b9ca7861",
+      "State": "Off",
+      "MaxGiB": 1
+    },
+    {
+      "Name": "KVP-IPSEC-DEV-CLIENT-A",
+      "Id": "3e940b47-98c1-405e-b666-c38b7555e6dc",
+      "State": "Off",
+      "MaxGiB": 1
+    },
+    {
+      "Name": "KVP-IPSEC-DEV-PEER",
+      "Id": "761428cb-84c4-42ee-8ac5-9c5541d23a3d",
+      "State": "Off",
+      "MaxGiB": 2
+    }
+  ],
+  "Switches": [
+    {
+      "Name": "KVP-IPSEC-DEV-WAN",
+      "Id": "40a8f8cb-0b51-4fd6-8704-9238f0439be7",
+      "Type": "Private",
+      "Members": [
+        {
+          "VMName": "KVP-IPSEC-DEV-PEER",
+          "Name": "Primary",
+          "MacAddress": "02FFF4D665C4",
+          "IPAddresses": []
+        },
+        {
+          "VMName": "KVP-IPSEC-S2S-DEV2",
+          "Name": "Transport",
+          "MacAddress": "00155D00D485",
+          "IPAddresses": []
+        },
+        {
+          "VMName": "KVP-IPSEC-S2S-NEW",
+          "Name": "Transport",
+          "MacAddress": "00155D00D482",
+          "IPAddresses": []
+        },
+        {
+          "VMName": "KVP-NDIS080-LOAD-LAB-20261111",
+          "Name": "PKI-IPSEC-WAN",
+          "MacAddress": "00155D00D48B",
+          "IPAddresses": []
+        }
+      ]
+    },
+    {
+      "Name": "KVP-IPSEC-DEV-LAN-A",
+      "Id": "7189118e-5957-4b5a-bdf3-ff93fa967264",
+      "Type": "Private",
+      "Members": [
+        {
+          "VMName": "KVP-IPSEC-DEV-CLIENT-A",
+          "Name": "Primary",
+          "MacAddress": "02FC3C2EBB8D",
+          "IPAddresses": []
+        },
+        {
+          "VMName": "KVP-IPSEC-S2S-DEV2",
+          "Name": "LAN",
+          "MacAddress": "00155D00D486",
+          "IPAddresses": []
+        },
+        {
+          "VMName": "KVP-IPSEC-S2S-NEW",
+          "Name": "LAN",
+          "MacAddress": "00155D00D483",
+          "IPAddresses": []
+        }
+      ]
+    }
+  ],
+  "KvpRAM": 0
+}

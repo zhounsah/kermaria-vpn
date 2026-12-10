@@ -1,0 +1,21 @@
+{
+  "Utc": "2026-12-10T11:01:33.9961551Z",
+  "Guest": "DESKTOP-R6F4OV7",
+  "Proc": 3216,
+  "Listeners": [
+    {
+      "LocalAddress": "10.245.230.253",
+      "LocalPort": 18090,
+      "OwningProcess": 3216
+    },
+    {
+      "LocalAddress": "10.193.71.253",
+      "LocalPort": 18090,
+      "OwningProcess": 3216
+    }
+  ],
+  "CA": "02BB31E4315460BF5B5792C207B8337021912475194A328F384276E1FE3E45B5",
+  "CRL": "CE54485B39E7E77F7D834DF952A2913C3AFBAE609804BBBB76D1A9066FDCA0C3",
+  "CrlNumber": 5,
+  "VerifyCode": 0
+}

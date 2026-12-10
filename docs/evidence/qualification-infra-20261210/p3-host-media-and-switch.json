@@ -1,0 +1,14 @@
+{
+  "Utc": "2026-12-10T11:34:14.7805974Z",
+  "ISO": "C:\\ISO\\fr-fr_windows_server_2025_updated_sep_2026_x64_dvd_f69d8ae5.iso",
+  "MediaSHA256": "52519F61D7FAD63B690F0437D5613A00069BD7E4DB239219C8A584E37EA678D7",
+  "P3Root": "F:\\KermariaVPN\\VM\\P3-AD-20261210",
+  "Switch": "KVP-P3-AD",
+  "SwitchId": "be042c1c-d41b-4024-9254-966cb6986736",
+  "Type": "Private",
+  "FreeF": 3728.644,
+  "CurrentAssignedGiB": 6,
+  "CurrentMaximumGiB": 8,
+  "P3MaximumGiB": 8,
+  "ProjectedMaximumGiB": 16
+}

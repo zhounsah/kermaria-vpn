@@ -1,0 +1,16 @@
+# Prévol P5 sur le serveur MSI 1.0.62
+
+Le coordinateur a affecté à cette recette `KVP-SSL-MSI-FRESH` (`a2e92f39-ca7e-4212-8c24-db74665e9eb8`), Windows Server 2025 hors domaine. Le point 1.0.62 vierge (`5c1d706d-22b9-4afe-bbed-2078ea43319b`) a été utilisé après sauvegarde à froid du point 1.0.54 pré-P5 (`28b23b98-7130-4d2a-abd2-dcda86b57313`). Tous les checkpoints précédents sont conservés. [Prévol Hyper‑V](p5-msi-fresh-hyperv-preflight.json) · [Checkpoints](p5-msi-fresh-qualified-checkpoint.json)
+
+La chaîne `Online / ExcludeRoot / NoFlag` et Authenticode ont repassé sous LocalSystem pour l’installateur serveur 1.0.62 exact, SHA‑256 `908294ED0C01C222E98254476BCA1A27791B308A47466FAFB627BBA75C0CCFBC`, et le binaire de gestion installé. Secure Boot et TPM sont actifs. HVCI est inactif. La gestion tourne en boucle locale et `/api/v1/product` a retourné un état neutre, sans moteur, administrateur ni objet réseau créé et avec admission fermée. [Reçu Windows et LocalSystem](p5-msi-fresh-neutral-trust.json)
+
+| Carte | ActiveStore observé | Commutateur Hyper‑V |
+| --- | --- | --- |
+| `KvpP5Wan` | `10.245.230.3/24`, `Preferred` | `KVP-IPSEC-DEV-WAN` (`40a8f8cb-0b51-4fd6-8704-9238f0439be7`) |
+| `KvpP5Lan` | `10.245.233.1/24`, `Preferred` | `KVP-IPSEC-DEV-LAN-A` (`7189118e-5957-4b5a-bdf3-ff93fa967264`) |
+
+Les deux commutateurs sont privés. Les autres membres étaient arrêtés au raccordement, y compris DEV2. Après attache, DHCP a été constaté désactivé sur les deux cartes, sans DNS configuré ni route par défaut. Le stockage persistant avait temporairement divergé de l’état DHCP courant lorsque les cartes étaient déconnectées. Le verdict réseau s’appuie sur l’ActiveStore observé avec les deux liens établis. La vue IPv4 .NET et ActiveStore ont toutes deux montré le transfert désactivé. [Attache Hyper‑V](p5-msi-fresh-attached-private.json) · [Routes et adresses effectives](p5-msi-fresh-network-activestore.json) · [Relevé de transfert .NET](p5-forwarding-readonly.json)
+
+Le pair et les deux clients Linux ont démarré sur leurs liens privés avec un battement normal. Le LAB utilisait **6 Gio**. Hyper‑V ne rapportait aucune IPv4 Linux. Une lecture des routes et de strongSwan via un accès Linux déjà habilité restait nécessaire. Turing a rendu la fenêtre avant ouverture de session Windows, configuration de l’assistant ou trafic. Le MSI exact `4ddddd28` précède la garde de transit `WindowsSiteTransitGuard` de `b7ef4f24`. La décision de coordination maintient le transfert IPv4 fermé sur ce candidat. **Prévol installation et liaisons validé. Recette de trafic P5 non exécutée.** [État Linux et mémoire](p5-linux-private-guests.json) · [Résumé P5](../campagne-20261210/RECONCILIATION.md:39)
+
+Les trois Linux sont revenus à `Off`. MSI-FRESH a été arrêté, le point de preuve P5 `56aaf52c-2c00-4e15-b1e7-501441e4e373` conservé, puis le point pré-P5 1.0.54 restauré à froid. Une première lecture Hyper‑V après bascule a indiqué un objet introuvable. La relecture a confirmé la VM `Off`, zéro carte, tous les checkpoints conservés et le parent du disque actif identique au disque du point de retour. DEV2 est resté arrêté. [Arrêt Linux](p5-linux-restored-off.json) · [Restitution Hyper‑V](p5-msi-fresh-restored-off.json) · [Chaîne VHDX du retour](p5-msi-fresh-restoration-vhd-chain.json)

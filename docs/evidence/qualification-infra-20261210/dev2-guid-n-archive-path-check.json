@@ -1,0 +1,65 @@
+{
+  "Utc": "2026-12-10T11:10:38.192634Z",
+  "Paths": [
+    {
+      "Path": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\lab-signer-approvals",
+      "DirectoryType": true,
+      "ProviderFlag": true,
+      "Reparse": false
+    },
+    {
+      "Path": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision",
+      "DirectoryType": true,
+      "ProviderFlag": null,
+      "Reparse": false
+    },
+    {
+      "Path": "C:\\ProgramData\\KermariaVPN\\Server",
+      "DirectoryType": true,
+      "ProviderFlag": null,
+      "Reparse": false
+    },
+    {
+      "Path": "C:\\ProgramData\\KermariaVPN",
+      "DirectoryType": true,
+      "ProviderFlag": null,
+      "Reparse": false
+    },
+    {
+      "Path": "C:\\ProgramData",
+      "DirectoryType": true,
+      "ProviderFlag": null,
+      "Reparse": false
+    },
+    {
+      "Path": "C:\\",
+      "DirectoryType": true,
+      "ProviderFlag": null,
+      "Reparse": false
+    },
+    {
+      "Path": "C:\\ProgramData\\Kermaria-LAB-MaintenanceProof-580af5823c1cb2621f1afccbc05aa6bb\\ClosedReview-fa14d5443cd1454f88abc5273ccf4435",
+      "DirectoryType": true,
+      "ProviderFlag": true,
+      "Reparse": false
+    },
+    {
+      "Path": "C:\\ProgramData\\Kermaria-LAB-MaintenanceProof-580af5823c1cb2621f1afccbc05aa6bb",
+      "DirectoryType": true,
+      "ProviderFlag": null,
+      "Reparse": false
+    },
+    {
+      "Path": "C:\\ProgramData",
+      "DirectoryType": true,
+      "ProviderFlag": null,
+      "Reparse": false
+    },
+    {
+      "Path": "C:\\",
+      "DirectoryType": true,
+      "ProviderFlag": null,
+      "Reparse": false
+    }
+  ]
+}

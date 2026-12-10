@@ -1,0 +1,62 @@
+{
+  "Utc": "2026-12-10T11:29:55.0932955Z",
+  "Guests": [
+    {
+      "Name": "KVP-IPSEC-DEV-PEER",
+      "Id": "761428cb-84c4-42ee-8ac5-9c5541d23a3d",
+      "State": "Running",
+      "Heartbeat": "OkApplicationsUnknown",
+      "AssignedGiB": 2,
+      "NIC": [
+        {
+          "SwitchName": "KVP-IPSEC-DEV-WAN",
+          "SwitchId": "40a8f8cb-0b51-4fd6-8704-9238f0439be7",
+          "Connected": true,
+          "MacAddress": "02FFF4D665C4",
+          "IPAddresses": []
+        },
+        {
+          "SwitchName": "KVP-IPSEC-DEV-LAN-B",
+          "SwitchId": "9098afee-4f15-487a-830f-3f8351baf493",
+          "Connected": true,
+          "MacAddress": "022D0BBC5246",
+          "IPAddresses": []
+        }
+      ]
+    },
+    {
+      "Name": "KVP-IPSEC-DEV-CLIENT-A",
+      "Id": "3e940b47-98c1-405e-b666-c38b7555e6dc",
+      "State": "Running",
+      "Heartbeat": "OkApplicationsUnknown",
+      "AssignedGiB": 1,
+      "NIC": [
+        {
+          "SwitchName": "KVP-IPSEC-DEV-LAN-A",
+          "SwitchId": "7189118e-5957-4b5a-bdf3-ff93fa967264",
+          "Connected": true,
+          "MacAddress": "02FC3C2EBB8D",
+          "IPAddresses": []
+        }
+      ]
+    },
+    {
+      "Name": "KVP-IPSEC-DEV-CLIENT-B",
+      "Id": "1cd0e1c8-d330-40b8-b7e5-b382b9ca7861",
+      "State": "Running",
+      "Heartbeat": "OkApplicationsUnknown",
+      "AssignedGiB": 1,
+      "NIC": [
+        {
+          "SwitchName": "KVP-IPSEC-DEV-LAN-B",
+          "SwitchId": "9098afee-4f15-487a-830f-3f8351baf493",
+          "Connected": true,
+          "MacAddress": "02168D5923E2",
+          "IPAddresses": []
+        }
+      ]
+    }
+  ],
+  "BudgetGiB": 6,
+  "DEV2": "Off"
+}

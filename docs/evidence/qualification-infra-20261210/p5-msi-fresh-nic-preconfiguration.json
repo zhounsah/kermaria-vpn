@@ -1,0 +1,25 @@
+{
+  "Utc": "2026-12-10T11:21:44.9475507Z",
+  "Guest": "KVP-MSI-FRESH",
+  "NICs": [
+    {
+      "Alias": "KvpP5Wan",
+      "Guid": "{57494E45-0ADC-450B-B28F-072F525E4A8E}",
+      "MAC": "00-15-5D-00-D4-90",
+      "Status": "Disconnected",
+      "IPv4": "10.245.230.3",
+      "Prefix": 24,
+      "DhcpActive": "Enabled"
+    },
+    {
+      "Alias": "KvpP5Lan",
+      "Guid": "{38B7FAB0-9260-4478-BDA3-1B6F36A33FB3}",
+      "MAC": "00-15-5D-00-D4-91",
+      "Status": "Disconnected",
+      "IPv4": "10.245.233.1",
+      "Prefix": 24,
+      "DhcpActive": "Enabled"
+    }
+  ],
+  "DefaultRoutes": 0
+}

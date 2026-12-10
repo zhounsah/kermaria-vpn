@@ -1,0 +1,25 @@
+{
+  "Guests": [
+    {
+      "Utc": "2026-12-10T11:35:32.1304997Z",
+      "Name": "KVP-IPSEC-DEV-CLIENT-A",
+      "Id": "3e940b47-98c1-405e-b666-c38b7555e6dc",
+      "State": "Off",
+      "AssignedGiB": 0
+    },
+    {
+      "Utc": "2026-12-10T11:35:35.2709272Z",
+      "Name": "KVP-IPSEC-DEV-CLIENT-B",
+      "Id": "1cd0e1c8-d330-40b8-b7e5-b382b9ca7861",
+      "State": "Off",
+      "AssignedGiB": 0
+    },
+    {
+      "Utc": "2026-12-10T11:35:38.5211185Z",
+      "Name": "KVP-IPSEC-DEV-PEER",
+      "Id": "761428cb-84c4-42ee-8ac5-9c5541d23a3d",
+      "State": "Off",
+      "AssignedGiB": 0
+    }
+  ]
+}

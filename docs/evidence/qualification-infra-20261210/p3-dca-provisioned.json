@@ -1,0 +1,23 @@
+{
+  "Utc": "2026-12-10T11:40:42.6244201Z",
+  "Name": "KVP-P3-DCA",
+  "Id": "29bbf96b-2033-4836-ad13-16df47d1edf9",
+  "State": "Running",
+  "Disk": "F:\\KermariaVPN\\VM\\P3-AD-20261210\\KVP-P3-DCA\\system.vhdx",
+  "Parent": "",
+  "Image": "Windows Server 2025 Standard (expérience utilisateur)",
+  "ImageVersion": "10.0.26100.33438",
+  "Index": 2,
+  "ISOHash": "52519F61D7FAD63B690F0437D5613A00069BD7E4DB239219C8A584E37EA678D7",
+  "SecureBoot": "On",
+  "TPM": true,
+  "P3Switch": "be042c1c-d41b-4024-9254-966cb6986736",
+  "CurrentAssignedGiB": 0,
+  "BudgetMaximumBeforeGiB": 0,
+  "HyperVLinks": 0,
+  "CPU": 2,
+  "DynamicRamMinGiB": 2,
+  "DynamicRamBootGiB": 2,
+  "DynamicRamMaxGiB": 4,
+  "Priority": 40
+}

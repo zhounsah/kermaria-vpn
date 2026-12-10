@@ -1,0 +1,43 @@
+{
+  "Utc": "2026-12-10T11:27:14.5615557Z",
+  "Guest": "KVP-MSI-FRESH",
+  "NICs": [
+    {
+      "Alias": "KvpP5Wan",
+      "Guid": "{57494E45-0ADC-450B-B28F-072F525E4A8E}",
+      "Mac": "00-15-5D-00-D4-90",
+      "Address": "10.245.230.3",
+      "Prefix": 24,
+      "DAD": "Preferred",
+      "Dhcp": "Disabled",
+      "Forwarding": "Disabled",
+      "IPv6RouterDiscovery": "Disabled",
+      "DnsConfigured": 0
+    },
+    {
+      "Alias": "KvpP5Lan",
+      "Guid": "{38B7FAB0-9260-4478-BDA3-1B6F36A33FB3}",
+      "Mac": "00-15-5D-00-D4-91",
+      "Address": "10.245.233.1",
+      "Prefix": 24,
+      "DAD": "Preferred",
+      "Dhcp": "Disabled",
+      "Forwarding": "Disabled",
+      "IPv6RouterDiscovery": "Disabled",
+      "DnsConfigured": 0
+    }
+  ],
+  "Routes": [
+    {
+      "InterfaceAlias": "KvpP5Lan",
+      "DestinationPrefix": "10.245.233.0/24",
+      "NextHop": "0.0.0.0"
+    },
+    {
+      "InterfaceAlias": "KvpP5Wan",
+      "DestinationPrefix": "10.245.230.0/24",
+      "NextHop": "0.0.0.0"
+    }
+  ],
+  "DefaultRoutes": 0
+}

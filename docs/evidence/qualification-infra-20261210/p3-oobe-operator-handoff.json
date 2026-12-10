@@ -1,0 +1,65 @@
+{
+  "Utc": "2026-12-10T11:52:27.2567653Z",
+  "Guests": [
+    {
+      "Name": "KVP-P3-DCA",
+      "Id": "29bbf96b-2033-4836-ad13-16df47d1edf9",
+      "State": "Running",
+      "Heartbeat": "OkApplicationsUnknown",
+      "NICs": [
+        {
+          "SwitchName": null,
+          "SwitchId": null,
+          "Connected": false,
+          "MacAddress": "00155D00D492"
+        }
+      ],
+      "AssignedGiB": 2,
+      "MaximumGiB": 4,
+      "SecureBoot": "On",
+      "TPM": true,
+      "Checkpoints": []
+    },
+    {
+      "Name": "KVP-P3-DCB",
+      "Id": "1061fe2b-6686-4d1a-855a-a155af629a00",
+      "State": "Running",
+      "Heartbeat": "OkApplicationsUnknown",
+      "NICs": [
+        {
+          "SwitchName": null,
+          "SwitchId": null,
+          "Connected": false,
+          "MacAddress": "00155D00D493"
+        }
+      ],
+      "AssignedGiB": 2,
+      "MaximumGiB": 4,
+      "SecureBoot": "On",
+      "TPM": true,
+      "Checkpoints": []
+    }
+  ],
+  "P3Switch": "KVP-P3-AD",
+  "P3SwitchId": "be042c1c-d41b-4024-9254-966cb6986736",
+  "Type": "Private",
+  "Running": [
+    {
+      "Name": "KVP-P3-DCB",
+      "Id": "1061fe2b-6686-4d1a-855a-a155af629a00"
+    },
+    {
+      "Name": "KVP-P3-DCA",
+      "Id": "29bbf96b-2033-4836-ad13-16df47d1edf9"
+    }
+  ],
+  "LabAssignedGiB": 4,
+  "P3MaximumGiB": 8,
+  "FreeHostGiB": 66.546,
+  "ObservedConsoleStage": {
+    "KVP-P3-DCA": "Paramètres de personnalisation / mot de passe Administrateur intégré",
+    "KVP-P3-DCB": "Paramètres de personnalisation / mot de passe Administrateur intégré"
+  },
+  "OobeComplete": false,
+  "RolesProvisioned": false
+}

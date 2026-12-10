@@ -1,0 +1,19 @@
+{
+  "Utc": "2026-12-10T11:10:05.8422563Z",
+  "Guest": "KVP-S2S-DEV2",
+  "Task": "Kermaria-Archive-DEV2-GuidN-fa14d5443cd1454f88abc5273ccf4435",
+  "TaskCode": 1,
+  "Receipt": "C:\\ProgramData\\Kermaria-LAB-MaintenanceProof-580af5823c1cb2621f1afccbc05aa6bb\\ClosedReview-fa14d5443cd1454f88abc5273ccf4435\\GuidN-archive-proof.json",
+  "Native": {
+    "Utc": "2026-12-10T11:10:04.5032024Z",
+    "Guest": "KVP-S2S-DEV2",
+    "SID": "S-1-5-18",
+    "Operation": "fa14d5443cd1454f88abc5273ccf4435",
+    "Status": "FAIL",
+    "Error": "Dossier non rÃ©gulier",
+    "Moved": [],
+    "NoPendingTransition": false,
+    "HotSHA256": null,
+    "Reversible": false
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "Utc": "2026-12-10T11:26:38.8479448Z",
+  "ID": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+  "VM": "KVP-SSL-MSI-FRESH",
+  "MembersBefore": [
+    {
+      "Name": "KVP-IPSEC-DEV-CLIENT-A",
+      "Id": "3e940b47-98c1-405e-b666-c38b7555e6dc",
+      "State": "Off",
+      "Switch": "KVP-IPSEC-DEV-LAN-A"
+    },
+    {
+      "Name": "KVP-IPSEC-DEV-PEER",
+      "Id": "761428cb-84c4-42ee-8ac5-9c5541d23a3d",
+      "State": "Off",
+      "Switch": "KVP-IPSEC-DEV-WAN"
+    },
+    {
+      "Name": "KVP-IPSEC-S2S-DEV2",
+      "Id": "3f23e695-2ce7-467b-ac6c-1b7dedc6f2be",
+      "State": "Off",
+      "Switch": "KVP-IPSEC-DEV-WAN"
+    },
+    {
+      "Name": "KVP-IPSEC-S2S-DEV2",
+      "Id": "3f23e695-2ce7-467b-ac6c-1b7dedc6f2be",
+      "State": "Off",
+      "Switch": "KVP-IPSEC-DEV-LAN-A"
+    },
+    {
+      "Name": "KVP-IPSEC-S2S-NEW",
+      "Id": "83c8f95f-f77e-49c6-b98c-545b728d9943",
+      "State": "Off",
+      "Switch": "KVP-IPSEC-DEV-WAN"
+    },
+    {
+      "Name": "KVP-IPSEC-S2S-NEW",
+      "Id": "83c8f95f-f77e-49c6-b98c-545b728d9943",
+      "State": "Off",
+      "Switch": "KVP-IPSEC-DEV-LAN-A"
+    },
+    {
+      "Name": "KVP-NDIS080-LOAD-LAB-20261111",
+      "Id": "ab807f94-6e74-4c11-88a7-c3fa9dfb129c",
+      "State": "Off",
+      "Switch": "KVP-IPSEC-DEV-WAN"
+    }
+  ],
+  "Attached": [
+    {
+      "Name": "P5-WAN",
+      "SwitchName": "KVP-IPSEC-DEV-WAN",
+      "SwitchId": "40a8f8cb-0b51-4fd6-8704-9238f0439be7",
+      "Connected": true,
+      "MacAddress": "00155D00D490"
+    },
+    {
+      "Name": "P5-LAN-A",
+      "SwitchName": "KVP-IPSEC-DEV-LAN-A",
+      "SwitchId": "7189118e-5957-4b5a-bdf3-ff93fa967264",
+      "Connected": true,
+      "MacAddress": "00155D00D491"
+    }
+  ]
+}
