@@ -1,0 +1,27 @@
+{
+  "Utc": "2026-12-10T12:57:18.2570484Z",
+  "Guest": "KVP-MSI-FRESH",
+  "Phase": "Before",
+  "Task": "Kermaria-Msi64System-HVCI-Before",
+  "Finished": true,
+  "TaskCode": 0,
+  "Receipt": "C:\\ProgramData\\Kermaria-LabMsi64-20261210\\HVCI-Before-LocalSystem\\trust-Before.json",
+  "ProbeSHA256": "D97D66DBBD43191C4299D132E8CCBA8399AF008B5239E58A66B9566276BC19B8",
+  "Native": {
+    "Utc": "2026-12-10T12:57:17.1853947Z",
+    "Guest": "KVP-MSI-FRESH",
+    "Phase": "Before",
+    "SID": "S-1-5-18",
+    "Rows": [
+      {
+        "Role": "MSI",
+        "SHA256": "B4FBBEAA72FFD18EE32528067BB0FF39B2B9AF58ABBF0960C47C8AA7B5D69810",
+        "Authenticode": "Valid",
+        "Online": true,
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+        "Root": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+        "ChainStatus": []
+      }
+    ]
+  }
+}

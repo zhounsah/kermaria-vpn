@@ -1,0 +1,37 @@
+{
+  "Utc": "2026-12-10T12:54:10.6433332Z",
+  "Guest": "KVP-MSI-FRESH",
+  "OS": "Microsoft Windows Server 2025 Standard",
+  "Build": "26100",
+  "BootUtc": "2026-12-10T12:53:14.603987Z",
+  "ProductVersion": "1.0.64",
+  "SecureBoot": true,
+  "TPM": true,
+  "VBS": 0,
+  "HVCIRunning": false,
+  "Configured": [
+    0
+  ],
+  "Running": [
+    0
+  ],
+  "Available": [
+    1,
+    2,
+    3,
+    5,
+    7
+  ],
+  "CodeIntegrity": 2,
+  "UserCodeIntegrity": 0,
+  "Policy": {},
+  "Settings": {
+    "EnableVirtualizationBasedSecurity": null,
+    "RequirePlatformSecurityFeatures": null,
+    "Locked": null
+  },
+  "HVCISettings": {},
+  "Bcd": [],
+  "CiRecord": 45,
+  "Management": "Running"
+}

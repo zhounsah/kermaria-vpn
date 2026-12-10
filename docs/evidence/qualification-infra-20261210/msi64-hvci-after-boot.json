@@ -1,0 +1,22 @@
+{
+  "Utc": "2026-12-10T12:56:32.5906339Z",
+  "Guest": "KVP-MSI-FRESH",
+  "Version": "1.0.64",
+  "BootUtc": "2026-12-10T12:55:24.5Z",
+  "SecureBoot": true,
+  "TPM": true,
+  "VBS": 2,
+  "HVCIRunning": true,
+  "Configured": [
+    2
+  ],
+  "Running": [
+    2
+  ],
+  "CodeIntegrity": 2,
+  "UserCodeIntegrity": 0,
+  "EventLogEnabled": true,
+  "KermariaEvents": [],
+  "EventLogObservation": "NoMatchingEventsFound,Microsoft.PowerShell.Commands.GetWinEventCommand",
+  "NICs": 0
+}
