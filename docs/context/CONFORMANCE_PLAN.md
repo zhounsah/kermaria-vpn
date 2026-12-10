@@ -1,5 +1,7 @@
 # Plan de mise en conformité
 
+**11 décembre, AUTH-04.** Le composant LDAPS du MSI 1.0.65 installé sur SRV-25 retrouve le compte de recette désactivé sous LocalSystem à la racine de HOME. Le scénario VPN reste ouvert jusqu’à l’observation des droits appliqués par groupe, de l’admission et du trafic pour les trois domaines. [Reçu Windows et versions](../evidence/campagne-20261210/SRV25-RECETTE.md#recherche-home-sous-localsystem).
+
 ## Campagne du 10 au 12 décembre 2026
 P1 cible le retour SSL sur le LAN dédié de SRV2 avec les optimisations des postes conservées. Les mesures historiques A/B/A du 5 décembre relient les grandes indications Npcap au RSC sur ce banc. Il reste à observer les rejets au point de capture et à qualifier le correctif à volume, MTU, durée et charge comparables. P2 et P5 exigent la version réellement installée, les vérifications LocalSystem et des reçus propres à la cible. P3, P4, P6 et P7 exigent respectivement les identités réelles du LAB, le trafic, les modes client et la bascule avec conservation des droits. Le correctif de restauration et les tests du broker HA alimentent P8. Les lignes et les limites sont suivies dans le [tableau de recette](../Tableau-avancement-Kermaria-VPN.html).
 

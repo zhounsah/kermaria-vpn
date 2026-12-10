@@ -77,3 +77,9 @@ La sonde de recherche sous LocalSystem, lancée séparément de la console, s’
 ## Référence RSC avant débit sur SRV-25
 
 À 23 h 38, sur le GUID vérifié d’Ethernet 2, le RSC IPv4 et IPv6 est configuré actif, mais Windows le signale non opérationnel pour les deux avec `NetOffloadGlobalDisabled`. LSO IPv4 et IPv6 est actif. Les deux liaisons IP restent désactivées et Npcap reste lié. Sur SRV-02, le commutateur externe `vSwitch-VM` a son RSC logiciel actif et le port attesté est en Access VLAN 61. Le résultat ne prédit pas la taille des trames remontées par Npcap. Aucun réglage modifié et aucune mesure de débit dans ce prévol. [Relevé natif](srv25-recette-1065-native.json).
+
+## Recherche HOME sous LocalSystem
+
+Le 11 décembre à 00 h 04 min 28 s Paris, une tâche temporaire exécutée sous `S-1-5-18` sur SRV-25 a lancé `LookupUsers` du serveur installé 1.0.65 (`708461ae`). La DLL `0A187958…C8A5` a retrouvé l’unique entrée désactivée par LDAPS 636, à la racine `DC=home,DC=bzh`. Code de tâche 0. Le script de recette utilise les dépendances épinglées du MSI dans un contexte de chargement dédié. Les essais précédents du harnais avaient échoué dans le chargement .NET. PowerShell 7 sur SRV-25 embarque le client LDAP `10.0.0.5`, tandis que le MSI contient `10.0.0.14`. [Reçu et limites](srv25-recette-1065-ldaps-localsystem.json).
+
+La tâche a été retirée. La gestion Kermaria et RRAS étaient actifs au contrôle suivant. Le scénario vérifie la recherche LDAP dans le contexte du compte de service. Les droits VPN par groupe, l’admission et le trafic restent ouverts.

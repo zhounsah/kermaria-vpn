@@ -1,5 +1,7 @@
 # État du projet — 27 novembre 2026
 
+**11 décembre 2026, 00 h 04 Paris.** Recherche LDAPS native réussie sur SRV-25 avec le composant du MSI serveur 1.0.65 sous LocalSystem. L’entrée du compte de recette désactivé est unique à la racine de HOME. Les droits VPN par groupe, l’admission et le trafic restent à qualifier. [Reçu](../evidence/campagne-20261210/SRV25-RECETTE.md#recherche-home-sous-localsystem).
+
 ## Campagne du 10 décembre 2026
 
 **NO-GO production.** Les 41 chantiers ont été réconciliés avec le tableau de SRV‑09. Les 27 critères acquis sur les bancs DEV/LAB (15 SSL et 12 IPsec) sont conservés. Le couple de recette interne est le serveur 1.0.62 et le client 1.0.20, construits sur `4ddddd28`. [Tableau officiel](../Tableau-avancement-Kermaria-VPN.html) · [Résultats et limites par chantier](../evidence/campagne-20261210/RECONCILIATION.md).

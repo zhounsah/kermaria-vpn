@@ -1,0 +1,69 @@
+{
+  "MsiVersion": "1.0.65",
+  "MsiSha256": "574A7DB416B8398E652CC3DA08452351ACFD2D20ED91F704F964618D1F02C1AF",
+  "Source": "708461aec62fd70c7fca3921cca1cf1188a66338",
+  "Scenario": "Exact installed LDAPS lookup of the disabled HOME fixture under LocalSystem",
+  "Reproduction": "Kerberos Invoke-Command to SRV-25, isolated .NET assembly context in a temporary LocalSystem task",
+  "Pass": {
+    "Evidence": {
+      "At": "2026-12-11T00:04:28.5589498+01:00",
+      "Host": "KERMARIA-SRV-25",
+      "ExecutionSid": "S-1-5-18",
+      "Endpoint": "kermaria-srv-17.home.bzh",
+      "Port": 636,
+      "DirectoryBase": "DC=home,DC=bzh",
+      "InstalledApiSha": "0A187958DF98740108C2FAFE27E2D562F5E800DDEACABB3FDEDD21FCB91AC8A5",
+      "AmbientLdapVersion": "10.0.0.5",
+      "PackageLdapVersion": "10.0.0.14",
+      "Result": "PASS",
+      "ExactDisabledFixture": true,
+      "ConfigurationChanged": false,
+      "TunnelExercise": false
+    },
+    "TaskResult": 0,
+    "ScriptSha": "E16B66BF2A77511ED14A2D721454D58BA85F3EA588138EDD2D4C9F52DC450D7D",
+    "ReceiptSha": "C1BBA6EAA078FEA22FD1BC53EA9DBC3F442707C9ADF03DE20CB9FAE5D0153637"
+  },
+  "PriorHarnessFailures": [
+    {
+      "Evidence": {
+        "At": "2026-12-10T23:10:32.2561265+01:00",
+        "Host": "KERMARIA-SRV-25",
+        "Phase": "directory-lookup",
+        "Result": "INCOMPLETE",
+        "Exception": "FileLoadException",
+        "HResult": -2146234304,
+        "MissingAssembly": null
+      },
+      "TaskResult": 1,
+      "ScriptSha": "C3CF7EC0CDF6CE20E1F2F578B3421DC06A436FF33927616A9AAEAF5969034314",
+      "ReceiptSha": "30E0B5691793ECC62C7E6B34FEB532367E244B93C244C7108DAAC4986F2F63F8"
+    },
+    {
+      "Evidence": {
+        "At": "2026-12-11T00:03:49.6177246+01:00",
+        "Host": "KERMARIA-SRV-25",
+        "Phase": "installed-ldap-dependency",
+        "Result": "INCOMPLETE",
+        "Exception": "FileNotFoundException",
+        "HResult": -2147024894,
+        "MissingAssembly": "System.DirectoryServices.Protocols"
+      },
+      "TaskResult": 1,
+      "ScriptSha": "C3952AE47D4631660E3FDCB41E578F9904B6A50CA6431A5AF35195D10A6009AB",
+      "ReceiptSha": "8C16419B79B9F6495548344F9424BB73A32FD2D4BDC2056DF9C4703EB49D11F1"
+    }
+  ],
+  "After": {
+    "Version": "1.0.65.0",
+    "Management": "Running",
+    "RRAS": "Running",
+    "TemporaryTaskCount": 0,
+    "At": "2026-12-11T00:04:44.0147046+01:00"
+  },
+  "Residual": [
+    "VPN group authorization",
+    "VPN session admission and traffic",
+    "LocalSystem lookup on child domains"
+  ]
+}
