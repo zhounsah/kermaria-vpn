@@ -1,0 +1,104 @@
+{
+  "Utc": "2026-12-10T10:15:13.1851156Z",
+  "Guest": "KVP-MSI-FRESH",
+  "ToolSha": "AC464F92C0A49D705DB61B6A5E5AFED01DAF84630CBF1A26FCEC536FCE9D5842",
+  "CsSha": "312F2C6D82C37C7DBDC8D070E5EE788D4EA76607D38F6211DDB7AB28043FD8E7",
+  "Installer": [
+    {
+      "Guest": "KVP-MSI-FRESH",
+      "MsiSha256": "908294ED0C01C222E98254476BCA1A27791B308A47466FAFB627BBA75C0CCFBC",
+      "Installer": {
+        "ExitCode": 1602,
+        "ActionStartMessages": 52,
+        "ProgressMessages": 12507,
+        "InstallExecuteObserved": true,
+        "InstallFilesObserved": true,
+        "CancellationRequested": true
+      },
+      "BaselineVersionAfter": "1.0.54",
+      "ManagementAfter": "Running",
+      "BaselineRegistrationAndServiceRestored": true,
+      "Log": "C:\\ProgramData\\Kermaria-LabMsi-20261210-61f538746ec34fe181f1671857dc0f47\\Cancel-ca5ce9bf-20261210\\cancel.log"
+    }
+  ],
+  "Error": null,
+  "Before": {
+    "Products": [
+      {
+        "PSChildName": "{747C007D-6137-4962-B84A-DF40A001D687}",
+        "DisplayVersion": "1.0.54"
+      }
+    ],
+    "Services": [
+      {
+        "Name": "KermariaVpnServerManagement",
+        "State": "Running",
+        "PathName": "\"C:\\Program Files\\Kermaria VPN\\Server\\api\\Kermaria.ControlApi.exe\" --windows-service true --data-dir \"C:\\ProgramData\\KermariaVPN\\Server\"",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto"
+      }
+    ],
+    "ImageDigests": [
+      {
+        "File": "api\\Kermaria.ControlApi.exe",
+        "SHA256": "0531A659780678A315C3A4B4FBAE500F2376D31753662812A893B5A580F6CBCB"
+      },
+      {
+        "File": "manifest.json",
+        "SHA256": "E441C8706BAAB1E6FBBB759100B617C9784C8A408AE8D2118DFE4B9946896D86"
+      },
+      {
+        "File": "manifest.p7s",
+        "SHA256": "AE2382799EA5984FC4798147F64959E10EAE2A3209D4C5646753CF474BC8D08C"
+      }
+    ],
+    "DataDirectory": true,
+    "DataFiles": []
+  },
+  "After": {
+    "Products": [
+      {
+        "PSChildName": "{747C007D-6137-4962-B84A-DF40A001D687}",
+        "DisplayVersion": "1.0.54"
+      }
+    ],
+    "Services": [
+      {
+        "Name": "KermariaVpnServerManagement",
+        "State": "Running",
+        "PathName": "\"C:\\Program Files\\Kermaria VPN\\Server\\api\\Kermaria.ControlApi.exe\" --windows-service true --data-dir \"C:\\ProgramData\\KermariaVPN\\Server\"",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto"
+      }
+    ],
+    "ImageDigests": [
+      {
+        "File": "api\\Kermaria.ControlApi.exe",
+        "SHA256": "0531A659780678A315C3A4B4FBAE500F2376D31753662812A893B5A580F6CBCB"
+      },
+      {
+        "File": "manifest.json",
+        "SHA256": "E441C8706BAAB1E6FBBB759100B617C9784C8A408AE8D2118DFE4B9946896D86"
+      },
+      {
+        "File": "manifest.p7s",
+        "SHA256": "AE2382799EA5984FC4798147F64959E10EAE2A3209D4C5646753CF474BC8D08C"
+      }
+    ],
+    "DataDirectory": true,
+    "DataFiles": []
+  },
+  "Compare": {
+    "ServicesEqual": true,
+    "ImagesEqual": true,
+    "DataEqual": true
+  },
+  "Log": "C:\\ProgramData\\Kermaria-LabMsi-20261210-61f538746ec34fe181f1671857dc0f47\\Cancel-ca5ce9bf-20261210\\cancel.log",
+  "LogSHA256": "EEB8142C880715EB827A78C0B1C06F69466F3A4E1284DB924AAA89A9003A7B7F",
+  "Markers": [
+    "Executing op: ActionStart(Name=RestoreKermariaServerServices",
+    "Executing op: ActionStart(Name=RestoreKermariaServerServices",
+    "MainEngineThread is returning 1602",
+    "MainEngineThread is returning 1602"
+  ]
+}
