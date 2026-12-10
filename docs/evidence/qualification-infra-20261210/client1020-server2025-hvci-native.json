@@ -1,0 +1,207 @@
+{
+  "scope": "P2 DEV/LAB, client 1.0.20 Windows Server 2025 avec HVCI actif, hors réseau",
+  "bench": {
+    "At": "2026-12-10T23:30:29.4400554+01:00",
+    "VM": "KVP-SSL-MSI-FRESH",
+    "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+    "Power": "Running",
+    "NicCount": 0,
+    "ColdCheckpoint": "MSI-FRESH-P2-CLIENT1020-HVCI-BEFORE-20261210",
+    "CheckpointId": "2977965f-e9d7-44a5-9c73-eb277001facd",
+    "BeforeDisk": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_1C98E2EB-DB49-460D-B8B5-23F9A0736DC2.avhdx",
+    "ActiveDisk": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_7FF88BD7-D87F-4BD2-A078-D1ECE45E1E84.avhdx",
+    "ExpectedParent": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_1C98E2EB-DB49-460D-B8B5-23F9A0736DC2.avhdx",
+    "ProjectedLabMaxGiB": 20
+  },
+  "localArtifact": {
+    "At": "2026-12-10T23:29:30.6888191+01:00",
+    "Path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\Releases\\Client\\1.0.20\\Recette-interne\\Kermaria-VPN-Client-1.0.20-x64.msi",
+    "SHA": "F0A87F619CA2091023633343AC39E1A03316661A65952279AD98B263AE29C6EE",
+    "Authenticode": "Valid",
+    "Online": true,
+    "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+    "Anchor": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B"
+  },
+  "native": [
+    {
+      "Phase": "Preinstall",
+      "At": "2026-12-10T23:34:46.7431292+01:00",
+      "Guest": "KVP-MSI-FRESH",
+      "Build": "26100",
+      "Edition": "Microsoft Windows Server 2025 Standard",
+      "Operator": "KVP-MSI-FRESH\\KvpP0Admin",
+      "SecureBoot": true,
+      "TPM": true,
+      "HVCIRunning": true,
+      "VBS": 2,
+      "HVCIServices": [
+        2
+      ],
+      "DefaultRoutes": 0,
+      "PhysicalNicCount": 0,
+      "SHA": "F0A87F619CA2091023633343AC39E1A03316661A65952279AD98B263AE29C6EE",
+      "Authenticode": "Valid",
+      "Online": true,
+      "Server": {
+        "Version": "1.0.64",
+        "ApiSHA": "C79ABF7690DFD5CF3F661069DEE0C83A73755DC0A71E562FB55CA9013A908DE0",
+        "Pid": 2720,
+        "State": "Running",
+        "Mode": "Auto",
+        "Account": "LocalSystem",
+        "Engine": []
+      }
+    },
+    {
+      "Phase": "Install",
+      "At": "2026-12-10T23:35:04.1024036+01:00",
+      "ExitCode": 0,
+      "Log": "C:\\ProgramData\\Kermaria-P2-Client1020-HVCI-20261210\\msiexec-client1020-hvci.log",
+      "LogSHA": "E1396CDA4BE520CA38DF712AF36EA66797226AF644AEDFA53E5829336330376C"
+    },
+    {
+      "Phase": "Native",
+      "At": "2026-12-10T23:35:22.3640679+01:00",
+      "Version": "1.0.20",
+      "ProductCode": "{6ED33BAA-5E32-40E8-A3EB-ECAE7D9ED411}",
+      "ClientGuiSHA": "BE61C35712AA1A543361A151F217438109CC657816B1B97B5217EE48F7518C3F",
+      "SecureBootTpmandHVCI": true,
+      "HVCIServices": [
+        2
+      ],
+      "NoDefaultRoute": true,
+      "PhysicalNicCount": 0,
+      "Services": [
+        {
+          "Name": "KermariaVpnClientService",
+          "State": "Running",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual",
+          "ProcessId": 3444
+        },
+        {
+          "Name": "KermariaVpnClientPolicy",
+          "State": "Running",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual",
+          "ProcessId": 1648
+        },
+        {
+          "Name": "KermariaVpnClientTrayManager",
+          "State": "Running",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual",
+          "ProcessId": 3108
+        },
+        {
+          "Name": "KermariaVpnClientTunnel",
+          "State": "Running",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual",
+          "ProcessId": 2116
+        },
+        {
+          "Name": "KermariaVpnClientUpdater",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Disabled",
+          "ProcessId": 0
+        }
+      ],
+      "ServiceStarts": [
+        {
+          "Name": "KermariaVpnClientService",
+          "Before": "Stopped",
+          "After": "Running",
+          "PID": 3444,
+          "StartMode": "Manual",
+          "SCMAccount": "LocalSystem",
+          "ProcessSid": "S-1-5-18",
+          "Error": null
+        },
+        {
+          "Name": "KermariaVpnClientPolicy",
+          "Before": "Stopped",
+          "After": "Running",
+          "PID": 1648,
+          "StartMode": "Manual",
+          "SCMAccount": "LocalSystem",
+          "ProcessSid": "S-1-5-18",
+          "Error": null
+        },
+        {
+          "Name": "KermariaVpnClientTrayManager",
+          "Before": "Stopped",
+          "After": "Running",
+          "PID": 3108,
+          "StartMode": "Manual",
+          "SCMAccount": "LocalSystem",
+          "ProcessSid": "S-1-5-18",
+          "Error": null
+        },
+        {
+          "Name": "KermariaVpnClientTunnel",
+          "Before": "Stopped",
+          "After": "Running",
+          "PID": 2116,
+          "StartMode": "Manual",
+          "SCMAccount": "LocalSystem",
+          "ProcessSid": "S-1-5-18",
+          "Error": null
+        }
+      ],
+      "ServerIntact": true,
+      "Server": {
+        "Version": "1.0.64",
+        "ApiSHA": "C79ABF7690DFD5CF3F661069DEE0C83A73755DC0A71E562FB55CA9013A908DE0",
+        "Pid": 2720,
+        "State": "Running",
+        "Mode": "Auto",
+        "Account": "LocalSystem",
+        "Engine": []
+      },
+      "CodeIntegrityBlocks": []
+    }
+  ],
+  "restore": [
+    {
+      "At": "2026-12-10T23:36:40.9001598+01:00",
+      "Phase": "RestoredCold",
+      "Point": "2977965f-e9d7-44a5-9c73-eb277001facd",
+      "OriginalParent": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_1C98E2EB-DB49-460D-B8B5-23F9A0736DC2.avhdx",
+      "ActiveDisk": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_AF2E405B-2937-4A2D-AE25-9D1247033C20.avhdx",
+      "Snapshots": 12,
+      "NicCount": 0
+    },
+    {
+      "At": "2026-12-10T23:37:32.7137186+01:00",
+      "Phase": "GuestRestored",
+      "Guest": "KVP-MSI-FRESH",
+      "Version": "1.0.64",
+      "ServerAPIHash": "C79ABF7690DFD5CF3F661069DEE0C83A73755DC0A71E562FB55CA9013A908DE0",
+      "ServerState": "Running",
+      "HVCI": true,
+      "SecureBoot": true,
+      "TPM": true,
+      "ClientAbsent": true,
+      "PhysicalNics": 0
+    },
+    {
+      "At": "2026-12-10T23:37:36.1428570+01:00",
+      "Phase": "FinalOff",
+      "VM": "KVP-SSL-MSI-FRESH",
+      "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+      "Power": "Off",
+      "NicCount": 0,
+      "AssignedGiB": 0,
+      "Checkpoints": 12,
+      "ReturnPoint": "2977965f-e9d7-44a5-9c73-eb277001facd",
+      "OriginalHvciPoint": "e2575c2d-148c-432e-b2ca-cf94bce0c3c6",
+      "OriginalMsi1054Point": "28b23b98-7130-4d2a-abd2-dcda86b57313"
+    }
+  ],
+  "limits": [
+    "Chaîne relue sous le compte opérateur de l’invité. Les quatre processus SCM démarrent ensuite sous LocalSystem.",
+    "Wintun, tunnel, et HVCI sur Windows 11 non exercés."
+  ]
+}
