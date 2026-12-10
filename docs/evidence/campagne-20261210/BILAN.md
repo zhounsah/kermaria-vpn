@@ -63,3 +63,7 @@ Le commit 737b10ec accepte 1 518 octets en capture pour le trunk signé avec tra
 ## Revue préliminaire à froid
 
 À 10 h 27 et 10 h 28, la revue préliminaire à froid a confirmé les chemins SCM et les empreintes des ensembles installés. Les six archives de préparation et de retour correspondent aux empreintes attendues. Les bancs ont été remis à l’arrêt. Le propriétaire autorise la préparation des six dossiers frères et demande les octets et empreintes des entrées avant la revue native. Le reçu natif d’authentification des journaux et la décision sur les entrées restent attendus. [Relevé et plan exact](../qualification-infra-20261210/REVUE-FROIDE.md).
+
+## Premier essai de rollback MSI
+
+Sur MSI-FRESH, le premier essai d’annulation du MSI serveur a terminé par une mise à niveau 1.0.62, code 0. Le pilote ne demandait aucune annulation. Retour au checkpoint 1.0.54 vérifié. Le correctif ca5ce9bf lit le nom de l’action MSI et a passé le test sur records Windows natifs. Le rollback transactionnel attend le rejeu dans l’invité. Le test reproduit l’erreur en plaçant un nom d’action dans le champ description, vérifie l’ordre des actions et le retour `IDCANCEL` exactement une fois. Il passe sous Windows PowerShell 5.1 et PowerShell 7 sur RDC-07. [Essai MSI](../qualification-infra-20261210/msi-server-cancellation-attempt.json) · [Retour Hyper-V](../qualification-infra-20261210/msi-fresh-post-cancellation-baseline.json) · [Structure des messages MSI](https://learn.microsoft.com/en-us/windows/win32/msi/sending-messages-to-windows-installer-using-msiprocessmessage).

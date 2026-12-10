@@ -1,0 +1,30 @@
+{
+  "Utc": "2026-12-10T09:58:27.5033456Z",
+  "Name": "KVP-SSL-MSI-FRESH",
+  "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+  "Applied": "ab9c266a-bd93-4d9d-aa19-b32c41eafda5",
+  "EvidenceCheckpoint": "81580a56-2d88-41b2-8c92-86e653db2dd3",
+  "Preserved": [
+    {
+      "Name": "SSL-MSI-FRESH-WINDOWS-CLEAN",
+      "Id": "ffd9c8c3-1a71-4802-a068-28c9146d8faa"
+    },
+    {
+      "Name": "MSI-FRESH-PRE-CYCLE-20261210-0955",
+      "Id": "ab9c266a-bd93-4d9d-aa19-b32c41eafda5"
+    },
+    {
+      "Name": "MSI-FRESH-POST-CYCLE-20261210-1008",
+      "Id": "5c1d706d-22b9-4afe-bbed-2078ea43319b"
+    },
+    {
+      "Name": "MSI-FRESH-POST-REPAIR-20261210-1017",
+      "Id": "340103b8-1a33-4b32-bbdb-cb0541423ced"
+    },
+    {
+      "Name": "MSI-FRESH-CANCEL-NOT-REQUESTED-20261210-1058",
+      "Id": "81580a56-2d88-41b2-8c92-86e653db2dd3"
+    }
+  ],
+  "State": "Running"
+}
