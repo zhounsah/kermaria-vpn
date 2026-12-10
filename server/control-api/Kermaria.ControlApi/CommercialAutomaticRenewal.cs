@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Kermaria.Configuration;
 
 internal sealed record AutomaticRenewalSettings(string Schema, bool Enabled, string OrganizationId,
@@ -6,6 +7,15 @@ internal sealed record AutomaticRenewalSettings(string Schema, bool Enabled, str
     string? CustodianServerCertificateSha256, uint RenewBeforeSeconds, bool AllowServiceRestart = false,
     bool RecoverAfterExpiry = false)
 {
+    // Local-custody delegations serialized by earlier builds omitted the null pin.
+    [JsonConstructor]
+    public AutomaticRenewalSettings(string schema, bool enabled, string organizationId, string authorityId,
+        string owner, string custodian, string trustAnchorSha256, uint renewBeforeSeconds,
+        bool allowServiceRestart = false, bool recoverAfterExpiry = false,
+        string? custodianServerCertificateSha256 = null)
+        : this(schema, enabled, organizationId, authorityId, owner, custodian, trustAnchorSha256,
+            custodianServerCertificateSha256, renewBeforeSeconds, allowServiceRestart, recoverAfterExpiry) { }
+
     internal bool LocalCustody => CustodianServerCertificateSha256 is null;
     internal bool Valid => Schema == "kermaria-automatic-renewal-v1" &&
         ProductConfiguration.Id(OrganizationId) && ProductConfiguration.Id(AuthorityId) &&

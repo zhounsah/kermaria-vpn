@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Kermaria.Configuration;
 using PolicyAuthoring = CommercialPolicyAuthoringApi;
 
@@ -23,6 +24,28 @@ internal static class OrganizationRenewalTests
             throw new InvalidOperationException("Renewal custody and restart consent do not agree");
         if (!Valid(Delegation(null, true, recover: true)) || Valid(Delegation(pin, false, recover: true)))
             throw new InvalidOperationException("Expiry recovery requires local custody and restart consent");
+        var wire = (JsonSerializerOptions)Type("CommercialCheckpointClient")
+            .GetField("Json", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+        var recovery = Delegation(null, true, recover: true);
+        Type settingsType = recovery.GetType();
+        byte[] storedRecovery = JsonSerializer.SerializeToUtf8Bytes(recovery, settingsType, wire);
+        if (!recovery.Equals(JsonSerializer.Deserialize(storedRecovery, settingsType, wire)))
+            throw new InvalidOperationException("The renewal store must round-trip a local-custody delegation");
+        byte[] storedRemote = JsonSerializer.SerializeToUtf8Bytes(settings, settingsType, wire);
+        if (!settings.Equals(JsonSerializer.Deserialize(storedRemote, settingsType, wire)))
+            throw new InvalidOperationException("A remote-custody delegation must preserve its certificate pin");
+
+        JsonObject incomplete = JsonNode.Parse(storedRecovery)!.AsObject();
+        if (!incomplete.Remove("renewBeforeSeconds"))
+            throw new InvalidOperationException("The fixture must include the renewal margin");
+        try
+        {
+            _ = JsonSerializer.Deserialize(incomplete.ToJsonString(), settingsType, wire);
+            throw new InvalidOperationException("The wire model accepted a missing required renewal margin");
+        }
+        catch (JsonException) { }
+        Console.WriteLine("PASS renewal settings round-trip local and remote custody; missing required margin refused.");
+
         object target = Value("AutomaticRenewalTarget", 1UL, prior, 2UL, next, pin);
         object pending = Value("AutomaticRenewalIntent", settings, target, DateTimeOffset.UtcNow, false, null);
         object observed = Value("AutomaticRenewalIntent", settings, target, DateTimeOffset.UtcNow, true, DateTimeOffset.UtcNow);
