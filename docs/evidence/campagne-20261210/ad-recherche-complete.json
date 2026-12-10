@@ -1,0 +1,10 @@
+{
+  "commit": "1286b77a",
+  "patchSha256": "1E663C1C9D3B283352EEB79CC85FBC2D53870292B960C77CBC5EF0C4F930BB01",
+  "environment": "RDC-07, Windows 10.0.26300, SDK .NET 10.0.403 et Rust GNU Windows",
+  "csharpEntry": "CommercialAuth.Tests.exe --ad-search-completeness",
+  "csharpResult": "PASS AD search: exact UPN/SID; foreign suffix, ambiguous/disabled identity, partial and non-success responses refused; no LDAP connection.",
+  "rustCommand": "cargo test --locked --offline -p kvp-server --lib managed_ad_group",
+  "rustResult": "running 2 tests\ntest status::tests::managed_ad_group_rechecks_membership_for_live_tls ... ok\ntest status::tests::managed_ad_group_ldap_unavailable_expires_live_tls_rights ... ok\n\ntest result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 80 filtered out; finished in 11.05s",
+  "scope": "Réponses LDAP de fixture ; panne courtier simulée sur TLS local."
+}
