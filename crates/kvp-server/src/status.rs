@@ -2925,6 +2925,12 @@ mod tests {
 
     #[cfg(windows)]
     #[tokio::test]
+    async fn managed_ad_group_ldap_unavailable_expires_live_tls_rights() {
+        mixed_tls_commercial_fabric(MixedTlsScenario::AdUnavailable).await;
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
     async fn time_only_renewal_keeps_tls_traffic_until_original_admission_expiry() {
         mixed_tls_commercial_fabric(MixedTlsScenario::Renewal).await;
     }
@@ -2936,7 +2942,7 @@ mod tests {
     }
 
     #[cfg(windows)]
-    enum MixedTlsScenario { Directory, LocalEpoch, AdAccount, AdGroup, Renewal, SignedDisconnect }
+    enum MixedTlsScenario { Directory, LocalEpoch, AdAccount, AdGroup, AdUnavailable, Renewal, SignedDisconnect }
 
     #[cfg(windows)]
     async fn mixed_tls_commercial_fabric(scenario: MixedTlsScenario) {
@@ -2948,7 +2954,8 @@ mod tests {
         use std::time::Duration;
         let local_account = matches!(scenario, MixedTlsScenario::LocalEpoch);
         let ad_account = matches!(scenario, MixedTlsScenario::AdAccount);
-        let ad_group = matches!(scenario, MixedTlsScenario::AdGroup).then_some("S-1-5-21-1-2-3-2001");
+        let ad_unavailable = matches!(scenario, MixedTlsScenario::AdUnavailable);
+        let ad_group = (ad_unavailable || matches!(scenario, MixedTlsScenario::AdGroup)).then_some("S-1-5-21-1-2-3-2001");
         let renewal = matches!(scenario, MixedTlsScenario::Renewal);
         let signed_disconnect = matches!(scenario, MixedTlsScenario::SignedDisconnect);
         let revocation_compiler = renewal.then(|| {
@@ -3062,6 +3069,7 @@ mod tests {
         } else { None };
         let access = Arc::new(std::sync::Mutex::new(crate::directory_broker::FixtureAccess {
             epoch: "a".repeat(32), allowed_checks: 0, denied_checks: 0, directory_enabled: true,
+            directory_unavailable: false,
             expected_group_sid: ad_group.map(str::to_owned),
         }));
         let broker = if local_account || ad_account || ad_group.is_some() {
@@ -3102,6 +3110,35 @@ mod tests {
         packet[2..16].copy_from_slice(&[2,0,0,0,0,1, 2,0,0,0,0,2, 0x88,0xb5]);
         dir.write_all(&packet).await.unwrap(); let mut received=[0;62];
         tokio::time::timeout(std::time::Duration::from_secs(5), cert.read_exact(&mut received)).await.unwrap().unwrap(); assert_eq!(received,packet);
+        if ad_unavailable {
+            assert!(access.lock().unwrap().allowed_checks > 0);
+            access.lock().unwrap().directory_unavailable = true;
+            let mut denied = password_client
+                .connect(name(), tokio::net::TcpStream::connect(a1).await.unwrap())
+                .await.unwrap();
+            denied.write_all(&password_request("hub", "password", 7)).await.unwrap();
+            assert!(tokio::time::timeout(Duration::from_secs(5), denied.read_exact(&mut reply))
+                .await.unwrap().is_err(), "outage granted a new directory admission");
+            let maximum_age = u64::from(crate::local_session_access::AD_MAX_STALE_SECONDS);
+            assert!(tokio::time::timeout(Duration::from_secs(maximum_age + 3), dir.read_exact(&mut received))
+                .await.unwrap().is_err(), "outage retained expired directory rights");
+            assert_eq!(engine_state.lock().unwrap().sessions.len(), 1);
+            access.lock().unwrap().directory_unavailable = false;
+            let mut recovered = password_client
+                .connect(name(), tokio::net::TcpStream::connect(a1).await.unwrap())
+                .await.unwrap();
+            recovered.write_all(&password_request("hub", "password", 8)).await.unwrap();
+            tokio::time::timeout(Duration::from_secs(5), recovered.read_exact(&mut reply))
+                .await.unwrap().unwrap();
+            assert_eq!(&reply[..4], b"KVA4");
+            recovered.write_all(&packet).await.unwrap();
+            tokio::time::timeout(Duration::from_secs(5), cert.read_exact(&mut received))
+                .await.unwrap().unwrap();
+            assert_eq!(received, packet);
+            stop.send(()).unwrap();
+            tokio::time::timeout(Duration::from_secs(5), engine).await.unwrap().unwrap();
+            return;
+        }
         if ad_account || ad_group.is_some() {
             assert!(access.lock().unwrap().allowed_checks > 0);
             access.lock().unwrap().directory_enabled = false;

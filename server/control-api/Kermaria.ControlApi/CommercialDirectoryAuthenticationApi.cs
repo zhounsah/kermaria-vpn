@@ -368,9 +368,16 @@ public static class CommercialDirectoryAuthenticationApi
         ldap.Bind();
         static string Escape(string input){var value=new StringBuilder();foreach(char c in input)value.Append(c switch{'\\'=>"\\5c",'*'=>"\\2a",'('=>"\\28",')'=>"\\29",'\0'=>"\\00",_=>c.ToString()});return value.ToString();}
         var request=new SearchRequest(config.SearchBase,"(&(objectCategory=person)(objectClass=user)(|(sAMAccountName="+Escape(query)+"*)(userPrincipalName="+Escape(query)+"*)))",SearchScope.Subtree,"objectSid","userPrincipalName","displayName","userAccountControl"){SizeLimit=32,TimeLimit=TimeSpan.FromSeconds(5)};
-        var response=(SearchResponse)ldap.SendRequest(request);var users=new List<object>();
+        return ReadDirectoryUsers((SearchResponse)ldap.SendRequest(request), config.Domain);
+    }
+
+    [SupportedOSPlatform("windows")]
+    static object[] ReadDirectoryUsers(SearchResponse response, string domain)
+    {
+        RequireCompleteDirectorySearch(response);
+        var users=new List<object>();
         foreach(SearchResultEntry entry in response.Entries){
-            if(entry.Attributes["objectSid"]?[0] is not byte[] bytes||entry.Attributes["userPrincipalName"]?[0] is not string principal||!principal.EndsWith("@"+config.Domain,StringComparison.OrdinalIgnoreCase))continue;
+            if(entry.Attributes["objectSid"]?[0] is not byte[] bytes||entry.Attributes["userPrincipalName"]?[0] is not string principal||!principal.EndsWith("@"+domain,StringComparison.OrdinalIgnoreCase))continue;
             var sid=new SecurityIdentifier(bytes,0).Value;
             bool enabled=entry.Attributes["userAccountControl"]?[0] is string flags&&int.TryParse(flags,out var control)&&(control&2)==0;
             users.Add(new{subjectId=sid,principal,displayName=entry.Attributes["displayName"]?[0] as string??principal,enabled});
@@ -387,7 +394,7 @@ public static class CommercialDirectoryAuthenticationApi
         string prefix=Escape(query)+"*";
         var request=new SearchRequest(config.SearchBase,"(&(objectCategory=group)(objectClass=group)(groupType:1.2.840.113556.1.4.803:=2147483648)(|(displayName="+prefix+")(sAMAccountName="+prefix+")(name="+prefix+")))",SearchScope.Subtree,"objectSid","displayName","sAMAccountName","name","groupType"){SizeLimit=32,TimeLimit=TimeSpan.FromSeconds(5)};
         var response=(SearchResponse)ldap.SendRequest(request);
-        if(response.ResultCode!=ResultCode.Success||response.References.Count!=0)throw new InvalidDataException("Incomplete directory response");
+        RequireCompleteDirectorySearch(response);
         var groups=new List<object>();var seen=new HashSet<string>(StringComparer.Ordinal);
         foreach(SearchResultEntry entry in response.Entries){
             if(entry.Attributes["objectSid"]?.Count!=1||entry.Attributes["objectSid"][0] is not byte[] bytes||
@@ -419,12 +426,24 @@ public static class CommercialDirectoryAuthenticationApi
         ldap.Bind(new NetworkCredential(principal,password));
         static string Filter(string input){var b=new StringBuilder();foreach(char c in input)b.Append(c switch{'\\'=>"\\5c",'*'=>"\\2a",'('=>"\\28",')'=>"\\29",'\0'=>"\\00",_=>c.ToString()});return b.ToString();}
         var request=new SearchRequest(config.SearchBase,"(&(objectCategory=person)(objectClass=user)(userPrincipalName="+Filter(principal)+"))",SearchScope.Subtree,"objectSid","userPrincipalName","userAccountControl"){SizeLimit=2,TimeLimit=TimeSpan.FromSeconds(5)};
-        var response=(SearchResponse)ldap.SendRequest(request);
+        return ReadAuthenticatedPrincipal((SearchResponse)ldap.SendRequest(request), principal);
+    }
+
+    [SupportedOSPlatform("windows")]
+    static (string Principal,string Sid)? ReadAuthenticatedPrincipal(SearchResponse response, string principal)
+    {
+        RequireCompleteDirectorySearch(response);
         if(response.Entries.Count!=1)return null;
         var entry=response.Entries[0];
         if(entry.Attributes["objectSid"]?[0] is not byte[] sidBytes||entry.Attributes["userPrincipalName"]?[0] is not string actual||!actual.Equals(principal,StringComparison.OrdinalIgnoreCase)||entry.Attributes["userAccountControl"]?[0] is not string flags||!int.TryParse(flags,out var control)||(control&2)!=0)return null;
         var sid=new SecurityIdentifier(sidBytes,0);
         return (actual,sid.Value);
+    }
+
+    static void RequireCompleteDirectorySearch(SearchResponse response)
+    {
+        if (response.ResultCode != ResultCode.Success || response.References.Count != 0)
+            throw new InvalidDataException("Incomplete directory response");
     }
     internal static async Task<byte[]> ReadBody(HttpContext context,int maximum)
     {

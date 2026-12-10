@@ -21,6 +21,11 @@ if (args is ["--ad-membership"])
     Console.WriteLine("PASS injected AD membership verification fixture");
     return;
 }
+if (args is ["--ad-search-completeness"])
+{
+    AdSearchResponseFixture.Run();
+    return;
+}
 if (args is ["--renewed-authorization", var authorizationFixture])
 {
     await RunRenewedAuthorization(authorizationFixture);

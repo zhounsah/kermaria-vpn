@@ -154,6 +154,7 @@ pub(crate) struct FixtureAccess {
     pub allowed_checks: usize,
     pub denied_checks: usize,
     pub directory_enabled: bool,
+    pub directory_unavailable: bool,
     pub expected_group_sid: Option<String>,
 }
 
@@ -318,6 +319,9 @@ impl Broker {
         let access = self.fixture_access.as_ref()?;
         let (username, _, subject) = self.fixture.as_ref()?;
         let mut access = access.lock().unwrap();
+        if !username.starts_with("local\\") && access.directory_unavailable {
+            return Some(Err(()));
+        }
         let result = checks.iter().map(|check| {
             let allowed = organization == "org-a" && check.hub_id == "hub" && check.subject_id == *subject && check.layer == 2
                 && if username.starts_with("local\\") {
