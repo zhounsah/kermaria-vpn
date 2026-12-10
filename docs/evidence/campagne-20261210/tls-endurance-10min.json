@@ -1,0 +1,884 @@
+{
+  "sourceCommit": "ccc013be947ae090cdce0d5d38f4901873c4e58c",
+  "executableSha256": "45FCFE73286D5825ECBA7E867C66DC326ECB8CADF8DCADA0BDA05F84AD861DDE",
+  "environment": "RDC-07 Windows GNU x64, TLS loopback fixture PKI",
+  "start": "2026-12-10T14:45:50.7229321+01:00",
+  "end": "2026-12-10T14:55:51.3819462+01:00",
+  "durationPerInstanceSeconds": 600,
+  "frameSizes": [
+    60,
+    512,
+    1514
+  ],
+  "pacingMs": 5,
+  "processes": [
+    {
+      "case": 1,
+      "pid": 26612,
+      "exitCode": 0,
+      "framesPerDirection": 120000,
+      "bytesPerDirection": 83440000,
+      "passed": true
+    },
+    {
+      "case": 2,
+      "pid": 47424,
+      "exitCode": 0,
+      "framesPerDirection": 120000,
+      "bytesPerDirection": 83440000,
+      "passed": true
+    },
+    {
+      "case": 3,
+      "pid": 44312,
+      "exitCode": 0,
+      "framesPerDirection": 119998,
+      "bytesPerDirection": 83437974,
+      "passed": true
+    }
+  ],
+  "samples": [
+    {
+      "sec": 0.11,
+      "pid": 26612,
+      "privateBytes": 933888,
+      "workingSetBytes": 2822144,
+      "handles": 39,
+      "threads": 1,
+      "cpuSeconds": 0.015625
+    },
+    {
+      "sec": 0.13,
+      "pid": 47424,
+      "privateBytes": 937984,
+      "workingSetBytes": 2826240,
+      "handles": 39,
+      "threads": 1,
+      "cpuSeconds": 0.0
+    },
+    {
+      "sec": 0.13,
+      "pid": 44312,
+      "privateBytes": 933888,
+      "workingSetBytes": 2826240,
+      "handles": 39,
+      "threads": 1,
+      "cpuSeconds": 0.0
+    },
+    {
+      "sec": 20.14,
+      "pid": 26612,
+      "privateBytes": 4677632,
+      "workingSetBytes": 17948672,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 1.59375
+    },
+    {
+      "sec": 20.15,
+      "pid": 47424,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17944576,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 1.625
+    },
+    {
+      "sec": 20.15,
+      "pid": 44312,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17952768,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 1.625
+    },
+    {
+      "sec": 40.16,
+      "pid": 26612,
+      "privateBytes": 4677632,
+      "workingSetBytes": 17948672,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 2.90625
+    },
+    {
+      "sec": 40.17,
+      "pid": 47424,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17944576,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 2.859375
+    },
+    {
+      "sec": 40.17,
+      "pid": 44312,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17952768,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 3.046875
+    },
+    {
+      "sec": 60.18,
+      "pid": 26612,
+      "privateBytes": 4677632,
+      "workingSetBytes": 17952768,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 4.296875
+    },
+    {
+      "sec": 60.19,
+      "pid": 47424,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17948672,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 4.1875
+    },
+    {
+      "sec": 60.2,
+      "pid": 44312,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17956864,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 4.75
+    },
+    {
+      "sec": 80.21,
+      "pid": 26612,
+      "privateBytes": 4677632,
+      "workingSetBytes": 17952768,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 6.03125
+    },
+    {
+      "sec": 80.21,
+      "pid": 47424,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17948672,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 5.71875
+    },
+    {
+      "sec": 80.22,
+      "pid": 44312,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17956864,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 6.109375
+    },
+    {
+      "sec": 100.23,
+      "pid": 26612,
+      "privateBytes": 4677632,
+      "workingSetBytes": 17952768,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 7.46875
+    },
+    {
+      "sec": 100.23,
+      "pid": 47424,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17948672,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 6.90625
+    },
+    {
+      "sec": 100.24,
+      "pid": 44312,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17956864,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 7.515625
+    },
+    {
+      "sec": 120.24,
+      "pid": 26612,
+      "privateBytes": 4677632,
+      "workingSetBytes": 17952768,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 9.03125
+    },
+    {
+      "sec": 120.25,
+      "pid": 47424,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17948672,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 8.34375
+    },
+    {
+      "sec": 120.25,
+      "pid": 44312,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17956864,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 8.765625
+    },
+    {
+      "sec": 140.26,
+      "pid": 26612,
+      "privateBytes": 4677632,
+      "workingSetBytes": 17952768,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 10.421875
+    },
+    {
+      "sec": 140.27,
+      "pid": 47424,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17948672,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 9.703125
+    },
+    {
+      "sec": 140.27,
+      "pid": 44312,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17956864,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 10.25
+    },
+    {
+      "sec": 160.28,
+      "pid": 26612,
+      "privateBytes": 4677632,
+      "workingSetBytes": 17952768,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 11.8125
+    },
+    {
+      "sec": 160.28,
+      "pid": 47424,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17948672,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 11.09375
+    },
+    {
+      "sec": 160.29,
+      "pid": 44312,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17956864,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 11.515625
+    },
+    {
+      "sec": 180.29,
+      "pid": 26612,
+      "privateBytes": 4677632,
+      "workingSetBytes": 17952768,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 13.359375
+    },
+    {
+      "sec": 180.3,
+      "pid": 47424,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17948672,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 12.3125
+    },
+    {
+      "sec": 180.31,
+      "pid": 44312,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17956864,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 12.84375
+    },
+    {
+      "sec": 200.31,
+      "pid": 26612,
+      "privateBytes": 4677632,
+      "workingSetBytes": 17952768,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 14.796875
+    },
+    {
+      "sec": 200.32,
+      "pid": 47424,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17948672,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 13.84375
+    },
+    {
+      "sec": 200.33,
+      "pid": 44312,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17956864,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 14.109375
+    },
+    {
+      "sec": 220.33,
+      "pid": 26612,
+      "privateBytes": 4677632,
+      "workingSetBytes": 17952768,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 16.265625
+    },
+    {
+      "sec": 220.34,
+      "pid": 47424,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17948672,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 15.171875
+    },
+    {
+      "sec": 220.34,
+      "pid": 44312,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17956864,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 15.375
+    },
+    {
+      "sec": 240.35,
+      "pid": 26612,
+      "privateBytes": 4677632,
+      "workingSetBytes": 17952768,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 17.78125
+    },
+    {
+      "sec": 240.35,
+      "pid": 47424,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17948672,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 16.34375
+    },
+    {
+      "sec": 240.36,
+      "pid": 44312,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17956864,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 16.765625
+    },
+    {
+      "sec": 260.37,
+      "pid": 26612,
+      "privateBytes": 4677632,
+      "workingSetBytes": 17952768,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 19.5
+    },
+    {
+      "sec": 260.37,
+      "pid": 47424,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17948672,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 17.5
+    },
+    {
+      "sec": 260.38,
+      "pid": 44312,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17956864,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 18.375
+    },
+    {
+      "sec": 280.38,
+      "pid": 26612,
+      "privateBytes": 4677632,
+      "workingSetBytes": 17952768,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 20.78125
+    },
+    {
+      "sec": 280.39,
+      "pid": 47424,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17948672,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 18.6875
+    },
+    {
+      "sec": 280.39,
+      "pid": 44312,
+      "privateBytes": 4673536,
+      "workingSetBytes": 17956864,
+      "handles": 136,
+      "threads": 3,
+      "cpuSeconds": 19.9375
+    },
+    {
+      "sec": 300.4,
+      "pid": 26612,
+      "privateBytes": 4681728,
+      "workingSetBytes": 18063360,
+      "handles": 135,
+      "threads": 3,
+      "cpuSeconds": 22.140625
+    },
+    {
+      "sec": 300.4,
+      "pid": 47424,
+      "privateBytes": 4681728,
+      "workingSetBytes": 18063360,
+      "handles": 135,
+      "threads": 3,
+      "cpuSeconds": 20.015625
+    },
+    {
+      "sec": 300.41,
+      "pid": 44312,
+      "privateBytes": 4677632,
+      "workingSetBytes": 18067456,
+      "handles": 135,
+      "threads": 3,
+      "cpuSeconds": 21.25
+    },
+    {
+      "sec": 320.41,
+      "pid": 26612,
+      "privateBytes": 4681728,
+      "workingSetBytes": 18063360,
+      "handles": 135,
+      "threads": 3,
+      "cpuSeconds": 23.546875
+    },
+    {
+      "sec": 320.42,
+      "pid": 47424,
+      "privateBytes": 4681728,
+      "workingSetBytes": 18063360,
+      "handles": 135,
+      "threads": 3,
+      "cpuSeconds": 21.15625
+    },
+    {
+      "sec": 320.42,
+      "pid": 44312,
+      "privateBytes": 4677632,
+      "workingSetBytes": 18067456,
+      "handles": 135,
+      "threads": 3,
+      "cpuSeconds": 22.5
+    },
+    {
+      "sec": 340.43,
+      "pid": 26612,
+      "privateBytes": 4681728,
+      "workingSetBytes": 18063360,
+      "handles": 135,
+      "threads": 3,
+      "cpuSeconds": 25.015625
+    },
+    {
+      "sec": 340.43,
+      "pid": 47424,
+      "privateBytes": 4681728,
+      "workingSetBytes": 18063360,
+      "handles": 135,
+      "threads": 3,
+      "cpuSeconds": 22.28125
+    },
+    {
+      "sec": 340.44,
+      "pid": 44312,
+      "privateBytes": 4677632,
+      "workingSetBytes": 18067456,
+      "handles": 135,
+      "threads": 3,
+      "cpuSeconds": 23.546875
+    },
+    {
+      "sec": 360.44,
+      "pid": 26612,
+      "privateBytes": 4681728,
+      "workingSetBytes": 18063360,
+      "handles": 135,
+      "threads": 3,
+      "cpuSeconds": 26.421875
+    },
+    {
+      "sec": 360.44,
+      "pid": 47424,
+      "privateBytes": 4681728,
+      "workingSetBytes": 18063360,
+      "handles": 135,
+      "threads": 3,
+      "cpuSeconds": 23.28125
+    },
+    {
+      "sec": 360.45,
+      "pid": 44312,
+      "privateBytes": 4677632,
+      "workingSetBytes": 18067456,
+      "handles": 135,
+      "threads": 3,
+      "cpuSeconds": 24.921875
+    },
+    {
+      "sec": 380.45,
+      "pid": 26612,
+      "privateBytes": 4681728,
+      "workingSetBytes": 18063360,
+      "handles": 135,
+      "threads": 3,
+      "cpuSeconds": 28.0625
+    },
+    {
+      "sec": 380.46,
+      "pid": 47424,
+      "privateBytes": 4681728,
+      "workingSetBytes": 18063360,
+      "handles": 135,
+      "threads": 3,
+      "cpuSeconds": 24.40625
+    },
+    {
+      "sec": 380.47,
+      "pid": 44312,
+      "privateBytes": 4677632,
+      "workingSetBytes": 18067456,
+      "handles": 135,
+      "threads": 3,
+      "cpuSeconds": 26.171875
+    },
+    {
+      "sec": 400.47,
+      "pid": 26612,
+      "privateBytes": 4681728,
+      "workingSetBytes": 18063360,
+      "handles": 135,
+      "threads": 3,
+      "cpuSeconds": 29.734375
+    },
+    {
+      "sec": 400.48,
+      "pid": 47424,
+      "privateBytes": 4681728,
+      "workingSetBytes": 18063360,
+      "handles": 135,
+      "threads": 3,
+      "cpuSeconds": 25.65625
+    },
+    {
+      "sec": 400.48,
+      "pid": 44312,
+      "privateBytes": 4677632,
+      "workingSetBytes": 18067456,
+      "handles": 135,
+      "threads": 3,
+      "cpuSeconds": 27.53125
+    },
+    {
+      "sec": 420.48,
+      "pid": 26612,
+      "privateBytes": 4644864,
+      "workingSetBytes": 18042880,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 31.28125
+    },
+    {
+      "sec": 420.49,
+      "pid": 47424,
+      "privateBytes": 4644864,
+      "workingSetBytes": 18042880,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 27.21875
+    },
+    {
+      "sec": 420.5,
+      "pid": 44312,
+      "privateBytes": 4640768,
+      "workingSetBytes": 18046976,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 28.984375
+    },
+    {
+      "sec": 440.5,
+      "pid": 26612,
+      "privateBytes": 4644864,
+      "workingSetBytes": 18042880,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 32.609375
+    },
+    {
+      "sec": 440.51,
+      "pid": 47424,
+      "privateBytes": 4644864,
+      "workingSetBytes": 18042880,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 28.28125
+    },
+    {
+      "sec": 440.51,
+      "pid": 44312,
+      "privateBytes": 4640768,
+      "workingSetBytes": 18046976,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 30.40625
+    },
+    {
+      "sec": 460.52,
+      "pid": 26612,
+      "privateBytes": 4644864,
+      "workingSetBytes": 18042880,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 34.140625
+    },
+    {
+      "sec": 460.53,
+      "pid": 47424,
+      "privateBytes": 4644864,
+      "workingSetBytes": 18042880,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 29.515625
+    },
+    {
+      "sec": 460.53,
+      "pid": 44312,
+      "privateBytes": 4640768,
+      "workingSetBytes": 18046976,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 31.71875
+    },
+    {
+      "sec": 480.54,
+      "pid": 26612,
+      "privateBytes": 4644864,
+      "workingSetBytes": 18042880,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 35.609375
+    },
+    {
+      "sec": 480.54,
+      "pid": 47424,
+      "privateBytes": 4644864,
+      "workingSetBytes": 18042880,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 30.65625
+    },
+    {
+      "sec": 480.55,
+      "pid": 44312,
+      "privateBytes": 4640768,
+      "workingSetBytes": 18046976,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 33.0625
+    },
+    {
+      "sec": 500.55,
+      "pid": 26612,
+      "privateBytes": 4644864,
+      "workingSetBytes": 18042880,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 37.125
+    },
+    {
+      "sec": 500.56,
+      "pid": 47424,
+      "privateBytes": 4644864,
+      "workingSetBytes": 18042880,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 31.890625
+    },
+    {
+      "sec": 500.57,
+      "pid": 44312,
+      "privateBytes": 4640768,
+      "workingSetBytes": 18046976,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 34.328125
+    },
+    {
+      "sec": 520.57,
+      "pid": 26612,
+      "privateBytes": 4644864,
+      "workingSetBytes": 18042880,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 38.984375
+    },
+    {
+      "sec": 520.58,
+      "pid": 47424,
+      "privateBytes": 4644864,
+      "workingSetBytes": 18042880,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 33.296875
+    },
+    {
+      "sec": 520.58,
+      "pid": 44312,
+      "privateBytes": 4640768,
+      "workingSetBytes": 18046976,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 35.609375
+    },
+    {
+      "sec": 540.59,
+      "pid": 26612,
+      "privateBytes": 4644864,
+      "workingSetBytes": 18042880,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 40.4375
+    },
+    {
+      "sec": 540.59,
+      "pid": 47424,
+      "privateBytes": 4644864,
+      "workingSetBytes": 18042880,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 34.40625
+    },
+    {
+      "sec": 540.6,
+      "pid": 44312,
+      "privateBytes": 4640768,
+      "workingSetBytes": 18046976,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 37.1875
+    },
+    {
+      "sec": 560.6,
+      "pid": 26612,
+      "privateBytes": 4644864,
+      "workingSetBytes": 18042880,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 41.890625
+    },
+    {
+      "sec": 560.61,
+      "pid": 47424,
+      "privateBytes": 4644864,
+      "workingSetBytes": 18042880,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 35.90625
+    },
+    {
+      "sec": 560.62,
+      "pid": 44312,
+      "privateBytes": 4640768,
+      "workingSetBytes": 18046976,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 38.375
+    },
+    {
+      "sec": 580.62,
+      "pid": 26612,
+      "privateBytes": 4644864,
+      "workingSetBytes": 18042880,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 43.546875
+    },
+    {
+      "sec": 580.63,
+      "pid": 47424,
+      "privateBytes": 4644864,
+      "workingSetBytes": 18042880,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 37.109375
+    },
+    {
+      "sec": 580.63,
+      "pid": 44312,
+      "privateBytes": 4640768,
+      "workingSetBytes": 18046976,
+      "handles": 135,
+      "threads": 2,
+      "cpuSeconds": 39.859375
+    }
+  ],
+  "command": "cargo test --locked --offline -p kvp-server --test ssl_tls_fabric --no-run ; 3 processes running the exact ignored soak test with KVP_TLS_SOAK_SECONDS=600",
+  "mode": "three parallel instances, two sessions each on local TLS only",
+  "framesPerDirectionAggregate": 359998,
+  "bytesPerDirectionAggregate": 250317974,
+  "sampleCount": 90,
+  "sampleMinMax": {
+    "privateBytes": [
+      933888,
+      4681728
+    ],
+    "workingSetBytes": [
+      2822144,
+      18067456
+    ],
+    "handles": [
+      39,
+      136
+    ],
+    "threads": [
+      1,
+      3
+    ],
+    "cpuSeconds": [
+      0.0,
+      43.546875
+    ]
+  },
+  "outputSha256": {
+    "1.stdout.log": "21C96012D2C07A58D8061FC9B0853D38A17F00DE2249360E464DB457C7689E9E",
+    "2.stdout.log": "21C96012D2C07A58D8061FC9B0853D38A17F00DE2249360E464DB457C7689E9E",
+    "3.stdout.log": "07F5912FBEEB7633AFF605346A515B336BB96D52E1A192148110839D9C7FE608"
+  }
+}
