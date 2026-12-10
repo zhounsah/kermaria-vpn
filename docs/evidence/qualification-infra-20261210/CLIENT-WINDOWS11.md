@@ -21,3 +21,11 @@ Entre 22 h 53 et 22 h 57 Paris, Windows Installer retourne cinq fois le code 0. 
 À 22 h 57, le callback natif annule une réparation de la 1.0.20 après observation de `InstallInitialize` et `InstallFiles`. Le code est 1602 et les états de départ sont identiques après retour arrière pour le produit enregistré, le SHA-256 de l’exécutable client, l’accès local et les cinq services. Le banc revient Off à 22 h 58 min 36 s, sans NIC raccordée. Le point de départ est conservé.
 
 La compatibilité HVCI, la preuve de chaîne propre au contexte LocalSystem, la conservation de profils peuplés et les essais de tunnel et d’Always On restent ouverts. [Reçu du cycle natif et de son annulation](client-windows11-native-cycle-1020.json).
+
+## Profils peuplés, politique machine et installation vierge 1.0.20
+
+Sur le même Windows 11 isolé, le service 1.0.20 importe et énumère deux profils de fixture, L2 DHCP et L3 IPv4. Il refuse la première paire L3 de documentation. Le même profil de fixture avec une paire IPv4 privée /30 est accepté. Les opérations MSI réparation, désinstallation, installation 1.0.16 avec données existantes et mise à niveau 1.0.20 retournent toutes 0. Les deux profils, leurs configurations de confiance, les droits du client et le journal d’import conservent leurs six empreintes et DACL. Le service 1.0.20 énumère à nouveau les deux profils après la mise à niveau.
+
+La politique machine locale pousse le profil L3 et masque le mode avancé. Le service installé refuse la revue de profil, la déconnexion et la demande de connexion avec le profil L2. Après retrait de la politique de test, le client reste Idle avec les deux profils. Aucun trafic VPN ni déploiement GPO/MDM n’a été exécuté.
+
+L’état peuplé est conservé dans le checkpoint `ddc2e53b-f35c-4d4e-8977-2450ce8f4026`. Le checkpoint initial `f5d44964-1b45-4e04-88e2-f4ba887e1286` est ensuite restauré dans cet invité isolé. Le MSI exact 1.0.20 installé directement sur cette base vierge retourne 0. Les cinq services restent arrêtés et aucun profil n’est créé. Secure Boot est actif, HVCI est inactif. La VM est restituée Off, sans NIC raccordée, avec ses deux checkpoints à 23 h 28 min 49 s Paris. [Reçus du lot](client-windows11-profiles-and-machine-policy-1020.json).

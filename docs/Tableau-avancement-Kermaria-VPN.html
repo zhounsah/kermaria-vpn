@@ -230,8 +230,8 @@
           <tr id="client-msi" data-domain="Livraison" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>MSI client 1.0.20</strong><small>Livraison · Recette interne · 10 déc. 2026</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Sur Windows 11 isolé, installation vierge 1.0.16, mise à niveau 1.0.20, réparation, désinstallation et réinstallation donnent le code 0. L’annulation d’une réparation retourne 1602 et restitue le produit, son exécutable, l’accès local et les services. <a class="source" href="#cli1210-cycle-1020">Reçu Windows Installer</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Vérifier HVCI, la chaîne sous LocalSystem et la conservation de profils peuplés. La préparation HVCI et la sonde LocalSystem ont été refusées par leurs protections lors du prévol antérieur et restent ouvertes.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Sur Windows 11 isolé, installation vierge 1.0.16, mise à niveau 1.0.20, réparation, désinstallation et réinstallation donnent le code 0. L’annulation d’une réparation retourne 1602 et restitue le produit, son exécutable, l’accès local et les services. L’installation directe 1.0.20 réussit sur la base vierge restaurée. Deux profils importés et leurs DACL sont conservés par la maintenance. <a class="source" href="#cli1210-cycle-1020">Reçu Windows Installer</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Vérifier HVCI et la chaîne sous LocalSystem sur l’invité Windows 11. Les deux prévols ont été refusés par leurs protections lors de l’essai antérieur.</td>
           </tr>
           <tr id="desinstallation" data-domain="Livraison" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Désinstallation, mise à niveau et retour arrière</strong><small>Livraison · OPS-01 · 10 déc. 2026</small></th>
@@ -404,20 +404,20 @@
           <tr id="alwayson" data-domain="Client Windows" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Adaptateurs gérés, enrôlement et Always On</strong><small>Client Windows · G4 · réglages par machine</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le contrôleur gère affectation, retrait et réservations. Certaines transitions ont été éprouvées avec des doubles. Les contrôles de profil machine, de retrait avant application et de restitution passent sur doubles dans le commit exact de la 1.0.20. <a class="source" href="PLAN_ADAPTATEURS_GERES.md">Plan des adaptateurs gérés</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Sous la 1.0.20 installée sur Windows 11, la politique machine locale impose le profil L3. Le service refuse la modification des profils, la déconnexion et la demande sur un autre profil. Les transitions du superviseur restent exercées sur doubles. <a class="source" href="PLAN_ADAPTATEURS_GERES.md">Plan des adaptateurs gérés</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Suite du superviseur rejouée le 10 décembre avec doubles et journal. Vérifier le trafic avant ouverture de session, les refus et les politiques GPO/MDM sur poste enrôlé.</td>
           </tr>
           <tr id="profils" data-domain="Client Windows" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Profils, import et choix L2/L3</strong><small>Client Windows · G2 · UX-01</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Profils L2/L3 et export sont présents. Les éditions gèrent plusieurs chemins d’accès selon le profil. Les tests du commit exact de la 1.0.20 refusent les mutations hors politique et le remplacement ambigu d’un profil. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Exercer création, import, connexion et repli explicite depuis un compte standard sur un client neuf.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Exercer la connexion et le repli explicite depuis un compte standard. L’import de deux profils a été vérifié avec un compte habilité sur Windows 11 isolé.</td>
           </tr>
           <tr id="updates" data-domain="Client Windows" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Mises à jour et migration client</strong><small>Client Windows · G8 · OPS-01</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Mise à niveau 1.0.12 → 1.0.20 passée sur RDC-07 en mode conservation, sans profil présent à migrer. La suite de l’updater passe sur fixtures. <a class="source" href="#rdc07-client-1020">Reçu Windows Installer</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Éprouver la migration des profils existants, un échec de mise à jour et sa reprise sur un client réel.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>La mise à niveau avec deux profils peuplés préserve les fichiers, la confiance et les permissions sur Windows 11 isolé. Éprouver l’échec d’une mise à jour distribuée et sa reprise.</td>
           </tr>
           <tr id="ha" data-domain="Exploitation et disponibilité" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>HA à deux nœuds, VIP et réplication</strong><small>Exploitation et disponibilité · OPS-02 · preuve du 25 nov. 2026</small></th>
