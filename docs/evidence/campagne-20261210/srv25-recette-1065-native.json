@@ -485,5 +485,57 @@
     "ReceiptSha": "30E0B5691793ECC62C7E6B34FEB532367E244B93C244C7108DAAC4986F2F63F8",
     "TemporaryTaskCountAfterCleanup": 0,
     "Scope": "An external PowerShell host could not load a dependency. This result cannot verify application service LDAP behavior."
+  },
+  "p1OffloadPreflight": {
+    "Gateway": {
+      "At": "2026-12-10T23:38:01.7286857+01:00",
+      "Server": "KERMARIA-SRV-25",
+      "Alias": "Ethernet 2",
+      "InterfaceGuid": "{F8D65E2B-25F2-4A11-AF4A-C1F204014C7D}",
+      "MAC": "00-15-5D-64-0B-04",
+      "IfIndex": 16,
+      "RSC": {
+        "IPv4Enabled": true,
+        "IPv6Enabled": true,
+        "IPv4OperationalState": false,
+        "IPv6OperationalState": false,
+        "IPv4FailureReason": {
+          "value": 5,
+          "Value": "NetOffloadGlobalDisabled"
+        },
+        "IPv6FailureReason": {
+          "value": 5,
+          "Value": "NetOffloadGlobalDisabled"
+        }
+      },
+      "LSO": {
+        "IPv4Enabled": true,
+        "IPv6Enabled": true
+      },
+      "Bindings": [
+        {
+          "ComponentId": "ms_tcpip6",
+          "Enabled": false
+        },
+        {
+          "ComponentId": "ms_tcpip",
+          "Enabled": false
+        },
+        {
+          "ComponentId": "nmap_npcap",
+          "Enabled": true
+        }
+      ]
+    },
+    "HyperV": {
+      "At": "2026-12-10T23:38:01.7173647+01:00",
+      "Host": "KERMARIA-SRV-02",
+      "SwitchName": "vSwitch-VM",
+      "SwitchType": "External",
+      "SoftwareRscEnabled": true,
+      "VlanMode": "Access",
+      "AccessVlan": 61
+    },
+    "Scope": "Read-only pre-flight on the verified physical bridge adapter. No Npcap capture or throughput sample. No adapter or switch settings changed."
   }
 }
