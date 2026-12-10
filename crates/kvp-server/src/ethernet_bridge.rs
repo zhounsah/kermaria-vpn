@@ -15,6 +15,9 @@ use kvp_switch::{Port, PortKind};
 const CAPTURE_FRAME_LIMIT: u32 = 1514;
 
 #[cfg(any(windows, test))]
+const CAPTURE_TRUNK_FRAME_LIMIT: u32 = CAPTURE_FRAME_LIMIT + 4;
+
+#[cfg(any(windows, test))]
 #[derive(Debug, PartialEq, Eq)]
 enum CaptureLength {
     Frame(usize),
@@ -23,15 +26,26 @@ enum CaptureLength {
 }
 
 #[cfg(any(windows, test))]
-fn capture_length(captured: u32, wire: u32) -> CaptureLength {
+fn capture_length(captured: u32, wire: u32, trunk: bool) -> CaptureLength {
+    let limit = if trunk {
+        CAPTURE_TRUNK_FRAME_LIMIT
+    } else {
+        CAPTURE_FRAME_LIMIT
+    };
     if captured < 14 || captured != wire {
         CaptureLength::Invalid
-    } else if captured > CAPTURE_FRAME_LIMIT {
-        // Capture metadata cannot establish that the buffer is an RSC aggregate.
+    } else if captured > limit {
         CaptureLength::Oversized
     } else {
         CaptureLength::Frame(captured as usize)
     }
+}
+
+#[cfg(any(windows, test))]
+fn valid_full_trunk_frame(frame: &[u8]) -> bool {
+    // Length alone does not distinguish an Ethernet tag from an offload
+    // indication. Use the same single-tag parser as the fabric.
+    kvp_switch::parse_frame(frame).is_ok_and(|info| info.vlan.is_some())
 }
 
 #[derive(Default)]
@@ -75,11 +89,13 @@ pub(super) fn start(state: &Arc<Mutex<State>>, live: &Arc<AtomicBool>) {
             let state = state.clone();
             let live = live.clone();
             let interface_id = bridge.interface_id.clone();
+            let trunk = bridge.trunk.is_some();
             tokio::task::spawn_blocking(move || {
                 let current = || is_current(&state.lock().expect("state lock"), &live, epoch);
                 let mut delay = Duration::from_secs(1);
                 while current() {
-                    let Err(error) = windows::run(&state, &live, epoch, &key, &interface_id) else {
+                    let Err(error) = windows::run(&state, &live, epoch, &key, &interface_id, trunk)
+                    else {
                         break;
                     };
                     let mut record = crate::event_record(
@@ -122,6 +138,7 @@ mod windows {
         _: u64,
         _: &crate::Key,
         _: &str,
+        _: bool,
     ) -> std::io::Result<()> {
         Err(std::io::Error::new(
             std::io::ErrorKind::Unsupported,
@@ -296,19 +313,23 @@ mod windows {
             Ok(capture)
         }
 
-        fn read(&mut self) -> io::Result<Captured> {
+        fn read(&mut self, trunk: bool) -> io::Result<Captured> {
             let (mut header, mut data) = (ptr::null(), ptr::null());
             match unsafe { (self.next)(self.handle, &mut header, &mut data) } {
                 0 => Ok(Captured::Empty),
                 1 if !header.is_null() && !data.is_null() => {
                     let header = unsafe { &*header };
-                    let len = match capture_length(header.captured_length, header.wire_length) {
+                    let len = match capture_length(header.captured_length, header.wire_length, trunk) {
                         CaptureLength::Frame(len) => len,
                         CaptureLength::Invalid => return Ok(Captured::Empty),
                         CaptureLength::Oversized => return Ok(Captured::Oversized),
                     };
                     // Npcap owns the buffer until the next read on this handle.
-                    let mut frame = unsafe { slice::from_raw_parts(data, len) }.to_vec();
+                    let bytes = unsafe { slice::from_raw_parts(data, len) };
+                    if len > CAPTURE_FRAME_LIMIT as usize && !valid_full_trunk_frame(bytes) {
+                        return Ok(Captured::Oversized);
+                    }
+                    let mut frame = bytes.to_vec();
                     frame.resize(len.max(60), 0);
                     Ok(Captured::Frame(frame))
                 }
@@ -337,6 +358,7 @@ mod windows {
         epoch: u64,
         key: &Key,
         interface_id: &str,
+        trunk: bool,
     ) -> io::Result<()> {
         let current = |shared: &State| is_current(shared, live, epoch);
         let mut capture = Capture::open(interface_id)?;
@@ -353,7 +375,7 @@ mod windows {
         event(AuditMode::Commercial, "bridge_open", &key.0, &key.1, key.2);
         let mut oversized_reported = false;
         let result = (|| loop {
-            let captured = capture.read()?;
+            let captured = capture.read(trunk)?;
             let outgoing = incoming.try_recv().ok();
             let idle = !matches!(&captured, Captured::Frame(_)) && outgoing.is_none();
             {
@@ -425,15 +447,43 @@ mod windows {
 
 #[cfg(test)]
 mod capture_tests {
-    use super::{capture_length, CaptureLength};
+    use super::{capture_length, valid_full_trunk_frame, CaptureLength};
 
     #[test]
     fn capture_keeps_the_ethernet_bounds_and_requires_complete_frames() {
-        assert_eq!(capture_length(14, 14), CaptureLength::Frame(14));
-        assert_eq!(capture_length(1514, 1514), CaptureLength::Frame(1514));
-        assert_eq!(capture_length(13, 13), CaptureLength::Invalid);
-        assert_eq!(capture_length(1514, 14654), CaptureLength::Invalid);
-        assert_eq!(capture_length(1515, 1515), CaptureLength::Oversized);
-        assert_eq!(capture_length(14654, 14654), CaptureLength::Oversized);
+        assert_eq!(capture_length(14, 14, false), CaptureLength::Frame(14));
+        assert_eq!(capture_length(1514, 1514, false), CaptureLength::Frame(1514));
+        assert_eq!(capture_length(13, 13, false), CaptureLength::Invalid);
+        assert_eq!(capture_length(1514, 14654, false), CaptureLength::Invalid);
+        assert_eq!(capture_length(1515, 1515, false), CaptureLength::Oversized);
+        assert_eq!(capture_length(14654, 14654, false), CaptureLength::Oversized);
+    }
+
+    #[test]
+    fn ipv6_p4_capture_allows_full_single_tag_only_on_trunk() {
+        let mut frame = vec![0; 1518];
+        frame[..6].copy_from_slice(&[0x33, 0x33, 0, 0, 0, 1]);
+        frame[6..12].copy_from_slice(&[2, 0, 0, 0, 0, 1]);
+        frame[12..18].copy_from_slice(&[0x81, 0, 0, 7, 0x86, 0xdd]);
+        let parsed = kvp_switch::parse_frame(&frame).unwrap();
+        assert_eq!(parsed.vlan, Some(7));
+        assert_eq!(parsed.ether_type, 0x86dd);
+        assert_eq!(capture_length(1514, 1514, false), CaptureLength::Frame(1514));
+        assert_eq!(capture_length(1518, 1518, false), CaptureLength::Oversized);
+        assert_eq!(capture_length(1518, 1518, true), CaptureLength::Frame(1518));
+        assert_eq!(capture_length(1514, 1518, true), CaptureLength::Invalid);
+        assert_eq!(capture_length(1519, 1519, true), CaptureLength::Oversized);
+        assert_eq!(capture_length(14654, 14654, true), CaptureLength::Oversized);
+        assert!(valid_full_trunk_frame(&frame));
+        assert!(!valid_full_trunk_frame(&frame[..17]));
+
+        let mut untagged = frame.clone();
+        untagged[12..14].copy_from_slice(&0x86ddu16.to_be_bytes());
+        assert!(!valid_full_trunk_frame(&untagged));
+        let mut stacked = frame.clone();
+        stacked[16..18].copy_from_slice(&0x8100u16.to_be_bytes());
+        assert!(!valid_full_trunk_frame(&stacked));
+        frame[14..16].copy_from_slice(&4095u16.to_be_bytes());
+        assert!(!valid_full_trunk_frame(&frame));
     }
 }

@@ -86,6 +86,10 @@ internal static class TapWindows6QuicBridgeLabTests
         await quic.Input.Writer.WriteAsync(ipv6, timeout.Token);
         Check((await tap.Output.Reader.ReadAsync(timeout.Token)).SequenceEqual(ipv6),
             "IPv6 multicast should reach the TAP unchanged");
+        var outgoingIpv6 = Ethernet(mac, multicast, 0x86dd);
+        await tap.Input.Writer.WriteAsync(outgoingIpv6, timeout.Token);
+        Check((await quic.Output.Reader.ReadAsync(timeout.Token)).SequenceEqual(outgoingIpv6),
+            "IPv6 multicast from TAP should reach the admitted transport unchanged");
         stop.Cancel();
         await Deny<OperationCanceledException>(run);
         Check(tap.CanRead, "Borrowed TAP device was closed");

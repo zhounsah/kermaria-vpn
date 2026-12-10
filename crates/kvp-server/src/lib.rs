@@ -21,6 +21,8 @@ use tokio::sync::mpsc;
 
 mod control;
 mod ethernet_bridge;
+#[cfg(test)]
+mod ipv6_p4_tests;
 pub mod directory_broker;
 mod identity_directory;
 mod local_session_access;

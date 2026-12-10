@@ -9,6 +9,9 @@ use ring::{
 };
 use std::{path::Path, time::Duration};
 
+#[path = "support/ipv6_frames.rs"]
+mod ipv6_frames;
+
 fn write(dir: &Path, name: &str, data: &[u8]) -> String {
     let path = dir.join(name);
     std::fs::write(&path, data).unwrap();
@@ -452,6 +455,57 @@ fn checksum(bytes: &[u8]) -> u16 {
     }
     !(sum as u16)
 }
+#[tokio::test]
+async fn ipv6_p4_tls_delivers_only_allowed_l2_control_traffic() {
+    use ipv6_frames::{dhcpv6, ipv6_frame, neighbor_solicitation, router_advertisement};
+    use kvp_policy::ip_access::{Action, IpAccessRule, Protocol};
+
+    let mut f = Fixture::new();
+    f.policy.ip_access_rules = Some(vec![
+        IpAccessRule { hub_id: "lab".into(), action: Action::Allow, protocol: Protocol::Icmp,
+            source: "fe80::1/128".into(), destination: "ff02::/16".into(), port: None },
+        IpAccessRule { hub_id: "lab".into(), action: Action::Allow, protocol: Protocol::Udp,
+            source: "fe80::1/128".into(), destination: "ff02::/16".into(), port: Some(547) },
+        IpAccessRule { hub_id: "lab".into(), action: Action::Deny, protocol: Protocol::Udp,
+            source: "fe80::/10".into(), destination: "fe80::/10".into(), port: Some(546) },
+    ]);
+    publish(&f, &f.policy, true);
+    let (server, address) = start_server(&f, verified(&f)).await;
+    let (stop, shutdown) = tokio::sync::oneshot::channel::<()>();
+    let task = tokio::spawn(server.run(async { let _ = shutdown.await; }));
+    let (mut client, mut client_rx) = peer(&f, address, 6, "lab").await.split();
+    let (_, mut same_hub) = peer(&f, address, 8, "lab").await.split();
+    let (_, mut other_hub) = peer(&f, address, 12, "other").await.split();
+
+    let a = [2, 0, 0, 0, 0, 1];
+    let b = [2, 0, 0, 0, 0, 2];
+    let multicast = [0x33, 0x33, 0, 0, 0, 1];
+    let nd = ipv6_frame(a, [0x33, 0x33, 0xff, 0, 0, 2], "fe80::1", "ff02::1:ff00:2", 58,
+        neighbor_solicitation());
+    let solicit = ipv6_frame(a, [0x33, 0x33, 0, 1, 0, 2], "fe80::1", "ff02::1:2", 17,
+        dhcpv6(546, 547, 1));
+    client.send_frame(&nd).await.unwrap();
+    receive(&mut same_hub, &nd).await;
+    client.send_frame(&solicit).await.unwrap();
+    receive(&mut same_hub, &solicit).await;
+    no_frame(&mut other_hub).await;
+    no_frame(&mut client_rx).await;
+
+    let out_of_scope = ipv6_frame(a, multicast, "fe80::9", "ff02::1", 58, router_advertisement());
+    let reply = ipv6_frame(a, b, "fe80::1", "fe80::2", 17, dhcpv6(547, 546, 7));
+    let mut tagged = nd.clone();
+    tagged.splice(12..12, [0x81, 0, 0, 77]);
+    for rejected in [out_of_scope, reply, tagged] {
+        client.send_frame(&rejected).await.unwrap();
+        no_frame(&mut same_hub).await;
+    }
+    // Both authenticated peers stay usable after the denied frames.
+    client.send_frame(&nd).await.unwrap();
+    receive(&mut same_hub, &nd).await;
+    stop.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(3), task).await.unwrap().unwrap();
+}
+
 fn arp_reply(mac: [u8; 6], ip: [u8; 4], gateway: [u8; 6], gateway_ip: [u8; 4]) -> Vec<u8> {
     let mut frame = vec![0; 60];
     frame[..6].copy_from_slice(&gateway);
