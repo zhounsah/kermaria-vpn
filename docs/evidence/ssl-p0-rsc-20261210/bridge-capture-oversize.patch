@@ -1,0 +1,144 @@
+diff --git a/crates/kvp-server/src/ethernet_bridge.rs b/crates/kvp-server/src/ethernet_bridge.rs
+index 009702fa..3fe25f12 100644
+--- a/crates/kvp-server/src/ethernet_bridge.rs
++++ b/crates/kvp-server/src/ethernet_bridge.rs
+@@ -11,6 +11,29 @@ use std::{
+ use crate::{FrameOrigin, Key, State};
+ use kvp_switch::{Port, PortKind};
+ 
++#[cfg(any(windows, test))]
++const CAPTURE_FRAME_LIMIT: u32 = 1514;
++
++#[cfg(any(windows, test))]
++#[derive(Debug, PartialEq, Eq)]
++enum CaptureLength {
++    Frame(usize),
++    Invalid,
++    Oversized,
++}
++
++#[cfg(any(windows, test))]
++fn capture_length(captured: u32, wire: u32) -> CaptureLength {
++    if captured < 14 || captured != wire {
++        CaptureLength::Invalid
++    } else if captured > CAPTURE_FRAME_LIMIT {
++        // Capture metadata cannot establish that the buffer is an RSC aggregate.
++        CaptureLength::Oversized
++    } else {
++        CaptureLength::Frame(captured as usize)
++    }
++}
++
+ #[derive(Default)]
+ pub(super) struct Counters {
+     pub(super) captured_frames: u64,
+@@ -120,7 +143,6 @@ mod windows {
+ 
+     type Handle = *mut c_void;
+     const ERROR_BUFFER_SIZE: usize = 256;
+-    const FRAME_LIMIT: usize = 1514;
+     const PCAP_OPENFLAG_PROMISCUOUS: c_int = 1;
+     const PCAP_OPENFLAG_NOCAPTURE_LOCAL: c_int = 8;
+     const DLT_EN10MB: c_int = 1;
+@@ -185,6 +207,13 @@ mod windows {
+ 
+     type CaptureNext =
+         unsafe extern "C" fn(Handle, *mut *const PacketHeader, *mut *const u8) -> c_int;
++
++    enum Captured {
++        Empty,
++        Oversized,
++        Frame(Vec<u8>),
++    }
++
+     struct Capture {
+         handle: Handle,
+         next: CaptureNext,
+@@ -267,21 +296,21 @@ mod windows {
+             Ok(capture)
+         }
+ 
+-        fn read(&mut self) -> io::Result<Option<Vec<u8>>> {
++        fn read(&mut self) -> io::Result<Captured> {
+             let (mut header, mut data) = (ptr::null(), ptr::null());
+             match unsafe { (self.next)(self.handle, &mut header, &mut data) } {
+-                0 => Ok(None),
++                0 => Ok(Captured::Empty),
+                 1 if !header.is_null() && !data.is_null() => {
+                     let header = unsafe { &*header };
+-                    let len = header.captured_length as usize;
+-                    if len < 14 || len > FRAME_LIMIT || header.captured_length != header.wire_length
+-                    {
+-                        return Ok(None);
+-                    }
++                    let len = match capture_length(header.captured_length, header.wire_length) {
++                        CaptureLength::Frame(len) => len,
++                        CaptureLength::Invalid => return Ok(Captured::Empty),
++                        CaptureLength::Oversized => return Ok(Captured::Oversized),
++                    };
+                     // Npcap owns the buffer until the next read on this handle.
+                     let mut frame = unsafe { slice::from_raw_parts(data, len) }.to_vec();
+                     frame.resize(len.max(60), 0);
+-                    Ok(Some(frame))
++                    Ok(Captured::Frame(frame))
+                 }
+                 _ => Err(io::Error::other("Ethernet capture stopped")),
+             }
+@@ -322,10 +351,11 @@ mod windows {
+             rx
+         };
+         event(AuditMode::Commercial, "bridge_open", &key.0, &key.1, key.2);
++        let mut oversized_reported = false;
+         let result = (|| loop {
+             let captured = capture.read()?;
+             let outgoing = incoming.try_recv().ok();
+-            let idle = captured.is_none() && outgoing.is_none();
++            let idle = !matches!(&captured, Captured::Frame(_)) && outgoing.is_none();
+             {
+                 let mut shared = state.lock().expect("state lock");
+                 if !current(&shared) {
+@@ -333,6 +363,16 @@ mod windows {
+                 }
+                 let enabled = fabric_port(&shared, key).is_some_and(|port| port.enabled);
+                 if enabled {
++                    if !oversized_reported && matches!(&captured, Captured::Oversized) {
++                        event(
++                            AuditMode::Commercial,
++                            "bridge_capture_oversized_rejected",
++                            &key.0,
++                            &key.1,
++                            key.2,
++                        );
++                        oversized_reported = true;
++                    }
+                     if let Some(frame) =
+                         outgoing.filter(|frame| frame.source_is_admitted(&shared, key))
+                     {
+@@ -341,7 +381,7 @@ mod windows {
+                             counters.injected_frames = counters.injected_frames.saturating_add(1);
+                         }
+                     }
+-                    if let Some(frame) = captured {
++                    if let Captured::Frame(frame) = captured {
+                         if let Some(counters) = shared.bridge_counters.get_mut(key) {
+                             counters.captured_frames = counters.captured_frames.saturating_add(1);
+                         }
+@@ -382,3 +422,18 @@ mod windows {
+         result
+     }
+ }
++
++#[cfg(test)]
++mod capture_tests {
++    use super::{capture_length, CaptureLength};
++
++    #[test]
++    fn capture_keeps_the_ethernet_bounds_and_requires_complete_frames() {
++        assert_eq!(capture_length(14, 14), CaptureLength::Frame(14));
++        assert_eq!(capture_length(1514, 1514), CaptureLength::Frame(1514));
++        assert_eq!(capture_length(13, 13), CaptureLength::Invalid);
++        assert_eq!(capture_length(1514, 14654), CaptureLength::Invalid);
++        assert_eq!(capture_length(1515, 1515), CaptureLength::Oversized);
++        assert_eq!(capture_length(14654, 14654), CaptureLength::Oversized);
++    }
++}

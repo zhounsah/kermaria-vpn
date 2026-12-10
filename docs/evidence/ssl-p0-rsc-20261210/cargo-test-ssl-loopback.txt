@@ -1,0 +1,34 @@
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN SSL\.tmp\ssl-rsc-20261210-isolated\source\crates\kvp-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.64s
+     Running tests\local_password_tls_loopback.rs (C:\Users\zhounsah\Documents\Dev\Kermaria VPN SSL\.tmp\ssl-rsc-20261210-isolated\target\debug\deps\local_password_tls_loopback-09d852e5f949bd01.exe)
+
+running 2 tests
+test first_vlan_from_commercial_console_compiler_admits_and_transports_frames ... ignored, requires a policy exported by CommercialAuth.Tests --export-first-vlan-fixture
+test local_password_without_client_certificate_admission_traffic_and_refusals ... ok
+
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\ssl_tls_defaults.rs (C:\Users\zhounsah\Documents\Dev\Kermaria VPN SSL\.tmp\ssl-rsc-20261210-isolated\target\debug\deps\ssl_tls_defaults-7092ef813d5f807b.exe)
+
+running 4 tests
+test wss_is_opt_in_and_shares_the_raw_tls_tcp_bind_namespace ... ok
+test invalid_bootstrap_does_not_leave_a_configuration_file ... ok
+test startup_never_replaces_an_administrators_existing_configuration ... ok
+test new_ssl_bootstrap_opens_only_the_requested_tcp_listeners ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\ssl_tls_fabric.rs (C:\Users\zhounsah\Documents\Dev\Kermaria VPN SSL\.tmp\ssl-rsc-20261210-isolated\target\debug\deps\ssl_tls_fabric-5483e710a8353725.exe)
+
+running 9 tests
+test tls_v3_nonce_binding_and_fresh_session_on_distinct_connections ... ok
+test wss_data_uses_existing_signed_fabric_bidirectionally_and_isolates_hubs ... ok
+test tls_tcp_signed_fabric_routes_ipv4_bidirectionally_and_rejects_expired_ttl ... ok
+test signed_ip_acl_is_enforced_on_real_tls_fabric ... ok
+test tls_tcp_signed_fabric_forwards_and_isolates ... ok
+test published_signed_policy_is_observed_and_changes_tls_traffic_rights ... ok
+test tls_v3_policy_expiry_closes_session_and_rejects_new_admission ... ok
+test tls_v3_reload_rejects_bad_signature_and_replay_then_revokes ... ok
+test tls_v3_restoring_current_signature_after_refusal_keeps_sessions ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.06s

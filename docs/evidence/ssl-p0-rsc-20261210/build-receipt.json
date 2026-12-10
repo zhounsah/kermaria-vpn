@@ -1,0 +1,13 @@
+{
+  "At": "2026-12-10T09:54:39.3400481+01:00",
+  "Reference": "0f295620e0b0a6baff5d0620014f126e170d9d0a",
+  "TransportBlob": "a752e5ab9b801c678c68e5f0a5e91ec91fd565eb",
+  "PatchSHA256": "BF496891827ACF84981FC7B30EFE9C81FD57FABB4BD391514B79FB0B2A4F87FE",
+  "Toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "Result": "test result: ok. 79 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.43s",
+  "Exe": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN SSL\\.tmp\\ssl-rsc-20261210-isolated\\target\\release\\kvp-server-production.exe",
+  "Sha256": "BE41BDE0E50A2940B21E37B5C43135521C6F61C84C2654E58A4C54382C1DB07C",
+  "Size": 15436292,
+  "Signing": "unsigned",
+  "Deployed": false
+}

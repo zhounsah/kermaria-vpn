@@ -1,0 +1,9 @@
+{
+  "Host": "RDC-07",
+  "ObservedAt": "2026-12-10T09:58:50.1931141+01:00",
+  "ExpectedNpcapDll": "C:\\WINDOWS\\System32\\Npcap\\wpcap.dll",
+  "Present": false,
+  "BridgeBlob": "3fe25f124eb77d1cd45ee460914fe93442086136",
+  "IntegratedCommit": "44011dd45a7931fc5412c5213eec5452618cacab",
+  "OfflineNpcapFixtureRun": false
+}

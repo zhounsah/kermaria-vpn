@@ -1,0 +1,110 @@
+{
+  "Type": "relecture-historique",
+  "ReviewAt": "2026-12-10T09:52:24.7113487+01:00",
+  "Basis": "2026-12-05",
+  "PeerLsoIPv4Preserved": true,
+  "PeerLsoIPv6Preserved": true,
+  "Aba": [
+    {
+      "Phase": "A1",
+      "RscIPv4": true,
+      "Up": {
+        "Bytes": 1048576,
+        "Seconds": 0.11467669999999999,
+        "MbitPerSecond": 73.15,
+        "HashVerified": true
+      },
+      "Down": {
+        "Bytes": 1048576,
+        "Seconds": 17.7115582,
+        "MbitPerSecond": 0.47,
+        "HashVerified": true
+      },
+      "Oversize": 131,
+      "MaxLanReturn": 14654,
+      "RetransBytesReturn": 816976,
+      "EvidenceSHA256": "205C28651DDB13003BC6F47667CC316F3D094954E803BC15E207B3CDF54FEE97"
+    },
+    {
+      "Phase": "B1",
+      "RscIPv4": false,
+      "Up": {
+        "Bytes": 1048576,
+        "Seconds": 0.2175247,
+        "MbitPerSecond": 38.56,
+        "HashVerified": true
+      },
+      "Down": {
+        "Bytes": 1048576,
+        "Seconds": 0.7586050999999999,
+        "MbitPerSecond": 11.06,
+        "HashVerified": true
+      },
+      "Oversize": 0,
+      "MaxLanReturn": 1514,
+      "RetransBytesReturn": 122936,
+      "EvidenceSHA256": "C36D050D2BBD34A3192C21EB9D863DE9354594442A617B7B5AEC08DB71AA9FF4"
+    },
+    {
+      "Phase": "B2",
+      "RscIPv4": false,
+      "Up": {
+        "Bytes": 1048576,
+        "Seconds": 0.4524148,
+        "MbitPerSecond": 18.54,
+        "HashVerified": true
+      },
+      "Down": {
+        "Bytes": 1048576,
+        "Seconds": 1.029261,
+        "MbitPerSecond": 8.15,
+        "HashVerified": true
+      },
+      "Oversize": 0,
+      "MaxLanReturn": 1514,
+      "RetransBytesReturn": 135488,
+      "EvidenceSHA256": "26EB53303EC43B4B7C760485EB0FFD4DA361DBD58D1E82CD4219E85E7048CF20"
+    },
+    {
+      "Phase": "A2_1",
+      "RscIPv4": true,
+      "Up": {
+        "Bytes": 1048576,
+        "Seconds": 0.2714675,
+        "MbitPerSecond": 30.9,
+        "HashVerified": true
+      },
+      "Down": {
+        "Bytes": 1048576,
+        "Seconds": 17.284077099999998,
+        "MbitPerSecond": 0.49,
+        "HashVerified": true
+      },
+      "Oversize": 133,
+      "MaxLanReturn": 7354,
+      "RetransBytesReturn": 821250,
+      "EvidenceSHA256": "566A4CA818CE56AB5C9277021A57ADDE30BDA45C10EABBDBB1E7CE9EB257157C"
+    },
+    {
+      "Phase": "A2_2",
+      "RscIPv4": true,
+      "Up": {
+        "Bytes": 1048576,
+        "Seconds": 0.387219,
+        "MbitPerSecond": 21.66,
+        "HashVerified": true
+      },
+      "Down": {
+        "Bytes": 1048576,
+        "Seconds": 16.1461526,
+        "MbitPerSecond": 0.52,
+        "HashVerified": true
+      },
+      "Oversize": 130,
+      "MaxLanReturn": 14654,
+      "RetransBytesReturn": 833470,
+      "EvidenceSHA256": "038920C2163A3434CE73B3353E46399A3FA604CEDAA79F97A9C50DC7B074733A"
+    }
+  ],
+  "NewNativeRun": false
+}
