@@ -1,0 +1,94 @@
+{
+  "scope": "KVP DEV/LAB P3 seulement",
+  "preflight": {
+    "At": "2026-12-10T16:03:49.8297236+01:00",
+    "MemoryGiB": 4,
+    "FFreeGiB": 3675.97,
+    "Disk": [
+      {
+        "Name": "KVP-P3-DCA",
+        "CurrentChainGiB": 18.796,
+        "Checkpoint": [
+          {
+            "Name": "P3-DCA-WINDOWS-CLEAN-20261210",
+            "Id": "3c4aae25-d98a-4872-b90c-961ed6fc9c94"
+          }
+        ],
+        "Vss": [
+          {
+            "Enabled": true,
+            "PrimaryStatusDescription": "OK"
+          }
+        ]
+      },
+      {
+        "Name": "KVP-P3-DCB",
+        "CurrentChainGiB": 18.735,
+        "Checkpoint": [
+          {
+            "Name": "P3-DCB-WINDOWS-CLEAN-20261210",
+            "Id": "d77ae5e8-0fe7-448c-bb56-b2ec6c7dc569"
+          }
+        ],
+        "Vss": [
+          {
+            "Enabled": true,
+            "PrimaryStatusDescription": "OK"
+          }
+        ]
+      }
+    ]
+  },
+  "exports": [
+    {
+      "Begin": "2026-12-10T16:07:38.3368213+01:00",
+      "End": "2026-12-10T16:09:07.6923298+01:00",
+      "VM": "KVP-P3-DCA",
+      "Id": "29bbf96b-2033-4836-ad13-16df47d1edf9",
+      "Live": "Running",
+      "Mode": "CaptureDataConsistentState",
+      "Path": "F:\\KermariaVPN\\VM\\P3-AD-20261210\\P3-DC-BACKUP-20261210\\KVP-P3-DCA",
+      "Config": "29BBF96B-2033-4836-AD13-16DF47D1EDF9.vmcx",
+      "ConfigSHA256": "CA0345F88C4534543F68052A42275B2ED1BB0BC0BE388C635AFCE38CFD279C89",
+      "Disks": [
+        {
+          "File": "system.vhdx",
+          "Bytes": 17754488832,
+          "Parent": null
+        },
+        {
+          "File": "system_330FA192-6834-4260-ADA3-40A377EFF625.avhdx",
+          "Bytes": 2651848704,
+          "Parent": "system.vhdx"
+        }
+      ],
+      "AllocatedLabGiB": 4
+    },
+    {
+      "Begin": "2026-12-10T16:09:09.3170445+01:00",
+      "End": "2026-12-10T16:10:41.7672302+01:00",
+      "VM": "KVP-P3-DCB",
+      "Id": "1061fe2b-6686-4d1a-855a-a155af629a00",
+      "Live": "Running",
+      "Mode": "CaptureDataConsistentState",
+      "Path": "F:\\KermariaVPN\\VM\\P3-AD-20261210\\P3-DC-BACKUP-20261210\\KVP-P3-DCB",
+      "Config": "1061FE2B-6686-4D1A-855A-A155AF629A00.vmcx",
+      "ConfigSHA256": "A8F37A339B41B9BD54AA690D9916D96FB0E8F7E20A303765B13FD5F6E974DEE8",
+      "Disks": [
+        {
+          "File": "system.vhdx",
+          "Bytes": 17620271104,
+          "Parent": null
+        },
+        {
+          "File": "system_14242A46-DA7E-4BC1-8A22-B5803F8E56A3.avhdx",
+          "Bytes": 2888826880,
+          "Parent": "system.vhdx"
+        }
+      ],
+      "AllocatedLabGiB": 4
+    }
+  ],
+  "restoreTested": false,
+  "limitation": "Exports cohérents sur le volume F: du même hyperviseur. Une restauration conjointe reste à qualifier."
+}

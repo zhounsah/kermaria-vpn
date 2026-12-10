@@ -1,0 +1,68 @@
+{
+  "scope": "KVP DEV/LAB P3 uniquement",
+  "check": "Prévol TLS/LDAPS, sans identité du futur service VPN",
+  "trustNativeVerified": true,
+  "csr": {
+    "fqdn": "kvp-p3-dcb.p3b.kermaria.test",
+    "sha256": "5936BFB85F76823427AC2AFA03BAABB78C23E3A696E7685C3B885234BBA02F95",
+    "stagingPath": "C:\\ProgramData\\Kermaria-P3-LDAPS-20261210\\dcb-request.pem"
+  },
+  "issued": {
+    "At": "2026-12-10T16:00:44.7529702+01:00",
+    "Stage": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\builds\\p3-ldaps-20261210",
+    "LeafFqdn": "kvp-p3-dcb.p3b.kermaria.test",
+    "Cdp": "http://10.193.73.20:18091/ca.crl",
+    "LeafSerial": "15BAA22668E60A2C615BB7BDCAAC2181AFE310B7",
+    "LeafUtcNotAfter": "2026-12-17T15:00:44.0000000Z",
+    "CrlUtcNextUpdate": "2026-12-13T15:00:44.6175422+00:00",
+    "NonExportable": true,
+    "Files": [
+      {
+        "Name": "ca.crl",
+        "SHA256": "ACAC3CC46F1D9F2B2D1F7D2381A3EC5F5B182989208CC5A2E062CEB8E1E7B65B"
+      },
+      {
+        "Name": "dcb.cer",
+        "SHA256": "EECAA148DB9250D3CB6A580870FFF155C8C864D650E643D0D10726810F94E249"
+      },
+      {
+        "Name": "issuer.cer",
+        "SHA256": "BE21680188A054407C255793DE6000EFC448AFDF649C0960359B8B3E6F9346E5"
+      }
+    ]
+  },
+  "dcb": {
+    "At": "2026-12-10T16:04:54.0745892+01:00",
+    "Guest": "KVP-P3-DCB",
+    "Fqdn": "kvp-p3-dcb.p3b.kermaria.test",
+    "LeafThumbprint": "5873A449E635588FB16F0A5DDD32139E34A3C010",
+    "IssuerThumbprint": "ABF699B9DC054CF7B9994FB106350EE109295BC0",
+    "HasMachineKey": true,
+    "Cdp": "http://10.193.73.20:18091/ca.crl",
+    "CRLSha256": "ACAC3CC46F1D9F2B2D1F7D2381A3EC5F5B182989208CC5A2E062CEB8E1E7B65B",
+    "Http": 200,
+    "Task": "Kermaria-P3-LDAPS-Cdp-20261210",
+    "TaskState": "Running",
+    "Refresh": "Success",
+    "DefaultRoutes": 0
+  },
+  "dca": {
+    "At": "2026-12-10T16:06:32.1018929+01:00",
+    "Guest": "KVP-P3-DCA",
+    "Fqdn": "kvp-p3-dcb.p3b.kermaria.test",
+    "Remote": "10.193.73.20",
+    "Port": 636,
+    "Tls": "Tls13",
+    "LeafSha256": "EECAA148DB9250D3CB6A580870FFF155C8C864D650E643D0D10726810F94E249",
+    "IssuerSha256": "BE21680188A054407C255793DE6000EFC448AFDF649C0960359B8B3E6F9346E5",
+    "Cdp": "http://10.193.73.20:18091/ca.crl",
+    "Http": 200,
+    "CRLSha256": "ACAC3CC46F1D9F2B2D1F7D2381A3EC5F5B182989208CC5A2E062CEB8E1E7B65B",
+    "OnlineExcludeRoot": true,
+    "NameMismatchRejected": true,
+    "RootDse": "DC=p3b,DC=kermaria,DC=test",
+    "Access": "Anonymous RootDSE",
+    "DefaultRoutes": 0
+  },
+  "limitation": "L’accès RootDSE n’est pas une preuve du bind Negotiate ni des lectures SID/groupe sous l’identité du produit."
+}
