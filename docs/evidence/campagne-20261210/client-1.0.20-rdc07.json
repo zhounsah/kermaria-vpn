@@ -1,0 +1,28 @@
+{
+  "observedAt": "2026-12-10T18:04:08+01:00",
+  "environment": "RDC-07, Windows x64 10.0.26300, workstation",
+  "scenario": "In-place upgrade requested by the workstation owner, retain configuration, suppress automatic reboot.",
+  "verdict": "PASS for the in-place Windows Installer upgrade",
+  "previousVersion": "1.0.12",
+  "installedVersion": "1.0.20",
+  "installedProductCode": "{6ED33BAA-5E32-40E8-A3EB-ECAE7D9ED411}",
+  "sourceCommit": "4ddddd289aba064e0725ce4e91acf96f1449082c",
+  "msiSha256": "F0A87F619CA2091023633343AC39E1A03316661A65952279AD98B263AE29C6EE",
+  "installerAuthenticode": "Valid",
+  "installerChainOperator": "Online / ExcludeRoot / NoFlag PASS",
+  "installerExitCode": 0,
+  "installationMode": "PRESERVE_EXISTING_DATA",
+  "configurationChoice": "KEEP",
+  "applicationSha256": "BE61C35712AA1A543361A151F217438109CC657816B1B97B5217EE48F7518C3F",
+  "applicationAuthenticode": "Valid",
+  "installerLog": {
+    "localPath": ".tmp/campaign-1210/rdc07-client-1020-180342.log",
+    "sha256": "99BAB366133D54C122C36F1FF1E64C5E614472F892216E5308276A971F856E67",
+    "applicationEventRecordIds": [124209, 124210]
+  },
+  "limits": [
+    "No stored VPN profiles observed to exercise migration of populated data.",
+    "All five client services were stopped after installation. No tunnel was exercised.",
+    "The isolated Windows 11 cycle, HVCI and LocalSystem trust are separate qualification scenarios."
+  ]
+}

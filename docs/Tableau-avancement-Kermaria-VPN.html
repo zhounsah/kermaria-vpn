@@ -227,11 +227,11 @@
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Sur MSI-FRESH hors réseau, mise à niveau 1.0.54 → 1.0.64 code 0. Le MSI exact et le binaire de gestion installé passent la chaîne avec révocation sous LocalSystem. Après démarrage explicite de la gestion, l’API confirme par HTTP 200 l’état neutre et l’admission fermée. Retour Hyper‑V à 1.0.54 vérifié. Secure Boot et TPM actifs, HVCI inactif. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Vérifier le rollback sur un serveur provisionné avec droits et révocations, la compatibilité des pilotes et du client sous HVCI, ainsi que l’interruption brutale de l’hôte.</td>
           </tr>
-          <tr id="client-msi" data-domain="Livraison" data-status="bloque" role="row">
-            <th scope="row" role="rowheader"><strong>MSI client 1.0.14</strong><small>Livraison · Recette interne · 2 déc. 2026</small></th>
-            <td role="cell"><span class="badge bloque">Bloqué</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>KVP-MSI-CLI10, invité Windows 11 distinct, a terminé son installation initiale. La plateforme a refusé la préparation système avant exécution. La racine publique approuvée et les CRL vérifiées ont été déposées. PowerShell a refusé la sonde de confiance sous LocalSystem avec la stratégie Restricted. Le contrôle de chaîne et HVCI restent ouverts. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Terminer la préparation de cet invité par la voie habilitée, observer HVCI actif et vérifier la chaîne sous LocalSystem avant le cycle MSI.</td>
+          <tr id="client-msi" data-domain="Livraison" data-status="partiel" role="row">
+            <th scope="row" role="rowheader"><strong>MSI client 1.0.20</strong><small>Livraison · Recette interne · 10 déc. 2026</small></th>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Mise à niveau native 1.0.12 → 1.0.20 sur RDC-07, code 0 en conservation des réglages. Windows et le binaire signé confirment 1.0.20. <a class="source" href="evidence/campagne-20261210/client-1.0.20-rdc07.json">Reçu Windows Installer</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Sur Windows 11 isolé, vérifier HVCI et la chaîne sous LocalSystem puis exécuter le cycle complet. Sur KVP-MSI-CLI10, la préparation a été refusée par la plateforme et la sonde sous LocalSystem par la stratégie Restricted.</td>
           </tr>
           <tr id="desinstallation" data-domain="Livraison" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Désinstallation, mise à niveau et retour arrière</strong><small>Livraison · OPS-01 · 10 déc. 2026</small></th>
@@ -398,7 +398,7 @@
           <tr id="windows-client" data-domain="Client Windows" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Modes simple, avancé et administré</strong><small>Client Windows · UX-02 · MAN-01</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>DEV 1.0.19 sur clone Windows : ON graphique accepté le 5 décembre, TAP actif, bail DHCP et génération moteur observés. OFF et restitution documentés le 4. Le MSI 1.0.20 a été identifié hors installation. Les six groupes de tests client passent sur une archive du commit exact de la 1.0.20. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>DEV 1.0.19 sur clone Windows : ON graphique accepté le 5 décembre, TAP actif, bail DHCP et génération moteur observés. OFF et restitution documentés le 4. Les six groupes de tests passent sur une archive du commit exact de la 1.0.20, désormais installée sur RDC-07. <a class="source" href="evidence/campagne-20261210/client-1.0.20-rdc07.json">Reçu d’installation</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Valider un client installé en compte standard, la distribution GPO/MDM et le démarrage avant ouverture de session.</td>
           </tr>
           <tr id="alwayson" data-domain="Client Windows" data-status="partiel" role="row">
@@ -416,8 +416,8 @@
           <tr id="updates" data-domain="Client Windows" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Mises à jour et migration client</strong><small>Client Windows · G8 · OPS-01</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Suite de l’updater rejouée le 10 décembre sur RDC-07. Contrat de maintenance, expiration, reprise HTTP, réparation, sortie unique et identité produit passent sur fixtures. Le cycle MSI client installé reste bloqué par le prévol du banc. <a class="source" href="PLAN_AVANCEMENT_KERMARIA_VPN.md">Plan d’avancement G0–G8</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Éprouver installation, migration des profils, échec de mise à jour et reprise sur un client réel.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Mise à niveau 1.0.12 → 1.0.20 passée sur RDC-07 en mode conservation, sans profil présent à migrer. La suite de l’updater passe sur fixtures. <a class="source" href="evidence/campagne-20261210/client-1.0.20-rdc07.json">Reçu Windows Installer</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Éprouver la migration des profils existants, un échec de mise à jour et sa reprise sur un client réel.</td>
           </tr>
           <tr id="ha" data-domain="Exploitation et disponibilité" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>HA à deux nœuds, VIP et réplication</strong><small>Exploitation et disponibilité · OPS-02 · preuve du 25 nov. 2026</small></th>
