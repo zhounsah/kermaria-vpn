@@ -7,6 +7,8 @@ Le 10 décembre, le propriétaire autorise Carver à effectuer la revue à froid
 
 Le 10 décembre, le propriétaire autorise la préparation sans écrasement des six dossiers frères décrits dans la revue préliminaire, deux sur SRV2 et quatre sur DEV2. Carver soumet pour approbation le contenu et l’empreinte des trois entrées exigées par le mainteneur pour chaque opération. La revue native, le placement et la remise en service ont des décisions distinctes.
 
+Le 10 décembre, le propriétaire autorise Carver à effectuer sur SRV2 et DEV2 le prévol documenté sous LocalSystem. Le périmètre couvre les empreintes et la cohérence de `engine.json`, `ownership.json` et `administration.journal`. Le reçu contient les empreintes et les verdicts. Les ACL, les services et les journaux sont préservés. Les trois entrées exactes par opération et leurs empreintes sont soumises ensuite au propriétaire avant dépôt et revue native.
+
 Statuts : VALIDÉ (exprimé par le propriétaire), ORIENTATION (choix à qualifier), HISTORIQUE (information datée), PROPOSITION (à confirmer). Ne pas marquer une fonctionnalité validée parce qu'une orientation est approuvée.
 
 | Date | Statut | Décision et justification |
