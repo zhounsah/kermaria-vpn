@@ -398,19 +398,19 @@
           <tr id="windows-client" data-domain="Client Windows" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Modes simple, avancé et administré</strong><small>Client Windows · UX-02 · MAN-01</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>DEV 1.0.19 sur clone Windows : ON graphique accepté le 5 décembre, TAP actif, bail DHCP et génération moteur observés. OFF et restitution documentés le 4. Le MSI 1.0.20 a été identifié hors installation. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>DEV 1.0.19 sur clone Windows : ON graphique accepté le 5 décembre, TAP actif, bail DHCP et génération moteur observés. OFF et restitution documentés le 4. Le MSI 1.0.20 a été identifié hors installation. Les six groupes de tests client passent sur une archive du commit exact de la 1.0.20. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Valider un client installé en compte standard, la distribution GPO/MDM et le démarrage avant ouverture de session.</td>
           </tr>
           <tr id="alwayson" data-domain="Client Windows" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Adaptateurs gérés, enrôlement et Always On</strong><small>Client Windows · G4 · réglages par machine</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le contrôleur gère affectation, retrait et réservations. Certaines transitions ont été éprouvées avec des doubles. <a class="source" href="PLAN_ADAPTATEURS_GERES.md">Plan des adaptateurs gérés</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le contrôleur gère affectation, retrait et réservations. Certaines transitions ont été éprouvées avec des doubles. Les contrôles de profil machine, de retrait avant application et de restitution passent sur doubles dans le commit exact de la 1.0.20. <a class="source" href="PLAN_ADAPTATEURS_GERES.md">Plan des adaptateurs gérés</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Suite du superviseur rejouée le 10 décembre avec doubles et journal. Vérifier le trafic avant ouverture de session, les refus et les politiques GPO/MDM sur poste enrôlé.</td>
           </tr>
           <tr id="profils" data-domain="Client Windows" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Profils, import et choix L2/L3</strong><small>Client Windows · G2 · UX-01</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Profils L2/L3 et export sont présents. Les éditions gèrent plusieurs chemins d’accès selon le profil. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Profils L2/L3 et export sont présents. Les éditions gèrent plusieurs chemins d’accès selon le profil. Les tests du commit exact de la 1.0.20 refusent les mutations hors politique et le remplacement ambigu d’un profil. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Exercer création, import, connexion et repli explicite depuis un compte standard sur un client neuf.</td>
           </tr>
           <tr id="updates" data-domain="Client Windows" data-status="partiel" role="row">

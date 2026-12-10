@@ -1,0 +1,67 @@
+{
+  "msiVersion": "1.0.20",
+  "msiSha256": "F0A87F619CA2091023633343AC39E1A03316661A65952279AD98B263AE29C6EE",
+  "sourceCommit": "4ddddd289aba064e0725ce4e91acf96f1449082c",
+  "environment": "RDC-07, Windows 10.0.26300, SDK .NET 10.0.403",
+  "sourceProject": "windows/client/Kermaria.Agent.Tests/Kermaria.Agent.Tests.csproj",
+  "build": "git archive exact source; dotnet build -c Release; 2 historical CS7022 warnings, 0 errors",
+  "scope": "Managed policy, profile selection, lifecycle, startup binding and UI status on fixtures; no MSI executed",
+  "results": [
+    {
+      "entry": "--client-machine-policy",
+      "verdict": "PASS",
+      "exitCode": 0,
+      "observed": "2026-12-10T14:30:46.728854+01:00",
+      "output": [
+        "PASS politique machine client, contrat JSON et refus locaux",
+        "PASS horodatage de la transition effective du contrôleur"
+      ]
+    },
+    {
+      "entry": "--managed-local",
+      "verdict": "PASS",
+      "exitCode": 0,
+      "observed": "2026-12-10T14:30:51.979802+01:00",
+      "output": [
+        "PASS : profils attribués, permissions, révisions, isolation, protocole et états réels (tests de contrats).",
+        "PASS : lecture MTU initiale lente, absence de mutation, reprise autorisée, arrêt et valeur invalide distincts (doubles)."
+      ]
+    },
+    {
+      "entry": "--managed-shutdown",
+      "verdict": "PASS",
+      "exitCode": 0,
+      "observed": "2026-12-10T14:30:52.757006+01:00",
+      "output": [
+        "PASS: shutdown ownership, confirmed cleanup, observation failure and non-cooperative cancellation (doubles; no OS/network mutation)."
+      ]
+    },
+    {
+      "entry": "--alwayson-binding",
+      "verdict": "PASS",
+      "exitCode": 0,
+      "observed": "2026-12-10T14:30:52.833609+01:00",
+      "output": [
+        "PASS: affectation machine centrale indépendante de la délégation locale; désaffectation et mode utilisateur refusés (contrats, aucun VPN)."
+      ]
+    },
+    {
+      "entry": "--managed-alwayson-revocation",
+      "verdict": "PASS",
+      "exitCode": 0,
+      "observed": "2026-12-10T14:30:53.145851+01:00",
+      "output": [
+        "PASS: central Always On withdrawal before apply, exact ownership, retained reservation and confirmed cleanup (doubles)."
+      ]
+    },
+    {
+      "entry": "--connection-snapshot",
+      "verdict": "PASS",
+      "exitCode": 0,
+      "observed": "2026-12-10T14:30:53.378511+01:00",
+      "output": [
+        "PASS : 39 UI/supervisor/agent snapshot checks, same-ID target replacement refused, no downgrade retry; fixtures without IPC or VPN."
+      ]
+    }
+  ]
+}
