@@ -1,6 +1,8 @@
 # Registre des décisions
 
 ## Mandat du propriétaire du 10 décembre 2026
+
+Le 10 décembre, le propriétaire désigne SRV‑25 comme banc de préproduction prioritaire dans HOME.BZH. Il autorise les candidats signés, les mises à niveau, les redémarrages, la configuration, les essais fonctionnels et la maintenance réversible sur ce serveur. Vérifier les dépendances avant interruption et préserver SRV‑24, les VPN réellement exploités et le reste de HOME.BZH. Les essais destructifs, les pannes AD et les scénarios multi-forêts indépendantes restent au LAB.
 Galileo conserve SSL, Turing IPsec et Carver l’infrastructure du LAB. Le mandat de campagne remplace les plafonds antérieurs de spécialistes par un maximum de quatre par lead. Le coordinateur intègre les preuves et les commits. Le plafond de RAM du LAB reste fixé à 24 Gio. La campagne se termine le samedi 12 décembre au soir et porte sur les chantiers existants. La production demeure soumise à une autorisation explicite. Les numéros P0 à P9 de ce mandat désignent ses priorités et les anciens numéros de lots conservent leur sens dans leurs reçus datés.
 
 Le 10 décembre, le propriétaire autorise Carver à effectuer la revue à froid de SRV2 et DEV2 sur les unités LAB signées et leurs retours. L’opération de placement attend la décision sur le plan exact et ses empreintes. Pour le MSI client 1.0.20, Carver peut choisir ou provisionner un Windows 11 de recette isolé, distinct du clone de référence. Fixer 2 à 4 vCPU, une RAM dynamique de 2 Gio au minimum et au démarrage, 4 à 6 Gio au maximum, et le VHDX sur F:. Le plafond global du LAB est de 24 Gio.

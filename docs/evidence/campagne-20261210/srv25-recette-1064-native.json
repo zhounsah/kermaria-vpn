@@ -1,0 +1,596 @@
+{
+  "source": "505e3517cff0bb041f7b67b71e9e1829dff2aeeb",
+  "msiSha256": "B4FBBEAA72FFD18EE32528067BB0FF39B2B9AF58ABBF0960C47C8AA7B5D69810",
+  "checkpoint": {
+    "Host": "KERMARIA-SRV-02",
+    "VM": "KERMARIA-SRV-25.home.bzh",
+    "VmId": "192fd9c4-9c6f-491f-8fc9-43d152da922c",
+    "Name": "SRV25-before-1064-recette-20261210",
+    "Id": "57104450-c0bf-4398-96ac-008a8a86f69c",
+    "Created": "2026-12-10T18:18:08.0689570+01:00",
+    "ActiveDisk": "C:\\Machines Virtuelles\\KERMARIA-SRV-25.home.bzh_E3FC151D-E8A9-48EE-8CAA-AD147F278FF4.avhdx",
+    "ParentDisk": "C:\\Machines Virtuelles\\KERMARIA-SRV-25.home.bzh.vhdx",
+    "CurrentVMCheckpointSetting": "Production",
+    "FreeBytes": 46494863360,
+    "HasSavedMemory": false
+  },
+  "firstUpgrade": {
+    "Host": "KERMARIA-SRV-25",
+    "Start": "2026-12-10T18:19:27.5145537+01:00",
+    "End": "2026-12-10T18:21:03.0741768+01:00",
+    "ExitCode": 1603,
+    "MsiSha": "B4FBBEAA72FFD18EE32528067BB0FF39B2B9AF58ABBF0960C47C8AA7B5D69810",
+    "Before": [
+      {
+        "DisplayVersion": "1.0.49",
+        "PSChildName": "{6D1614AB-709F-490D-8A8A-102AB9516276}"
+      }
+    ],
+    "After": [
+      {
+        "DisplayVersion": "1.0.49",
+        "PSChildName": "{6D1614AB-709F-490D-8A8A-102AB9516276}"
+      }
+    ],
+    "ServicesBefore": [
+      {
+        "Name": "KermariaVpnCrlHomeBzh",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 4892
+      },
+      {
+        "Name": "KermariaVpnServerEngine",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Manual",
+        "ProcessId": 4568
+      },
+      {
+        "Name": "KermariaVpnSiteToSiteManagement",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 3084
+      },
+      {
+        "Name": "RemoteAccess",
+        "State": "Running",
+        "StartName": "localSystem",
+        "StartMode": "Auto",
+        "ProcessId": 2260
+      },
+      {
+        "Name": "SstpSvc",
+        "State": "Running",
+        "StartName": "NT Authority\\LocalService",
+        "StartMode": "Manual",
+        "ProcessId": 1276
+      },
+      {
+        "Name": "KermariaVpnServerManagement",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 2868
+      }
+    ],
+    "ServicesAfter": [
+      {
+        "Name": "KermariaVpnCrlHomeBzh",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 4892
+      },
+      {
+        "Name": "KermariaVpnServerEngine",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Manual",
+        "ProcessId": 2328
+      },
+      {
+        "Name": "KermariaVpnSiteToSiteManagement",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 3084
+      },
+      {
+        "Name": "RemoteAccess",
+        "State": "Running",
+        "StartName": "localSystem",
+        "StartMode": "Auto",
+        "ProcessId": 2260
+      },
+      {
+        "Name": "SstpSvc",
+        "State": "Running",
+        "StartName": "NT Authority\\LocalService",
+        "StartMode": "Manual",
+        "ProcessId": 1276
+      },
+      {
+        "Name": "KermariaVpnServerManagement",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 7152
+      }
+    ],
+    "ManagementStart": null,
+    "Log": "C:\\ProgramData\\KermariaVPN-Recette-20261210-1064\\upgrade-1.0.49-to-1.0.64.log",
+    "LogSha": "75565242791F69A57375D5EBB6F789771A28810787EA9FCC2EECFDCC23259DD6",
+    "InstallerMarkers": [
+      "MSI (s) (2C:E0) [18:20:55:674]: MainEngineThread is returning 1603",
+      "MSI (c) (68:C4) [18:21:01:782]: MainEngineThread is returning 1603"
+    ]
+  },
+  "transitionKeyNormalization": {
+    "At": "2026-12-10T18:24:04.2333628+01:00",
+    "Operation": "f1bb5a53d95547739421adc15f30fc24",
+    "OriginalSha": "C35758DA77DE3B0CADB90E1B521E81D8CCCC2ACA03AE574CE4EAFABBCC89461E",
+    "ActiveSha": "6AA7EB3CC52077928409BC8B48EC15881A9A92EE06F80AFD6325450342E8F05A",
+    "PolicySha256": "f905800867eb62d7084741edc6dcb2b6e685b87d441c33493c465e8f83671509",
+    "RenamedProperty": "StartWhenStopped -> startWhenStopped",
+    "Value": false,
+    "ACL": "Owner/group, protected DACL and ACE bytes match",
+    "Backup": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\transition-f1bb5a53d95547739421adc15f30fc24\\pending-original-case-20261210.json"
+  },
+  "secondUpgrade": {
+    "Host": "KERMARIA-SRV-25",
+    "Start": "2026-12-10T18:25:37.5984247+01:00",
+    "End": "2026-12-10T18:27:10.2961484+01:00",
+    "ExitCode": 1603,
+    "MsiSha": "B4FBBEAA72FFD18EE32528067BB0FF39B2B9AF58ABBF0960C47C8AA7B5D69810",
+    "Before": [
+      {
+        "DisplayVersion": "1.0.49",
+        "PSChildName": "{6D1614AB-709F-490D-8A8A-102AB9516276}"
+      }
+    ],
+    "After": [
+      {
+        "DisplayVersion": "1.0.49",
+        "PSChildName": "{6D1614AB-709F-490D-8A8A-102AB9516276}"
+      }
+    ],
+    "ServicesBefore": [
+      {
+        "Name": "KermariaVpnCrlHomeBzh",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 4892
+      },
+      {
+        "Name": "KermariaVpnServerEngine",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Manual",
+        "ProcessId": 2328
+      },
+      {
+        "Name": "KermariaVpnSiteToSiteManagement",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 3084
+      },
+      {
+        "Name": "RemoteAccess",
+        "State": "Running",
+        "StartName": "localSystem",
+        "StartMode": "Auto",
+        "ProcessId": 2260
+      },
+      {
+        "Name": "SstpSvc",
+        "State": "Running",
+        "StartName": "NT Authority\\LocalService",
+        "StartMode": "Manual",
+        "ProcessId": 1276
+      },
+      {
+        "Name": "KermariaVpnServerManagement",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 7152
+      }
+    ],
+    "ServicesAfter": [
+      {
+        "Name": "KermariaVpnCrlHomeBzh",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 4892
+      },
+      {
+        "Name": "KermariaVpnServerEngine",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Manual",
+        "ProcessId": 9980
+      },
+      {
+        "Name": "KermariaVpnSiteToSiteManagement",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 3084
+      },
+      {
+        "Name": "RemoteAccess",
+        "State": "Running",
+        "StartName": "localSystem",
+        "StartMode": "Auto",
+        "ProcessId": 2260
+      },
+      {
+        "Name": "SstpSvc",
+        "State": "Running",
+        "StartName": "NT Authority\\LocalService",
+        "StartMode": "Manual",
+        "ProcessId": 1276
+      },
+      {
+        "Name": "KermariaVpnServerManagement",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 4452
+      }
+    ],
+    "ManagementStart": null,
+    "Log": "C:\\ProgramData\\KermariaVPN-Recette-20261210-1064\\upgrade-1.0.49-to-1.0.64-after-r4.log",
+    "LogSha": "68E45069684EE74E64064873954C792A4EBB88E96200149CFB5DE2B210C347F3",
+    "Diagnostics": [
+      {
+        "Action": "rebind-engine",
+        "Code": "msi_engine_binding_failed",
+        "At": "2026-12-10T17:26:47.6278612+00:00",
+        "SHA": "D5568A6643E26C34ABA6171125491C67953B18A38E6A83452AD4FBF3823858A3"
+      },
+      {
+        "Action": "restore-engine-binding",
+        "Code": "ok",
+        "At": "2026-12-10T17:26:48.4593889+00:00",
+        "SHA": "087BA5B66E56A1166106485F2029468BE637CA7215E28122420E0F410330A8AE"
+      }
+    ],
+    "Ports": [
+      {
+        "LocalAddress": "::",
+        "LocalPort": 9443,
+        "OwningProcess": 4452
+      },
+      {
+        "LocalAddress": "::",
+        "LocalPort": 443,
+        "OwningProcess": 4
+      },
+      {
+        "LocalAddress": "127.0.0.1",
+        "LocalPort": 19443,
+        "OwningProcess": 9780
+      },
+      {
+        "LocalAddress": "192.168.100.225",
+        "LocalPort": 18443,
+        "OwningProcess": 9780
+      },
+      {
+        "LocalAddress": "127.0.0.1",
+        "LocalPort": 9444,
+        "OwningProcess": 3084
+      },
+      {
+        "LocalAddress": "192.168.100.225",
+        "LocalPort": 2026,
+        "OwningProcess": 9780
+      },
+      {
+        "LocalAddress": "0.0.0.0",
+        "LocalPort": 1723,
+        "OwningProcess": 4
+      }
+    ]
+  },
+  "secondRollbackObservation": {
+    "At": "2026-12-10T18:27:44.4439498+01:00",
+    "Http": 200,
+    "Observation": {
+      "admissionLoopRunning": true,
+      "controlHealthy": true,
+      "listenerBound": true,
+      "mode": "COMMERCIAL",
+      "observedAtUnix": "1796923664",
+      "organization": "Kermaria",
+      "policyExpiresAtUnix": "1797525332",
+      "policyRevision": "4",
+      "policySha256": "f905800867eb62d7084741edc6dcb2b6e685b87d441c33493c465e8f83671509",
+      "policyTimeValid": true,
+      "version": 1
+    },
+    "ReceiptOutcome": "applied"
+  },
+  "closedRenewalNormalization": [
+    {
+      "At": "2026-12-10T18:29:41.1686238+01:00",
+      "Name": "confirmed-rights-application.json",
+      "Before": "A28198191CF61ACCC42E6FD6B8AA927A38608D81BAB72DEC9DD1F044A7EEEC66",
+      "After": "858E46302676A57D7C6C6F6533590F92D4C8B6AE6F299B44913E3EE5741AFA98",
+      "Nested": "renewal",
+      "Fields": "custodianPin, renewal.custodianServerCertificateSha256"
+    },
+    {
+      "At": "2026-12-10T18:29:41.2101987+01:00",
+      "Name": "automatic-renewal-state.json",
+      "Before": "4F86DFA4C457110D7B9DCEB681DCCAE97A4811DD3EEFE152F84E3997470458BC",
+      "After": "06DC2D073F76E2757AFDF47D6E70C35C8DE107717812D2DD4391DDC61FBF8EE2",
+      "Nested": "delegation",
+      "Fields": "delegation.custodianServerCertificateSha256"
+    }
+  ],
+  "thirdUpgrade": {
+    "Host": "KERMARIA-SRV-25",
+    "Start": "2026-12-10T18:30:17.7858203+01:00",
+    "End": "2026-12-10T18:31:41.0684809+01:00",
+    "ExitCode": 0,
+    "Before": [
+      {
+        "DisplayVersion": "1.0.49",
+        "PSChildName": "{6D1614AB-709F-490D-8A8A-102AB9516276}"
+      }
+    ],
+    "After": [
+      {
+        "DisplayVersion": "1.0.64",
+        "PSChildName": "{AA94B98F-ADE5-482F-AA42-636DA6B17025}"
+      }
+    ],
+    "ServicesBefore": [
+      {
+        "Name": "KermariaVpnCrlHomeBzh",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 4892
+      },
+      {
+        "Name": "KermariaVpnServerEngine",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Manual",
+        "ProcessId": 9980
+      },
+      {
+        "Name": "KermariaVpnSiteToSiteManagement",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 3084
+      },
+      {
+        "Name": "RemoteAccess",
+        "State": "Running",
+        "StartName": "localSystem",
+        "StartMode": "Auto",
+        "ProcessId": 2260
+      },
+      {
+        "Name": "SstpSvc",
+        "State": "Running",
+        "StartName": "NT Authority\\LocalService",
+        "StartMode": "Manual",
+        "ProcessId": 1276
+      },
+      {
+        "Name": "KermariaVpnServerManagement",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 4452
+      }
+    ],
+    "ServicesAfter": [
+      {
+        "Name": "KermariaVpnCrlHomeBzh",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 4892
+      },
+      {
+        "Name": "KermariaVpnServerEngine",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Manual",
+        "ProcessId": 3952
+      },
+      {
+        "Name": "KermariaVpnSiteToSiteManagement",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 3084
+      },
+      {
+        "Name": "RemoteAccess",
+        "State": "Running",
+        "StartName": "localSystem",
+        "StartMode": "Auto",
+        "ProcessId": 2260
+      },
+      {
+        "Name": "SstpSvc",
+        "State": "Running",
+        "StartName": "NT Authority\\LocalService",
+        "StartMode": "Manual",
+        "ProcessId": 1276
+      },
+      {
+        "Name": "KermariaVpnServerManagement",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 5944
+      }
+    ],
+    "ManagementStart": "Running",
+    "Log": "C:\\ProgramData\\KermariaVPN-Recette-20261210-1064\\upgrade-1.0.49-to-1.0.64-after-r4-null-fields.log",
+    "LogSha": "C58F2196EB93F5A81EECC64A17DD4A1B2E1DD9388E81B5E9E89D582164599722",
+    "Diagnostics": [
+      {
+        "Action": "commit-engine-binding",
+        "Code": "ok",
+        "At": "2026-12-10T17:31:28.397543+00:00",
+        "SHA": "9C67EAA18CFD17026C638D5B9DEF640B8B929996C0D8AF2BEC6AC5F067CEE364"
+      },
+      {
+        "Action": "rebind-engine",
+        "Code": "ok",
+        "At": "2026-12-10T17:31:24.7333745+00:00",
+        "SHA": "866BD8BE18E126F3894073BFD02C292B24B5E07703E26EB3E6434153FFED0E0A"
+      }
+    ],
+    "Ports": [
+      {
+        "LocalAddress": "::",
+        "LocalPort": 9443,
+        "OwningProcess": 5944
+      },
+      {
+        "LocalAddress": "::",
+        "LocalPort": 443,
+        "OwningProcess": 4
+      },
+      {
+        "LocalAddress": "127.0.0.1",
+        "LocalPort": 19443,
+        "OwningProcess": 7128
+      },
+      {
+        "LocalAddress": "192.168.100.225",
+        "LocalPort": 18443,
+        "OwningProcess": 7128
+      },
+      {
+        "LocalAddress": "127.0.0.1",
+        "LocalPort": 9444,
+        "OwningProcess": 3084
+      },
+      {
+        "LocalAddress": "192.168.100.225",
+        "LocalPort": 2026,
+        "OwningProcess": 7128
+      },
+      {
+        "LocalAddress": "0.0.0.0",
+        "LocalPort": 1723,
+        "OwningProcess": 4
+      }
+    ]
+  },
+  "activeR4On1064": {
+    "At": "2026-12-10T18:32:17.5023314+01:00",
+    "Http": 200,
+    "Observation": {
+      "admissionLoopRunning": true,
+      "controlHealthy": true,
+      "listenerBound": true,
+      "mode": "COMMERCIAL",
+      "observedAtUnix": "1796923936",
+      "organization": "Kermaria",
+      "policyExpiresAtUnix": "1797525332",
+      "policyRevision": "4",
+      "policySha256": "f905800867eb62d7084741edc6dcb2b6e685b87d441c33493c465e8f83671509",
+      "policyTimeValid": true,
+      "version": 1
+    },
+    "ManagementVersion": "1.0.64+505e3517cff0bb041f7b67b71e9e1829dff2aeeb",
+    "ManagementAuthenticode": "Valid",
+    "ManagementSHA256": "C79ABF7690DFD5CF3F661069DEE0C83A73755DC0A71E562FB55CA9013A908DE0",
+    "Services": [
+      {
+        "Name": "KermariaVpnServerEngine",
+        "State": "Running",
+        "ProcessId": 3952
+      },
+      {
+        "Name": "RemoteAccess",
+        "State": "Running",
+        "ProcessId": 2260
+      },
+      {
+        "Name": "SstpSvc",
+        "State": "Running",
+        "ProcessId": 1276
+      },
+      {
+        "Name": "KermariaVpnServerManagement",
+        "State": "Running",
+        "ProcessId": 5944
+      }
+    ]
+  },
+  "tls13FromRDC07": {
+    "At": "2026-12-10T18:33:16.5450398+01:00",
+    "SNI": "KERMARIA-SRV-25.home.bzh",
+    "Endpoint": "[::ffff:192.168.100.225]:18443",
+    "Local": "[::ffff:172.16.90.1]:57855",
+    "Version": "Tls13",
+    "ALPN": "kermaria/4",
+    "Cipher": "TLS_AES_256_GCM_SHA384",
+    "Leaf": "CN=KERMARIA-SRV-25.home.bzh",
+    "LeafSha256": "EDB4799B4929A48E5025A153C6489046A7416D9918EEB72FFDD4FA43EE368899"
+  },
+  "l2AdapterIdentity": {
+    "Host": {
+      "Adapter": "Kermaria-L2-VLAN61",
+      "Switch": "vSwitch-VM",
+      "MAC": "00155D640B04",
+      "VlanMode": "Access",
+      "Vlan": 61
+    },
+    "Guest": {
+      "Name": "Ethernet 2",
+      "Guid": "{F8D65E2B-25F2-4A11-AF4A-C1F204014C7D}",
+      "Mac": "00-15-5D-64-0B-04",
+      "Index": 16,
+      "Status": "Up",
+      "EnabledBindings": [
+        {
+          "DisplayName": "Pilote de protocole LLDP Microsoft",
+          "ComponentID": "ms_lldp"
+        },
+        {
+          "DisplayName": "Pilote E/S de mappage de découverte de topologie de la couche de liaison",
+          "ComponentID": "ms_lltdio"
+        },
+        {
+          "DisplayName": "Npcap Packet Driver (NPCAP)",
+          "ComponentID": "nmap_npcap"
+        },
+        {
+          "DisplayName": "Répondeur de découverte de la topologie de la couche de liaison",
+          "ComponentID": "ms_rspndr"
+        },
+        {
+          "DisplayName": "Planificateur de paquets QoS",
+          "ComponentID": "ms_pacer"
+        }
+      ],
+      "Npcap": "1.10.7"
+    }
+  },
+  "limits": [
+    "No VPN user authenticated and no data tunnel exercised.",
+    "No IPsec SA exercised.",
+    "TCP 5201 closed at preflight."
+  ]
+}

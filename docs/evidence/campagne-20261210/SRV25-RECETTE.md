@@ -1,0 +1,33 @@
+# SRV‑25 · recette de préproduction du 10 décembre 2026
+
+## Parcours AD depuis la console 1.0.49
+
+À 18 h 15 Paris, sur la console HTTPS de SRV‑25, le hub `Recette SSL HOME` est enregistré dans l’organisation `Kermaria`. La configuration LDAPS existante de l’organisation indique `kermaria-srv-17.home.bzh:636`, `home.bzh` et `DC=home,DC=bzh`.
+
+Le compte individuel `kvp-recette-ssl@home.bzh` est créé dans le conteneur utilisateurs du domaine avec expiration le 10 décembre à 22 h 16 Paris. Le compte est désactivé et ne possède aucune appartenance de groupe ajoutée. La recherche effectuée depuis le formulaire **Liaisons VPN par utilisateur** dans la console retrouve cet UPN et affiche l’entrée comme désactivée, non sélectionnable. **Verdict** — découverte de l’identité depuis la console confirmée. L’attribution du droit, l’authentification avec le client 1.0.20 et le flux iPerf restent à exercer.
+
+## Point de retour serveur
+
+Avant la mise à niveau, SRV‑25 exécute Windows Server 2025 x64 26100 et Kermaria VPN Server 1.0.49, source `34315951`. Aucun socket TCP établi sur les ports 443, 1723, 18443 et 2026 lors du prévol. RRAS et SSTP sont actifs, PID 2260 et 1276. La requête statistique RRAS renvoie RPC indisponible. Le contrôle des sockets porte sur TCP. Les services tiers sont hors de l’opération MSI.
+
+À 18 h 18, un checkpoint Hyper‑V ProductionOnly de SRV‑25 est créé sur SRV‑02 et relu avec sa filiation disque. ID `57104450-c0bf-4398-96ac-008a8a86f69c`, nom `SRV25-before-1064-recette-20261210`. Le MSI interne candidat 1.0.64, source `505e3517`, SHA‑256 `B4FBBEAA72FFD18EE32528067BB0FF39B2B9AF58ABBF0960C47C8AA7B5D69810`, est vérifié sur SRV‑25 avec Authenticode et révocation en ligne en session opérateur Kerberos.
+
+## Premier essai de mise à niveau 1.0.49 → 1.0.64
+
+De 18 h 19 à 18 h 21, `msiexec /i /qn /norestart` rend 1603. Le diagnostic natif de `BindInstalledServerEnginePackage` est `msi_pending_rights_unsupported` (SHA‑256 `CD5046F36C6DAC5406CDE98F295A0D8D4C47D37AC7013C0CE85A76EEA96B1FFF`). Le rollback `restore-engine-binding` rend `ok` (SHA‑256 `0DFAFD4BCDC1B9BDAD277B19B96A39858066AAFA98F6F5B529E2C2ADDEFD7535`). La 1.0.49 seule reste enregistrée, gestion et moteur sont relancés. RRAS, SSTP, le diffuseur CRL et la gestion annexe site-à-site gardent leur PID. L’API produit répond HTTP 200 et le moteur est de nouveau en écoute. Le checkpoint n’est pas appliqué. SHA‑256 du journal MSI `75565242791F69A57375D5EBB6F789771A28810787EA9FCC2EECFDCC23259DD6`.
+
+Le reçu de renouvellement r4 est toujours en attente de clôture malgré la transition résolue avec observation du moteur. La 1.0.49 a écrit `StartWhenStopped`, puis cherche `startWhenStopped` dans le même reçu de transition. L’événement 79313 de la gestion signale `KeyNotFoundException`. À 18 h 24, la seule clé est renommée avec `false` conservé, après contrôle des empreintes de l’état propriétaire et de la transition résolue. L’original protégé est conservé. Propriétaire, groupe et DACL protégée ont été vérifiés avant et après. SHA‑256 initial `C35758DA77DE3B0CADB90E1B521E81D8CCCC2ACA03AE574CE4EAFABBCC89461E`, actif `6AA7EB3CC52077928409BC8B48EC15881A9A92EE06F80AFD6325450342E8F05A`. L’expiration, les droits et la r4 signée sont inchangés.
+
+## Clôture de la r4 et deuxième essai
+
+À 18 h 24 min 58 s, le mécanisme de renouvellement renseigne lui-même `outcome=applied` et crée l’intention observée. La tentative de 18 h 25 à 18 h 27 rend de nouveau 1603, cette fois avec `msi_engine_binding_failed`. Diagnostic SHA‑256 `D5568A6643E26C34ABA6171125491C67953B18A38E6A83452AD4FBF3823858A3`. Le rollback natif rend `ok`, la 1.0.49 seule reste enregistrée et les mêmes services tiers gardent leur PID. À 18 h 27, le contrôle d’admission authentifié du moteur retourne la r4 exacte `f905800867eb62d7084741edc6dcb2b6e685b87d441c33493c465e8f83671509`, valide et active. Journal MSI SHA‑256 `68E45069684EE74E64064873954C792A4EBB88E96200149CFB5DE2B210C347F3`.
+
+La 1.0.49 a réécrit le reçu clôturé et l’intention en omettant les champs nuls. Le code exact de la 1.0.64 exige le champ imbriqué `custodianServerCertificateSha256`. Le correctif durable du lecteur `8adfee89` est postérieur à sa source `505e3517`. À 18 h 29, les seuls champs nuls de garde locale sont rétablis dans les deux documents clôturés, avec sauvegardes exactes et empreintes d’ACL. Le reçu passe de `A28198191CF61ACCC42E6FD6B8AA927A38608D81BAB72DEC9DD1F044A7EEEC66` à `858E46302676A57D7C6C6F6533590F92D4C8B6AE6F299B44913E3EE5741AFA98`. L’intention passe de `4F86DFA4C457110D7B9DCEB681DCCAE97A4811DD3EEFE152F84E3997470458BC` à `06DC2D073F76E2757AFDF47D6E70C35C8DE107717812D2DD4391DDC61FBF8EE2`. La r4, le verdict natif et la délégation restent identiques.
+
+## Mise à niveau et contrôles après installation
+
+De 18 h 30 min 17 s à 18 h 31 min 41 s, le même MSI rend **0**. Le ProductCode `{AA94B98F-ADE5-482F-AA42-636DA6B17025}` identifie la seule 1.0.64 enregistrée. `rebind-engine` et `commit-engine-binding` retournent `ok`. Journal SHA‑256 `C58F2196EB93F5A81EECC64A17DD4A1B2E1DD9388E81B5E9E89D582164599722`. À 18 h 32, la gestion répond en HTTPS et son binaire signé annonce `1.0.64+505e3517cff0bb041f7b67b71e9e1829dff2aeeb`. Le moteur confirme la r4 au SHA‑256 `f905800867eb62d7084741edc6dcb2b6e685b87d441c33493c465e8f83671509`, valide, contrôle sain et admissions actives. RRAS, SSTP, le diffuseur CRL et la gestion annexe site-à-site gardent leurs PID.
+
+À 18 h 33, RDC‑07 négocie TLS 1.3 et ALPN `kermaria/4` sur `192.168.100.225:18443`, en validant le nom `KERMARIA-SRV-25.home.bzh` et la révocation en ligne. Un premier essai avec l’ancien nom public `kermaria-vpn.home.bzh` a été refusé pour discordance de nom. Le certificat présenté correspond au certificat DER configuré. Ce contrôle couvre le transport.
+
+Le port Hyper‑V `Kermaria-L2-VLAN61` est en mode Access VLAN 61. La MAC correspond à `Ethernet 2` dans SRV‑25, GUID `{F8D65E2B-25F2-4A11-AF4A-C1F204014C7D}`, MAC `00-15-5D-64-0B-04`, Npcap 1.10.7 chargé. L’essai suivant exige le pont signé et le droit L2 observés sur ce hub, puis DHCP du TAP, ICMP court vers la passerelle VLAN 61 et déconnexion. TCP 5201 reste réservé à un trajet déjà permis, sans changement UniFi. [Reçus natifs consolidés](srv25-recette-1064-native.json).
