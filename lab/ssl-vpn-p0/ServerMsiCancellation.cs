@@ -66,7 +66,8 @@ public static class ServerMsiCancellation
         {
             if (MsiEnableLogW(0x1BFF, log, 2) != 0)
                 throw new InvalidOperationException("Windows Installer logging could not be enabled.");
-            if (MsiSetExternalUIRecord(handler, ActionAndProgress, IntPtr.Zero, out _) != 0)
+            IntPtr previousHandler;
+            if (MsiSetExternalUIRecord(handler, ActionAndProgress, IntPtr.Zero, out previousHandler) != 0)
                 throw new InvalidOperationException("Windows Installer callback could not be installed.");
             try
             {
@@ -75,7 +76,8 @@ public static class ServerMsiCancellation
             }
             finally
             {
-                MsiSetExternalUIRecord(null, 0, IntPtr.Zero, out _);
+                IntPtr removedHandler;
+                MsiSetExternalUIRecord(null, 0, IntPtr.Zero, out removedHandler);
                 GC.KeepAlive(handler);
             }
         }
