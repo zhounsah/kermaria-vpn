@@ -1,0 +1,541 @@
+{
+  "scope": "P2 DEV/LAB, MSI serveur 1.0.65 exact, Windows Server 2025 avec HVCI actif et zéro NIC",
+  "sourceCommit": "708461aec62fd70c7fca3921cca1cf1188a66338",
+  "package": {
+    "At": "2026-12-11T00:28:54.3207558+01:00",
+    "Path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\Releases\\Serveur\\1.0.65\\Recette-interne\\Kermaria-VPN-Server-1.0.65-x64.msi",
+    "SHA": "574A7DB416B8398E652CC3DA08452351ACFD2D20ED91F704F964618D1F02C1AF",
+    "Authenticode": "Valid",
+    "Online": true,
+    "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+    "Anchor": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B"
+  },
+  "host": {
+    "At": "2026-12-11T00:30:23.0916837+01:00",
+    "VM": "KVP-SSL-MSI-FRESH",
+    "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+    "Power": "Running",
+    "NicCount": 0,
+    "Checkpoint": "69ff3ad9-d882-43d8-830b-c676333fdb64",
+    "Name": "MSI-FRESH-P2-SERVER1065-HVCI-BEFORE-20261211",
+    "BeforeDisk": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_7D553C49-D4F1-42C5-840A-F46AB9ED5831.avhdx",
+    "ActiveDisk": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_63093B57-CF6E-4A28-BFEB-DC5B0B4F5DC1.avhdx",
+    "LabMaxGiB": 20
+  },
+  "steps": [
+    {
+      "At": "2026-12-11T00:39:38.7933941+01:00",
+      "Phase": "Baseline",
+      "Data": {
+        "State": {
+          "Packages": [
+            {
+              "ProductCode": "{AA94B98F-ADE5-482F-AA42-636DA6B17025}",
+              "Version": "1.0.64"
+            }
+          ],
+          "API": "C79ABF7690DFD5CF3F661069DEE0C83A73755DC0A71E562FB55CA9013A908DE0",
+          "Management": {
+            "State": "Running",
+            "PID": 2608,
+            "Start": "Auto",
+            "Account": "LocalSystem"
+          },
+          "EnginePresent": false
+        },
+        "Controls": {
+          "Guest": "KVP-MSI-FRESH",
+          "Build": "26100",
+          "VBS": 2,
+          "HVCI": true,
+          "SecureBoot": true,
+          "TPM": true,
+          "PhysicalNics": 0,
+          "DefaultRoutes": 0
+        }
+      }
+    },
+    {
+      "At": "2026-12-11T00:39:54.6822525+01:00",
+      "Phase": "SystemTrust-before",
+      "Data": {
+        "Native": {
+          "UTC": "2026-12-10T23:39:52.2046611Z",
+          "Guest": "KVP-MSI-FRESH",
+          "SID": "S-1-5-18",
+          "HVCI": true,
+          "Rows": [
+            {
+              "Artifact": "Kermaria-VPN-Server-1.0.65-x64.msi",
+              "SHA": "574A7DB416B8398E652CC3DA08452351ACFD2D20ED91F704F964618D1F02C1AF",
+              "Authenticode": "Valid",
+              "Online": true,
+              "ChainStatus": [],
+              "Anchor": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+              "Pass": true
+            }
+          ]
+        },
+        "Finished": true,
+        "TaskCode": 0,
+        "Removed": true
+      }
+    },
+    {
+      "At": "2026-12-11T00:43:44.6860070+01:00",
+      "Phase": "Installer",
+      "Data": {
+        "After": {
+          "Packages": [
+            {
+              "ProductCode": "{9FA62245-4C4D-48DB-873C-B43E8F672510}",
+              "Version": "1.0.65"
+            }
+          ],
+          "API": "313D958FA6528E156DF765666C78EED6F551A4D8AFF4A161FE0464D153BFA785",
+          "Management": {
+            "State": "Stopped",
+            "PID": 0,
+            "Start": "Auto",
+            "Account": "LocalSystem"
+          },
+          "EnginePresent": false
+        },
+        "Step": "upgrade",
+        "Before": {
+          "Packages": [
+            {
+              "ProductCode": "{AA94B98F-ADE5-482F-AA42-636DA6B17025}",
+              "Version": "1.0.64"
+            }
+          ],
+          "API": "C79ABF7690DFD5CF3F661069DEE0C83A73755DC0A71E562FB55CA9013A908DE0",
+          "Management": {
+            "State": "Running",
+            "PID": 2608,
+            "Start": "Auto",
+            "Account": "LocalSystem"
+          },
+          "EnginePresent": false
+        },
+        "ExitCode": 0,
+        "LogSHA": "570845C9950229DD7D8083052C99C5C5D1D0B6AD5DB973E12333A6F79C1B81A3"
+      }
+    },
+    {
+      "At": "2026-12-11T00:43:49.3865146+01:00",
+      "Phase": "Neutral-upgrade",
+      "Data": {
+        "State": {
+          "Packages": [
+            {
+              "ProductCode": "{9FA62245-4C4D-48DB-873C-B43E8F672510}",
+              "Version": "1.0.65"
+            }
+          ],
+          "API": "313D958FA6528E156DF765666C78EED6F551A4D8AFF4A161FE0464D153BFA785",
+          "Management": {
+            "State": "Running",
+            "PID": 2592,
+            "Start": "Auto",
+            "Account": "LocalSystem"
+          },
+          "EnginePresent": false
+        },
+        "HTTP": 200,
+        "Controls": {
+          "Guest": "KVP-MSI-FRESH",
+          "Build": "26100",
+          "VBS": 2,
+          "HVCI": true,
+          "SecureBoot": true,
+          "TPM": true,
+          "PhysicalNics": 0,
+          "DefaultRoutes": 0
+        },
+        "Product": {
+          "configured": false,
+          "administratorConfigured": false,
+          "authenticationMode": "unconfigured",
+          "networkObjectsCreatedAutomatically": false,
+          "dataAdmission": "denied_until_independently_authorized_policy"
+        }
+      }
+    },
+    {
+      "At": "2026-12-11T00:44:11.1231333+01:00",
+      "Phase": "SystemTrust-installed",
+      "Data": {
+        "Native": {
+          "UTC": "2026-12-10T23:44:08.6179098Z",
+          "Guest": "KVP-MSI-FRESH",
+          "SID": "S-1-5-18",
+          "HVCI": true,
+          "Rows": [
+            {
+              "Artifact": "Kermaria-VPN-Server-1.0.65-x64.msi",
+              "SHA": "574A7DB416B8398E652CC3DA08452351ACFD2D20ED91F704F964618D1F02C1AF",
+              "Authenticode": "Valid",
+              "Online": true,
+              "ChainStatus": [],
+              "Anchor": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+              "Pass": true
+            },
+            {
+              "Artifact": "Kermaria.ControlApi.exe",
+              "SHA": "313D958FA6528E156DF765666C78EED6F551A4D8AFF4A161FE0464D153BFA785",
+              "Authenticode": "Valid",
+              "Online": true,
+              "ChainStatus": [],
+              "Anchor": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+              "Pass": true
+            }
+          ]
+        },
+        "Finished": true,
+        "TaskCode": 0,
+        "Removed": true
+      }
+    },
+    {
+      "At": "2026-12-11T00:47:16.3923142+01:00",
+      "Phase": "Installer",
+      "Data": {
+        "After": {
+          "Packages": [
+            {
+              "ProductCode": "{9FA62245-4C4D-48DB-873C-B43E8F672510}",
+              "Version": "1.0.65"
+            }
+          ],
+          "API": "313D958FA6528E156DF765666C78EED6F551A4D8AFF4A161FE0464D153BFA785",
+          "Management": {
+            "State": "Stopped",
+            "PID": 0,
+            "Start": "Auto",
+            "Account": "LocalSystem"
+          },
+          "EnginePresent": false
+        },
+        "Step": "repair",
+        "Before": {
+          "Packages": [
+            {
+              "ProductCode": "{9FA62245-4C4D-48DB-873C-B43E8F672510}",
+              "Version": "1.0.65"
+            }
+          ],
+          "API": "313D958FA6528E156DF765666C78EED6F551A4D8AFF4A161FE0464D153BFA785",
+          "Management": {
+            "State": "Running",
+            "PID": 2592,
+            "Start": "Auto",
+            "Account": "LocalSystem"
+          },
+          "EnginePresent": false
+        },
+        "ExitCode": 0,
+        "LogSHA": "0266EE487BB08AF084008BAE2FDE28A8969C42F08AEB0860EAEE39AC441B2311"
+      }
+    },
+    {
+      "At": "2026-12-11T00:50:00.4742265+01:00",
+      "Phase": "Neutral-repair",
+      "Data": {
+        "State": {
+          "Packages": [
+            {
+              "ProductCode": "{9FA62245-4C4D-48DB-873C-B43E8F672510}",
+              "Version": "1.0.65"
+            }
+          ],
+          "API": "313D958FA6528E156DF765666C78EED6F551A4D8AFF4A161FE0464D153BFA785",
+          "Management": {
+            "State": "Running",
+            "PID": 1436,
+            "Start": "Auto",
+            "Account": "LocalSystem"
+          },
+          "EnginePresent": false
+        },
+        "Controls": {
+          "Guest": "KVP-MSI-FRESH",
+          "Build": "26100",
+          "VBS": 2,
+          "HVCI": true,
+          "SecureBoot": true,
+          "TPM": true,
+          "PhysicalNics": 0,
+          "DefaultRoutes": 0
+        },
+        "HTTP": 200,
+        "URI": "http://127.0.0.1:49673/api/v1/product",
+        "Product": {
+          "configured": false,
+          "administratorConfigured": false,
+          "authenticationMode": "unconfigured",
+          "networkObjectsCreatedAutomatically": false,
+          "dataAdmission": "denied_until_independently_authorized_policy"
+        }
+      }
+    },
+    {
+      "At": "2026-12-11T00:50:38.1610179+01:00",
+      "Phase": "Installer",
+      "Data": {
+        "After": {
+          "Packages": [],
+          "API": {},
+          "Management": {},
+          "EnginePresent": false
+        },
+        "Step": "uninstall",
+        "Before": {
+          "Packages": [
+            {
+              "ProductCode": "{9FA62245-4C4D-48DB-873C-B43E8F672510}",
+              "Version": "1.0.65"
+            }
+          ],
+          "API": "313D958FA6528E156DF765666C78EED6F551A4D8AFF4A161FE0464D153BFA785",
+          "Management": {
+            "State": "Running",
+            "PID": 1436,
+            "Start": "Auto",
+            "Account": "LocalSystem"
+          },
+          "EnginePresent": false
+        },
+        "ExitCode": 0,
+        "LogSHA": "6EE3156F5D44C6A8578E79360B4DFA4E42DB212F6269BFE5DB89419E93A2BC69"
+      }
+    },
+    {
+      "At": "2026-12-11T00:52:57.3459335+01:00",
+      "Phase": "Installer",
+      "Data": {
+        "After": {
+          "Packages": [
+            {
+              "ProductCode": "{9FA62245-4C4D-48DB-873C-B43E8F672510}",
+              "Version": "1.0.65"
+            }
+          ],
+          "API": "313D958FA6528E156DF765666C78EED6F551A4D8AFF4A161FE0464D153BFA785",
+          "Management": {
+            "State": "Stopped",
+            "PID": 0,
+            "Start": "Auto",
+            "Account": "LocalSystem"
+          },
+          "EnginePresent": false
+        },
+        "Step": "fresh-reinstall",
+        "Before": {
+          "Packages": [],
+          "API": {},
+          "Management": {},
+          "EnginePresent": false
+        },
+        "ExitCode": 0,
+        "LogSHA": "ACDAAB69CD06BA164289F8C01A7009BEFA20E7351923D3A2C69D91CF8C6C40EB"
+      }
+    },
+    {
+      "At": "2026-12-11T00:53:01.0599869+01:00",
+      "Phase": "Neutral-fresh-reinstall",
+      "Data": {
+        "State": {
+          "Packages": [
+            {
+              "ProductCode": "{9FA62245-4C4D-48DB-873C-B43E8F672510}",
+              "Version": "1.0.65"
+            }
+          ],
+          "API": "313D958FA6528E156DF765666C78EED6F551A4D8AFF4A161FE0464D153BFA785",
+          "Management": {
+            "State": "Running",
+            "PID": 3076,
+            "Start": "Auto",
+            "Account": "LocalSystem"
+          },
+          "EnginePresent": false
+        },
+        "Controls": {
+          "Guest": "KVP-MSI-FRESH",
+          "Build": "26100",
+          "VBS": 2,
+          "HVCI": true,
+          "SecureBoot": true,
+          "TPM": true,
+          "PhysicalNics": 0,
+          "DefaultRoutes": 0
+        },
+        "HTTP": 200,
+        "URI": "http://127.0.0.1:49687/api/v1/product",
+        "Product": {
+          "configured": false,
+          "administratorConfigured": false,
+          "authenticationMode": "unconfigured",
+          "networkObjectsCreatedAutomatically": false,
+          "dataAdmission": "denied_until_independently_authorized_policy"
+        }
+      }
+    }
+  ],
+  "repairObservation": {
+    "At": "2026-12-11T00:48:34.4984242+01:00",
+    "Service": "KermariaVpnServerManagement",
+    "State": "Running",
+    "PID": 1436,
+    "Listen": [
+      {
+        "LocalAddress": "127.0.0.1",
+        "LocalPort": 49673
+      }
+    ],
+    "Request": [],
+    "HVCI": true,
+    "Events": []
+  },
+  "cancellation": {
+    "baselineRestoration": [
+      {
+        "At": "2026-12-11T00:53:24.2071692+01:00",
+        "Phase": "RestoredCold",
+        "Point": "69ff3ad9-d882-43d8-830b-c676333fdb64",
+        "OriginalParent": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_7D553C49-D4F1-42C5-840A-F46AB9ED5831.avhdx",
+        "ActiveDisk": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_3EFCC99C-593D-411D-8995-A5661634A959.avhdx",
+        "Snapshots": 13,
+        "NicCount": 0
+      },
+      {
+        "At": "2026-12-11T00:54:16.2246454+01:00",
+        "Phase": "GuestRestored",
+        "Guest": "KVP-MSI-FRESH",
+        "Version": "1.0.64",
+        "ServerAPIHash": "C79ABF7690DFD5CF3F661069DEE0C83A73755DC0A71E562FB55CA9013A908DE0",
+        "ServerState": "Running",
+        "HVCI": true,
+        "SecureBoot": true,
+        "TPM": true,
+        "ClientAbsent": true,
+        "TargetServerAbsent": true,
+        "PhysicalNics": 0
+      },
+      {
+        "At": "2026-12-11T00:54:17.0521318+01:00",
+        "Phase": "ReadyForCancellation",
+        "VM": "KVP-SSL-MSI-FRESH",
+        "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+        "Power": "Running",
+        "NicCount": 0,
+        "AssignedGiB": 2,
+        "Checkpoints": 13,
+        "ReturnPoint": "69ff3ad9-d882-43d8-830b-c676333fdb64",
+        "OriginalHvciPoint": "e2575c2d-148c-432e-b2ca-cf94bce0c3c6",
+        "OriginalMsi1054Point": "28b23b98-7130-4d2a-abd2-dcda86b57313"
+      }
+    ],
+    "wrapperExit": 0,
+    "wrapperOutputSHA": "B53A819BD49BBC5E3145CAD8BCA7C355A3A237C4720FF195D43898DF959621F8",
+    "native": {
+      "At": "2026-12-11T00:56:23.2047762+01:00",
+      "Phase": "Cancellation",
+      "Native": {
+        "Guest": "KVP-MSI-FRESH",
+        "MsiSha256": "574A7DB416B8398E652CC3DA08452351ACFD2D20ED91F704F964618D1F02C1AF",
+        "Installer": {
+          "ExitCode": 1602,
+          "ActionStartMessages": 52,
+          "ProgressMessages": 12639,
+          "InstallExecuteObserved": true,
+          "InstallFilesObserved": true,
+          "CancellationRequested": true
+        },
+        "BaselineVersionAfter": "1.0.64",
+        "ManagementAfter": "Running",
+        "BaselineRegistrationAndServiceRestored": true,
+        "Log": "C:\\ProgramData\\Kermaria-P2-Server1065-Cancel-20261211\\cancel-1065.log"
+      },
+      "BeforeAPI": "C79ABF7690DFD5CF3F661069DEE0C83A73755DC0A71E562FB55CA9013A908DE0",
+      "AfterAPI": "C79ABF7690DFD5CF3F661069DEE0C83A73755DC0A71E562FB55CA9013A908DE0",
+      "LogSHA": "1C8029E33AD794CEC88141A7B476344F16B0C479BEBCC703E1A630A4EC639FFE",
+      "InstallerMarkers": [
+        "CustomAction  returned actual error code 1602 (note this may not be 100% accurate if translation happened inside sandbox)",
+        "MSI (s) (00:88) [00:56:11:420]: Machine policy value 'DisableRollback' is 0",
+        "MSI (s) (00:88) [00:56:11:505]: Executing op: RollbackInfo(,RollbackAction=Rollback,RollbackDescription=Revenir à l'action précédente : [1],,CleanupAction=RollbackCleanup,CleanupDescription=Suppression des fichiers de sauvegarde Fichier : [1],)",
+        "MSI (s) (00:88) [00:56:11:570]: Executing op: CustomActionRollback(Action=RestoreKermariaServerServices,ActionType=3394,Source=BinaryData,Target=restore-services \"C:\\Program Files\\Kermaria VPN\\Server\\.\" {9FA62245-4C4D-48DB-873C-B43E8F672510},)",
+        "MSI (s) (00:88) [00:56:22:552]: Error in rollback skipped.\tReturn: 5",
+        "MSI (s) (00:88) [00:56:22:596]: Windows Installer a installé le produit. Nom du produit : Kermaria VPN Server. Version du produit : 1.0.65. Langue du produit : 1036. Fabricant : Kermaria. Réussite de l'installation ou état d'erreur : 1602.",
+        "MSI (s) (00:88) [00:56:22:647]: MainEngineThread is returning 1602",
+        "MSI (s) (00:9C) [00:56:22:673]: User policy value 'DisableRollback' is 0",
+        "MSI (s) (00:9C) [00:56:22:688]: Machine policy value 'DisableRollback' is 0",
+        "MSI (s) (00:9C) [00:56:22:690]: Note: 1: 1402 2: HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Installer\\Rollback\\Scripts 3: 2 ",
+        "MSI (s) (00:9C) [00:56:22:692]: Note: 1: 1402 2: HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Installer\\Rollback\\Scripts 3: 2 ",
+        "MSI (c) (70:FC) [00:56:22:704]: MainEngineThread is returning 1602"
+      ]
+    },
+    "rollbackWarning": {
+      "At": "2026-12-11T00:56:48.6625977+01:00",
+      "LogSHA": "1C8029E33AD794CEC88141A7B476344F16B0C479BEBCC703E1A630A4EC639FFE",
+      "RollbackWarning": [
+        {
+          "Line": 5940,
+          "Text": "MSI (s) (00:88) [00:56:22:552]: Error in rollback skipped.\tReturn: 5",
+          "Previous": [
+            "MSI (s) (00:88) [00:56:11:507]: Executing op: ProductInfo(ProductKey={9FA62245-4C4D-48DB-873C-B43E8F672510},ProductName=Kermaria VPN Server,PackageName=Kermaria-VPN-Server-1.0.65-x64.msi,Language=1036,Version=16777281,Assignment=1,ObsoleteArg=0,,,PackageCode={625B3445-BCBC-4160-AC4D-6A73BE5B8AAF},,,InstanceType=0,LUASetting=0,RemoteURTInstalls=0,ProductDeploymentFlags=3)",
+            "MSI (s) (00:88) [00:56:11:509]: Executing op: ActionStart(Name=RestoreKermariaServerServices,,)",
+            "MSI (s) (00:88) [00:56:11:570]: Executing op: CustomActionRollback(Action=RestoreKermariaServerServices,ActionType=3394,Source=BinaryData,Target=restore-services \"C:\\Program Files\\Kermaria VPN\\Server\\.\" {9FA62245-4C4D-48DB-873C-B43E8F672510},)",
+            "MSI (s) (00:88) [00:56:22:550]: Executing op: End(Checksum=0,ProgressTotalHDWord=0,ProgressTotalLDWord=0)"
+          ],
+          "Next": [
+            "MSI (s) (00:88) [00:56:22:562]: Note: 1: 2318 2:  ",
+            "MSI (s) (00:88) [00:56:22:582]: Note: 1: 2318 2:  ",
+            "MSI (s) (00:88) [00:56:22:584]: No System Restore sequence number for this installation."
+          ]
+        }
+      ]
+    },
+    "verdict": "PARTIAL_ROLLBACK_WARNING_WITH_BASELINE_STATE_VERIFIED"
+  },
+  "finalRestitution": [
+    {
+      "At": "2026-12-11T00:57:09.1613581+01:00",
+      "Phase": "RestoredCold",
+      "Point": "69ff3ad9-d882-43d8-830b-c676333fdb64",
+      "OriginalParent": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_7D553C49-D4F1-42C5-840A-F46AB9ED5831.avhdx",
+      "ActiveDisk": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_6A6A91CF-0B94-436D-B832-9F8E0A3D9CE3.avhdx",
+      "Snapshots": 13,
+      "NicCount": 0
+    },
+    {
+      "At": "2026-12-11T00:57:58.9719996+01:00",
+      "Phase": "GuestRestored",
+      "Guest": "KVP-MSI-FRESH",
+      "Version": "1.0.64",
+      "ServerAPIHash": "C79ABF7690DFD5CF3F661069DEE0C83A73755DC0A71E562FB55CA9013A908DE0",
+      "ServerState": "Running",
+      "HVCI": true,
+      "SecureBoot": true,
+      "TPM": true,
+      "ClientAbsent": true,
+      "TargetServerAbsent": true,
+      "PhysicalNics": 0
+    },
+    {
+      "At": "2026-12-11T00:58:02.8829683+01:00",
+      "Phase": "FinalOff",
+      "VM": "KVP-SSL-MSI-FRESH",
+      "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+      "Power": "Off",
+      "NicCount": 0,
+      "AssignedGiB": 0,
+      "Checkpoints": 13,
+      "ReturnPoint": "69ff3ad9-d882-43d8-830b-c676333fdb64",
+      "OriginalHvciPoint": "e2575c2d-148c-432e-b2ca-cf94bce0c3c6",
+      "OriginalMsi1054Point": "28b23b98-7130-4d2a-abd2-dcda86b57313"
+    }
+  ],
+  "limits": "Installation neutre hors réseau. Droits, révocations et données de production peuplées non exercés."
+}
