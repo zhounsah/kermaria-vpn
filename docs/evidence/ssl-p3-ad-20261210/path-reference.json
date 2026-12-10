@@ -1,0 +1,70 @@
+{
+  "ObservedAt": "2026-12-10T12:45:22.5849360+01:00",
+  "ServerMsi": "1.0.62",
+  "MsiSHA256": "908294ED0C01C222E98254476BCA1A27791B308A47466FAFB627BBA75C0CCFBC",
+  "ReleaseSource": "4ddddd289aba064e0725ce4e91acf96f1449082c",
+  "MainReviewed": "a25f16a54df759e59d81565513d97de78a232163",
+  "Files": [
+    {
+      "Path": "shared/Kermaria.Configuration/DirectoryAuthentication.cs",
+      "Blob": "1f9539e864b341eb36bfd904352ab74c675a91e0",
+      "EqualsInMsiAndMain": true
+    },
+    {
+      "Path": "server/control-api/Kermaria.ControlApi/CommercialDirectoryAuthenticationApi.cs",
+      "Blob": "4628305702dda776beded343b2db77f0b112dcc3",
+      "EqualsInMsiAndMain": true
+    },
+    {
+      "Path": "server/control-api/Kermaria.ControlApi/CommercialDirectoryPipeService.cs",
+      "Blob": "077282bf2f0cb74658fd42c371b5deecfb05e14a",
+      "EqualsInMsiAndMain": true
+    },
+    {
+      "Path": "server/control-api/Kermaria.ControlApi/CommercialAdPolicyMembership.cs",
+      "Blob": "e472ef9ec48eb6a790781d6cd45dfeef20bca5dc",
+      "EqualsInMsiAndMain": true
+    },
+    {
+      "Path": "server/control-api/Kermaria.ControlApi/CommercialManagedPolicy.cs",
+      "Blob": "69b4877af7e62f305a7cce455a70d0135aedb312",
+      "EqualsInMsiAndMain": true
+    },
+    {
+      "Path": "server/control-api/Kermaria.ControlApi/CommercialDirectoryGroupRefresh.cs",
+      "Blob": "ff2acab118707c045642b079691ccdc00a2864a5",
+      "EqualsInMsiAndMain": true
+    },
+    {
+      "Path": "server/control-api/Kermaria.ControlApi/CommercialHubProfileExport.cs",
+      "Blob": "f7ec4b034eccab5d18bdc4228d7defc3873372d4",
+      "EqualsInMsiAndMain": true
+    },
+    {
+      "Path": "crates/kvp-server/src/directory_broker.rs",
+      "Blob": "f4279457b619937a1161ba8cfb31ddc946f517bc",
+      "EqualsInMsiAndMain": true
+    },
+    {
+      "Path": "crates/kvp-server/src/local_session_access.rs",
+      "Blob": "b158040e836d32372eebb88e590a5454aaba48bb",
+      "EqualsInMsiAndMain": true
+    },
+    {
+      "Path": "server/web/src/ADDirectorySettings.tsx",
+      "Blob": "8a74030c52062ae4d0e81acd1ee2db2ecf8a0d5d",
+      "EqualsInMsiAndMain": true
+    },
+    {
+      "Path": "server/web/src/AdAttachmentSelector.tsx",
+      "Blob": "a06dc31b210ada4daab8237a76f2ed400ae34503",
+      "EqualsInMsiAndMain": true
+    },
+    {
+      "Path": "server/web/src/ManagedAttachmentsPanel.tsx",
+      "Blob": "df188808631aac15500930e0d4ff76d47f383e03",
+      "EqualsInMsiAndMain": true
+    }
+  ],
+  "RemoteDirectoryContacted": false
+}

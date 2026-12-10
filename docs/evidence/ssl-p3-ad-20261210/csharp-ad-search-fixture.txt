@@ -1,0 +1,1 @@
+PASS AD search: exact UPN/SID; foreign suffix, ambiguous/disabled identity, partial and non-success responses refused; no LDAP connection.

@@ -1,0 +1,45 @@
+{
+  "At": "2026-12-10T12:47:50.996327+01:00",
+  "TestBase": "a25f16a54df759e59d81565513d97de78a232163",
+  "MainCheck": "a25f16a54df759e59d81565513d97de78a232163",
+  "PatchFile": "ssl-ad-complete-search-and-ldap-outage.patch",
+  "PatchSHA256": "1E663C1C9D3B283352EEB79CC85FBC2D53870292B960C77CBC5EF0C4F930BB01",
+  "Statistics": [
+    "4\t0\tcrates/kvp-server/src/directory_broker.rs",
+    "39\t2\tcrates/kvp-server/src/status.rs",
+    "88\t0\tserver/control-api/CommercialAuth.Tests/AdSearchResponseFixture.cs",
+    "5\t0\tserver/control-api/CommercialAuth.Tests/Program.cs",
+    "23\t4\tserver/control-api/Kermaria.ControlApi/CommercialDirectoryAuthenticationApi.cs"
+  ],
+  "LdapContacted": false,
+  "MsiChanged": false,
+  "IntegratedMainWorkingTree": {
+    "ObservedAt": "2026-12-10T12:50:15.7819192+01:00",
+    "Head": "a25f16a54df759e59d81565513d97de78a232163",
+    "PatchReverseCheckPassed": true,
+    "TestedFilesMatched": [
+      {
+        "Path": "crates/kvp-server/src/directory_broker.rs",
+        "Blob": "92e6526d4513f84cc5fad017646da1b471e56461"
+      },
+      {
+        "Path": "crates/kvp-server/src/status.rs",
+        "Blob": "bff2f573025501b547e28cd59bc91921cab473c4"
+      },
+      {
+        "Path": "server/control-api/CommercialAuth.Tests/AdSearchResponseFixture.cs",
+        "Blob": "d21d3f5c01732a3e3d52450bda3f6f0ffc9fb860"
+      },
+      {
+        "Path": "server/control-api/CommercialAuth.Tests/Program.cs",
+        "Blob": "3297c5318ea0e3f750560308f4650b88c27eff4f"
+      },
+      {
+        "Path": "server/control-api/Kermaria.ControlApi/CommercialDirectoryAuthenticationApi.cs",
+        "Blob": "6716436eb9507118498e4a89ca8e217397f8ae97"
+      }
+    ],
+    "CsharpFixturePassedReportedBySupervisor": true,
+    "RustRerunReportedBySupervisor": "in progress at archive time"
+  }
+}

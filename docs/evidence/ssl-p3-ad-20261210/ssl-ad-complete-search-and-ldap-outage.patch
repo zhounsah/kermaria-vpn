@@ -1,0 +1,271 @@
+diff --git a/crates/kvp-server/src/directory_broker.rs b/crates/kvp-server/src/directory_broker.rs
+index f4279457..92e6526d 100644
+--- a/crates/kvp-server/src/directory_broker.rs
++++ b/crates/kvp-server/src/directory_broker.rs
+@@ -154,6 +154,7 @@ pub(crate) struct FixtureAccess {
+     pub allowed_checks: usize,
+     pub denied_checks: usize,
+     pub directory_enabled: bool,
++    pub directory_unavailable: bool,
+     pub expected_group_sid: Option<String>,
+ }
+ 
+@@ -318,6 +319,9 @@ impl Broker {
+         let access = self.fixture_access.as_ref()?;
+         let (username, _, subject) = self.fixture.as_ref()?;
+         let mut access = access.lock().unwrap();
++        if !username.starts_with("local\\") && access.directory_unavailable {
++            return Some(Err(()));
++        }
+         let result = checks.iter().map(|check| {
+             let allowed = organization == "org-a" && check.hub_id == "hub" && check.subject_id == *subject && check.layer == 2
+                 && if username.starts_with("local\\") {
+diff --git a/crates/kvp-server/src/status.rs b/crates/kvp-server/src/status.rs
+index 8ea4dee4..bff2f573 100644
+--- a/crates/kvp-server/src/status.rs
++++ b/crates/kvp-server/src/status.rs
+@@ -2923,6 +2923,12 @@ mod tests {
+         mixed_tls_commercial_fabric(MixedTlsScenario::AdGroup).await;
+     }
+ 
++    #[cfg(windows)]
++    #[tokio::test]
++    async fn managed_ad_group_ldap_unavailable_expires_live_tls_rights() {
++        mixed_tls_commercial_fabric(MixedTlsScenario::AdUnavailable).await;
++    }
++
+     #[cfg(windows)]
+     #[tokio::test]
+     async fn time_only_renewal_keeps_tls_traffic_until_original_admission_expiry() {
+@@ -2936,7 +2942,7 @@ mod tests {
+     }
+ 
+     #[cfg(windows)]
+-    enum MixedTlsScenario { Directory, LocalEpoch, AdAccount, AdGroup, Renewal, SignedDisconnect }
++    enum MixedTlsScenario { Directory, LocalEpoch, AdAccount, AdGroup, AdUnavailable, Renewal, SignedDisconnect }
+ 
+     #[cfg(windows)]
+     async fn mixed_tls_commercial_fabric(scenario: MixedTlsScenario) {
+@@ -2948,7 +2954,8 @@ mod tests {
+         use std::time::Duration;
+         let local_account = matches!(scenario, MixedTlsScenario::LocalEpoch);
+         let ad_account = matches!(scenario, MixedTlsScenario::AdAccount);
+-        let ad_group = matches!(scenario, MixedTlsScenario::AdGroup).then_some("S-1-5-21-1-2-3-2001");
++        let ad_unavailable = matches!(scenario, MixedTlsScenario::AdUnavailable);
++        let ad_group = (ad_unavailable || matches!(scenario, MixedTlsScenario::AdGroup)).then_some("S-1-5-21-1-2-3-2001");
+         let renewal = matches!(scenario, MixedTlsScenario::Renewal);
+         let signed_disconnect = matches!(scenario, MixedTlsScenario::SignedDisconnect);
+         let revocation_compiler = renewal.then(|| {
+@@ -3062,6 +3069,7 @@ mod tests {
+         } else { None };
+         let access = Arc::new(std::sync::Mutex::new(crate::directory_broker::FixtureAccess {
+             epoch: "a".repeat(32), allowed_checks: 0, denied_checks: 0, directory_enabled: true,
++            directory_unavailable: false,
+             expected_group_sid: ad_group.map(str::to_owned),
+         }));
+         let broker = if local_account || ad_account || ad_group.is_some() {
+@@ -3102,6 +3110,35 @@ mod tests {
+         packet[2..16].copy_from_slice(&[2,0,0,0,0,1, 2,0,0,0,0,2, 0x88,0xb5]);
+         dir.write_all(&packet).await.unwrap(); let mut received=[0;62];
+         tokio::time::timeout(std::time::Duration::from_secs(5), cert.read_exact(&mut received)).await.unwrap().unwrap(); assert_eq!(received,packet);
++        if ad_unavailable {
++            assert!(access.lock().unwrap().allowed_checks > 0);
++            access.lock().unwrap().directory_unavailable = true;
++            let mut denied = password_client
++                .connect(name(), tokio::net::TcpStream::connect(a1).await.unwrap())
++                .await.unwrap();
++            denied.write_all(&password_request("hub", "password", 7)).await.unwrap();
++            assert!(tokio::time::timeout(Duration::from_secs(5), denied.read_exact(&mut reply))
++                .await.unwrap().is_err(), "outage granted a new directory admission");
++            let maximum_age = u64::from(crate::local_session_access::AD_MAX_STALE_SECONDS);
++            assert!(tokio::time::timeout(Duration::from_secs(maximum_age + 3), dir.read_exact(&mut received))
++                .await.unwrap().is_err(), "outage retained expired directory rights");
++            assert_eq!(engine_state.lock().unwrap().sessions.len(), 1);
++            access.lock().unwrap().directory_unavailable = false;
++            let mut recovered = password_client
++                .connect(name(), tokio::net::TcpStream::connect(a1).await.unwrap())
++                .await.unwrap();
++            recovered.write_all(&password_request("hub", "password", 8)).await.unwrap();
++            tokio::time::timeout(Duration::from_secs(5), recovered.read_exact(&mut reply))
++                .await.unwrap().unwrap();
++            assert_eq!(&reply[..4], b"KVA4");
++            recovered.write_all(&packet).await.unwrap();
++            tokio::time::timeout(Duration::from_secs(5), cert.read_exact(&mut received))
++                .await.unwrap().unwrap();
++            assert_eq!(received, packet);
++            stop.send(()).unwrap();
++            tokio::time::timeout(Duration::from_secs(5), engine).await.unwrap().unwrap();
++            return;
++        }
+         if ad_account || ad_group.is_some() {
+             assert!(access.lock().unwrap().allowed_checks > 0);
+             access.lock().unwrap().directory_enabled = false;
+diff --git a/server/control-api/CommercialAuth.Tests/AdSearchResponseFixture.cs b/server/control-api/CommercialAuth.Tests/AdSearchResponseFixture.cs
+new file mode 100644
+index 00000000..d21d3f5c
+--- /dev/null
++++ b/server/control-api/CommercialAuth.Tests/AdSearchResponseFixture.cs
+@@ -0,0 +1,88 @@
++using System.DirectoryServices.Protocols;
++using System.Reflection;
++using System.Runtime.Versioning;
++using System.Security.Principal;
++using System.Text.Json;
++
++internal static class AdSearchResponseFixture
++{
++    private const BindingFlags Internal = BindingFlags.Instance | BindingFlags.NonPublic;
++    private const string Domain = "accounts.p3.test";
++    private const string Principal = "fixture@" + Domain;
++    private const string Sid = "S-1-5-21-11-12-13-1001";
++
++    internal static void Run()
++    {
++        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Windows SID fixture");
++        var readUsers = Parser<Func<SearchResponse, string, object[]>>("ReadDirectoryUsers");
++        var readPrincipal = Parser<Func<SearchResponse, string, (string Principal, string Sid)?>>("ReadAuthenticatedPrincipal");
++        var correct = User(Principal, Sid);
++        var otherForest = User("fixture@resources.p3.test", "S-1-5-21-21-22-23-1001");
++        var complete = Search(ResultCode.Success, [correct]);
++        Check(readPrincipal(complete, Principal) == (Principal, Sid), "exact UPN and binary SID");
++        Check(readPrincipal(complete, "another@" + Domain) is null, "wrong UPN refused");
++        Check(readPrincipal(Search(ResultCode.Success, [correct, otherForest]), Principal) is null, "ambiguous result refused");
++        Check(readPrincipal(Search(ResultCode.Success, [User(Principal, Sid, "514")]), Principal) is null, "disabled account refused");
++
++        var users = JsonSerializer.SerializeToElement(readUsers(Search(ResultCode.Success, [correct, otherForest]), Domain));
++        Check(users.GetArrayLength() == 1 && users[0].GetProperty("subjectId").GetString() == Sid,
++            "same display name in another forest cannot change the user SID");
++
++        var partial = Search(ResultCode.Success, [correct],
++            new Uri("ldap://dc-a.resources.p3.test/DC=resources,DC=p3,DC=test"));
++        Check(partial.ResultCode == ResultCode.Success && partial.Entries.Count == 1 && partial.References.Count == 1,
++            "LDAP fixture represents a local row with an unchased referral");
++        Refuse(() => { _ = readUsers(partial, Domain); }, "partial Web search");
++        Refuse(() => { _ = readPrincipal(partial, Principal); }, "partial authentication search");
++        var timedOut = Search(ResultCode.TimeLimitExceeded, [correct]);
++        Refuse(() => { _ = readUsers(timedOut, Domain); }, "non-success Web search");
++        Refuse(() => { _ = readPrincipal(timedOut, Principal); }, "non-success authentication search");
++        Console.WriteLine("PASS AD search: exact UPN/SID; foreign suffix, ambiguous/disabled identity, partial and non-success responses refused; no LDAP connection.");
++    }
++
++    [SupportedOSPlatform("windows")]
++    private static SearchResultEntry User(string upn, string sid, string control = "512")
++    {
++        var entry = Construct<SearchResultEntry>("CN=Fixture,DC=accounts,DC=p3,DC=test");
++        var securityIdentifier = new SecurityIdentifier(sid);
++        var binary = new byte[securityIdentifier.BinaryLength];
++        securityIdentifier.GetBinaryForm(binary, 0);
++        foreach (var attribute in new[] {
++            new DirectoryAttribute("objectSid", binary), new DirectoryAttribute("userPrincipalName", upn),
++            new DirectoryAttribute("userAccountControl", control), new DirectoryAttribute("displayName", "Fixture")
++        })
++            Add(entry.Attributes, attribute.Name, attribute);
++        return entry;
++    }
++
++    private static SearchResponse Search(ResultCode code, SearchResultEntry[] entries, Uri? referral = null)
++    {
++        var response = Construct<SearchResponse>(null, Array.Empty<DirectoryControl>(), code, null, null);
++        foreach (var entry in entries) Add(response.Entries, entry);
++        if (referral is not null) Add(response.References, Construct<SearchResultReference>((object)new[] { referral }));
++        return response;
++    }
++
++    // Only the fixture constructs typed LDAP responses; it never binds or opens a socket.
++    private static T Construct<T>(params object?[] args) =>
++        (T)Activator.CreateInstance(typeof(T), Internal, null, args, null)!;
++
++    private static void Add(object collection, params object[] values) =>
++        collection.GetType().GetMethod("Add", Internal)!.Invoke(collection, values);
++
++    private static T Parser<T>(string name) where T : Delegate =>
++        typeof(CommercialDirectoryAuthenticationApi).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic)!
++            .CreateDelegate<T>();
++
++    private static void Refuse(Action read, string scope)
++    {
++        try { read(); }
++        catch (InvalidDataException e) when (e.Message == "Incomplete directory response") { return; }
++        throw new InvalidOperationException(scope + " accepted");
++    }
++
++    private static void Check(bool allowed, string scope)
++    {
++        if (!allowed) throw new InvalidOperationException(scope);
++    }
++}
+diff --git a/server/control-api/CommercialAuth.Tests/Program.cs b/server/control-api/CommercialAuth.Tests/Program.cs
+index 78c50c04..3297c531 100644
+--- a/server/control-api/CommercialAuth.Tests/Program.cs
++++ b/server/control-api/CommercialAuth.Tests/Program.cs
+@@ -21,6 +21,11 @@ if (args is ["--ad-membership"])
+     Console.WriteLine("PASS injected AD membership verification fixture");
+     return;
+ }
++if (args is ["--ad-search-completeness"])
++{
++    AdSearchResponseFixture.Run();
++    return;
++}
+ if (args is ["--renewed-authorization", var authorizationFixture])
+ {
+     await RunRenewedAuthorization(authorizationFixture);
+diff --git a/server/control-api/Kermaria.ControlApi/CommercialDirectoryAuthenticationApi.cs b/server/control-api/Kermaria.ControlApi/CommercialDirectoryAuthenticationApi.cs
+index 46283057..6716436e 100644
+--- a/server/control-api/Kermaria.ControlApi/CommercialDirectoryAuthenticationApi.cs
++++ b/server/control-api/Kermaria.ControlApi/CommercialDirectoryAuthenticationApi.cs
+@@ -368,9 +368,16 @@ public static class CommercialDirectoryAuthenticationApi
+         ldap.Bind();
+         static string Escape(string input){var value=new StringBuilder();foreach(char c in input)value.Append(c switch{'\\'=>"\\5c",'*'=>"\\2a",'('=>"\\28",')'=>"\\29",'\0'=>"\\00",_=>c.ToString()});return value.ToString();}
+         var request=new SearchRequest(config.SearchBase,"(&(objectCategory=person)(objectClass=user)(|(sAMAccountName="+Escape(query)+"*)(userPrincipalName="+Escape(query)+"*)))",SearchScope.Subtree,"objectSid","userPrincipalName","displayName","userAccountControl"){SizeLimit=32,TimeLimit=TimeSpan.FromSeconds(5)};
+-        var response=(SearchResponse)ldap.SendRequest(request);var users=new List<object>();
++        return ReadDirectoryUsers((SearchResponse)ldap.SendRequest(request), config.Domain);
++    }
++
++    [SupportedOSPlatform("windows")]
++    static object[] ReadDirectoryUsers(SearchResponse response, string domain)
++    {
++        RequireCompleteDirectorySearch(response);
++        var users=new List<object>();
+         foreach(SearchResultEntry entry in response.Entries){
+-            if(entry.Attributes["objectSid"]?[0] is not byte[] bytes||entry.Attributes["userPrincipalName"]?[0] is not string principal||!principal.EndsWith("@"+config.Domain,StringComparison.OrdinalIgnoreCase))continue;
++            if(entry.Attributes["objectSid"]?[0] is not byte[] bytes||entry.Attributes["userPrincipalName"]?[0] is not string principal||!principal.EndsWith("@"+domain,StringComparison.OrdinalIgnoreCase))continue;
+             var sid=new SecurityIdentifier(bytes,0).Value;
+             bool enabled=entry.Attributes["userAccountControl"]?[0] is string flags&&int.TryParse(flags,out var control)&&(control&2)==0;
+             users.Add(new{subjectId=sid,principal,displayName=entry.Attributes["displayName"]?[0] as string??principal,enabled});
+@@ -387,7 +394,7 @@ public static class CommercialDirectoryAuthenticationApi
+         string prefix=Escape(query)+"*";
+         var request=new SearchRequest(config.SearchBase,"(&(objectCategory=group)(objectClass=group)(groupType:1.2.840.113556.1.4.803:=2147483648)(|(displayName="+prefix+")(sAMAccountName="+prefix+")(name="+prefix+")))",SearchScope.Subtree,"objectSid","displayName","sAMAccountName","name","groupType"){SizeLimit=32,TimeLimit=TimeSpan.FromSeconds(5)};
+         var response=(SearchResponse)ldap.SendRequest(request);
+-        if(response.ResultCode!=ResultCode.Success||response.References.Count!=0)throw new InvalidDataException("Incomplete directory response");
++        RequireCompleteDirectorySearch(response);
+         var groups=new List<object>();var seen=new HashSet<string>(StringComparer.Ordinal);
+         foreach(SearchResultEntry entry in response.Entries){
+             if(entry.Attributes["objectSid"]?.Count!=1||entry.Attributes["objectSid"][0] is not byte[] bytes||
+@@ -419,13 +426,25 @@ public static class CommercialDirectoryAuthenticationApi
+         ldap.Bind(new NetworkCredential(principal,password));
+         static string Filter(string input){var b=new StringBuilder();foreach(char c in input)b.Append(c switch{'\\'=>"\\5c",'*'=>"\\2a",'('=>"\\28",')'=>"\\29",'\0'=>"\\00",_=>c.ToString()});return b.ToString();}
+         var request=new SearchRequest(config.SearchBase,"(&(objectCategory=person)(objectClass=user)(userPrincipalName="+Filter(principal)+"))",SearchScope.Subtree,"objectSid","userPrincipalName","userAccountControl"){SizeLimit=2,TimeLimit=TimeSpan.FromSeconds(5)};
+-        var response=(SearchResponse)ldap.SendRequest(request);
++        return ReadAuthenticatedPrincipal((SearchResponse)ldap.SendRequest(request), principal);
++    }
++
++    [SupportedOSPlatform("windows")]
++    static (string Principal,string Sid)? ReadAuthenticatedPrincipal(SearchResponse response, string principal)
++    {
++        RequireCompleteDirectorySearch(response);
+         if(response.Entries.Count!=1)return null;
+         var entry=response.Entries[0];
+         if(entry.Attributes["objectSid"]?[0] is not byte[] sidBytes||entry.Attributes["userPrincipalName"]?[0] is not string actual||!actual.Equals(principal,StringComparison.OrdinalIgnoreCase)||entry.Attributes["userAccountControl"]?[0] is not string flags||!int.TryParse(flags,out var control)||(control&2)!=0)return null;
+         var sid=new SecurityIdentifier(sidBytes,0);
+         return (actual,sid.Value);
+     }
++
++    static void RequireCompleteDirectorySearch(SearchResponse response)
++    {
++        if (response.ResultCode != ResultCode.Success || response.References.Count != 0)
++            throw new InvalidDataException("Incomplete directory response");
++    }
+     internal static async Task<byte[]> ReadBody(HttpContext context,int maximum)
+     {
+         if(!context.Request.HasJsonContentType()||context.Request.ContentLength is null or <1||context.Request.ContentLength>maximum)throw new InvalidDataException("Bounded JSON required");
