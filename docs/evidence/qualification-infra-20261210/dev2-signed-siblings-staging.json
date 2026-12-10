@@ -1,0 +1,131 @@
+{
+  "Utc": "2026-12-10T10:11:00.681897Z",
+  "Guest": "KVP-S2S-DEV2",
+  "VerifyOnlyExecuted": true,
+  "Task": "Kermaria-VerifyStaged-f3fceee3154f4058900bf22224872386",
+  "TaskCode": 0,
+  "TaskFinished": true,
+  "Receipt": "C:\\ProgramData\\Kermaria-LAB-MaintenanceProof-580af5823c1cb2621f1afccbc05aa6bb\\Carver-verify-f3fceee3154f4058900bf22224872386.json.receipt.json",
+  "Native": {
+    "Utc": "2026-12-10T10:07:15.685966Z",
+    "Guest": "KVP-S2S-DEV2",
+    "SID": "S-1-5-18",
+    "Status": "PASS",
+    "Error": null,
+    "CRL": {
+      "URI": "http://10.245.230.253:18090/dev-signing.crl",
+      "Status": 200,
+      "SHA256": "CE54485B39E7E77F7D834DF952A2913C3AFBAE609804BBBB76D1A9066FDCA0C3"
+    },
+    "Folders": [
+      {
+        "Path": "C:\\KVP-IPSEC-DEV-TOOLS\\PAYLOADS\\lab-payload.rotation-fa14d5443cd1454f88abc5273ccf4435.candidate",
+        "Files": 2392,
+        "ArchiveSHA256": "9EF660403F7ABA40278EEDCDF32FF43DD7C7E16DF9B3970DCCE20BA5CB25047C",
+        "ManifestSHA256": "3C07F2E75A726E5F0A5986F3AD95413259D318F0D555B9C810C55E28B0FE9DED",
+        "CmsSHA256": "E6320DA3D2F24793F7D2715A243189250A5C799F711A862B63F32669BF69C57F",
+        "SignatureMode": "Online/ExcludeRoot/NoFlag",
+        "ACLProtected": true,
+        "OwnerSid": "S-1-5-18",
+        "Critical": [
+          {
+            "Image": "api\\Kermaria.ControlApi.exe",
+            "Status": "Valid",
+            "SHA256": "EE125C9B4E80E056B8F6AEC18AD9BF9694D023708F3C9D960D62B484A2BAD3D1"
+          },
+          {
+            "Image": "host\\Kermaria.ServerProduction.Host.exe",
+            "Status": "Valid",
+            "SHA256": "5CB9B78A697C8A06543EE4CA0DD1A1E0471700EC3664D7C9DF4F7BB595A4B7FA"
+          },
+          {
+            "Image": "engine\\kvp-server-production.exe",
+            "Status": "Valid",
+            "SHA256": "DF3608FB44B8CC5DFEFFBC1A71F203356A0A12C9FCBFD41B2741797977A4274C"
+          }
+        ]
+      },
+      {
+        "Path": "C:\\KVP-IPSEC-DEV-TOOLS\\PAYLOADS\\lab-payload.rotation-fa14d5443cd1454f88abc5273ccf4435.return",
+        "Files": 2392,
+        "ArchiveSHA256": "9EF660403F7ABA40278EEDCDF32FF43DD7C7E16DF9B3970DCCE20BA5CB25047C",
+        "ManifestSHA256": "3C07F2E75A726E5F0A5986F3AD95413259D318F0D555B9C810C55E28B0FE9DED",
+        "CmsSHA256": "E6320DA3D2F24793F7D2715A243189250A5C799F711A862B63F32669BF69C57F",
+        "SignatureMode": "Online/ExcludeRoot/NoFlag",
+        "ACLProtected": true,
+        "OwnerSid": "S-1-5-18",
+        "Critical": [
+          {
+            "Image": "api\\Kermaria.ControlApi.exe",
+            "Status": "Valid",
+            "SHA256": "EE125C9B4E80E056B8F6AEC18AD9BF9694D023708F3C9D960D62B484A2BAD3D1"
+          },
+          {
+            "Image": "host\\Kermaria.ServerProduction.Host.exe",
+            "Status": "Valid",
+            "SHA256": "5CB9B78A697C8A06543EE4CA0DD1A1E0471700EC3664D7C9DF4F7BB595A4B7FA"
+          },
+          {
+            "Image": "engine\\kvp-server-production.exe",
+            "Status": "Valid",
+            "SHA256": "DF3608FB44B8CC5DFEFFBC1A71F203356A0A12C9FCBFD41B2741797977A4274C"
+          }
+        ]
+      },
+      {
+        "Path": "C:\\KVP-IPSEC-DEV2-FIX-22BE59A2\\owned-wfp-lifecycle.rotation-fa14d5443cd1454f88abc5273ccf4435.candidate",
+        "Files": 2392,
+        "ArchiveSHA256": "E4288B51C84CEFF924BC7DF5C82CA5636CA95E40E992BB56D2F24AC6CDD06973",
+        "ManifestSHA256": "E8B33580BABDBA61A4798C8AD92344C8A0A983750165893CB795E6110767B434",
+        "CmsSHA256": "C3F5AB6B987A5B108AB3CC0B92256C8250111F6C5213FC8783F0E579E199DB54",
+        "SignatureMode": "Online/ExcludeRoot/NoFlag",
+        "ACLProtected": true,
+        "OwnerSid": "S-1-5-18",
+        "Critical": [
+          {
+            "Image": "api\\Kermaria.ControlApi.exe",
+            "Status": "Valid",
+            "SHA256": "EE125C9B4E80E056B8F6AEC18AD9BF9694D023708F3C9D960D62B484A2BAD3D1"
+          },
+          {
+            "Image": "host\\Kermaria.ServerProduction.Host.exe",
+            "Status": "Valid",
+            "SHA256": "5CB9B78A697C8A06543EE4CA0DD1A1E0471700EC3664D7C9DF4F7BB595A4B7FA"
+          },
+          {
+            "Image": "engine\\kvp-server-production.exe",
+            "Status": "Valid",
+            "SHA256": "DF3608FB44B8CC5DFEFFBC1A71F203356A0A12C9FCBFD41B2741797977A4274C"
+          }
+        ]
+      },
+      {
+        "Path": "C:\\KVP-IPSEC-DEV2-FIX-22BE59A2\\owned-wfp-lifecycle.rotation-fa14d5443cd1454f88abc5273ccf4435.return",
+        "Files": 2392,
+        "ArchiveSHA256": "E4288B51C84CEFF924BC7DF5C82CA5636CA95E40E992BB56D2F24AC6CDD06973",
+        "ManifestSHA256": "E8B33580BABDBA61A4798C8AD92344C8A0A983750165893CB795E6110767B434",
+        "CmsSHA256": "C3F5AB6B987A5B108AB3CC0B92256C8250111F6C5213FC8783F0E579E199DB54",
+        "SignatureMode": "Online/ExcludeRoot/NoFlag",
+        "ACLProtected": true,
+        "OwnerSid": "S-1-5-18",
+        "Critical": [
+          {
+            "Image": "api\\Kermaria.ControlApi.exe",
+            "Status": "Valid",
+            "SHA256": "EE125C9B4E80E056B8F6AEC18AD9BF9694D023708F3C9D960D62B484A2BAD3D1"
+          },
+          {
+            "Image": "host\\Kermaria.ServerProduction.Host.exe",
+            "Status": "Valid",
+            "SHA256": "5CB9B78A697C8A06543EE4CA0DD1A1E0471700EC3664D7C9DF4F7BB595A4B7FA"
+          },
+          {
+            "Image": "engine\\kvp-server-production.exe",
+            "Status": "Valid",
+            "SHA256": "DF3608FB44B8CC5DFEFFBC1A71F203356A0A12C9FCBFD41B2741797977A4274C"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "Utc": "2026-12-10T10:12:05.4884937Z",
+  "Guest": "KVP-SSL-SRV2",
+  "Task": "Kermaria-Read-ColdDigest-cb204ead3f63478997fe9a51156fbea0",
+  "TaskCode": 0,
+  "Receipt": "C:\\ProgramData\\Kermaria-LAB-MaintenanceProof-580af5823c1cb2621f1afccbc05aa6bb\\ColdDigest-cb204ead3f63478997fe9a51156fbea0\\cold-digest-proof.json",
+  "Native": {
+    "Utc": "2026-12-10T10:12:03.9290749Z",
+    "Guest": "KVP-SSL-SRV2",
+    "SystemSid": "S-1-5-18",
+    "Operation": "b4b87faa245e4bdda7a8d50168477e30",
+    "Engine": {
+      "Path": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\engine.json",
+      "SHA256": "6BD0BF4FA37126013F75AA7A2E0B215EED9904EEE7843B7D39E580488CFE20BE",
+      "Size": 3002,
+      "CreationUtc": "2026-12-03T22:17:52.6671881Z",
+      "WriteUtc": "2026-12-03T22:17:52.6692029Z"
+    },
+    "Host": {
+      "Path": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\host.json",
+      "SHA256": "5FB5F2D8F3C191A20067EA28AF9D27453060C4E317150672C3165ED0CA741EA2",
+      "Size": 760,
+      "CreationUtc": "2026-12-05T08:23:59.6531283Z",
+      "WriteUtc": "2026-12-05T08:23:59.6531283Z"
+    },
+    "Ownership": {
+      "Path": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\ownership.json",
+      "SHA256": "E5B6AE50F32573DCEC21C6A3194B5471868072CC7FFC4D9DED280037FDBB0BD6",
+      "Size": 623,
+      "CreationUtc": "2026-12-05T08:23:59.6568861Z",
+      "WriteUtc": "2026-12-05T08:23:59.6568861Z"
+    },
+    "AdministrationJournal": {
+      "Path": "C:\\ProgramData\\KermariaVPN\\Server\\engine-preparation-42796fe4ae56488e8c3df291397bdb07\\administration.journal",
+      "SHA256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+      "Size": 0,
+      "CreationUtc": "2026-12-03T21:29:02.4052065Z",
+      "WriteUtc": "2026-12-03T21:29:02.4052065Z"
+    },
+    "PolicyState": {
+      "Path": "C:\\ProgramData\\KermariaVPN\\Server\\engine-preparation-42796fe4ae56488e8c3df291397bdb07\\policy.state",
+      "SHA256": "534F7A9E2602E28B39C76C1F25E959759B250885B7B2ADA59B4238908468F43A",
+      "Size": 834,
+      "CreationUtc": "2026-12-03T21:29:02.4011825Z",
+      "WriteUtc": "2026-12-03T22:17:57.6476624Z"
+    },
+    "PolicyDocument": {
+      "Path": "C:\\ProgramData\\KermariaVPN\\Server\\policy-authority\\authorities\\811a0e828e65435ab454be45e510af4a\\custody\\publications\\811a0e828e65435ab454be45e510af4a-revision-00000000000000000003.policy",
+      "SHA256": "F020D73C47B434783B64F13B69C72856935E89545349E258815E3DFAEBEA42CD",
+      "Size": 589,
+      "CreationUtc": "2026-12-03T22:17:30.2604246Z",
+      "WriteUtc": "2026-12-03T22:17:30.2604246Z"
+    },
+    "JournalKeyBinding": "C643A0688A7192CE4BA17FD287D29967F9E7785DFED272818F44FDFE6943912F",
+    "AuthenticatedFloor": false,
+    "ServicesStopped": true,
+    "PolicyExpires": [
+      1796938093
+    ]
+  },
+  "Error": {}
+}

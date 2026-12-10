@@ -1,0 +1,10 @@
+{
+  "Utc": "2026-12-10T10:06:09.5595938Z",
+  "Guest": "KVP-S2S-DEV2",
+  "Task": "Kermaria-Stage-Signed-5cec8cd619344f21b5a7cdca77d37acb",
+  "TaskCode": 267014,
+  "TaskFinished": true,
+  "Receipt": "C:\\ProgramData\\Kermaria-LAB-MaintenanceProof-580af5823c1cb2621f1afccbc05aa6bb\\Carver-stage-5cec8cd619344f21b5a7cdca77d37acb.json.receipt.json",
+  "OperatorSpec": "C:\\ProgramData\\Kermaria-LAB-MaintenanceProof-580af5823c1cb2621f1afccbc05aa6bb\\Carver-stage-5cec8cd619344f21b5a7cdca77d37acb.json",
+  "Native": {}
+}
