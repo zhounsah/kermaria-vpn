@@ -1,0 +1,44 @@
+{
+  "ReadAt": "2026-12-10T12:04:41.8677853+01:00",
+  "Host": "RDC-07",
+  "InventoryOnly": true,
+  "VMReserved": false,
+  "RemoteSessionOpened": false,
+  "Tools": [
+    {
+      "Path": ".tmp/ssl-p0-boundary-20261205/Measure-SslLabTcpInfo-P0-20261205.ps1",
+      "SHA256": "1C4114F1FC4F3D1212F6127A63053E69FED25E085079FB7ECB96503475E906C9",
+      "PowerShellSyntaxChecked": true,
+      "Purpose": "1 MiB paired application data and TCP_INFO. Size parameter supports 256 KiB, 1 MiB and 4 MiB.",
+      "Executed": false
+    },
+    {
+      "Path": ".tmp/ssl-p0-boundary-20261205/Measure-SslNpcapBoundary-Next.ps1",
+      "SHA256": "A239ED2B174420C7E73D0C5E62461E9F1F1ED411C0A011E2DF1061A1F43C79CD",
+      "PowerShellSyntaxChecked": true,
+      "Purpose": "Fixed 1 MiB, Port 51961-51964, two header aggregates, 55 s window, TAP index pinned to 16.",
+      "Executed": false
+    },
+    {
+      "Path": ".tmp/ssl-p0-boundary-20261205/NpcapHeaderAggregate.cs",
+      "SHA256": "FE58FCD741B6FD493E452D78B205FC8AF19811E3C3FEAB700C4A8C112AF7A63F",
+      "PowerShellSyntaxChecked": null,
+      "Purpose": "Exact tuple, headers up to 54 bytes, 24 000 indications budget, stats only.",
+      "Executed": false
+    },
+    {
+      "Path": ".tmp/ssl-p0-boundary-20261205/Measure-P2QueueAuditNative.ps1",
+      "SHA256": "37D7D9F8D9D2D56B3D1F7A36965F72C542D12FA4C235CC6E19BB0E0EA5AE7F81",
+      "PowerShellSyntaxChecked": true,
+      "Purpose": "Existing queue reads by trial window. Use as inspection reference only.",
+      "Executed": false
+    },
+    {
+      "Path": ".tmp/ssl1330/rotated-witness/Invoke-DevL2NativeWitness.ps1",
+      "SHA256": "88B9272FABFFEF0CF6ED660F93DD50477CC64D5EF99A9E19A0FD8427A07643FA",
+      "PowerShellSyntaxChecked": true,
+      "Purpose": "Existing product-native Connect, Disconnect and Status when separately approved.",
+      "Executed": false
+    }
+  ]
+}

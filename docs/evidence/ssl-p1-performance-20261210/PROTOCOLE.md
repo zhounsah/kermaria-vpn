@@ -1,0 +1,59 @@
+# Reprise P1 SSL · protocole préparé le 10 décembre 2026
+
+## Référence et conditions d’entrée
+
+La référence historique est le moteur DEV 1.0.55 `46DA0837AC3F5C8EA91311D7E2786BEFB2361E6FA33A4CBC91E601884B981E05`, utilisé dans les essais du 5 décembre. L’unité commune de rétablissement porte le même contenu PE d’après le SIP Windows `96BFEC12409A347DA24F21A13031B3D145F1FD2F176D0DE481B77AB9C4C1AF41`. Après signature, le moteur a pour SHA-256 `E7BFA6409CD2F75770C8E5871E1FF3BBE308B3235B70F6DFB3DDBBA0EBAC6DF3`. La mise en service de cette unité reste à confirmer par le reçu Carver. L’empreinte du moteur en service, celle épinglée et le manifeste/CMS de l’unité signée doivent concorder. L’événement de diagnostic de `44011dd4` et le correctif trunk de `737b10ec` concernent des sources distinctes de ce binaire de référence. [Correspondance SIP et pins](../lab-pki-signing-20261205/srv2-common-unit-sip-comparison.json)
+
+| Segment privé | Extrémités et identité attendues |
+| --- | --- |
+| `KVP-SSL-D2-TRANS` | Clone `KVP-P0-CLONE1`, `10.193.71.3`, MAC `00-15-5D-00-D4-84` vers SRV2 `KVP-SSL-SRV2`, `10.193.71.1:443`, MAC `00-15-5D-00-D4-87`. Une seule session TLS/TCP de la recette. |
+| `KVP-SSL-D2-LAN` | SRV2 `Ethernet 2`, GUID `af25857c-c7a1-4f97-9054-9dd626accd4d`, MAC `00-15-5D-00-D4-88`, pont port 1 du VLAN 61. Pair `KVP-P0-PEER`, `10.193.72.2:49167`, MAC `00-15-5D-00-D4-89`. TAP du clone `10.193.72.101`, GUID `efead781-caed-4b77-bf0c-59bb386b3ce4`, MAC `00-FF-EF-EA-D7-81`. |
+
+Relire les GUID des VM, les deux commutateurs privés et les routes effectives. Vérifier la révision moteur **r3**, SHA-256 `f020d73c47b434783b64f13b69c72856935e89545349e258815e3dfaebea42cd`, le pont ouvert et zéro session avant ON. Après ON, vérifier le TLS, le bail et la route source TAP en réception et en émission. Relever le client et le module tunnel réellement admis par le contrôle de confiance, ainsi que l’empreinte et la version de `wpcap.dll` du serveur. L’ancien client DEV 1.0.19 et Npcap `FileVersion 1.10.7` sont des repères historiques. Si la chaîne du client ou de la référence échoue, arrêter au refus exact. [Prévol natif et Npcap du 5 décembre](../ssl-p0-clone-install-20261202/p0-rsc-p2-diagnostic-20261205/p0-rsc-final-server-npcap.json)
+
+Consigner avant et après chaque phase l’état IPv4/IPv6 RSC du seul LAN SRV2, LSO/RSS/checksum du pair et du clone, les bindings, la MTU relue des interfaces, le nombre de sessions, le quota CPU/RAM des invités et la charge concurrente observable. Carver conserve la coordination des bancs et celle du plafond LAB de 24 Gio. La mesure ne part qu’après remise explicite du trajet et du retour de service validés.
+
+## Matrice de mesure
+
+Le débit retenu est `octets reçus × 8 / durée au récepteur`, en Mbit/s décimaux. Aller et retour ont des résultats propres, chacun exige la longueur et le SHA-256 attendus. Relever le MSS réellement négocié et la MTU IPv4 `NlMtu` des interfaces utiles. Une valeur de TCP_INFO peut dépendre de l’instant et de l’extrémité. Conserver cette information dans chaque comparaison. Les volumes, l’espacement et la charge sont des variables distinctes.
+
+L’endurance TLS loopback de 180 s est déjà archivée par le coordinateur. La charge du présent protocole concerne le pont Npcap et le TAP du banc natif.
+
+| Phase | Volume par sens | MTU et MSS | Durée et charge | Critère de comparaison |
+| --- | ---: | --- | --- | --- |
+| Sanité hors mesure | 256 Kio | Valeurs relues sur TAP, LAN, pair et transport | Un aller/retour séquentiel, une session, sans autre benchmark | Vérifier les deux SHA, la fermeture de l’écouteur et de la règle de mesure. Cette sortie ne rentre pas dans le comparatif de débit. |
+| A · référence | 1 Mio | Même couple MTU/MSS relevé pour chaque essai | Trois passages séquentiels, non espacés, une session TLS. Sonde 55 s et budget 24 000 indications par passage. | Comparer chaque sens aux mesures historiques et contrôler les indications LAN hors borne. Archiver les trois résultats, même si leur dispersion est forte. |
+| A · profil de charge | 256 Kio puis 1 Mio | Identique à A | Même nombre de passages courts. Écriture retour standard de 256 Kio puis profil espacé de 8 Kio / 3 ms, à part. | Tester l’effet de la forme de charge sur retransmissions et files. Ce paramètre d’application ne change pas la MTU. Ne pas mélanger ces résultats avec A non espacé. |
+| A · volume long | 4 Mio | Identique à A | Jusqu’à trois passages du script TCP seul, si les observations 1 Mio rendent crédible la fin dans les délais d’E/S de la fixture. | Si la longueur ou le SHA manquent, classer l’essai incomplet. Au débit historique de 0,47 Mbit/s, le retour représenterait environ 71 s, au-delà d’une fenêtre de capture de 55 s. Garder les essais 4 Mio hors des statistiques Npcap actuelles. |
+| B puis A2 · discrimination | 1 Mio | Même couple MTU/MSS que A | Seulement sous décision coordonnée. Désactiver puis rétablir uniquement le RSC IPv4 du LAN du pont, avec trois passages correspondants par phase et zéro session à chaque transition. | Répéter la localisation causale. Réglage IPv6, RSS, LSO et checksums préservés. B est une variante diagnostique réversible. |
+| MTU différente ou charge concurrente | 256 Kio puis 1 Mio | Si une seconde valeur est disponible par une voie LAB supportée, la comparer dans une série séparée | Les scripts appariés actuels sont conçus pour une seule session. S’il existe un créneau de charge explicite compatible, enregistrer sa nature et sa mesure. | Laisser la ligne non jouée tant qu’un second profil MTU/MSS ou une charge contrôlée n’est pas disponible par les mécanismes autorisés. Éviter les mesures IPsec lourdes sur le même hôte pendant A/B/A. |
+
+Le script TCP vérifie sa borne de 35 s avant chaque appel d’E/S, avec un timeout socket de 30 s. La sonde clôt ses handles après 55 s. Une perte de session, un changement de tuple TLS/PID, un signal de dépassement de budget ou une fin du transfert hors fenêtre retire le passage de la comparaison au point de perte. Garder son reçu et son motif. Calculer médiane et étendue par sens sur les passages intégraux. [Référence des outils](outils.json)
+
+Dans la fenêtre autorisée, utiliser `Measure-SslLabTcpInfo-P0-20261205.ps1 -BytesPerDirection 262144` pour la sanité, puis `Measure-SslNpcapBoundary-Next.ps1 -Port <port libre entre 51961 et 51964>` pour un passage 1 Mio simultané à la sonde. Utiliser le script TCP seul avec `-BytesPerDirection 4194304` ou `-PaceDownstream` pour les cellules séparées. La sonde historique vérifie l’index TAP `16`. Si l’index a changé après redémarrage, la copie d’exploitation doit relire l’index de l’unique carte au GUID/MAC attestés, puis vérifier son adresse et son état. Aucun assouplissement de l’identification ni de la route. Utiliser les lectures de files du script de diagnostic historique, en gardant son propre cycle de connexion hors de cette recette.
+
+## Mesures au point de perte
+
+| Point observé | Aller et retour à conserver | Portée de la mesure |
+| --- | --- | --- |
+| Socket applicative paire/TAP | Bytes et temps chez chaque récepteur. Deltas TCP_INFO avant et après la phase sur le même émetteur, dont retransmis, DupACK, expirations, RTT, MSS, fenêtres et temps limités par CWND/RWIN. | Les compteurs de l’émetteur servent à expliquer une livraison côté récepteur. Garder le résultat brut si l’IOCTL est indisponible ou si un delta est incohérent. |
+| Capture du LAN de SRV2 avant le fabric | Pour le tuple du test, indications dans les deux sens, taille max, classes de taille, indication > 1 514, IP length, indices de checksum, ACK et statistiques de perte du pilote. Lire `capturedFrames` et `injectedFrames` du même pont avant/après. | Les agrégats d’une seconde capture sont des indices au même point, sans correspondance par trame avec le handle du moteur. Les deltas du pont couvrent aussi son activité auxiliaire dans la fenêtre. |
+| Garde de longueur et files du moteur | Sur une variante signée et vérifiée intégrant `44011dd4`, corréler l’événement borné `bridge_capture_oversized_rejected` à la capture ouverte et à la fenêtre. Relever les erreurs bridge/session existantes et séparer `Full` et `Closed` uniquement si la version les distingue. | L’événement est borné au premier rejet. La référence `E7BFA640…` utilise les preuves d’agrégats et ses compteurs existants. Une erreur de file indique une tentative de mise en file échouée. Les hashes au récepteur établissent la livraison. |
+| Porteur TLS du serveur | Tuple `10.193.71.1:443↔10.193.71.3`, PID/création stables, agrégats Npcap par sens et pertes de capture. | Les longueurs vues sur le porteur à son niveau d’offload ne prouvent pas de rejet par le TCP externe. Le script ne lit pas TCP_INFO de la socket TLS du moteur. |
+| Interfaces TAP et pair | Deltas de paquets rejetés et erreurs, état de lien, MTU, CPU des processus concernés, bytes livrés et résultat de clôture. | Des erreurs interface ou des retransmissions en hausse appellent la comparaison avec le point LAN et le même tuple, avec prudence si le poste fait d’autres échanges. |
+
+Conserver uniquement les agrégats et les hashes des payloads synthétiques. Aucun PCAP brut ni en-tête individuel dans le reçu. Les sens sont nommés **clone→pair** et **pair→clone**, même si l’API du collecteur retourne `LeftToRight` et `RightToLeft`. Les deux hôtes datent leurs fenêtres, et le débit utilise uniquement la durée monotone du récepteur.
+
+## Piste compatible avec les optimisations des postes
+
+La première piste à trancher est la frontière de réception du pont. Les mesures historiques ont associé la disparition des indications hors borne au gain retour lorsque seul le RSC IPv4 du LAN SRV2 a changé. Il faut revalider ce lien avec la référence restaurée et corréler le nouveau diagnostic dans un essai à part. Le réglage borné au pont sert à provoquer puis à faire disparaître le symptôme. Ni le LSO, ni les checksums, ni les autres optimisations des postes ne changent.
+
+Pour une correction conservant les optimisations et le contrôle de trame, il faut établir que le chemin de capture présente des trames complètes par segment, ou qu’il fournit des métadonnées de coalescence suffisantes avant validation. L’API Npcap en place fournit les longueurs et les octets. La forme seule d’une grande indication réseau ne justifie ni resegmentation ni recalcul de checksum. La piste d’un point de capture qualifié avant coalescence reste une hypothèse tant qu’on n’a pas identifié une capacité déjà supportée dans le chemin existant. [Contrat de capture et métadonnées](../ssl-p0-clone-install-20261202/p0-rsc-p2-diagnostic-20261205/CONTRAT-ATTACHEMENT-RSC.md)
+
+## Arrêt, restauration et preuves de clôture
+
+1. Au premier refus d’accès, de signature ou de service, conserver son code et arrêter l’étape. Pour une perte de session imposer un nouveau prévol avant tout autre passage. Le transfert interrompu reste non comparable.
+2. Fermer les sockets et les handles de capture. Vérifier l’absence du job, de l’écouteur `10.193.72.2:49167` et de la règle du **nonce** de cet essai. Utiliser uniquement la fermeture normale et les objets d’essai détenus.
+3. Envoyer OFF par le produit ou le témoin natif déjà approuvé, puis rapprocher l’état du client `Idle`, zéro session côté moteur et la restitution TAP/IPv4/DNS/routes par rapport au relevé initial. Préserver le journal de récupération s’il reste présent ou si le nettoyage est incertain.
+4. Pour une phase B, faire restaurer par Carver la valeur IPv4 enregistrée lors du prévol, après relecture du même GUID/MAC et de la valeur B. Reprendre les valeurs configurées et opérationnelles, le lien et les empreintes des réglages non ciblés. Signaler toute divergence avant un autre essai.
+5. Consigner versions, SHA-256, horodatage Europe/Paris, verdict et état des seules VM utilisées. Aucune réservation, signature, copie, mutation de service ou mesure engagée pour cette préparation.
