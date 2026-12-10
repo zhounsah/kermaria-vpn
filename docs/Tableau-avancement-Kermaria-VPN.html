@@ -272,8 +272,8 @@
           <tr id="droits" data-domain="Administration" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Application et renouvellement des droits</strong><small>Administration · CONF-01 · CONF-02</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Publication locale et observation du moteur sont implémentées. Le renouvellement délégué existe et a été configuré sur SRV‑25. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Exercer le parcours courant sans passer par les politiques signées. Vérifier expiration, renouvellement planifié et reprise sûre.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>La reprise automatique est indisponible : la 1.0.49 écrit la délégation locale sans custodianServerCertificateSha256 lorsqu’il est nul, puis exige ce champ à la lecture. Correction du lecteur intégrée sur main (8adfee89), avec rejeu C# local réussi. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Attendre la décision sur la correction en place de la délégation, puis vérifier la révision moteur et l’admission sur un compte dédié.</td>
           </tr>
           <tr id="password" data-domain="Identité et sécurité" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Password local</strong><small>Identité et sécurité · AUTH-01 à AUTH-03 · priorité P0</small></th>
@@ -320,8 +320,8 @@
           <tr id="tls" data-domain="Réseau et transport" data-status="bloque" role="row">
             <th scope="row" role="rowheader"><strong>SSL‑VPN TLS 1.3 sur TCP</strong><small>Réseau et transport · Transport prioritaire · G1</small></th>
             <td role="cell"><span class="badge bloque">Bloqué</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Sur SRV2 et le clone, moteur DEV 1.0.55 et client DEV 1.0.19 : admission, trafic, OFF et reconnexion documentés les 4 et 5 décembre. Bilan SSL 15/15. À 09 h 52 min 31, Carver constate SRV2 démarrée, CRL n°5 servie en HTTP 200 et valide jusqu’au 17 décembre. Les deux services SCM sont arrêtés en démarrage manuel sur l’ancienne racine dont le signataire a expiré le 5 décembre. Clone et pair éteints. La recette attend la mise en service habilitée de l’unité signée et de son retour, avec vérification des empreintes. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Rejouer sur les MSI consolidés avec CRL fraîche, trafic observé et remise en état. Créneau opérateur requis pour le banc.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le moteur en service répond administration_only / policy_expired. La politique r3 de Kermaria a expiré le 4 décembre à 15 h 48 min 26 s Paris. TCP 18443 et 2026 restent en écoute et refusent les admissions VPN. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Attendre la décision sur la correction en place de la délégation, puis vérifier la révision moteur et l’admission sur un compte dédié.</td>
           </tr>
           <tr id="l2" data-domain="Réseau et transport" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Ethernet L2, TAP-Windows6 et pont physique</strong><small>Réseau et transport · NET-01 · NET-02 · NET-04</small></th>

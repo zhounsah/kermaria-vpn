@@ -1,0 +1,28 @@
+{
+  "host": "KERMARIA-SRV-25.home.bzh",
+  "observedWindow": "10 décembre 2026, 17 h 13–17 h 22, Europe/Paris",
+  "productVersion": "1.0.49",
+  "source": "34315951c3c18de10de7a5b14059dfaa66dfa276",
+  "organization": "Kermaria",
+  "engineStatus": {
+    "state": "administration_only",
+    "reason": "policy_expired",
+    "revision": 3,
+    "expires": "2026-12-04T15:48:26+01:00",
+    "policySha256": "9e895475d73a4257ba0dc64c89254328b9c7b51a6aa99614cb66b1687a920442",
+    "listenerPorts": [
+      18443,
+      2026
+    ]
+  },
+  "renewalStatus": "unavailable",
+  "renewalConfigSha256": "C57B7E40DEE16F5B3388825F49E83EE6C55CD774E3F325EA02C8D163DA9675F7",
+  "missingProperty": "custodianServerCertificateSha256",
+  "fixCommit": "8adfee89",
+  "failedBeforeFix": "Unhandled exception. System.Text.Json.JsonException: JSON deserialization for type 'AutomaticRenewalSettings' was missing required properties including: 'custodianServerCertificateSha256'.",
+  "passesAfterFix": [
+    "PASS renewal settings round-trip local and remote custody; missing required margin refused.",
+    "PASS renewal selects signing or exact resume and refuses a pending ACL change outside the selected hub"
+  ],
+  "nativeMutation": false
+}
