@@ -1,0 +1,67 @@
+diff --git a/Measure-SslNpcapBoundary-Next.ps1 b/Measure-SslNpcapBoundary-Next.ps1
+index 27197774..6a612c2a 100644
+--- a/Measure-SslNpcapBoundary-Next.ps1
++++ b/Measure-SslNpcapBoundary-Next.ps1
+@@ -95,11 +95,58 @@ try {
+             param($port)
+             if ($env:COMPUTERNAME -cne 'KVP-P0-CLONE1' -or
+                 @(Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Port fixe de la fixture indisponible' }
+-            $tap = Get-NetAdapter -InterfaceIndex 16
+-            if ([guid]$tap.InterfaceGuid -ne [guid]'efead781-caed-4b77-bf0c-59bb386b3ce4' -or
+-                $tap.Status -ne 'Up' -or @(Get-NetIPAddress -IPAddress 10.193.72.101 -InterfaceIndex 16 -ErrorAction SilentlyContinue).Count -ne 1) {
+-                throw 'TAP et bail du profil r3 absents'
++            function Resolve-KvpP1TapIndex {
++                param(
++                    [scriptblock]$ReadAdapters = { Get-NetAdapter -ErrorAction Stop },
++                    [scriptblock]$ReadIpv4 = {
++                        param([int]$Index)
++                        Get-NetIPAddress -InterfaceIndex $Index -AddressFamily IPv4 -ErrorAction Stop
++                    }
++                )
++                $expectedGuid = [guid]'efead781-caed-4b77-bf0c-59bb386b3ce4'
++                $expectedMac = '00FFEFEAD781'
++                $expectedAddress = '10.193.72.101'
++
++                function Read-BoundTap {
++                    $adapters = @(& $ReadAdapters)
++                    $matchingGuid = @($adapters | Where-Object {
++                        $observedGuid = [guid]::Empty
++                        [guid]::TryParse([string]$_.InterfaceGuid, [ref]$observedGuid) -and
++                            $observedGuid -eq $expectedGuid
++                    })
++                    if ($matchingGuid.Count -eq 0) { throw 'p1_tap_absent' }
++                    if ($matchingGuid.Count -ne 1) { throw 'p1_tap_ambiguous' }
++
++                    $tap = $matchingGuid[0]
++                    if (([string]$tap.MacAddress -replace '[-:]', '') -ine $expectedMac) {
++                        throw 'p1_tap_identity_changed'
++                    }
++                    $matchingMac = @($adapters | Where-Object {
++                        ([string]$_.MacAddress -replace '[-:]', '') -ieq $expectedMac
++                    })
++                    if ($matchingMac.Count -ne 1) { throw 'p1_tap_ambiguous' }
++
++                    $index = 0
++                    if ($tap.Status -ne 'Up' -or
++                        -not [int]::TryParse([string]$tap.ifIndex, [ref]$index) -or $index -le 0) {
++                        throw 'p1_tap_unavailable'
++                    }
++                    $address = @((& $ReadIpv4 $index) | Where-Object {
++                        $_.IPAddress -ceq $expectedAddress
++                    })
++                    if ($address.Count -ne 1 -or $address[0].InterfaceIndex -ne $index -or
++                        $address[0].AddressState -ne 'Preferred') {
++                        throw 'p1_tap_ipv4_not_confirmed'
++                    }
++                    $index
++                }
++
++                $first = Read-BoundTap
++                $confirmed = Read-BoundTap
++                if ($confirmed -ne $first) { throw 'p1_tap_changed_during_preflight' }
++                $confirmed
+             }
++            $null = Resolve-KvpP1TapIndex
+         }
+         $global:npcapP0Session = New-PSSession -VMId $vm.Id -Credential $svCred -ErrorAction Stop
+         $global:npcapP0Job = Invoke-Command -Session $global:npcapP0Session -AsJob -ArgumentList $code,$port -ScriptBlock ([scriptblock]::Create($source))

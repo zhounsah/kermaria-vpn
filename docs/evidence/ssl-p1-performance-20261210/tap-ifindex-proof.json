@@ -1,0 +1,118 @@
+{
+  "ObservedAt": "2026-12-10T12:18:34.9906546+01:00",
+  "Entry": {
+    "File": ".tmp/ssl-p0-boundary-20261205/Measure-SslNpcapBoundary-Next.ps1",
+    "SHA256": "A239ED2B174420C7E73D0C5E62461E9F1F1ED411C0A011E2DF1061A1F43C79CD"
+  },
+  "Result": {
+    "File": "Measure-SslNpcapBoundary-Next.ps1",
+    "SHA256": "ABCBF58189940A27949672ADF2F2C212AC65F123E1FE14628EA542F43417A62C"
+  },
+  "Patch": {
+    "File": "tap-ifindex.patch",
+    "SHA256": "0E1320A09FB57921A374E1B9BDFD01BF56D953FE435FCCC2859C221281678C52",
+    "Hunks": 1,
+    "ReplayMatched": true,
+    "ReverseCheckPassed": true
+  },
+  "Fixture": {
+    "File": "Test-Resolve-KvpP1TapIndex.ps1",
+    "SHA256": "E4EEA4DF1BF6530FD8A321C455411560FD6C96DC9114DAA854D01658F918B460",
+    "Runtime": "5.1.26100.9818",
+    "Passed": 12,
+    "Cases": [
+      {
+        "Case": "Stable renumbered TAP",
+        "Expected": 41,
+        "Passed": true,
+        "AdapterReads": 2,
+        "AddressReads": 2
+      },
+      {
+        "Case": "NIC absent",
+        "Expected": "p1_tap_absent",
+        "Passed": true,
+        "AdapterReads": 1,
+        "AddressReads": 0
+      },
+      {
+        "Case": "Malformed GUID",
+        "Expected": "p1_tap_absent",
+        "Passed": true,
+        "AdapterReads": 1,
+        "AddressReads": 0
+      },
+      {
+        "Case": "Duplicate GUID",
+        "Expected": "p1_tap_ambiguous",
+        "Passed": true,
+        "AdapterReads": 1,
+        "AddressReads": 0
+      },
+      {
+        "Case": "Duplicate MAC on another GUID",
+        "Expected": "p1_tap_ambiguous",
+        "Passed": true,
+        "AdapterReads": 1,
+        "AddressReads": 0
+      },
+      {
+        "Case": "MAC changed",
+        "Expected": "p1_tap_identity_changed",
+        "Passed": true,
+        "AdapterReads": 1,
+        "AddressReads": 0
+      },
+      {
+        "Case": "Link disconnected",
+        "Expected": "p1_tap_unavailable",
+        "Passed": true,
+        "AdapterReads": 1,
+        "AddressReads": 0
+      },
+      {
+        "Case": "IPv4 changed",
+        "Expected": "p1_tap_ipv4_not_confirmed",
+        "Passed": true,
+        "AdapterReads": 1,
+        "AddressReads": 1
+      },
+      {
+        "Case": "IPv4 not preferred",
+        "Expected": "p1_tap_ipv4_not_confirmed",
+        "Passed": true,
+        "AdapterReads": 1,
+        "AddressReads": 1
+      },
+      {
+        "Case": "Address reported on a different index",
+        "Expected": "p1_tap_ipv4_not_confirmed",
+        "Passed": true,
+        "AdapterReads": 1,
+        "AddressReads": 1
+      },
+      {
+        "Case": "Index changed during preflight",
+        "Expected": "p1_tap_changed_during_preflight",
+        "Passed": true,
+        "AdapterReads": 2,
+        "AddressReads": 2
+      },
+      {
+        "Case": "IPv4 lost during preflight",
+        "Expected": "p1_tap_ipv4_not_confirmed",
+        "Passed": true,
+        "AdapterReads": 2,
+        "AddressReads": 2
+      }
+    ]
+  },
+  "Reproduction": [
+    "Copy the pinned historical input under its original filename into a fresh directory outside any Git checkout.",
+    "From that directory, run git -c core.autocrlf=false apply --check --whitespace=error <path-to-tap-ifindex.patch>, then repeat without --check.",
+    "Verify the resulting SHA-256, then run Windows PowerShell 5.1 -NoProfile -NonInteractive -File Test-Resolve-KvpP1TapIndex.ps1 -Copy <path-to-the-patched-file>."
+  ],
+  "RealAdaptersRead": false,
+  "RemoteExecuted": false,
+  "NativeBenchmarkRun": false
+}
