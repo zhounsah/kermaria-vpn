@@ -50,6 +50,30 @@ internal static class ConfirmedRightsReceiptTests
             "An independently guarded receipt must preserve its custody kind.");
         payload["custodianPin"] = "invalid";
         Check(valid.GetValue(Read(payload)) is false, "A malformed custodian pin must still be rejected.");
+
+        var renewalReceipt = payload.DeepClone().AsObject();
+        renewalReceipt.Remove("custodianPin");
+        renewalReceipt["renewal"] = new JsonObject
+        {
+            ["schema"] = "kermaria-automatic-renewal-v1",
+            ["enabled"] = true,
+            ["organizationId"] = "fixture-org",
+            ["authorityId"] = "fixture-authority",
+            ["owner"] = "fixture-operator",
+            ["custodian"] = "fixture-operator",
+            ["trustAnchorSha256"] = new string('e', 64),
+            ["renewBeforeSeconds"] = 86400,
+            ["allowServiceRestart"] = true,
+            ["recoverAfterExpiry"] = true
+        };
+        renewalReceipt["renewalPreparedAt"] = "2026-12-10T16:35:34Z";
+        var pendingRenewal = Read(renewalReceipt);
+        Check(valid.GetValue(pendingRenewal) is true && localCustody.GetValue(pendingRenewal) is true,
+            "A pending local renewal written without either nullable pin must remain readable.");
+        var serializedRenewal = JsonSerializer.SerializeToNode(pendingRenewal, receiptType, options)!;
+        Check(valid.GetValue(Read(serializedRenewal)) is true,
+            "A confirmed local renewal with an omitted remote pin must survive a round trip.");
+
         payload.Remove("signingApprovalExpires");
         try { _ = Read(payload); }
         catch (JsonException)
