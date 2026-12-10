@@ -1,0 +1,61 @@
+{
+  "At": "2026-12-10T10:20:58.4642955+01:00",
+  "Integrated": "737b10ec169c60e9b0cb7594dd982b9490a79fe1",
+  "TestBase": "82b632ccd76acd006de46e954043aaa2bbe84dae",
+  "PatchSHA256": "A2DB47B645874081D1AD2AE62BCA52C08ABC6643768007D6ED7FBF7961EFED60",
+  "ReverseCheckHead": "860e388f254485f2354bd34903a34deb4f2c269e",
+  "ReverseCheckPassed": true,
+  "Files": [
+    {
+      "Path": "crates/kvp-server/src/ethernet_bridge.rs",
+      "TestedBlob": "6800bc71f1721308fbabc26dd80305e88970ceda",
+      "IntegratedBlob": "6800bc71f1721308fbabc26dd80305e88970ceda",
+      "Match": true
+    },
+    {
+      "Path": "crates/kvp-server/src/ipv6_p4_tests.rs",
+      "TestedBlob": "06c181acb59aa59a60722dba75ef95807067b00e",
+      "IntegratedBlob": "06c181acb59aa59a60722dba75ef95807067b00e",
+      "Match": true
+    },
+    {
+      "Path": "crates/kvp-server/src/lib.rs",
+      "TestedBlob": "ab4947761ad3ffeea7a511f5b4bb30ead84c9522",
+      "IntegratedBlob": "ab4947761ad3ffeea7a511f5b4bb30ead84c9522",
+      "Match": true
+    },
+    {
+      "Path": "crates/kvp-server/tests/ssl_tls_fabric.rs",
+      "TestedBlob": "7ae9d8668dfdff49ec7c7ca1a3d9440ff5e3bed9",
+      "IntegratedBlob": "de0195f97aab4c78ab0c291f47b0a77fe3916c39",
+      "Match": false
+    },
+    {
+      "Path": "crates/kvp-server/tests/support/ipv6_frames.rs",
+      "TestedBlob": "9bf673fd472ecb92d2c6386790474b22e1bd812e",
+      "IntegratedBlob": "9bf673fd472ecb92d2c6386790474b22e1bd812e",
+      "Match": true
+    },
+    {
+      "Path": "windows/client/Kermaria.Agent.Tests/TapWindows6QuicBridgeLabTests.cs",
+      "TestedBlob": "1f3c20df420934ddf44c0e1e63231829464c376b",
+      "IntegratedBlob": "1f3c20df420934ddf44c0e1e63231829464c376b",
+      "Match": true
+    },
+    {
+      "Path": "windows/client/L3ActiveTransport.Tests/ActiveReceiveTests.cs",
+      "TestedBlob": "d843675fe7e2552d009ebf6c5884a9518670b77e",
+      "IntegratedBlob": "d843675fe7e2552d009ebf6c5884a9518670b77e",
+      "Match": true
+    }
+  ],
+  "AdditionalFixtureBeforeIntegration": "tls_fabric_keeps_bidirectional_sessions_during_sustained_traffic",
+  "IntegratedTestsReportedBySupervisor": {
+    "LibPassed": 81,
+    "TlsExecutedPassed": 10,
+    "SoakIgnoredInSuiteAndExercisedSeparately": true,
+    "TapPassed": 21,
+    "L3ActiveTransportPassed": true
+  },
+  "PhysicalNpcapQualified": false
+}

@@ -1,0 +1,16 @@
+   Compiling kvp-server v0.1.0 (C:\Users\zhounsah\Documents\Dev\Kermaria VPN SSL\.tmp\ssl-ipv6-p4-20261210\source\crates\kvp-server)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.81s
+     Running unittests src\lib.rs (C:\Users\zhounsah\Documents\Dev\Kermaria VPN SSL\.tmp\ssl-ipv6-p4-20261210\target\debug\deps\kvp_server-fdf20c9e5995ad8f.exe)
+
+running 2 tests
+test ethernet_bridge::capture_tests::ipv6_p4_full_single_tag_is_valid_for_fabric_but_exceeds_capture_limit ... ok
+test ipv6_p4_tests::ipv6_p4_signed_bridge_and_opt_in_guards ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 79 filtered out; finished in 0.00s
+
+     Running tests\ssl_tls_fabric.rs (C:\Users\zhounsah\Documents\Dev\Kermaria VPN SSL\.tmp\ssl-ipv6-p4-20261210\target\debug\deps\ssl_tls_fabric-3aa0ddf5dbe77d0c.exe)
+
+running 1 test
+test ipv6_p4_tls_delivers_only_allowed_l2_control_traffic ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 1.79s

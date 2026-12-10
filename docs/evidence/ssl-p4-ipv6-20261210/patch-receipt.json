@@ -1,0 +1,15 @@
+{
+  "At": "2026-12-10T10:14:28.1074612+01:00",
+  "TestBase": "82b632ccd76acd006de46e954043aaa2bbe84dae",
+  "MainCheck": "5eb254a5b6bbfdd594c2deb2d967871bbadaea62",
+  "PatchSHA256": "A2DB47B645874081D1AD2AE62BCA52C08ABC6643768007D6ED7FBF7961EFED60",
+  "Statistics": [
+    "65\t15\tcrates/kvp-server/src/ethernet_bridge.rs",
+    "306\t0\tcrates/kvp-server/src/ipv6_p4_tests.rs",
+    "2\t0\tcrates/kvp-server/src/lib.rs",
+    "54\t0\tcrates/kvp-server/tests/ssl_tls_fabric.rs",
+    "70\t0\tcrates/kvp-server/tests/support/ipv6_frames.rs",
+    "4\t0\twindows/client/Kermaria.Agent.Tests/TapWindows6QuicBridgeLabTests.cs",
+    "42\t1\twindows/client/L3ActiveTransport.Tests/ActiveReceiveTests.cs"
+  ]
+}

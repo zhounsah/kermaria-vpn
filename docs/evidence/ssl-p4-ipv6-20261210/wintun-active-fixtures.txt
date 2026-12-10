@@ -1,0 +1,10 @@
+PASS : Wintun actif conserve le contrat IPv4 en émission et en réception (doubles)
+PASS : RX active filtre une trame étrangère et propage la perte de droits (doubles)
+PASS : lookup IP Helper natif en lecture seule, interface active et GUID absent ; aucun VPN
+PASS : absence d'instance PnP native en lecture seule ; aucune attribution Wintun ni aucun VPN exercé ici
+PASS : retrait PnP du GUID possédé, autre interface préservée, expiration et annulation (snapshots simulés)
+PASS : causes de session/nettoyage, politique de reprise et observation PnP tardive (doubles)
+PASS mTLS 1.3 loopback: either approved leaf, isolated pins, unlisted leaf, wrong name and revoked pinned leaf rejected
+PASS : plage benchmark TLS limitée à une autorisation LAB valide, autres restrictions conservées (validation locale)
+PASS : validation des adresses, port et nom serveur
+PASS : identité d'interface stable et bornée au profil sur doubles

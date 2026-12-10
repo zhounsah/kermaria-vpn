@@ -1,0 +1,8 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+     Running unittests src\lib.rs (C:\Users\zhounsah\Documents\Dev\Kermaria VPN SSL\.tmp\ssl-ipv6-p4-20261210\target\debug\deps\kvp_server-fdf20c9e5995ad8f.exe)
+
+running 2 tests
+test ethernet_bridge::capture_tests::capture_keeps_the_ethernet_bounds_and_requires_complete_frames ... ok
+test ethernet_bridge::capture_tests::ipv6_p4_capture_allows_full_single_tag_only_on_trunk ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 79 filtered out; finished in 0.00s
