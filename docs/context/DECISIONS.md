@@ -15,6 +15,8 @@ Le 10 décembre, le propriétaire confirme le mot de passe interactif standard c
 
 Le 10 décembre, le propriétaire demande une conduite directe des essais isolés : réutiliser les bancs, comptes, paquets et procédures existants, proportionner les prévols au risque et documenter les preuves lorsqu’elles changent le verdict. La priorité est l’authentification, les tunnels et leur trafic, les mesures et les bascules. Les décisions réversibles courantes relèvent du coordinateur et des responsables de lot. Les signatures, la révocation et les protections de la plateforme restent vérifiées. La production et les opérations irréversibles restent soumises à validation.
 
+Le 10 décembre, le propriétaire donne la priorité à la recette fonctionnelle sur SRV-25 et les domaines existants home.bzh, clients.home.bzh et culturevap.home.bzh, avec des comptes de recette dédiés. Les forêts P3 sont conservées pour les essais inter-forêts spécifiques et les scénarios perturbateurs. Réutiliser les infrastructures disponibles et préserver les services actifs. Toute mise à niveau ou modification susceptible de perturber RRAS ou les VPN existants sur SRV-25 demande un arbitrage préalable. [Relevé initial](../evidence/srv25-readonly-20261210/RELEVE.md).
+
 Statuts : VALIDÉ (exprimé par le propriétaire), ORIENTATION (choix à qualifier), HISTORIQUE (information datée), PROPOSITION (à confirmer). Ne pas marquer une fonctionnalité validée parce qu'une orientation est approuvée.
 
 | Date | Statut | Décision et justification |

@@ -164,7 +164,7 @@
   <main class="wrap">
     <section class="snapshot" aria-labelledby="titre">
       <div class="intro">
-        <div><h1 id="titre">Tableau d’avancement</h1><p>Priorité au SSL-VPN TLS 1.3/TCP de bout en bout et au client Windows.</p></div>
+        <div><h1 id="titre">Tableau d’avancement</h1><p>Priorité à la recette SSL-VPN et AD sur SRV‑25, avec les domaines HOME.BZH et les services actifs préservés.</p></div>
         <div class="release"><strong>Recette interne · serveur 1.0.64 et client 1.0.20</strong><p>Signatures et empreintes vérifiées le 10 décembre sur RDC-07. Production : NO-GO.</p></div>
       </div>
       <dl class="metrics">
@@ -177,9 +177,9 @@
     <section class="priorities" aria-labelledby="priorites">
       <h2 id="priorites">Priorités de recette</h2>
       <ul>
-        <li><a href="#password">Premier accès Password</a><small>Trafic Windows, changement et retrait du droit</small></li>
+        <li><a href="#ad">Recette AD sur SRV‑25</a><small>Profil, compte dédié, droit moteur et flux attribués</small></li>
         <li><a href="#windows-client">Client Windows simple, avancé et administré</a><small>Parcours standard et restrictions vérifiées par le service</small></li>
-        <li><a href="#tls">Banc Windows P0 sur SRV-01</a><small>Créneau opérateur et disponibilité des CRL à confirmer</small></li>
+        <li><a href="#tls">Admission et trafic SSL réels</a><small>Connexion sur le profil de recette, trafic puis OFF vérifié</small></li>
       </ul>
     </section>
     <section class="work" aria-labelledby="chantiers">
@@ -200,14 +200,14 @@
           <tr id="livraison-serveur" data-domain="Livraison" data-status="valide" role="row">
             <th scope="row" role="rowheader"><strong>MSI serveur 1.0.49</strong><small>Livraison · Recette interne · 2 déc. 2026</small></th>
             <td role="cell"><span class="badge valide">Validé dans le périmètre</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>L’installation sur SRV‑25 couvre la 1.0.49. Le 10 décembre sur RDC-07, la base MSI de la 1.0.62 annonce 2 394 fichiers, avec empreinte attendue et Authenticode valide. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier le cycle de maintenance 1.0.62 sur Windows isolé et vérifier les droits et révocations après chaque opération.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>SRV‑25 exécute la 1.0.49 au relevé du 10 décembre. La 1.0.64 reste le candidat interne vérifié sur Windows Server 2025 isolé, avec mise à niveau, réparation et rollback prouvés. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Recette fonctionnelle sur la version en place. Toute mise à niveau susceptible de perturber les services demande un arbitrage préalable.</td>
           </tr>
           <tr id="ecoutes" data-domain="Réseau et transport" data-status="valide" role="row">
             <th scope="row" role="rowheader"><strong>Écoutes TCP existantes</strong><small>Réseau et transport · SRV‑25 · 2 déc. 2026</small></th>
             <td role="cell"><span class="badge valide">Validé dans le périmètre</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>La console locale répond. TCP 18443 et 2026 étaient joignables depuis le poste de développement. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Exercer sur la version installée l’ajout à chaud, le conflit de port et la continuité d’une session.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>À 16 h 52 Paris sur SRV-25, la gestion et le moteur 1.0.49 répondent sur les écoutes prévues. PID moteur 1096 et SHA concordant avec la provenance 34315951. RRAS et SSTP sont Running. Configuration et état site-à-site renvoient 401 hors session. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Consulter la gestion habilitée pour identifier, par domaine, le profil, le compte dédié, le droit moteur et le flux de recette. Maintenir les services en cours.</td>
           </tr>
           <tr id="autorite-locale" data-domain="Identité et sécurité" data-status="valide" role="row">
             <th scope="row" role="rowheader"><strong>Migration vers l’autorité locale</strong><small>Identité et sécurité · SRV‑25 · 27 nov. 2026</small></th>
@@ -284,8 +284,8 @@
           <tr id="ad" data-domain="Identité et sécurité" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Active Directory, comptes et groupes</strong><small>Identité et sécurité · AUTH-04 · pilote du 23 nov. 2026</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Un client AD L2 antérieur a obtenu un bail DHCP et atteint la passerelle. Le courtier et la gestion des groupes existent. Le parcours AD refuse désormais une réponse de recherche partielle ou en échec avant de retenir un utilisateur. Sur RDC‑07, le scénario C# a exercé les objets de réponse LDAP et les tests Rust sur sockets locales ont vérifié le retrait de groupe et la fermeture des droits lors d’une panne simulée du courtier. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>P3-VPN et P3-CLIENT sont provisionnées et isolées, cartes déconnectées. Leurs écrans de licence Windows attendent l’opérateur. Les accès initiaux, la jonction et le bind LDAPS produit restent ouverts.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Depuis RDC-07, les binds LDAPS Negotiate et la lecture RootDSE réussissent sur home.bzh, clients.home.bzh et culturevap.home.bzh, après validation TLS du nom et de la révocation en ligne. L’identité de gestion SRV-25 et une session réelle de recette VPN restent à exercer. Les deux forêts LAB sont conservées pour les essais spécifiques. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Consulter la gestion habilitée pour identifier, par domaine, le profil, le compte dédié, le droit moteur et le flux de recette. Maintenir les services en cours.</td>
           </tr>
           <tr id="radius" data-domain="Identité et sécurité" data-status="reporte" role="row">
             <th scope="row" role="rowheader"><strong>RADIUS et RadSec</strong><small>Identité et sécurité · AUTH-05</small></th>
@@ -369,7 +369,7 @@
             <th scope="row" role="rowheader"><strong>Site-à-site IKEv1 · Livebox Rue de Nantes</strong><small>Protocoles VPN · SRV‑25 · 2 déc. 2026</small></th>
             <td role="cell"><span class="badge bloque">Bloqué</span></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le MSI serveur 1.0.62 installé sur MSI-FRESH possède le filtrage d’entrée IKE. Sa source 4ddddd28 précède la garde de transit WindowsSiteTransitGuard ajoutée dans b7ef4f24. Le banc reste au prévol avec transfert IPv4 désactivé. Le serveur 1.0.64 passe un essai WFP natif en fixture, hors réseau et sous HVCI actif. La DLL installée crée et relit les deux refus, les retrouve dans un autre processus, remplace la garde et confirme le retrait exact des objets de fixture. Après un redémarrage Windows normal, une seconde fixture retrouve les deux refus du prédécesseur dans BFE avant de remplacer la garde, puis confirme l’absence des objets de fixture. HVCI actif, aucun réseau. Le banc est revenu à l’arrêt. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier les refus, la route, les SA et le trafic inter-LAN dans le tunnel installé. Accès opérateur et trajet privé à confirmer avant l’activation.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Sur SRV-25, la 1.0.49 précède la garde de transit. La mise à niveau et toute activation susceptible d’affecter RRAS ou les VPN actifs attendent un arbitrage.</td>
           </tr>
           <tr id="ikev2" data-domain="Protocoles VPN" data-status="reporte" role="row">
             <th scope="row" role="rowheader"><strong>IKEv2 d’accès distant sous Windows</strong><small>Protocoles VPN · NATIVE-01 · 30 nov. 2026</small></th>
