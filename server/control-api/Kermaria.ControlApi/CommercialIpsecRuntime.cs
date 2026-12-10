@@ -27,7 +27,7 @@ internal static class CommercialIpsecRuntime
         var windows = new WindowsLocalIpsecRuntime(root, authority, packaged);
         if (windows.OwnedByConsole(standalone))
             app.Lifetime.ApplicationStarted.Register(() => _ = windows.RestoreAsync(app.Lifetime.ApplicationStopping));
-        if (packaged) app.Lifetime.ApplicationStopping.Register(windows.StopPackaged);
+        if (packaged) app.Lifetime.ApplicationStopping.Register(windows.ShutdownPackaged);
         app.MapGet("/api/v1/site-to-site/runtime", async (string organizationId, HttpContext context) =>
         {
             if (!organizationExists(organizationId)) return Results.NotFound();

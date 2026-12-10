@@ -1,4 +1,6 @@
 using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Kermaria.NativeGateway.Policy;
 
 internal static class SiteTransitGuardTests
@@ -69,7 +71,83 @@ internal static class SiteTransitGuardTests
             Marshal.FreeHGlobal(conditions); Marshal.FreeHGlobal(source); Marshal.FreeHGlobal(destination);
             Marshal.FreeHGlobal(provider); Marshal.FreeHGlobal(weight);
         }
+        TestRetiredReplacement(binding);
         Console.WriteLine("Site transit ownership fixtures passed. No WFP objects were created.");
+    }
+
+    private static void TestRetiredReplacement(WindowsSiteTransitGuard.Intent binding)
+    {
+        var next = binding with
+        {
+            TunnelId = "next", ConfigurationSha256 = new('b', 64), RemoteSelector = "10.8.3.0/24",
+            Provider = Guid.NewGuid(), Outbound = Guid.NewGuid(), Inbound = Guid.NewGuid()
+        };
+        var retired = new WindowsLocalIpsecRuntime.SiteTransit(binding);
+        var generation = Guid.NewGuid();
+        if (OperatingSystem.IsWindows())
+        {
+            var route = new WindowsSiteRoute.Intent(1, 1, binding.RemoteSelector, "10.8.2.1", 10000, generation);
+            var active = new WindowsLocalIpsecRuntime.SiteTransit(binding, generation, route);
+            var orphanReceipt = retired with { RouteProof = new(3, 0, 0, 1, 1, 0, 0, 0, 1) };
+            MustFail<IOException>(() => active.StageReplacement(next));
+            MustFail<IOException>(() => (active with { NativeProvider = null }).StageReplacement(next));
+            MustFail<IOException>(() => orphanReceipt.StageReplacement(next));
+        }
+        MustFail<IOException>(() => (retired with { NativeProvider = generation }).StageReplacement(next));
+        MustFail<InvalidDataException>(() => retired.StageReplacement(next with { Inbound = binding.Outbound }));
+        var revision = next with { TunnelId = binding.TunnelId, RemoteSelector = binding.RemoteSelector };
+        if (retired.MatchesScope(revision.OrganizationId, revision.TunnelId, revision.ConfigurationSha256,
+                revision.LocalSelector, revision.RemoteSelector) ||
+            retired.StageReplacement(revision).Replacement != revision)
+            throw new Exception("A new hash for the same tunnel must replace the retired guard.");
+        if (!retired.MatchesScope(binding.OrganizationId, binding.TunnelId, binding.ConfigurationSha256,
+                binding.LocalSelector, binding.RemoteSelector) ||
+            retired.MatchesScope(next.OrganizationId, next.TunnelId, next.ConfigurationSha256,
+                next.LocalSelector, next.RemoteSelector))
+            throw new Exception("Retiring a route must retain the preceding guard scope until replacement.");
+
+        var json = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+        {
+            UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+            RespectRequiredConstructorParameters = true
+        };
+        var legacy = JsonSerializer.SerializeToUtf8Bytes(retired, json);
+        using var document = JsonDocument.Parse(legacy);
+        if (document.RootElement.TryGetProperty("replacement", out _) ||
+            JsonSerializer.Deserialize<WindowsLocalIpsecRuntime.SiteTransit>(legacy, json) != retired)
+            throw new Exception("The stable journal must retain the previous wire format.");
+        var staged = retired.StageReplacement(next);
+        var resumed = JsonSerializer.Deserialize<WindowsLocalIpsecRuntime.SiteTransit>(
+            JsonSerializer.SerializeToUtf8Bytes(staged, json), json)!;
+        if (resumed != staged || resumed.Deny != binding || resumed.Replacement != next)
+            throw new Exception("Interruption must retain both exact guard identities.");
+        MustFail<InvalidDataException>(() => resumed.StageReplacement(next));
+        MustFail<IOException>(() => (resumed with { NativeProvider = generation }).FinishReplacement(
+            (_, _) => throw new Exception("Replacement attempted with a live provider.")));
+
+        bool oldInstalled = true, newInstalled = false;
+        MustFail<IOException>(() => resumed.FinishReplacement((_, _) => throw new IOException("Fixture interrupted before WFP commit.")));
+        void Complete(WindowsSiteTransitGuard.Intent old, WindowsSiteTransitGuard.Intent proposed)
+        {
+            if (old != binding || proposed != next) throw new Exception("Replacement changed an attested guard identity.");
+            if (WindowsSiteTransitGuard.RequiresReplacement(oldInstalled, newInstalled))
+                (oldInstalled, newInstalled) = (false, true);
+        }
+        _ = resumed.FinishReplacement(Complete); // interruption after WFP commit, before saving the completed journal
+        var completed = resumed.FinishReplacement(Complete);
+        if (oldInstalled || !newInstalled || completed != new WindowsLocalIpsecRuntime.SiteTransit(next) ||
+            !completed.MatchesScope(next.OrganizationId, next.TunnelId, next.ConfigurationSha256, next.LocalSelector, next.RemoteSelector))
+            throw new Exception("The successor must become reusable after an interrupted journal update.");
+        MustFail<IOException>(() => WindowsSiteTransitGuard.RequiresReplacement(true, true));
+        MustFail<IOException>(() => WindowsSiteTransitGuard.RequiresReplacement(false, false));
+        Console.WriteLine("Site transit replacement fixtures passed: retirement, interrupted commit, resumed successor and ambiguous state refusal.");
+    }
+
+    private static void MustFail<TException>(Action action) where TException : Exception
+    {
+        try { action(); }
+        catch (TException) { return; }
+        throw new Exception($"Expected {typeof(TException).Name}.");
     }
 
     private static void Put(IntPtr address, Guid field, IntPtr prefix) =>

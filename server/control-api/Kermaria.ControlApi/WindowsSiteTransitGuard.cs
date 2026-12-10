@@ -83,33 +83,84 @@ internal static class WindowsSiteTransitGuard
         using var session = new Session(dynamic: false);
         session.Transaction(() =>
         {
-            uint result = WfpNative.FwpmProviderGetByKey0(session.Handle, intent.Provider, out var memory);
-            try
-            {
-                if (result == 0)
-                {
-                    VerifyExisting(session.Handle, intent, rules, memory);
-                    return;
-                }
-                if (result != NotFoundProvider) Check(result, "Site transit provider read");
-            }
-            finally { if (memory != IntPtr.Zero) WfpNative.FwpmFreeMemory0(ref memory); }
-            using var arena = new Arena();
-            var provider = new WfpNative.Provider
-            {
-                ProviderKey = intent.Provider, DisplayData = new() { Name = arena.String("Kermaria site transit deny") },
-                Flags = WfpNative.ProviderFlagPersistent, ProviderData = new() { Size = 16, Data = arena.Value(intent.Provider) }
-            };
-            foreach (var rule in rules)
-            {
-                uint existing = WfpNative.FwpmFilterGetByKey0(session.Handle, rule.Key, out var existingFilter);
-                if (existingFilter != IntPtr.Zero) WfpNative.FwpmFreeMemory0(ref existingFilter);
-                if (existing != NotFoundFilter) throw new IOException("Site transit filter key is already in use.");
-            }
-            Check(WfpNative.FwpmProviderAdd0(session.Handle, in provider, arena.Security), "Site transit provider add");
-            VerifyProviderSecurity(session.Handle, intent.Provider);
-            foreach (var rule in rules) AddFilter(session.Handle, rule, intent.Provider, 0, PersistedFlags, arena);
+            if (!ReadInstalled(session.Handle, intent, rules)) Install(session.Handle, intent, rules);
         });
+    }
+
+    internal static void ValidateReplacement(Intent previous, Intent next)
+    {
+        _ = Plan(previous);
+        _ = Plan(next);
+        Guid[] keys = [previous.Provider, previous.Outbound, previous.Inbound, next.Provider, next.Outbound, next.Inbound];
+        if (keys.Distinct().Count() != keys.Length)
+            throw new InvalidDataException("Replacement site transit guard keys overlap.");
+    }
+
+    internal static bool RequiresReplacement(bool previousInstalled, bool nextInstalled)
+    {
+        // After a crash, the transaction either left the predecessor or committed
+        // the successor. Any other observation requires manual review.
+        if (previousInstalled == nextInstalled)
+            throw new IOException("Site transit guard replacement state is ambiguous.");
+        return previousInstalled;
+    }
+
+    [SupportedOSPlatform("windows")]
+    internal static void ReplaceRetired(Intent previous, Intent next)
+    {
+        ValidateReplacement(previous, next);
+        var oldRules = Plan(previous);
+        var newRules = Plan(next);
+        using var session = new Session(dynamic: false);
+        session.Transaction(() =>
+        {
+            bool oldInstalled = ReadInstalled(session.Handle, previous, oldRules);
+            bool newInstalled = ReadInstalled(session.Handle, next, newRules);
+            if (!RequiresReplacement(oldInstalled, newInstalled)) return;
+            Install(session.Handle, next, newRules);
+            foreach (var rule in oldRules)
+                Check(WfpNative.FwpmFilterDeleteByKey0(session.Handle, rule.Key), "Site transit predecessor filter delete");
+            Check(WfpNative.FwpmProviderDeleteByKey0(session.Handle, previous.Provider), "Site transit predecessor provider delete");
+            if (ReadInstalled(session.Handle, previous, oldRules) || !ReadInstalled(session.Handle, next, newRules))
+                throw new IOException("Site transit guard replacement readback failed.");
+        });
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static bool ReadInstalled(IntPtr handle, Intent intent, Deny[] rules)
+    {
+        uint status = WfpNative.FwpmProviderGetByKey0(handle, intent.Provider, out var memory);
+        try
+        {
+            if (status != NotFoundProvider)
+            {
+                Check(status, "Site transit provider read");
+                VerifyExisting(handle, intent, rules, memory);
+                return true;
+            }
+        }
+        finally { if (memory != IntPtr.Zero) WfpNative.FwpmFreeMemory0(ref memory); }
+        foreach (var rule in rules)
+        {
+            uint existing = WfpNative.FwpmFilterGetByKey0(handle, rule.Key, out var filter);
+            if (filter != IntPtr.Zero) WfpNative.FwpmFreeMemory0(ref filter);
+            if (existing != NotFoundFilter) throw new IOException("Site transit filter key is already in use.");
+        }
+        return false;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void Install(IntPtr handle, Intent intent, Deny[] rules)
+    {
+        using var arena = new Arena();
+        var provider = new WfpNative.Provider
+        {
+            ProviderKey = intent.Provider, DisplayData = new() { Name = arena.String("Kermaria site transit deny") },
+            Flags = WfpNative.ProviderFlagPersistent, ProviderData = new() { Size = 16, Data = arena.Value(intent.Provider) }
+        };
+        Check(WfpNative.FwpmProviderAdd0(handle, in provider, arena.Security), "Site transit provider add");
+        VerifyProviderSecurity(handle, intent.Provider);
+        foreach (var rule in rules) AddFilter(handle, rule, intent.Provider, 0, PersistedFlags, arena);
     }
 
     [SupportedOSPlatform("windows")]
