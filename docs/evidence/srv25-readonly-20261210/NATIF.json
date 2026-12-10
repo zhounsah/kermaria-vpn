@@ -1,0 +1,377 @@
+{
+  "scope": "SRV-25, inventaire en lecture seule. Aucun appel de mutation.",
+  "target": {
+    "fqdn": "KERMARIA-SRV-25.home.bzh",
+    "os": "Windows Server 2025 Standard",
+    "vm": {
+      "name": "KERMARIA-SRV-25.home.bzh",
+      "vm_id": "192fd9c4-9c6f-491f-8fc9-43d152da922c",
+      "state": "Running",
+      "host": "KERMARIA-SRV-02.home.bzh",
+      "source": "hyperv_live"
+    }
+  },
+  "native": {
+    "At": "2026-12-10T16:52:11.8649372+01:00",
+    "Computer": "KERMARIA-SRV-25",
+    "Domain": "home.bzh",
+    "Build": "26100",
+    "Installed": [
+      {
+        "DisplayName": "Kermaria VPN Server",
+        "DisplayVersion": "1.0.49",
+        "ProductCode": "{6D1614AB-709F-490D-8A8A-102AB9516276}",
+        "InstallLocation": ""
+      }
+    ],
+    "Services": [
+      {
+        "Name": "IKEEXT",
+        "DisplayName": "Modules de génération de clés IKE et AuthIP",
+        "State": "Stopped",
+        "StartMode": "Disabled",
+        "StartName": "LocalSystem",
+        "ProcessId": 0
+      },
+      {
+        "Name": "KermariaVpnCrlHomeBzh",
+        "DisplayName": "Kermaria VPN - CRL HOME.BZH",
+        "State": "Running",
+        "StartMode": "Auto",
+        "StartName": "LocalSystem",
+        "ProcessId": 4892
+      },
+      {
+        "Name": "KermariaVpnServerEngine",
+        "DisplayName": "Kermaria VPN Server Engine",
+        "State": "Running",
+        "StartMode": "Manual",
+        "StartName": "LocalSystem",
+        "ProcessId": 10184
+      },
+      {
+        "Name": "KermariaVpnSiteToSiteManagement",
+        "DisplayName": "Kermaria VPN Site-to-Site Management",
+        "State": "Running",
+        "StartMode": "Auto",
+        "StartName": "LocalSystem",
+        "ProcessId": 3084
+      },
+      {
+        "Name": "PolicyAgent",
+        "DisplayName": "Agent de stratégie IPsec",
+        "State": "Running",
+        "StartMode": "Manual",
+        "StartName": "NT Authority\\NetworkService",
+        "ProcessId": 2720
+      },
+      {
+        "Name": "RasMan",
+        "DisplayName": "Gestionnaire des connexions d’accès à distance",
+        "State": "Stopped",
+        "StartMode": "Manual",
+        "StartName": "localSystem",
+        "ProcessId": 0
+      },
+      {
+        "Name": "RemoteAccess",
+        "DisplayName": "Routage et accès distant",
+        "State": "Running",
+        "StartMode": "Auto",
+        "StartName": "localSystem",
+        "ProcessId": 2260
+      },
+      {
+        "Name": "SstpSvc",
+        "DisplayName": "Service SSTP (Secure Socket Tunneling Protocol)",
+        "State": "Running",
+        "StartMode": "Manual",
+        "StartName": "NT Authority\\LocalService",
+        "ProcessId": 1276
+      },
+      {
+        "Name": "W3SVC",
+        "DisplayName": "Service de publication World Wide Web",
+        "State": "Running",
+        "StartMode": "Auto",
+        "StartName": "localSystem",
+        "ProcessId": 3188
+      },
+      {
+        "Name": "KermariaVpnServerManagement",
+        "DisplayName": "Kermaria VPN — console serveur",
+        "State": "Running",
+        "StartMode": "Auto",
+        "StartName": "LocalSystem",
+        "ProcessId": 2868
+      }
+    ],
+    "Images": [
+      {
+        "Name": "svchost.exe",
+        "Pid": 1276,
+        "ParentPid": 844,
+        "Creation": "2026-11-27T15:44:48.4502470+01:00",
+        "Path": "C:\\WINDOWS\\system32\\svchost.exe",
+        "Version": {},
+        "Sha256": {}
+      },
+      {
+        "Name": "svchost.exe",
+        "Pid": 2260,
+        "ParentPid": 844,
+        "Creation": "2026-11-27T15:44:48.8691890+01:00",
+        "Path": "C:\\WINDOWS\\system32\\svchost.exe",
+        "Version": {},
+        "Sha256": {}
+      },
+      {
+        "Name": "svchost.exe",
+        "Pid": 2720,
+        "ParentPid": 844,
+        "Creation": "2026-11-27T15:44:49.1556740+01:00",
+        "Path": "C:\\WINDOWS\\system32\\svchost.exe",
+        "Version": {},
+        "Sha256": {}
+      },
+      {
+        "Name": "Kermaria.ControlApi.exe",
+        "Pid": 3084,
+        "ParentPid": 844,
+        "Creation": "2026-11-27T15:44:49.4023630+01:00",
+        "Path": "C:\\Program Files\\Kermaria VPN\\Site-to-Site Management\\api\\Kermaria.ControlApi.exe",
+        "Version": "1.0.30.0",
+        "Sha256": "C1D9F98E278BB6FD4D5B074C5BA9DDAE91B3C1A1DF03B5CEDF784B4116986A1C"
+      },
+      {
+        "Name": "svchost.exe",
+        "Pid": 3188,
+        "ParentPid": 844,
+        "Creation": "2026-11-27T15:44:49.4791120+01:00",
+        "Path": "C:\\WINDOWS\\system32\\svchost.exe",
+        "Version": {},
+        "Sha256": {}
+      },
+      {
+        "Name": "CrlService.exe",
+        "Pid": 4892,
+        "ParentPid": 844,
+        "Creation": "2026-11-27T17:01:45.7945130+01:00",
+        "Path": "C:\\Program Files\\Kermaria VPN\\Server\\crl\\CrlService.exe",
+        "Version": {},
+        "Sha256": {}
+      },
+      {
+        "Name": "Kermaria.ServerProduction.Host.exe",
+        "Pid": 10184,
+        "ParentPid": 844,
+        "Creation": "2026-12-02T00:20:07.6552640+01:00",
+        "Path": "C:\\Program Files\\Kermaria VPN\\Server\\host\\Kermaria.ServerProduction.Host.exe",
+        "Version": "1.0.49.0",
+        "Sha256": "E1E13725D29B24D91DF07CF4BD7208AF85507FE9E5000C0A6C571CF0B17B8110"
+      },
+      {
+        "Name": "kvp-server-production.exe",
+        "Pid": 1096,
+        "ParentPid": 10184,
+        "Creation": "2026-12-02T00:20:08.6035430+01:00",
+        "Path": "C:\\Program Files\\Kermaria VPN\\Server\\engine\\kvp-server-production.exe",
+        "Version": null,
+        "Sha256": "700C16A181EBEF8A1775DBBFD909AFBB8283CE59A5683AF7DE09CF0774FB57C4"
+      },
+      {
+        "Name": "Kermaria.ControlApi.exe",
+        "Pid": 2868,
+        "ParentPid": 844,
+        "Creation": "2026-12-02T09:45:59.0880610+01:00",
+        "Path": "C:\\Program Files\\Kermaria VPN\\Server\\api\\Kermaria.ControlApi.exe",
+        "Version": "1.0.49.0",
+        "Sha256": "E63B9A0EC8668C52B8054A5235BBB8C9A0DD0A72D1C4DB7B33088DA6F0A63CC6"
+      }
+    ],
+    "TCP": [
+      {
+        "Address": "::",
+        "Port": 9443,
+        "Pid": 2868,
+        "Process": "Kermaria.ControlApi.exe",
+        "SCM": [
+          "KermariaVpnServerManagement"
+        ]
+      },
+      {
+        "Address": "::",
+        "Port": 443,
+        "Pid": 4,
+        "Process": "System",
+        "SCM": []
+      },
+      {
+        "Address": "127.0.0.1",
+        "Port": 19443,
+        "Pid": 1096,
+        "Process": "kvp-server-production.exe",
+        "SCM": []
+      },
+      {
+        "Address": "192.168.100.225",
+        "Port": 18443,
+        "Pid": 1096,
+        "Process": "kvp-server-production.exe",
+        "SCM": []
+      },
+      {
+        "Address": "192.168.100.225",
+        "Port": 18080,
+        "Pid": 4892,
+        "Process": "CrlService.exe",
+        "SCM": [
+          "KermariaVpnCrlHomeBzh"
+        ]
+      },
+      {
+        "Address": "127.0.0.1",
+        "Port": 9444,
+        "Pid": 3084,
+        "Process": "Kermaria.ControlApi.exe",
+        "SCM": [
+          "KermariaVpnSiteToSiteManagement"
+        ]
+      },
+      {
+        "Address": "192.168.100.225",
+        "Port": 2026,
+        "Pid": 1096,
+        "Process": "kvp-server-production.exe",
+        "SCM": []
+      },
+      {
+        "Address": "0.0.0.0",
+        "Port": 1723,
+        "Pid": 4,
+        "Process": "System",
+        "SCM": []
+      }
+    ],
+    "UDP": [
+      {
+        "Address": "::1",
+        "Port": 54013,
+        "Pid": 2260,
+        "Process": "svchost.exe",
+        "SCM": [
+          "CertPropSvc",
+          "RemoteAccess"
+        ]
+      },
+      {
+        "Address": "::1",
+        "Port": 54012,
+        "Pid": 2260,
+        "Process": "svchost.exe",
+        "SCM": [
+          "CertPropSvc",
+          "RemoteAccess"
+        ]
+      },
+      {
+        "Address": "::",
+        "Port": 1701,
+        "Pid": 4,
+        "Process": "System",
+        "SCM": []
+      },
+      {
+        "Address": "127.0.0.1",
+        "Port": 50862,
+        "Pid": 2260,
+        "Process": "svchost.exe",
+        "SCM": [
+          "CertPropSvc",
+          "RemoteAccess"
+        ]
+      },
+      {
+        "Address": "0.0.0.0",
+        "Port": 1701,
+        "Pid": 4,
+        "Process": "System",
+        "SCM": []
+      }
+    ],
+    "RemoteAccessFeatures": [
+      {
+        "Name": "RemoteAccess",
+        "State": "Installed"
+      },
+      {
+        "Name": "DirectAccess-VPN",
+        "State": "Installed"
+      },
+      {
+        "Name": "Routing",
+        "State": "Available"
+      }
+    ],
+    "ManagementProbe": []
+  },
+  "operator": [
+    {
+      "At": "2026-12-10T16:52:37.4909487+01:00",
+      "From": "RDC-07",
+      "Uri": "https://kermaria-srv-25.home.bzh:9443/",
+      "Code": 200,
+      "ContentType": "text/html",
+      "PublicProduct": null
+    },
+    {
+      "At": "2026-12-10T16:52:37.6177906+01:00",
+      "From": "RDC-07",
+      "Uri": "https://kermaria-srv-25.home.bzh:9443/api/v1/product",
+      "Code": 200,
+      "ContentType": "application/json; charset=utf-8",
+      "PublicProduct": {
+        "productName": "Kermaria VPN",
+        "configured": true,
+        "administratorConfigured": true,
+        "authenticationMode": "password",
+        "dataAdmission": "denied_until_independently_authorized_policy"
+      }
+    },
+    {
+      "At": "2026-12-10T16:53:34.0483690+01:00",
+      "From": "RDC-07",
+      "Uri": "https://kermaria-srv-25.home.bzh:9443/api/v1/configuration",
+      "Code": 401,
+      "Exception": "HttpResponseException"
+    },
+    {
+      "At": "2026-12-10T16:53:34.0846540+01:00",
+      "From": "RDC-07",
+      "Uri": "https://kermaria-srv-25.home.bzh:9443/api/v1/site-to-site/runtime",
+      "Code": 401,
+      "Exception": "HttpResponseException"
+    },
+    {
+      "At": "2026-12-10T16:53:34.0927097+01:00",
+      "From": "RDC-07",
+      "Target": "192.168.100.225",
+      "Tcp": 18443,
+      "Open": true,
+      "Source": "::ffff:172.16.90.1"
+    },
+    {
+      "At": "2026-12-10T16:53:34.0997757+01:00",
+      "From": "RDC-07",
+      "Target": "192.168.100.225",
+      "Tcp": 2026,
+      "Open": true,
+      "Source": "::ffff:172.16.90.1"
+    }
+  ],
+  "source": {
+    "engineApiWebSetupAndHostCommit": "34315951c3c18de10de7a5b14059dfaa66dfa276",
+    "installedEngineExpectedSha256": "700C16A181EBEF8A1775DBBFD909AFBB8283CE59A5683AF7DE09CF0774FB57C4",
+    "publisherProvenance": "Releases/Serveur/1.0.49/Recette-interne/Kermaria-VPN-Server-1.0.49-x64.msi.provenance.json"
+  }
+}

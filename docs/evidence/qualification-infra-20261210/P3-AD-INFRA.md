@@ -79,3 +79,11 @@ Après validation des exports, `KVP-P3-VPN` (Windows Server 2025 Standard) et `K
 Les MSI 1.0.64 serveur et 1.0.20 client correspondent aux SHA‑256 `B4FBBEAA72FFD18EE32528067BB0FF39B2B9AF58ABBF0960C47C8AA7B5D69810` et `F0A87F619CA2091023633343AC39E1A03316661A65952279AD98B263AE29C6EE`, avec Authenticode `Valid` sous l’opérateur RDC‑07. Le contrôle LocalSystem sur les invités cibles et les installations ne sont pas encore exécutés.
 
 Les deux consoles VMConnect exactes sont ouvertes. Sur `KVP-P3-VPN` (`af6c3b69-e1fa-43ce-9eba-1720c6b3ddad`), le report natif de l’activation mène à **Termes du contrat de licence**. Sur `KVP-P3-CLIENT` (`165b78e9-b3ba-4ac5-a383-b4d7c7e219d1`), l’écran affiche **Veuillez consulter le contrat de licence**. Les deux validations restent au propriétaire. Après la personnalisation hors réseau, les références DPAPI propres aux deux administrateurs locaux sont nécessaires pour confirmer les accès, sans valeur dans le chat.
+
+### Dernier état avant changement de priorité
+
+L’OOBE et l’accès administrateur ont ensuite été vérifiés sur les deux invités. Les points propres hors réseau sont `7baed87c-2821-4acd-9fcb-e1893f04a9ac` (VPN) et `d70f46fd-0d68-48d5-a1a0-2761cda2eea6` (client). Le mode `ProductionOnly` a été utilisé pour chaque capture, puis le réglage initial a été remis.
+
+À 16 h 47 Paris, VPN était joint à A avec canal sécurisé vérifié, `10.193.73.30/24`, DNS A et aucune route par défaut. L’opération de préparation, preuve SYSTEM et installation du MSI serveur a été rejetée avant exécution par `CreateProcess … blocked by policy`. Le service de gestion était absent lors de la lecture indépendante. Le client restait hors réseau et hors domaine, avec une session locale ouverte et `Restricted` observé. Aucune installation ni jonction du client n’a été lancée dans cette fenêtre.
+
+MSI-FRESH a seulement démarré hors réseau avec son parent HVCI préservé. À 16 h 50, l’installation 1.0.64 existante et le jeton du service sous LocalSystem ont été relus sans exécuter de MSI. La réorientation vers SRV‑25 a arrêté le lot avant le raccordement ou la jonction de cette VM. [Inventaire SRV‑25](../srv25-readonly-20261210/RELEVE.md)
