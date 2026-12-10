@@ -1,0 +1,30 @@
+{
+  "Utc": "2026-12-10T13:47:04.920117Z",
+  "Guest": "KVP-MSI-FRESH",
+  "Stage": {
+    "value": "C:\\ProgramData\\Kermaria-LAB-WfpGuard-Reboot-1064-626fca15219548fda9c50e64bf510920",
+    "PSComputerName": "KVP-SSL-MSI-FRESH",
+    "RunspaceId": "81b14f8e-e22a-4b00-a7bc-772836cd5236",
+    "PSShowComputerName": true
+  },
+  "AclProtected": true,
+  "OwnerSid": "S-1-5-32-544",
+  "Rows": [
+    {
+      "File": "Invoke-WfpGuardPreboot.ps1",
+      "SHA256": "DF05471E34246F65E60D50F157FBD8D79AE78FB9AA2C7F064B17166852C2A0A7",
+      "Bytes": 12314
+    },
+    {
+      "File": "Invoke-WfpGuardPostboot.ps1",
+      "SHA256": "3F63CF28D91AB007BE173AC64970087D7D922728E0CD4C736F38F8419CA17DB6",
+      "Bytes": 12385
+    },
+    {
+      "File": "Kermaria.WfpGuardFixture.exe",
+      "SHA256": "0EF23F8B52545EC4C90AB38C2E544A038426C0C9735D89A77A4C5A638BE32DA9",
+      "Bytes": 73564208
+    }
+  ],
+  "CompanionReusedByHash": true
+}

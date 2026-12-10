@@ -1,0 +1,57 @@
+{
+  "Utc": "2026-12-10T13:47:54.5285747Z",
+  "Guest": "KVP-MSI-FRESH",
+  "Task": "Kermaria-Wfp-Reboot-1064-Trust-626fca15",
+  "Finished": true,
+  "TaskCode": 0,
+  "Receipt": "C:\\ProgramData\\Kermaria-LAB-WfpGuard-Reboot-1064-626fca15219548fda9c50e64bf510920\\fixture-trust-system.json",
+  "ProbeSHA256": "F3224B5A022A435E57C28462A49BFEF1F1E30CC024F04A4E13C4A1B3318787B9",
+  "Native": {
+    "Utc": "2026-12-10T13:47:45.8441643Z",
+    "Guest": "KVP-MSI-FRESH",
+    "SID": "S-1-5-18",
+    "Rows": [
+      {
+        "File": "PrebootEnvelope",
+        "SHA256": "DF05471E34246F65E60D50F157FBD8D79AE78FB9AA2C7F064B17166852C2A0A7",
+        "Expected": "DF05471E34246F65E60D50F157FBD8D79AE78FB9AA2C7F064B17166852C2A0A7",
+        "Authenticode": "Valid",
+        "Online": true,
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+        "Anchor": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+        "ChainStatus": []
+      },
+      {
+        "File": "PostbootEnvelope",
+        "SHA256": "3F63CF28D91AB007BE173AC64970087D7D922728E0CD4C736F38F8419CA17DB6",
+        "Expected": "3F63CF28D91AB007BE173AC64970087D7D922728E0CD4C736F38F8419CA17DB6",
+        "Authenticode": "Valid",
+        "Online": true,
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+        "Anchor": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+        "ChainStatus": []
+      },
+      {
+        "File": "Companion",
+        "SHA256": "0EF23F8B52545EC4C90AB38C2E544A038426C0C9735D89A77A4C5A638BE32DA9",
+        "Expected": "0EF23F8B52545EC4C90AB38C2E544A038426C0C9735D89A77A4C5A638BE32DA9",
+        "Authenticode": "Valid",
+        "Online": true,
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+        "Anchor": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+        "ChainStatus": []
+      },
+      {
+        "File": "InstalledAssembly",
+        "SHA256": "3B4DCF7D2B49710423CBBBC9A7A447225DBB7D354460F8B94C2FF07A5869D967",
+        "Expected": "3B4DCF7D2B49710423CBBBC9A7A447225DBB7D354460F8B94C2FF07A5869D967",
+        "Authenticode": "Valid",
+        "Online": true,
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+        "Anchor": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+        "ChainStatus": []
+      }
+    ],
+    "Error": null
+  }
+}
