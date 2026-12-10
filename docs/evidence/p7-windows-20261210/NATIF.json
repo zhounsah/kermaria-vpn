@@ -1,0 +1,126 @@
+{
+  "date": "2026-12-10",
+  "timezone": "Europe/Paris",
+  "sourceCommit": "dc6ae270f5abcb42f1470d7a41a512f1a979af2d",
+  "hostVisits": {
+    "srv01": {
+      "at": "2026-12-10T22:35:42.3367129+01:00",
+      "assignedGiB": 10,
+      "activeMaxGiB": 20,
+      "speed8Matches": [],
+      "guests": [
+        {
+          "name": "KVP-NATIVE-WIN-GW-20261110",
+          "id": "453abdbd-cfe2-4d26-8db5-ba168b248606",
+          "power": "Off",
+          "nic": [
+            {
+              "Name": "Network Adapter",
+              "Connected": true,
+              "Switch": null,
+              "SwitchId": null,
+              "Type": {}
+            }
+          ]
+        },
+        {
+          "name": "KVP-SPEED8-CLIENT-20261110",
+          "id": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+          "power": "Off",
+          "nic": [
+            {
+              "Name": "Network Adapter",
+              "Connected": true,
+              "Switch": null,
+              "SwitchId": null,
+              "Type": {}
+            }
+          ]
+        }
+      ]
+    },
+    "srv03": {
+      "at": "2026-12-10T22:35:37.9150481+01:00",
+      "record": {
+        "Name": "Kermaria-IPsec-Witness",
+        "Id": "c40b478e-73b8-45d8-9c16-ca614d71e5d8",
+        "Power": "Running",
+        "MaxGiB": 0.5,
+        "NIC": [
+          {
+            "Name": "Network Adapter",
+            "Connected": true,
+            "Switch": "vSwitch-VM",
+            "SwitchId": "13781400-3acb-4623-a3c7-77d832bda8d3",
+            "Type": "External"
+          }
+        ]
+      }
+    }
+  },
+  "windowsComponent": {
+    "host": "RDC-07",
+    "verdict": "PASS_WINDOWS_COMPONENT_FIXTURES",
+    "executions": [
+      {
+        "commands": [
+          "--ha-external-exclusion",
+          "--ha-crash-transfer",
+          "--ha-replication"
+        ],
+        "exit": 0,
+        "output": [
+          "P7 shared root=C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\builds\\p7-authority-20261210-3d3b5461b1fa4feb98a3536d35e944a0 source=dc6ae270f5abcb42f1470d7a41a512f1a979af2d",
+          "PASS external exclusion: RSA-PSS, scoped proof, replay, audit ordering, expiry, journal, live permit, reauthorization and independent VIP",
+          "PASS LAB HA crash: exit -1, epoch 1 to 2, journal preserved, fixture exclusion required, successor can write after 115 ms.",
+          "PASS HA replication: history, CAS, divergence, tampering, authority and REP-01 local-history restrictions (local fixtures)"
+        ]
+      },
+      {
+        "commands": [
+          "Kermaria.Commercial.Tests --ha-external-exclusion"
+        ],
+        "exit": 0,
+        "output": [
+          "P7 transport root=C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\.codex\\builds\\p7-transport-20261210-39e8213cea9f46ec8be5fabc1adf536d source=dc6ae270f5abcb42f1470d7a41a512f1a979af2d",
+          "PASS bounded read-only challenge POST",
+          "PASS envelope delivered intact",
+          "PASS HTTP 404 returns null",
+          "PASS HTTP 409 returns null",
+          "PASS reject malformed or duplicate envelope: {",
+          "PASS reject malformed or duplicate envelope: []",
+          "PASS reject malformed or duplicate envelope: {}",
+          "PASS reject malformed or duplicate envelope: {\"payload\":\"x\",\"signature\":\"y\",\"payload\":\"z\"}",
+          "PASS reject malformed or duplicate envelope: {\"payload\":\"x\",\"signature\":\"y\",\"extra\":1}",
+          "PASS reject malformed or duplicate envelope: {\"payload\":\"\",\"signature\":\"y\"}",
+          "PASS reject incorrect content type",
+          "PASS reject oversized declared response",
+          "PASS reject oversized streamed response without content length",
+          "PASS reject oversized challenge before sending",
+          "PASS oversized challenge sends no request",
+          "PASS bounded deadline cancels stalled handler",
+          "PASS reject invalid endpoint, timeout or pin",
+          "PASS reject invalid endpoint, timeout or pin",
+          "PASS reject invalid endpoint, timeout or pin",
+          "PASS independent exclusion configuration accepted",
+          "PASS reject same Zabbix host",
+          "PASS reject same Zabbix server pin",
+          "PASS reject client identity without private key",
+          "PASS reject client identity with different pin",
+          "PASS reject missing client identity",
+          "PASS production transport rejects pinned untrusted TLS server",
+          "External exclusion fixtures: 26 checks passed (message and loopback TLS)"
+        ]
+      }
+    ]
+  },
+  "p5Window": {
+    "at": "2026-12-10T22:37:46.5817079+01:00",
+    "currentMaxGiB": 20,
+    "requestedMaxGiB": 8,
+    "projectedMaxGiB": 28,
+    "powerUnchanged": true
+  },
+  "physicalP7": "BLOCKED",
+  "limit": "Les effets de fencing sont ceux de fixtures. Aucun basculement de VM ou d’hôte, témoin indépendant opérationnel, VIP ni trafic VPN réel n’a été exercé."
+}
