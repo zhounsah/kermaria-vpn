@@ -25,7 +25,7 @@ internal sealed class WindowsPackagedSiteDaemon(string dataRoot) : IDisposable
         bindings.Any(binding => (binding.Port == ikePort || binding.Port == natPort) &&
             (binding.Address.Equals(localAddress) || binding.Address.Equals(IPAddress.Any) || binding.Address.Equals(IPAddress.IPv6Any)));
 
-    internal static string DaemonConfiguration(IPAddress address, ushort ikePort, ushort natPort, string uri) => $$"""
+    internal static string DaemonConfiguration(IPAddress address, ushort ikePort, ushort natPort, string uri, Guid? ownedTunnelProvider = null) => $$"""
         charon-svc {
           threads = 8
           port = {{ikePort}}
@@ -37,6 +37,7 @@ internal sealed class WindowsPackagedSiteDaemon(string dataRoot) : IDisposable
             }
             kernel-wfp {
               isolated_probe = yes
+              {{(ownedTunnelProvider is Guid provider ? $"owned_tunnel_provider = {Convert.ToHexString(provider.ToByteArray())}" : "")}}
             }
             vici {
               socket = "{{uri}}"
@@ -45,7 +46,7 @@ internal sealed class WindowsPackagedSiteDaemon(string dataRoot) : IDisposable
         }
         """;
 
-    internal async Task StartAsync(IPAddress localAddress, string remoteEndpoint, ushort ikePort, ushort natPort, CancellationToken stop)
+    internal async Task StartAsync(IPAddress localAddress, string remoteEndpoint, ushort ikePort, ushort natPort, CancellationToken stop, Guid? ownedTunnelProvider = null)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
         stop.ThrowIfCancellationRequested();
@@ -66,7 +67,7 @@ internal sealed class WindowsPackagedSiteDaemon(string dataRoot) : IDisposable
             StopCore();
             if (HasListenerConflict(WindowsUdpEndpointOwners.Read(), localAddress, ikePort, natPort))
                 throw new IOException("An existing process owns the required IKE listener.");
-            value = Create(localAddress, peer, ikePort, natPort);
+            value = Create(localAddress, peer, ikePort, natPort, ownedTunnelProvider);
             instance = value;
         }
 
@@ -103,7 +104,7 @@ internal sealed class WindowsPackagedSiteDaemon(string dataRoot) : IDisposable
     }
 
     [SupportedOSPlatform("windows")]
-    private Instance Create(IPAddress address, IPAddress peer, ushort ikePort, ushort natPort)
+    private Instance Create(IPAddress address, IPAddress peer, ushort ikePort, ushort natPort, Guid? ownedTunnelProvider)
     {
         StorageSecurity.EnsurePrivateDirectory(StateDirectory, machineOwned: true);
         var id = Guid.NewGuid().ToString("N")[..10];
@@ -122,7 +123,7 @@ internal sealed class WindowsPackagedSiteDaemon(string dataRoot) : IDisposable
                 System.Security.AccessControl.FileSystemRights.FullControl, FileShare.None, 4096,
                 FileOptions.WriteThrough, StorageSecurity.CreateMachineCredentialSecurity()))
             using (var writer = new StreamWriter(file, new UTF8Encoding(false)))
-                writer.Write(DaemonConfiguration(address, ikePort, natPort, uri));
+                writer.Write(DaemonConfiguration(address, ikePort, natPort, uri, ownedTunnelProvider));
             job = Job.Create();
             var process = Job.Start(job, assets.Daemon, Path.GetDirectoryName(assets.Daemon)!, "STRONGSWAN_CONF", configuration);
             return new(address, peer, ikePort, natPort, configuration, socket, assets, job, process, fence);

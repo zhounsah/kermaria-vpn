@@ -1,0 +1,143 @@
+using System.Buffers.Binary;
+using System.ComponentModel;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+
+// The route is installed behind the transit deny. Windows exposes no route
+// generation token: an unconfirmed create is quarantined rather than adopted.
+[SupportedOSPlatform("windows")]
+internal static class WindowsSiteRoute
+{
+    internal sealed record Intent(ulong Luid, uint Index, string Selector, string NextHop, uint Metric, Guid Generation);
+    internal sealed record Receipt(uint Protocol, uint Origin, byte SitePrefix, uint ValidLifetime, uint PreferredLifetime,
+        byte Loopback, byte AutoconfigureAddress, byte Publish, byte Immortal);
+
+    private const uint NotFound = 1168, NetMgmt = 3;
+
+    internal static Intent Plan(string selector, string peer, string interfaceName, IPAddress local, Guid generation)
+    {
+        if (generation == Guid.Empty || !IPAddress.TryParse(peer, out var remote) || remote.AddressFamily != AddressFamily.InterNetwork || remote.Equals(local))
+            throw new InvalidDataException("A literal IPv4 peer and route generation are required.");
+        var adapter = NetworkInterface.GetAllNetworkInterfaces().Single(item => item.Name == interfaceName &&
+            item.GetIPProperties().UnicastAddresses.Any(address => address.Address.Equals(local)));
+        var properties = adapter.GetIPProperties();
+        var address = properties.UnicastAddresses.Single(item => item.Address.Equals(local));
+        uint mask = address.PrefixLength == 0 ? 0 : uint.MaxValue << (32 - address.PrefixLength);
+        if (mask == 0 || (BinaryPrimitives.ReadUInt32BigEndian(local.GetAddressBytes()) & mask) !=
+            (BinaryPrimitives.ReadUInt32BigEndian(remote.GetAddressBytes()) & mask))
+            throw new InvalidDataException("Site route peer is outside the verified directly connected interface.");
+        uint index = checked((uint)properties.GetIPv4Properties().Index);
+        Check(ConvertInterfaceIndexToLuid(index, out ulong luid), "Site route interface LUID");
+        uint metric = 10000u + BinaryPrimitives.ReadUInt16LittleEndian(generation.ToByteArray()) % 16000u;
+        var intent = new Intent(luid, index, selector, remote.ToString(), metric, generation);
+        _ = Row(intent);
+        return intent;
+    }
+
+    internal static void RequireAbsent(Intent intent)
+    {
+        var current = Row(intent);
+        uint status = GetIpForwardEntry2(ref current);
+        if (status == 0) throw new IOException("Site route exists without a verified generation receipt.");
+        if (status != NotFound) Check(status, "Check site route vacancy");
+    }
+
+    internal static Receipt Add(Intent intent)
+    {
+        RequireAbsent(intent);
+        var row = Row(intent);
+        Check(CreateIpForwardEntry2(ref row), "Create owned site route");
+        Check(GetIpForwardEntry2(ref row), "Read back created site route");
+        if (!IdentityMatches(intent, row) || row.Protocol != NetMgmt)
+            throw new IOException("Created site route identity could not be verified.");
+        return Fingerprint(row);
+    }
+
+    internal static void Require(IntentionWithReceipt owned)
+    {
+        var row = Row(owned.Intention);
+        Check(GetIpForwardEntry2(ref row), "Read owned site route");
+        if (!IdentityMatches(owned.Intention, row) || Fingerprint(row) != owned.Proof)
+            throw new IOException("Site route changed.");
+    }
+
+    internal static void Remove(IntentionWithReceipt owned)
+    {
+        var row = Row(owned.Intention);
+        uint status = GetIpForwardEntry2(ref row);
+        if (status == NotFound) return;
+        Check(status, "Read before removing owned site route");
+        if (!IdentityMatches(owned.Intention, row) || Fingerprint(row) != owned.Proof)
+            throw new IOException("Site route ownership changed; removal refused.");
+        Check(DeleteIpForwardEntry2(ref row), "Remove owned site route");
+        RequireAbsent(owned.Intention);
+    }
+
+    internal sealed record IntentionWithReceipt(Intent Intention, Receipt Proof);
+
+    private static bool IdentityMatches(Intent intent, RouteRow row)
+    {
+        var expected = Row(intent);
+        return row.Luid == expected.Luid && row.Index == expected.Index && row.Destination.Length == expected.Destination.Length &&
+            row.Destination.Address.Equals(expected.Destination.Address) && row.NextHop.Equals(expected.NextHop) && row.Metric == expected.Metric;
+    }
+
+    private static Receipt Fingerprint(RouteRow row) => new(row.Protocol, row.Origin, row.SitePrefixLength, row.ValidLifetime,
+        row.PreferredLifetime, row.Loopback, row.AutoconfigureAddress, row.Publish, row.Immortal);
+
+    private static RouteRow Row(Intent intent)
+    {
+        if (intent.Luid == 0 || intent.Index == 0 || intent.Generation == Guid.Empty || intent.Metric is < 10000 or >= 26000 ||
+            !IPNetwork.TryParse(intent.Selector, out var prefix) || prefix.BaseAddress.AddressFamily != AddressFamily.InterNetwork ||
+            prefix.PrefixLength == 0 || !IPAddress.TryParse(intent.NextHop, out var nextHop) || nextHop.AddressFamily != AddressFamily.InterNetwork)
+            throw new InvalidDataException("Invalid site route receipt.");
+        var row = new RouteRow();
+        InitializeIpForwardEntry(ref row);
+        row.Luid = intent.Luid;
+        row.Index = intent.Index;
+        row.Destination = new IpPrefix { Address = SocketAddress.V4(prefix.BaseAddress), Length = checked((byte)prefix.PrefixLength) };
+        row.NextHop = SocketAddress.V4(nextHop);
+        row.Metric = intent.Metric;
+        row.Protocol = NetMgmt;
+        return row;
+    }
+
+    private static void Check(uint status, string message)
+    {
+        if (status != 0) throw new Win32Exception(unchecked((int)status), $"{message} (0x{status:X8}).");
+    }
+
+    [StructLayout(LayoutKind.Explicit, Size = 28, Pack = 8)]
+    private struct SocketAddress
+    {
+        [FieldOffset(0)] internal ushort Family;
+        [FieldOffset(4)] internal uint Address;
+        internal static SocketAddress V4(IPAddress ip) => new() { Family = 2, Address = BinaryPrimitives.ReadUInt32LittleEndian(ip.GetAddressBytes()) };
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 8)]
+    private struct IpPrefix { internal SocketAddress Address; internal byte Length; }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 8)]
+    private struct RouteRow
+    {
+        internal ulong Luid;
+        internal uint Index;
+        internal IpPrefix Destination;
+        internal SocketAddress NextHop;
+        internal byte SitePrefixLength;
+        internal uint ValidLifetime, PreferredLifetime, Metric, Protocol;
+        internal byte Loopback, AutoconfigureAddress, Publish, Immortal;
+        internal uint Age, Origin;
+    }
+
+    [DllImport("iphlpapi.dll", ExactSpelling = true)]
+    private static extern uint ConvertInterfaceIndexToLuid(uint interfaceIndex, out ulong luid);
+    [DllImport("iphlpapi.dll", ExactSpelling = true)] private static extern void InitializeIpForwardEntry(ref RouteRow row);
+    [DllImport("iphlpapi.dll", ExactSpelling = true)] private static extern uint GetIpForwardEntry2(ref RouteRow row);
+    [DllImport("iphlpapi.dll", ExactSpelling = true)] private static extern uint CreateIpForwardEntry2(ref RouteRow row);
+    [DllImport("iphlpapi.dll", ExactSpelling = true)] private static extern uint DeleteIpForwardEntry2(ref RouteRow row);
+}

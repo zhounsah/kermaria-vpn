@@ -37,6 +37,8 @@
     <Compile Include="../Kermaria.ControlApi/WindowsLocalIpsecRuntime.cs" Link="WindowsLocalIpsecRuntime.cs" />
     <Compile Include="../Kermaria.ControlApi/WindowsPackagedSiteDaemon.cs" Link="WindowsPackagedSiteDaemon.cs" />
     <Compile Include="../Kermaria.ControlApi/WindowsIkeIngressFence.cs" Link="WindowsIkeIngressFence.cs" />
+    <Compile Include="../Kermaria.ControlApi/WindowsSiteTransitGuard.cs" Link="WindowsSiteTransitGuard.cs" />
+    <Compile Include="../Kermaria.ControlApi/WindowsSiteRoute.cs" Link="WindowsSiteRoute.cs" />
     <Compile Include="../../ssl-tls-service-host/Job.cs" Link="Job.cs" />
     <Compile Include="../../../windows/server/Kermaria.NativeGateway.Policy/WfpNative.cs" Link="WfpNative.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialAuditReason.cs" Link="CommercialAuditReason.cs" />

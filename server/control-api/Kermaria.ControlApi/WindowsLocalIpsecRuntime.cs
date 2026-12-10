@@ -20,7 +20,7 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
     private sealed record Registration(string OrganizationId, string AuthorityId, string OwnerNode, string SwanctlSha256,
         bool InitiateOnNatPort, string? EnrollmentKey = null, bool StandaloneConsole = false);
     private sealed record Enrollment(string OrganizationId, string OwnerNode, string TunnelId, string ConfigurationSha256, string Signature);
-    internal sealed record SiteJournal(string TunnelId, string ConfigurationSha256, string SecretId, string Generation, string Phase);
+    internal sealed record SiteJournal(string TunnelId, string ConfigurationSha256, string SecretId, string Generation, string Phase, Guid? WfpProvider = null);
     internal sealed record Intent(string TunnelId, string ConfigurationSha256, string ConfigurationJson, string? Secret, bool Enabled,
         string? OrganizationId = null);
     // Review-only format: no migration is applied and no VPN object is started.
@@ -43,11 +43,25 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
     private string RegistrationPath => Path.Combine(root, "site-to-site-windows.json");
     private string IntentPath => Path.Combine(Folder, "intent.json");
     private string JournalPath => Path.Combine(Folder, "vici-journal.json");
+    private string TransitPath => Path.Combine(Folder, "site-transit.json");
+    private sealed record SiteTransit(WindowsSiteTransitGuard.Intent Deny, Guid? NativeProvider = null,
+        WindowsSiteRoute.Intent? Route = null, WindowsSiteRoute.Receipt? RouteProof = null);
+    private SiteTransit? transit;
+    private IDisposable? negotiationBlock;
     internal bool Registered => OperatingSystem.IsWindows() && File.Exists(RegistrationPath);
     internal bool OwnedByConsole(bool standalone) => packaged ? !standalone : Registered && ReadRegistration().StandaloneConsole == standalone;
     internal bool Handles(string organization) => packaged ? EngineProvisionApi.InstalledCatalogAuthority(root, organization) is not null :
         Registered && ReadRegistration().OrganizationId == organization;
-    internal void StopPackaged() { daemon?.Stop(); loadedHash = null; }
+    internal void StopPackaged()
+    {
+        if (OperatingSystem.IsWindows() && daemon?.Running == true && transit is { } lifecycle)
+            negotiationBlock ??= WindowsSiteTransitGuard.BlockDuringNegotiation(lifecycle.Deny);
+        daemon?.Stop();
+        if (OperatingSystem.IsWindows() && Read<SiteTransit>(TransitPath, 8192) is { } previous)
+            RetireTransit(previous);
+        Interlocked.Exchange(ref negotiationBlock, null)?.Dispose();
+        loadedHash = null;
+    }
 
     internal async Task<object> StatusAsync(string organization, CancellationToken stop)
     {
@@ -202,14 +216,38 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
         }
         RequireInterface(profile);
         if (intent.Secret is null) throw new InvalidDataException("Pre-shared key missing");
+        bool guarded = packaged && profile.IkeVersion == "ikev1";
         if (packaged)
         {
             await RequireRouteAsync(profile, stop);
+            var lifecycle = guarded ? RequireTransit(settings, intent, profile) : null;
             if (daemon?.Running != true)
             {
-                await daemon!.StartAsync(profile.ServiceAddress, profile.RemoteEndpoint, profile.LocalIkePort, profile.LocalNatTPort, stop);
+                Guid? provider = null;
+                if (lifecycle is not null)
+                {
+                    negotiationBlock ??= WindowsSiteTransitGuard.BlockDuringNegotiation(lifecycle.Deny);
+                    RetireTransit(lifecycle);
+                    provider = Guid.NewGuid();
+                    var route = WindowsSiteRoute.Plan(profile.RemoteSelector, profile.RemoteEndpoint,
+                        profile.InterfaceName, profile.ServiceAddress, provider.Value);
+                    WindowsSiteRoute.RequireAbsent(route);
+                    transit = new(lifecycle.Deny, provider, route);
+                    SaveTransit(transit);
+                    transit = transit with { RouteProof = WindowsSiteRoute.Add(route) };
+                    SaveTransit(transit);
+                }
+                await daemon!.StartAsync(profile.ServiceAddress, profile.RemoteEndpoint, profile.LocalIkePort, profile.LocalNatTPort, stop,
+                    ownedTunnelProvider: provider);
                 if (!daemon.Running) throw new IOException("Local IPsec daemon not running");
+                if (provider is Guid owned) WindowsSiteTransitGuard.RequireProviderPresent(owned);
                 loadedHash = null;
+            }
+            else if (lifecycle is not null)
+            {
+                if (lifecycle.NativeProvider is not Guid provider)
+                    throw new IOException("The running site tunnel provider has no ownership record.");
+                WindowsSiteTransitGuard.RequireProviderPresent(provider);
             }
         }
         var connections = await Checked(settings, stop, "--list-conns", "--ike", profile.Name);
@@ -224,7 +262,8 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
                     string generation = daemon!.Generation;
                     if (!MayStartSiteJournal(previous, generation))
                         throw new IOException("Site IPsec recovery state requires daemon shutdown.");
-                    var journal = new SiteJournal(intent.TunnelId, intent.ConfigurationSha256, "kvp-s2s-" + Guid.NewGuid().ToString("N"), generation, "prepared");
+                    var journal = new SiteJournal(intent.TunnelId, intent.ConfigurationSha256, "kvp-s2s-" + Guid.NewGuid().ToString("N"),
+                        generation, "prepared", WfpProvider: guarded ? transit?.NativeProvider : null);
                     await StageSiteJournal(journal, SaveJournal,
                         (entry, operation) => SiteHelper(settings, intent, entry, operation, operation == "load_secret" ? key : null, stop),
                         StopPackaged);
@@ -239,10 +278,79 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
         if (retryAfter <= DateTimeOffset.UtcNow &&
             MayInitiateForObservation(Observe(await Checked(settings, stop, "--list-sas"), profile, false)))
         {
+            if (guarded) negotiationBlock ??= WindowsSiteTransitGuard.BlockDuringNegotiation(transit!.Deny);
             retryAfter = DateTimeOffset.UtcNow.AddSeconds(30);
             var result = await Swan(settings, stop, InitiationArguments(profile));
             if (packaged && result.Code != 0) throw new IOException("Local IPsec initiation failed");
         }
+        if (guarded && negotiationBlock is not null &&
+            Observe(await Checked(settings, stop, "--list-sas"), profile, false) == "established")
+        {
+            var active = Read<SiteJournal>(JournalPath, 4096);
+            if (active is not { Phase: "active" } || active.ConfigurationSha256 != intent.ConfigurationSha256 ||
+                active.Generation != daemon!.Generation || active.WfpProvider != transit!.NativeProvider)
+                throw new IOException("Site tunnel SA has no verified generation receipt.");
+            WindowsSiteTransitGuard.Require(transit!.Deny);
+            WindowsSiteTransitGuard.RequireProviderPresent(transit.NativeProvider!.Value);
+            if (transit.Route is not { } route || transit.RouteProof is not { } proof ||
+                route.Generation != transit.NativeProvider || route.Selector != transit.Deny.RemoteSelector)
+                throw new IOException("Site route generation receipt is missing.");
+            WindowsSiteRoute.Require(new(route, proof));
+            Interlocked.Exchange(ref negotiationBlock, null)?.Dispose();
+        }
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private SiteTransit RequireTransit(Registration settings, Intent intent, Profile profile)
+    {
+        StorageSecurity.EnsurePrivateDirectory(Folder, machineOwned: true);
+        var stored = Read<SiteTransit>(TransitPath, 8192);
+        if (stored is null)
+        {
+            stored = new(new(settings.OrganizationId, intent.TunnelId, intent.ConfigurationSha256,
+                profile.LocalSelector, profile.RemoteSelector, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()));
+            SaveTransit(stored);
+        }
+        if (stored.Deny.OrganizationId != settings.OrganizationId || stored.Deny.TunnelId != intent.TunnelId ||
+            stored.Deny.ConfigurationSha256 != intent.ConfigurationSha256 || stored.Deny.LocalSelector != profile.LocalSelector ||
+            stored.Deny.RemoteSelector != profile.RemoteSelector || stored.NativeProvider == Guid.Empty)
+            throw new IOException("Site transit ownership scopes differ.");
+        WindowsSiteTransitGuard.Require(stored.Deny);
+        transit = stored;
+        return stored;
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private void SaveTransit(SiteTransit plan)
+    {
+        _ = WindowsSiteTransitGuard.Plan(plan.Deny);
+        string temporary = Path.Combine(Folder, $"{Guid.NewGuid():N}.transit.tmp");
+        try
+        {
+            using (var file = PrivateFile(temporary))
+            {
+                JsonSerializer.Serialize(file, plan, Json);
+                file.Flush(true);
+            }
+            File.Move(temporary, TransitPath, true);
+        }
+        finally { File.Delete(temporary); }
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private void RetireTransit(SiteTransit previous)
+    {
+        WindowsSiteTransitGuard.Require(previous.Deny);
+        if (previous.NativeProvider is Guid provider) WindowsSiteTransitGuard.RequireProviderRetired(provider);
+        if (previous.Route is { } route)
+        {
+            if (route.Generation != previous.NativeProvider || route.Selector != previous.Deny.RemoteSelector)
+                throw new IOException("Site route generation or selector changed; retirement refused.");
+            if (previous.RouteProof is { } proof) WindowsSiteRoute.Remove(new(route, proof));
+            else WindowsSiteRoute.RequireAbsent(route);
+        }
+        if (previous.NativeProvider is not null || previous.Route is not null)
+            SaveTransit(new(previous.Deny));
     }
 
     internal static string[] InitiationArguments(Profile profile) => ["--initiate", "--ike", profile.Name, "--child", profile.Child, "--timeout", "5"];
@@ -412,6 +520,7 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
     private async Task SiteHelper(Registration settings, Intent intent, SiteJournal journal, string operation, byte[]? secret, CancellationToken stop)
     {
         if (!packaged || daemon is null || !ValidJournal(journal) || daemon.Generation != journal.Generation ||
+            journal.WfpProvider is not null && journal.WfpProvider != transit?.NativeProvider ||
             journal.TunnelId != intent.TunnelId || journal.ConfigurationSha256 != intent.ConfigurationSha256)
             throw new InvalidDataException("Site IPsec recovery scope mismatch.");
         byte[] request = EncodeSiteHelperRequest(intent, journal, operation, settings.InitiateOnNatPort, secret);

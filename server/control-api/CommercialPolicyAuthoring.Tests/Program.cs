@@ -1,6 +1,12 @@
 using System.Text;
 using System.Text.Json;
 
+if (args.Contains("--site-transit-guard", StringComparer.Ordinal))
+{
+    SiteTransitGuardTests.Run();
+    return;
+}
+
 if (args.Contains("--engine-preflight-diagnostics", StringComparer.Ordinal))
 {
     EnginePreflightDiagnosticsTests.Run();

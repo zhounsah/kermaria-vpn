@@ -1,0 +1,261 @@
+diff --git a/src/libcharon/plugins/kernel_wfp/kernel_wfp_ipsec.c b/src/libcharon/plugins/kernel_wfp/kernel_wfp_ipsec.c
+index 2e128c8..2c2a85a 100644
+--- a/src/libcharon/plugins/kernel_wfp/kernel_wfp_ipsec.c
++++ b/src/libcharon/plugins/kernel_wfp/kernel_wfp_ipsec.c
+@@ -92,6 +92,12 @@ struct private_kernel_wfp_ipsec_t {
+ 	 */
+ 	HANDLE handle;
+ 
++	/**
++	 * Ordinary session for SA contexts associated with the owned dynamic
++	 * tunnel policy; the native provider, filters and policy stay dynamic.
++	 */
++	HANDLE sa_handle;
++
+ 	/**
+ 	 * Provider charon registers as
+ 	 */
+@@ -318,7 +324,7 @@ static void entry_destroy(private_kernel_wfp_ipsec_t *this, entry_t *entry)
+ 	}
+ 	if (entry->sa_id)
+ 	{
+-		IPsecSaContextDeleteById0(this->handle, entry->sa_id);
++		IPsecSaContextDeleteById0(this->sa_handle ? this->sa_handle : this->handle, entry->sa_id);
+ 	}
+ 	/* tunnel-mode policy filters reference the provider context, so remove
+ 	 * them before the context to avoid leaving it dangling in WFP */
+@@ -1088,12 +1094,12 @@ static bool install_sa(private_kernel_wfp_ipsec_t *this, entry_t *entry,
+ 
+ 	if (inbound)
+ 	{
+-		res = IPsecSaContextAddInbound0(this->handle, entry->sa_id, &bundle);
++		res = IPsecSaContextAddInbound0(this->sa_handle ? this->sa_handle : this->handle, entry->sa_id, &bundle);
+ 	}
+ 	else
+ 	{
+ 		bundle.flags |= IPSEC_SA_BUNDLE_FLAG_ASSUME_UDP_CONTEXT_OUTBOUND;
+-		res = IPsecSaContextAddOutbound0(this->handle, entry->sa_id, &bundle);
++		res = IPsecSaContextAddOutbound0(this->sa_handle ? this->sa_handle : this->handle, entry->sa_id, &bundle);
+ 	}
+ 	if (res != ERROR_SUCCESS)
+ 	{
+@@ -1104,6 +1110,27 @@ static bool install_sa(private_kernel_wfp_ipsec_t *this, entry_t *entry,
+ 	return TRUE;
+ }
+ 
++/**
++ * Verify that the two installed SAs still point to the QM context opened
++ * by this process, before any higher-level observer can see an installed SA.
++ */
++static bool verify_owned_sa(private_kernel_wfp_ipsec_t *this, entry_t *entry)
++{
++	IPSEC_SA_CONTEXT1 *context = NULL;
++	bool valid = IPsecSaContextGetById1(this->sa_handle, entry->sa_id, &context) == ERROR_SUCCESS &&
++				 context && context->saContextId == entry->sa_id &&
++				 context->inboundSa && context->outboundSa &&
++				 context->inboundSa->traffic.trafficType == IPSEC_TRAFFIC_TYPE_TUNNEL &&
++				 context->outboundSa->traffic.trafficType == IPSEC_TRAFFIC_TYPE_TUNNEL &&
++				 context->inboundSa->traffic.tunnelPolicyId == entry->provider &&
++				 context->outboundSa->traffic.tunnelPolicyId == entry->provider;
++	if (context)
++	{
++		FwpmFreeMemory0((void**)&context);
++	}
++	return valid;
++}
++
+ /**
+  * Convert an IPv6 host address to WFP representation
+  */
+@@ -1190,7 +1217,27 @@ static bool install_sas(private_kernel_wfp_ipsec_t *this, entry_t *entry,
+ 		return FALSE;
+ 	}
+ 
+-	res = IPsecSaContextCreate1(this->handle, &traffic, NULL, NULL,
++	if (this->sa_handle)
++	{
++		FWPM_PROVIDER_CONTEXT0 *owner = NULL;
++
++		/* Do not attach a context under another provider or a transport policy. */
++		if (type != IPSEC_TRAFFIC_TYPE_TUNNEL || !entry->provider ||
++			FwpmProviderContextGetById0(this->handle, entry->provider, &owner) != ERROR_SUCCESS ||
++			!owner || owner->type != FWPM_IPSEC_IKE_QM_TUNNEL_CONTEXT ||
++			!owner->providerKey || memcmp(owner->providerKey,
++										&this->provider.providerKey, sizeof(GUID)))
++		{
++			if (owner)
++			{
++				FwpmFreeMemory0((void**)&owner);
++			}
++			DBG1(DBG_KNL, "refusing an unattested WFP tunnel policy");
++			return FALSE;
++		}
++		FwpmFreeMemory0((void**)&owner);
++	}
++	res = IPsecSaContextCreate1(this->sa_handle ? this->sa_handle : this->handle, &traffic, NULL, NULL,
+ 								&entry->sa_id);
+ 	if (res != ERROR_SUCCESS)
+ 	{
+@@ -1204,13 +1251,13 @@ static bool install_sas(private_kernel_wfp_ipsec_t *this, entry_t *entry,
+ 		   sizeof(traffic.remoteV6Address));
+ 	spi.ipVersion = traffic.ipVersion;
+ 
+-	res = IPsecSaContextSetSpi0(this->handle, entry->sa_id, &spi,
++	res = IPsecSaContextSetSpi0(this->sa_handle ? this->sa_handle : this->handle, entry->sa_id, &spi,
+ 								ntohl(entry->isa.spi));
+ 	if (res != ERROR_SUCCESS)
+ 	{
+ 		DBG1(DBG_KNL, "setting WFP SA SPI 0x%08x failed: 0x%08x",
+ 			 ntohl(entry->isa.spi), res);
+-		IPsecSaContextDeleteById0(this->handle, entry->sa_id);
++		IPsecSaContextDeleteById0(this->sa_handle ? this->sa_handle : this->handle, entry->sa_id);
+ 		entry->sa_id = 0;
+ 		return FALSE;
+ 	}
+@@ -1218,7 +1265,7 @@ static bool install_sas(private_kernel_wfp_ipsec_t *this, entry_t *entry,
+ 	if (!install_sa(this, entry, TRUE, &entry->isa, spi.ipVersion) ||
+ 		!install_sa(this, entry, FALSE, &entry->osa, spi.ipVersion))
+ 	{
+-		IPsecSaContextDeleteById0(this->handle, entry->sa_id);
++		IPsecSaContextDeleteById0(this->sa_handle ? this->sa_handle : this->handle, entry->sa_id);
+ 		entry->sa_id = 0;
+ 		return FALSE;
+ 	}
+@@ -1231,29 +1278,36 @@ static bool install_sas(private_kernel_wfp_ipsec_t *this, entry_t *entry,
+ 		};
+ 		IPSEC_SA_CONTEXT1 *ctx;
+ 
+-		res = IPsecSaContextGetById1(this->handle, entry->sa_id, &ctx);
++		res = IPsecSaContextGetById1(this->sa_handle ? this->sa_handle : this->handle, entry->sa_id, &ctx);
+ 		if (res != ERROR_SUCCESS)
+ 		{
+ 			DBG1(DBG_KNL, "getting WFP SA for UDP encap failed: 0x%08x", res);
+-			IPsecSaContextDeleteById0(this->handle, entry->sa_id);
++			IPsecSaContextDeleteById0(this->sa_handle ? this->sa_handle : this->handle, entry->sa_id);
+ 			entry->sa_id = 0;
+ 			return FALSE;
+ 		}
+ 		ctx->inboundSa->udpEncapsulation = &encap;
+ 		ctx->outboundSa->udpEncapsulation = &encap;
+ 
+-		res = IPsecSaContextUpdate0(this->handle,
++		res = IPsecSaContextUpdate0(this->sa_handle ? this->sa_handle : this->handle,
+ 								IPSEC_SA_DETAILS_UPDATE_UDP_ENCAPSULATION, ctx);
+ 		FwpmFreeMemory0((void**)&ctx);
+ 		if (res != ERROR_SUCCESS)
+ 		{
+ 			DBG1(DBG_KNL, "enable WFP UDP encap failed: 0x%08x", res);
+-			IPsecSaContextDeleteById0(this->handle, entry->sa_id);
++			IPsecSaContextDeleteById0(this->sa_handle ? this->sa_handle : this->handle, entry->sa_id);
+ 			entry->sa_id = 0;
+ 			return FALSE;
+ 		}
+ 	}
+ 
++	if (this->sa_handle && !verify_owned_sa(this, entry))
++	{
++		DBG1(DBG_KNL, "refusing WFP SA with an unconfirmed tunnel policy");
++		IPsecSaContextDeleteById0(this->sa_handle, entry->sa_id);
++		entry->sa_id = 0;
++		return FALSE;
++	}
+ 	return TRUE;
+ }
+ 
+@@ -1559,7 +1613,7 @@ static bool manage_routes(private_kernel_wfp_ipsec_t *this, entry_t *entry,
+ static bool install_tunnel(private_kernel_wfp_ipsec_t *this, entry_t *entry)
+ {
+ 	if (install_tunnel_sps(this, entry) &&
+-		manage_routes(this, entry, TRUE) &&
++		(this->sa_handle || manage_routes(this, entry, TRUE)) &&
+ 		install_sas(this, entry, IPSEC_TRAFFIC_TYPE_TUNNEL))
+ 	{
+ 		return TRUE;
+@@ -2248,7 +2302,7 @@ METHOD(kernel_ipsec_t, update_sa, status_t,
+ 		return NOT_FOUND;
+ 	}
+ 
+-	res = IPsecSaContextGetById1(this->handle, sa_id, &ctx);
++	res = IPsecSaContextGetById1(this->sa_handle ? this->sa_handle : this->handle, sa_id, &ctx);
+ 	if (res != ERROR_SUCCESS)
+ 	{
+ 		DBG1(DBG_KNL, "getting WFP SA context for updated failed: 0x%08x", res);
+@@ -2276,7 +2330,7 @@ METHOD(kernel_ipsec_t, update_sa, status_t,
+ 		flags |= IPSEC_SA_DETAILS_UPDATE_UDP_ENCAPSULATION;
+ 	}
+ 
+-	res = IPsecSaContextUpdate0(this->handle, flags, ctx);
++	res = IPsecSaContextUpdate0(this->sa_handle ? this->sa_handle : this->handle, flags, ctx);
+ 	FwpmFreeMemory0((void**)&ctx);
+ 	if (res != ERROR_SUCCESS)
+ 	{
+@@ -2666,6 +2720,10 @@ METHOD(kernel_ipsec_t, destroy, void,
+ 		}
+ 		FwpmEngineClose0(this->handle);
+ 	}
++	if (this->sa_handle)
++	{
++		FwpmEngineClose0(this->sa_handle);
++	}
+ 	array_destroy(this->bypass);
+ 	this->tsas->destroy(this->tsas);
+ 	this->isas->destroy(this->isas);
+@@ -2686,6 +2744,14 @@ kernel_wfp_ipsec_t *kernel_wfp_ipsec_create()
+ 	bool isolated = lib->settings->get_bool(lib->settings,
+ 										 "%s.plugins.kernel-wfp.isolated_probe",
+ 										 FALSE, lib->ns);
++	char *owned_tunnel = lib->settings->get_str(lib->settings,
++								"%s.plugins.kernel-wfp.owned_tunnel_provider",
++								NULL, lib->ns);
++	FWPM_SESSION0 sa_session = {
++		.displayData = {
++			.name = L"Kermaria owned site tunnel SA contexts",
++		},
++	};
+ 	FWPM_SESSION0 session = {
+ 		.displayData = {
+ 			.name = L"charon",
+@@ -2736,9 +2802,26 @@ kernel_wfp_ipsec_t *kernel_wfp_ipsec_create()
+ 		return NULL;
+ 	}
+ 
++	if (owned_tunnel)
++	{
++		chunk_t key;
++		if (!isolated || strlen(owned_tunnel) != sizeof(GUID) * 2 ||
++			strspn(owned_tunnel, "0123456789abcdefABCDEF") != sizeof(GUID) * 2)
++		{
++			destroy(this);
++			return NULL;
++		}
++		key = chunk_from_hex(chunk_create((uint8_t*)owned_tunnel, strlen(owned_tunnel)),
++							 (char*)&this->provider.providerKey);
++		if (key.len != sizeof(GUID))
++		{
++			destroy(this);
++			return NULL;
++		}
++	}
+ 	if (isolated)
+ 	{
+-		if (!generate_guid(this, &this->provider.providerKey))
++		if (!owned_tunnel && !generate_guid(this, &this->provider.providerKey))
+ 		{
+ 			destroy(this);
+ 			return NULL;
+@@ -2765,6 +2848,15 @@ kernel_wfp_ipsec_t *kernel_wfp_ipsec_create()
+ 
+ 	this->owns_provider = res == ERROR_SUCCESS;
+ 
++	if (owned_tunnel &&
++		FwpmEngineOpen0(NULL, RPC_C_AUTHN_WINNT, NULL, &sa_session,
++						&this->sa_handle) != ERROR_SUCCESS)
++	{
++		DBG1(DBG_KNL, "opening ordinary WFP SA session failed");
++		destroy(this);
++		return NULL;
++	}
++
+ 	if (!isolated && !register_events(this))
+ 	{
+ 		destroy(this);

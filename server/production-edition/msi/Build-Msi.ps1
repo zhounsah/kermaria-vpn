@@ -167,6 +167,7 @@ try{foreach($entry in $archive.Entries){
 }}finally{$archive.Dispose()}
 $siteIpsecPayload=Join-Path $payload 'site-to-site'
 New-Item -ItemType Directory $siteIpsecPayload|Out-Null
+. (Join-Path $PSScriptRoot 'SiteIpsecRuntimeContract.ps1')
 foreach($name in $siteIpsecNames){
  $source=Join-Path $siteIpsecRoot $name
  $destination=Join-Path $siteIpsecPayload $name
@@ -175,6 +176,10 @@ foreach($name in $siteIpsecNames){
   $inputHash=(Get-FileHash -InputStream $inputFile -Algorithm SHA256).Hash
   if($inputHash -ine $SiteIpsecRuntimeSha256[$name]){throw "Site IPsec input hash mismatch: $name"}
   $inputFile.Position=0
+  if($name -ceq 'Kermaria.SiteIpsec.exe'){
+   Assert-SiteIpsecOwnedTunnelContract -Daemon $inputFile
+   $inputFile.Position=0
+  }
   $outputFile=[IO.File]::Open($destination,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
   try{$inputFile.CopyTo($outputFile)}finally{$outputFile.Dispose()}
  }finally{$inputFile.Dispose()}
