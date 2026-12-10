@@ -1,6 +1,6 @@
 # État du projet — 27 novembre 2026
 
-**11 décembre 2026, 00 h 04 Paris.** Recherche LDAPS native réussie sur SRV-25 avec le composant du MSI serveur 1.0.65 sous LocalSystem. L’entrée du compte de recette désactivé est unique à la racine de HOME. Les droits VPN par groupe, l’admission et le trafic restent à qualifier. [Reçu](../evidence/campagne-20261210/SRV25-RECETTE.md#recherche-home-sous-localsystem).
+**11 décembre 2026, 00 h 07 Paris.** Recherches LDAPS natives réussies sur SRV-25 avec le composant du MSI serveur 1.0.65 sous LocalSystem. Le compte désactivé et le groupe de recette sont retrouvés par leur identité sur chacun des trois domaines. Les droits VPN par groupe, l’admission et le trafic restent à qualifier. [Reçus](../evidence/campagne-20261210/SRV25-RECETTE.md#recherche-home-sous-localsystem).
 
 ## Campagne du 10 décembre 2026
 

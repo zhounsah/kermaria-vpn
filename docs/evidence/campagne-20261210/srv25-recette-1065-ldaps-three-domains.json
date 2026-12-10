@@ -1,0 +1,43 @@
+{
+  "Evidence": {
+    "At": "2026-12-11T00:07:55.3220047+01:00",
+    "Host": "KERMARIA-SRV-25",
+    "ExecutionSid": "S-1-5-18",
+    "InstalledApiSha": "0A187958DF98740108C2FAFE27E2D562F5E800DDEACABB3FDEDD21FCB91AC8A5",
+    "AmbientLdapVersion": "10.0.0.5",
+    "PackageLdapVersion": "10.0.0.14",
+    "Result": "PASS",
+    "ExactDisabledFixture": true,
+    "Domains": [
+      {
+        "Domain": "home.bzh",
+        "Endpoint": "kermaria-srv-17.home.bzh",
+        "Base": "DC=home,DC=bzh",
+        "DisabledFixture": true,
+        "ExactGroup": true,
+        "Result": "PASS"
+      },
+      {
+        "Domain": "clients.home.bzh",
+        "Endpoint": "KERMARIA-SRV-21.clients.home.bzh",
+        "Base": "DC=clients,DC=home,DC=bzh",
+        "DisabledFixture": true,
+        "ExactGroup": true,
+        "Result": "PASS"
+      },
+      {
+        "Domain": "culturevap.home.bzh",
+        "Endpoint": "KERMARIA-SRV-20.culturevap.home.bzh",
+        "Base": "DC=culturevap,DC=home,DC=bzh",
+        "DisabledFixture": true,
+        "ExactGroup": true,
+        "Result": "PASS"
+      }
+    ],
+    "ConfigurationChanged": false,
+    "TunnelExercise": false
+  },
+  "TaskResult": 0,
+  "ScriptSha": "8167EDBEE43BB875705AB420C5123F28F2A3E4866A8D94351B89672FDC8A1312",
+  "ReceiptSha": "E480DDD46615699172913FF36C40B99FBF61F06F7F2E6C7AC5EC1BFA5F2A064A"
+}
