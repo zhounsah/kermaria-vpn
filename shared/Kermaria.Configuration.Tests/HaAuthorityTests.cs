@@ -230,13 +230,112 @@ internal static class HaAuthorityTests
         }
     }
 
+    internal static async Task CheckInterruptedTransferAsync(string root)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var stop = timeout.Token;
+        var fixture = Path.Combine(Path.GetFullPath(root), "ha-crash-transfer-" + Guid.NewGuid().ToString("N"));
+        var folderA = Path.Combine(fixture, "a");
+        var folderB = Path.Combine(fixture, "b");
+        StorageSecurity.EnsurePrivateDirectory(Path.GetFullPath(root));
+        StorageSecurity.EnsurePrivateDirectory(fixture);
+        StorageSecurity.EnsurePrivateDirectory(folderA);
+        StorageSecurity.EnsurePrivateDirectory(folderB);
+        var a = Node(folderA, TopologyA);
+        var b = Node(folderB, TopologyB);
+        a.Initialize(Config);
+        b.Initialize(Config);
+        string effect = Path.Combine(fixture, "fixture-effect.active");
+        bool EffectExcluded() => !File.Exists(effect);
+        Task<HaRoleExclusion?> Ask(HaRoleAuthority peer, HaRoleChallenge request) =>
+            Task.FromResult<HaRoleExclusion?>(peer.ProveExclusion(request, EffectExcluded));
+
+        var start = FixtureProcess("--ha-crash-transfer-peer", fixture);
+        start.RedirectStandardInput = true;
+        start.RedirectStandardOutput = true;
+        using var child = Process.Start(start) ?? throw new InvalidOperationException("Fixture process unavailable.");
+        HaRoleState pending;
+        byte[] historyBeforeCrash;
+        string journalPath = Path.Combine(folderA, "ha-v1-configuration.journal");
+        try
+        {
+            Check(await child.StandardOutput.ReadLineAsync(stop) == "held", "child acquired the real file permit");
+            Check(File.Exists(effect) && a.Read(Config).Phase == HaLocalRolePhase.Held,
+                "child owns the role and installed its fixture effect");
+            await RefuseAsync(() => b.AcquireAsync(Config, (request, _) => Ask(a, request), stop));
+
+            await child.StandardInput.WriteLineAsync("release");
+            Check(await child.StandardOutput.ReadLineAsync(stop) == "fencing", "child persisted fencing before retirement");
+            pending = a.Read(Config);
+            Check(pending.Phase == HaLocalRolePhase.Fencing && File.Exists(effect) && !child.HasExited,
+                "interrupted point has a durable intent and a live fixture effect");
+            historyBeforeCrash = File.ReadAllBytes(journalPath);
+            child.Kill();
+            await child.WaitForExitAsync(stop);
+            Check(child.ExitCode != 0, "observed abnormal child termination");
+        }
+        finally
+        {
+            if (!child.HasExited)
+            {
+                child.Kill();
+                child.WaitForExit(5000);
+            }
+        }
+
+        a = Node(folderA, TopologyA);
+        b = Node(folderB, TopologyB);
+        Check(a.Read(Config) == pending && historyBeforeCrash.SequenceEqual(File.ReadAllBytes(journalPath)),
+            "reopened process sees the exact pending journal");
+        await RefuseAsync(() => a.AcquireAsync(Config, (request, _) => Ask(b, request), stop));
+        await RefuseAsync(() => b.AcquireAsync(Config, (request, _) => Ask(a, request), stop));
+        Refuse(() => a.CompleteRelease(Config, pending.Transfer, EffectExcluded));
+        Check(historyBeforeCrash.SequenceEqual(File.ReadAllBytes(journalPath)),
+            "refusals after process death do not advance the journal");
+
+        File.Delete(effect);
+        var recovery = Stopwatch.StartNew();
+        var released = a.CompleteRelease(Config, pending.Transfer, EffectExcluded);
+        using var receiver = await b.AcquireAsync(Config, (request, _) => Ask(a, request), stop);
+        Check(released.Epoch == pending.Epoch + 1 && receiver.State.Epoch == released.Epoch &&
+            receiver.State.Transfer == pending.Transfer && receiver.State.Holder == TopologyB.LocalNode,
+            "only the proven successor acquires the next epoch");
+        var desired = ProductConfiguration.Empty with { Organizations = [new("fixture-org", "Crash transfer fixture")] };
+        Check(receiver.Execute(() =>
+            new ConfigurationStore(Path.Combine(fixture, "successor-settings"))
+                .Commit(desired, 0, "fixture-admin", "verified crash transfer")).Revision == 1,
+            "write resumes under the successor's actual permit");
+        await RefuseAsync(() => a.AcquireAsync(Config, (request, _) => Ask(b, request), stop));
+        Console.WriteLine($"PASS LAB HA crash: exit {child.ExitCode}, epoch {pending.Epoch} to {receiver.State.Epoch}, " +
+            $"journal preserved, fixture exclusion required, successor can write after {recovery.Elapsed.TotalMilliseconds:F0} ms.");
+    }
+
+    internal static async Task HoldInterruptedTransferAsync(string root)
+    {
+        var fixture = Path.GetFullPath(root);
+        if (!Path.GetFileName(fixture).StartsWith("ha-crash-transfer-", StringComparison.Ordinal))
+            throw new InvalidDataException("A dedicated crash fixture is required.");
+        var a = Node(Path.Combine(fixture, "a"), TopologyA);
+        var b = Node(Path.Combine(fixture, "b"), TopologyB);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var stop = timeout.Token;
+        using var permit = await a.AcquireAsync(Config, (request, _) =>
+            Task.FromResult<HaRoleExclusion?>(b.ProveExclusion(request, () => true)), stop);
+        using (var marker = File.Open(Path.Combine(fixture, "fixture-effect.active"), FileMode.CreateNew, FileAccess.Write))
+        {
+            marker.WriteByte(1);
+            marker.Flush(true);
+        }
+        Console.WriteLine("held");
+        Check(await Console.In.ReadLineAsync(stop) == "release", "fixture requested the pending handoff");
+        permit.BeginRelease();
+        Console.WriteLine("fencing");
+        await Task.Delay(Timeout.InfiniteTimeSpan, stop);
+    }
+
     private static async Task ContendFromChildAsync(string folder, CancellationToken stop)
     {
-        var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true };
-        if (Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
-            start.ArgumentList.Add(typeof(HaAuthorityTests).Assembly.Location);
-        start.ArgumentList.Add("--ha-competing-process");
-        start.ArgumentList.Add(folder);
+        var start = FixtureProcess("--ha-competing-process", folder);
         using var child = Process.Start(start) ?? throw new InvalidOperationException("Fixture process unavailable.");
         try { await child.WaitForExitAsync(stop); }
         catch
@@ -245,6 +344,16 @@ internal static class HaAuthorityTests
             throw;
         }
         Check(child.ExitCode == 0, "exclusive guard survived cross-process contention");
+    }
+
+    private static ProcessStartInfo FixtureProcess(string operation, string folder)
+    {
+        var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true };
+        if (Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
+            start.ArgumentList.Add(typeof(HaAuthorityTests).Assembly.Location);
+        start.ArgumentList.Add(operation);
+        start.ArgumentList.Add(folder);
+        return start;
     }
 
     private static void Check(bool valid, string message)

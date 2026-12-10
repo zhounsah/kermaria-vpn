@@ -80,6 +80,16 @@ if (args is ["--ha-competing-process", var peerFixture])
     HaAuthorityTests.CheckCompetingProcess(peerFixture);
     return;
 }
+if (args is ["--ha-crash-transfer", var crashFixture])
+{
+    await HaAuthorityTests.CheckInterruptedTransferAsync(crashFixture);
+    return;
+}
+if (args is ["--ha-crash-transfer-peer", var preparedFixture])
+{
+    await HaAuthorityTests.HoldInterruptedTransferAsync(preparedFixture);
+    return;
+}
 if(args.Length==1&&args[0]=="--machine-security-descriptor")
 {
  if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException();
