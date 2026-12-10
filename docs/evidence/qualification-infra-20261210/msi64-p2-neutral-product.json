@@ -1,0 +1,30 @@
+{
+  "Utc": "2026-12-10T12:47:15.6928591Z",
+  "Guest": "KVP-MSI-FRESH",
+  "Version": "1.0.64",
+  "ProductCode": "{AA94B98F-ADE5-482F-AA42-636DA6B17025}",
+  "OldServiceState": "Stopped",
+  "Service": "KermariaVpnServerManagement",
+  "CurrentServiceState": "Running",
+  "StartName": "LocalSystem",
+  "StartMode": "Auto",
+  "PID": 1620,
+  "ApiSha256": "C79ABF7690DFD5CF3F661069DEE0C83A73755DC0A71E562FB55CA9013A908DE0",
+  "HTTP": 200,
+  "URL": "http://127.0.0.1:49671/api/v1/product",
+  "Product": {
+    "productName": "Kermaria VPN",
+    "configured": false,
+    "administratorConfigured": false,
+    "authenticationMode": "unconfigured",
+    "dataAdmission": "denied_until_independently_authorized_policy",
+    "networkObjectsCreatedAutomatically": false,
+    "standaloneIpsec": false
+  },
+  "EngineServicePresent": false,
+  "PhysicalAdapters": 0,
+  "SecureBoot": true,
+  "TPM": true,
+  "HVCI": false,
+  "Neutral": true
+}

@@ -1,0 +1,36 @@
+{
+  "Utc": "2026-12-10T12:46:52.8761375Z",
+  "Guest": "KVP-MSI-FRESH",
+  "Phase": "After",
+  "Task": "Kermaria-Msi64System-P2-After",
+  "Finished": true,
+  "TaskCode": 0,
+  "Receipt": "C:\\ProgramData\\Kermaria-LabMsi64-20261210\\P2-Cycle-LocalSystem\\trust-After.json",
+  "ProbeSHA256": "D97D66DBBD43191C4299D132E8CCBA8399AF008B5239E58A66B9566276BC19B8",
+  "Native": {
+    "Utc": "2026-12-10T12:46:49.6767721Z",
+    "Guest": "KVP-MSI-FRESH",
+    "Phase": "After",
+    "SID": "S-1-5-18",
+    "Rows": [
+      {
+        "Role": "MSI",
+        "SHA256": "B4FBBEAA72FFD18EE32528067BB0FF39B2B9AF58ABBF0960C47C8AA7B5D69810",
+        "Authenticode": "Valid",
+        "Online": true,
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+        "Root": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+        "ChainStatus": []
+      },
+      {
+        "Role": "Management",
+        "SHA256": "C79ABF7690DFD5CF3F661069DEE0C83A73755DC0A71E562FB55CA9013A908DE0",
+        "Authenticode": "Valid",
+        "Online": true,
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+        "Root": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+        "ChainStatus": []
+      }
+    ]
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "Utc": "2026-12-10T12:42:12.5330613Z",
+  "StartUtc": "2026-12-10T12:37:59.0380816Z",
+  "Guest": "KVP-MSI-FRESH",
+  "Phase": "repair",
+  "MSICommand": "/fvamus",
+  "SHA256": "B4FBBEAA72FFD18EE32528067BB0FF39B2B9AF58ABBF0960C47C8AA7B5D69810",
+  "ExitCode": 0,
+  "PID": 3788,
+  "Before": {
+    "Products": [
+      {
+        "DisplayName": "Kermaria VPN Server",
+        "DisplayVersion": "1.0.64",
+        "ProductCode": "{AA94B98F-ADE5-482F-AA42-636DA6B17025}"
+      }
+    ],
+    "Services": [
+      {
+        "Name": "KermariaVpnServerManagement",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 2724
+      }
+    ],
+    "InstallDirectory": true,
+    "DataDirectory": true,
+    "ApiVersion": "1.0.64.0",
+    "ApiSha256": "C79ABF7690DFD5CF3F661069DEE0C83A73755DC0A71E562FB55CA9013A908DE0"
+  },
+  "After": {
+    "Products": [
+      {
+        "DisplayName": "Kermaria VPN Server",
+        "DisplayVersion": "1.0.64",
+        "ProductCode": "{AA94B98F-ADE5-482F-AA42-636DA6B17025}"
+      }
+    ],
+    "Services": [
+      {
+        "Name": "KermariaVpnServerManagement",
+        "State": "Stopped",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 0
+      }
+    ],
+    "InstallDirectory": true,
+    "DataDirectory": true,
+    "ApiVersion": "1.0.64.0",
+    "ApiSha256": "C79ABF7690DFD5CF3F661069DEE0C83A73755DC0A71E562FB55CA9013A908DE0"
+  },
+  "Log": "C:\\ProgramData\\Kermaria-LabMsi64-20261210\\p2-cycle-repair-msiexec.log",
+  "LogSHA256": "56CC66372991BFA51BEFD2C8521F7B7A2C26ACAAE4D29527756D5C5342DF2A1B",
+  "InstallerMarkers": [
+    "MainEngineThread is returning 0",
+    "MainEngineThread is returning 0"
+  ]
+}
