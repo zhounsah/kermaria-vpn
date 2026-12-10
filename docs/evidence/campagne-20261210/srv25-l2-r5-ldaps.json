@@ -83,9 +83,150 @@
     "state": "Certificate verification passed in the form. Profile confirmation and connection pending."
   },
   "limits": [
-    "The bridge is not published.",
-    "No VPN session, DHCP lease or traffic exercised.",
-    "AD search base temporarily restricted on SRV-25 to the built-in Users container.",
-    "Live target still uses the original 1.0.64 MSI; source fix validated in fixtures."
-  ]
+    "No bridge published and no VPN session or test packet exercised.",
+    "AD search base was restored to DC=home,DC=bzh in the console.",
+    "The temporary account was disabled and the local protected credential removed.",
+    "The bridge inventory in the installed 1.0.64 does not expose the verified base interface."
+  ],
+  "bridgeInventory": {
+    "windowsAndNpcap": {
+      "At": "2026-12-10T19:16:06.0113693+01:00",
+      "Computer": "KERMARIA-SRV-25",
+      "Guid": "f8d65e2b-25f2-4a11-af4a-c1f204014c7d",
+      "Mac": "00-15-5D-64-0B-04",
+      "IfIndex": 16,
+      "Dotnet": [],
+      "Cim": [
+        {
+          "Name": "Ethernet 2",
+          "InterfaceGuid": "{F8D65E2B-25F2-4A11-AF4A-C1F204014C7D}",
+          "InterfaceType": 6,
+          "HardwareInterface": true,
+          "Hidden": false,
+          "Virtual": false,
+          "OperationalStatus": null,
+          "InterfaceOperationalStatus": 1,
+          "MediaConnectState": 1
+        }
+      ],
+      "Npcap": [
+        "\\Device\\NPF_{F8D65E2B-25F2-4A11-AF4A-C1F204014C7D}"
+      ],
+      "Ipv4Binding": false,
+      "Ipv6Binding": false
+    },
+    "ipHelper": [
+      {
+        "Level": 0,
+        "Name": "Ethernet 2-WFP Native MAC Layer LightWeight Filter-0000",
+        "Id": "15513e61-ea71-11f1-94a6-806e6f6e6963",
+        "IfIndex": 21,
+        "Type": 6,
+        "Flags": 2,
+        "Status": 1
+      },
+      {
+        "Level": 0,
+        "Name": "Ethernet 2-Npcap Packet Driver (NPCAP)-0000",
+        "Id": "89b155c2-e33e-11f1-94a4-00155d00d225",
+        "IfIndex": 22,
+        "Type": 6,
+        "Flags": 2,
+        "Status": 1
+      },
+      {
+        "Level": 0,
+        "Name": "Ethernet 2-QoS Packet Scheduler-0000",
+        "Id": "15513e62-ea71-11f1-94a6-806e6f6e6963",
+        "IfIndex": 23,
+        "Type": 6,
+        "Flags": 2,
+        "Status": 1
+      },
+      {
+        "Level": 0,
+        "Name": "Ethernet 2-WFP 802.3 MAC Layer LightWeight Filter-0000",
+        "Id": "15513e63-ea71-11f1-94a6-806e6f6e6963",
+        "IfIndex": 24,
+        "Type": 6,
+        "Flags": 2,
+        "Status": 1
+      },
+      {
+        "Level": 0,
+        "Name": "Ethernet 2",
+        "Id": "f8d65e2b-25f2-4a11-af4a-c1f204014c7d",
+        "IfIndex": 16,
+        "Type": 6,
+        "Flags": 5,
+        "Status": 1
+      },
+      {
+        "Level": 1,
+        "Name": "Ethernet 2-WFP Native MAC Layer LightWeight Filter-0000",
+        "Id": "15513e61-ea71-11f1-94a6-806e6f6e6963",
+        "IfIndex": 21,
+        "Type": 6,
+        "Flags": 2,
+        "Status": 1
+      },
+      {
+        "Level": 1,
+        "Name": "Ethernet 2-Npcap Packet Driver (NPCAP)-0000",
+        "Id": "89b155c2-e33e-11f1-94a4-00155d00d225",
+        "IfIndex": 22,
+        "Type": 6,
+        "Flags": 2,
+        "Status": 1
+      },
+      {
+        "Level": 1,
+        "Name": "Ethernet 2-QoS Packet Scheduler-0000",
+        "Id": "15513e62-ea71-11f1-94a6-806e6f6e6963",
+        "IfIndex": 23,
+        "Type": 6,
+        "Flags": 2,
+        "Status": 1
+      },
+      {
+        "Level": 1,
+        "Name": "Ethernet 2-WFP 802.3 MAC Layer LightWeight Filter-0000",
+        "Id": "15513e63-ea71-11f1-94a6-806e6f6e6963",
+        "IfIndex": 24,
+        "Type": 6,
+        "Flags": 2,
+        "Status": 1
+      },
+      {
+        "Level": 1,
+        "Name": "Ethernet 2",
+        "Id": "f8d65e2b-25f2-4a11-af4a-c1f204014c7d",
+        "IfIndex": 16,
+        "Type": 6,
+        "Flags": 5,
+        "Status": 1
+      }
+    ],
+    "directNpcapOpen": {
+      "At": "2026-12-10T19:21:06.9068527+01:00",
+      "Computer": "KERMARIA-SRV-25",
+      "Device": "\\Device\\NPF_{F8D65E2B-25F2-4A11-AF4A-C1F204014C7D}",
+      "Mac": "00-15-5D-64-0B-04",
+      "Datalink": 1,
+      "Verdict": "Direct open and close, no reads or writes"
+    }
+  },
+  "postRecipeRestore": {
+    "At": "2026-12-10T19:22:19.2775131+01:00",
+    "Revision": "6",
+    "PolicySHA": "cea7ddaa2a8d149c5c34076ac57347714b8018b75d47c39a84c2010ca78d369d",
+    "Outcome": "applied",
+    "Admission": true,
+    "Control": true,
+    "ScopedSignedPolicyRead": false,
+    "ScopedSubjects": {},
+    "ScopedSegments": {},
+    "RRAS": "Running",
+    "SSTP": "Running"
+  }
 }
