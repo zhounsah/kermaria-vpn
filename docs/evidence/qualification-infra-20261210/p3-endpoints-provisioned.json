@@ -1,0 +1,111 @@
+{
+  "scope": "P3 DEV/LAB, hors réseau pour les deux nouveaux invités",
+  "provisioning": [
+    {
+      "At": "2026-12-10T16:18:46.7286605+01:00",
+      "Name": "KVP-P3-VPN",
+      "Id": "af6c3b69-e1fa-43ce-9eba-1720c6b3ddad",
+      "Power": "Running",
+      "Disk": "F:\\KermariaVPN\\VM\\P3-AD-20261210\\KVP-P3-VPN\\system.vhdx",
+      "ParentAbsent": true,
+      "ISOHash": "52519F61D7FAD63B690F0437D5613A00069BD7E4DB239219C8A584E37EA678D7",
+      "Edition": "ServerStandard",
+      "ImageBuild": "10.0.26100.33438",
+      "Index": 2,
+      "AnswerSHA256": "276C43AB27626922732C49EE41A10B83721F0048CF366C31C7906E1FB13276F0",
+      "AnswerContainsSecret": false,
+      "Linked": false,
+      "SecureBoot": "On",
+      "TPM": true,
+      "CPU": 2,
+      "DynamicMemoryGiB": "2/2/4",
+      "Priority": 0,
+      "ProjectedMaxLabGiB": 16
+    },
+    {
+      "At": "2026-12-10T16:23:53.6061964+01:00",
+      "Name": "KVP-P3-CLIENT",
+      "Id": "165b78e9-b3ba-4ac5-a383-b4d7c7e219d1",
+      "Power": "Running",
+      "Disk": "F:\\KermariaVPN\\VM\\P3-AD-20261210\\KVP-P3-CLIENT\\system.vhdx",
+      "ParentAbsent": true,
+      "ISOHash": "2F11A0D7698209DB2D3D78C66DF53FE571433B5E7604E02578F103E772A378D3",
+      "Edition": "Professional",
+      "ImageBuild": "10.0.26200.8875",
+      "Index": 5,
+      "AnswerSHA256": "B1CCF9D6F5A60960CE13292CA8A7167BADA01C23350D98EFC62885AFD0478340",
+      "AnswerContainsSecret": false,
+      "NicMac": "00155D00D495",
+      "Linked": false,
+      "SecureBoot": "On",
+      "TPM": true,
+      "CPU": 2,
+      "DynamicMemoryGiB": "2/2/4",
+      "Priority": 0,
+      "ProjectedMaxLabGiB": 16
+    }
+  ],
+  "host": {
+    "At": "2026-12-10T16:25:14.4434547+01:00",
+    "MemoryAssignedGiB": 8.283203125,
+    "MaximumActiveGiB": 16,
+    "HostFreeGiB": 59.38,
+    "Targets": [
+      {
+        "Name": "KVP-P3-CLIENT",
+        "Id": "165b78e9-b3ba-4ac5-a383-b4d7c7e219d1",
+        "State": "Running",
+        "Heartbeat": "OkApplicationsUnknown",
+        "Network": [
+          {
+            "SwitchName": null,
+            "Connected": false,
+            "MacAddress": "00155D00D495"
+          }
+        ]
+      },
+      {
+        "Name": "KVP-P3-DCA",
+        "Id": "29bbf96b-2033-4836-ad13-16df47d1edf9",
+        "State": "Running",
+        "Heartbeat": "OkApplicationsUnknown",
+        "Network": [
+          {
+            "SwitchName": "KVP-P3-AD",
+            "Connected": true,
+            "MacAddress": "00155D00D492"
+          }
+        ]
+      },
+      {
+        "Name": "KVP-P3-DCB",
+        "Id": "1061fe2b-6686-4d1a-855a-a155af629a00",
+        "State": "Running",
+        "Heartbeat": "OkApplicationsUnknown",
+        "Network": [
+          {
+            "SwitchName": "KVP-P3-AD",
+            "Connected": true,
+            "MacAddress": "00155D00D493"
+          }
+        ]
+      },
+      {
+        "Name": "KVP-P3-VPN",
+        "Id": "af6c3b69-e1fa-43ce-9eba-1720c6b3ddad",
+        "State": "Running",
+        "Heartbeat": "OkApplicationsUnknown",
+        "Network": [
+          {
+            "SwitchName": null,
+            "Connected": false,
+            "MacAddress": "00155D00D494"
+          }
+        ]
+      }
+    ]
+  },
+  "guestAccessVerified": false,
+  "domainJoinsRun": false,
+  "msiInGuestsRun": false
+}

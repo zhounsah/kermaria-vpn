@@ -71,3 +71,11 @@ PowerShell Direct a confirmé le jeton du compte `Administrateur` dans chaque do
 ## Sauvegarde des contrôleurs
 
 Les deux exports Hyper‑V en mode `CaptureDataConsistentState` ont abouti alors que les DC restaient `Running`. À 16 h 09 min 07 s Paris pour DCA et 16 h 10 min 41 s pour DCB, la configuration `.vmcx` était vérifiée par SHA‑256 et chaque image différentielle pointait sur le `system.vhdx` de son propre export. Les points propres antérieurs à AD sont conservés. Le LAB utilisait 4 Gio. Les exports sont protégés sur `F:\KermariaVPN\VM\P3-AD-20261210\P3-DC-BACKUP-20261210`, sur le même hôte. Leur restauration conjointe reste à qualifier. [Reçus d’export et chaînes](p3-dc-vss-export.json)
+
+## Invités VPN et client P3
+
+Après validation des exports, `KVP-P3-VPN` (Windows Server 2025 Standard) et `KVP-P3-CLIENT` (Windows 11 Pro 25H2) ont démarré depuis leurs VHDX autonomes, issus des WIM épinglés. Chaque invité a deux vCPU, une mémoire dynamique 2/2/4 Gio, Secure Boot, vTPM et une réponse OEM sans secret. À 16 h 25 Paris, les deux cartes des nouveaux invités étaient déconnectées. Le LAB allouait 8,28 Gio, pour un maximum configuré de 16 Gio et 59,38 Gio libres sur SRV‑01. Les points de retour propres et les jonctions aux forêts attendent la fin de l’OOBE et la vérification des accès initiaux. [Reçus de provisionnement](p3-endpoints-provisioned.json)
+
+Les MSI 1.0.64 serveur et 1.0.20 client correspondent aux SHA‑256 `B4FBBEAA72FFD18EE32528067BB0FF39B2B9AF58ABBF0960C47C8AA7B5D69810` et `F0A87F619CA2091023633343AC39E1A03316661A65952279AD98B263AE29C6EE`, avec Authenticode `Valid` sous l’opérateur RDC‑07. Le contrôle LocalSystem sur les invités cibles et les installations ne sont pas encore exécutés.
+
+Les deux consoles VMConnect exactes sont ouvertes. Sur `KVP-P3-VPN` (`af6c3b69-e1fa-43ce-9eba-1720c6b3ddad`), le report natif de l’activation mène à **Termes du contrat de licence**. Sur `KVP-P3-CLIENT` (`165b78e9-b3ba-4ac5-a383-b4d7c7e219d1`), l’écran affiche **Veuillez consulter le contrat de licence**. Les deux validations restent au propriétaire. Après la personnalisation hors réseau, les références DPAPI propres aux deux administrateurs locaux sont nécessaires pour confirmer les accès, sans valeur dans le chat.
