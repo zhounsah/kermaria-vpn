@@ -45,3 +45,11 @@ Le moteur confirme la r5 au SHA-256 `d7ddf93a2df6672b5a2cb95a52206e2de3de90301f8
 La console 1.0.64 propose quatre filtres NDIS pour Ethernet 2 avec des GUID différents et omet le GUID approuvé. Le pilote Npcap ouvre pourtant exactement `NPF_{F8D65E2B-25F2-4A11-AF4A-C1F204014C7D}` avec le type Ethernet DLT 1. Le contrôle a fermé le descripteur sans lire ni injecter de trames. `GetIfTable2Ex` retrouve la carte sans liaisons IPv4 ou IPv6 et marque les quatre lignes de filtre avec `0x02`. Aucune interface de filtre n’a été sélectionnée.
 
 La base LDAPS `DC=home,DC=bzh` est rétablie dans la console, le compte temporaire est désactivé et sa référence locale supprimée. Le moteur confirme la r6, SHA‑256 `cea7ddaa2a8d149c5c34076ac57347714b8018b75d47c39a84c2010ca78d369d`, reçu `applied`. RRAS et SSTP sont actifs. La lecture directe du document signé reste protégée. La recette DHCP et ICMP attend un candidat où la console présente le GUID de la carte L2. [Reçus d’inventaire et de restitution](srv25-l2-r5-ldaps.json).
+
+## Mise à niveau vers la 1.0.65 et inventaire natif
+
+Le commit `708461ae` remplace l’inventaire dépendant de la pile IP par IP Helper et exclut le bit FilterInterface. La 1.0.65 inclut aussi le correctif LDAPS `af9c6273` et le lecteur des champs nuls du renouvellement `8adfee89`. Tests inventaire, compilation des ponts access/trunk et LDAPS réussis sur le code intégré.
+
+Le MSI interne signé `574A7DB416B8398E652CC3DA08452351ACFD2D20ED91F704F964618D1F02C1AF` a été copié dans Releases et vérifié sur SRV-25 avec chaîne et révocation en ligne. Checkpoint ProductionOnly sur la r6 `43de9ceb-90ed-4ba5-b8ef-547aa9cbb21c`. Mise à niveau 1.0.64 → 1.0.65, code 0 à 19 h 33 min 52 s. Rattachement et commit moteur `ok`. Le moteur confirme la r6 d’origine active et saine. RRAS, SSTP, le diffuseur CRL et le service annexe site-à-site gardent leurs PID.
+
+À 19 h 35, un appel natif en lecture seule au catalogue installé retourne exactement `Ethernet 2` et son GUID `f8d65e2b-25f2-4a11-af4a-c1f204014c7d`, état Up, zéro interface de filtre de cet adaptateur et `InterfacePresent=true`. La recette de signature du pont, d’admission et de trafic reste ouverte. [Reçu du candidat installé](srv25-recette-1065-native.json).

@@ -1,0 +1,189 @@
+{
+  "sourceCommit": "708461aec62fd70c7fca3921cca1cf1188a66338",
+  "msiSha256": "574A7DB416B8398E652CC3DA08452351ACFD2D20ED91F704F964618D1F02C1AF",
+  "checkpoint": {
+    "Baseline": {
+      "Version": "1.0.64",
+      "PolicyRevision": 6,
+      "PolicySHA": "cea7ddaa2a8d149c5c34076ac57347714b8018b75d47c39a84c2010ca78d369d",
+      "ActiveVpnTcp": 0
+    },
+    "Point": {
+      "At": "2026-12-10T19:28:56.9711530+01:00",
+      "VM": "KERMARIA-SRV-25.home.bzh",
+      "VmId": "192fd9c4-9c6f-491f-8fc9-43d152da922c",
+      "Checkpoint": "43de9ceb-90ed-4ba5-b8ef-547aa9cbb21c",
+      "Name": "SRV25-before-1065-r6-20261210",
+      "Mode": "ProductionOnly",
+      "ActiveDisk": "C:\\Machines Virtuelles\\KERMARIA-SRV-25.home.bzh_BC2B5036-E904-4842-8A4E-E35F0E087C96.avhdx",
+      "ParentDisk": "C:\\Machines Virtuelles\\KERMARIA-SRV-25.home.bzh_E3FC151D-E8A9-48EE-8CAA-AD147F278FF4.avhdx"
+    }
+  },
+  "upgrade": {
+    "Host": "KERMARIA-SRV-25",
+    "Start": "2026-12-10T19:32:21.9211851+01:00",
+    "End": "2026-12-10T19:33:52.0663030+01:00",
+    "ExitCode": 0,
+    "Before": [
+      {
+        "DisplayVersion": "1.0.64",
+        "PSChildName": "{AA94B98F-ADE5-482F-AA42-636DA6B17025}"
+      }
+    ],
+    "After": [
+      {
+        "DisplayVersion": "1.0.65",
+        "PSChildName": "{9FA62245-4C4D-48DB-873C-B43E8F672510}"
+      }
+    ],
+    "ServicesBefore": [
+      {
+        "Name": "KermariaVpnCrlHomeBzh",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 4892
+      },
+      {
+        "Name": "KermariaVpnServerEngine",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Manual",
+        "ProcessId": 2236
+      },
+      {
+        "Name": "KermariaVpnSiteToSiteManagement",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 3084
+      },
+      {
+        "Name": "RemoteAccess",
+        "State": "Running",
+        "StartName": "localSystem",
+        "StartMode": "Auto",
+        "ProcessId": 2260
+      },
+      {
+        "Name": "SstpSvc",
+        "State": "Running",
+        "StartName": "NT Authority\\LocalService",
+        "StartMode": "Manual",
+        "ProcessId": 1276
+      },
+      {
+        "Name": "KermariaVpnServerManagement",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 5944
+      }
+    ],
+    "ServicesAfter": [
+      {
+        "Name": "KermariaVpnCrlHomeBzh",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 4892
+      },
+      {
+        "Name": "KermariaVpnServerEngine",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Manual",
+        "ProcessId": 5824
+      },
+      {
+        "Name": "KermariaVpnSiteToSiteManagement",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 3084
+      },
+      {
+        "Name": "RemoteAccess",
+        "State": "Running",
+        "StartName": "localSystem",
+        "StartMode": "Auto",
+        "ProcessId": 2260
+      },
+      {
+        "Name": "SstpSvc",
+        "State": "Running",
+        "StartName": "NT Authority\\LocalService",
+        "StartMode": "Manual",
+        "ProcessId": 1276
+      },
+      {
+        "Name": "KermariaVpnServerManagement",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 9164
+      }
+    ],
+    "Log": "C:\\ProgramData\\KermariaVPN-Recette-20261210-1065\\upgrade-1.0.64-to-1.0.65.log",
+    "LogSHA": "F9639EED55263EDD8ABA052120B17A1C7853BB0AFF36371B13AF83CDA78E9F00",
+    "Diagnostics": [
+      {
+        "Action": "commit-engine-binding",
+        "Code": "ok",
+        "At": "2026-12-10T18:33:40.3040061+00:00",
+        "SHA": "7D3E649C08C8E47F9FE6D680CA3C83B5EA3A0A76C78BBAB6C39B76EEA4D71DA4"
+      },
+      {
+        "Action": "rebind-engine",
+        "Code": "ok",
+        "At": "2026-12-10T18:33:36.9269119+00:00",
+        "SHA": "A19EB20C8D385AA9AF9130E1D7123CE46DEB59341F357EB86986AE83C8E5EE30"
+      }
+    ],
+    "MsiSHA": "574A7DB416B8398E652CC3DA08452351ACFD2D20ED91F704F964618D1F02C1AF",
+    "RemoteSignature": "Valid, online chain verified"
+  },
+  "runtime": {
+    "At": "2026-12-10T19:34:38.5415538+01:00",
+    "Engine": {
+      "admissionLoopRunning": true,
+      "controlHealthy": true,
+      "listenerBound": true,
+      "mode": "COMMERCIAL",
+      "observedAtUnix": "1796927677",
+      "organization": "Kermaria",
+      "policyExpiresAtUnix": "1797525332",
+      "policyRevision": "6",
+      "policySha256": "cea7ddaa2a8d149c5c34076ac57347714b8018b75d47c39a84c2010ca78d369d",
+      "policyTimeValid": true,
+      "version": 1
+    },
+    "ManagementVersion": "1.0.65+708461aec62fd70c7fca3921cca1cf1188a66338",
+    "ManagementSHA": "313D958FA6528E156DF765666C78EED6F551A4D8AFF4A161FE0464D153BFA785",
+    "ManagementAuthenticode": "Valid",
+    "PowerShell7": true,
+    "ManagementPath": "C:\\Program Files\\Kermaria VPN\\Server\\api\\Kermaria.ControlApi.exe"
+  },
+  "installedBridgeCatalog": {
+    "At": "2026-12-10T19:35:05.5718977+01:00",
+    "Host": "KERMARIA-SRV-25",
+    "Version": "1.0.65+708461aec62fd70c7fca3921cca1cf1188a66338",
+    "DllSHA": "0A187958DF98740108C2FAFE27E2D562F5E800DDEACABB3FDEDD21FCB91AC8A5",
+    "InterfaceGuid": "f8d65e2b-25f2-4a11-af4a-c1f204014c7d",
+    "InterfaceName": "Ethernet 2",
+    "State": "Up",
+    "Ethernet2FilterOptions": 0,
+    "InterfacePresent": true
+  },
+  "localInstalledClientStatus": {
+    "version": "1.0.20",
+    "mode": "ACTIVE_CANDIDATE",
+    "state": "Idle",
+    "result": "accepted"
+  },
+  "limits": [
+    "No new bridge attached.",
+    "No VPN session, DHCP lease or traffic exercised.",
+    "Native inventory observed via a read-only call to the installed catalog. The Web bridge authoring flow still needs a test."
+  ]
+}
