@@ -296,7 +296,7 @@
           <tr id="certificats" data-domain="Identité et sécurité" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Types d’authentification par certificat</strong><small>Identité et sécurité · AUTH-05 · certificat individuel, signé et combiné</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Certificat signé exercé en boucle locale. Le mode certificat + mot de passe est prévu dans le parcours. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Certificat signé exercé en boucle locale. Le mode certificat + mot de passe est prévu dans le parcours. Sur RDC‑07, le scénario de demande de certificat serveur a vérifié le DNS du CSR et son association à une clé CNG non exportable dans le contexte utilisateur de test. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Exercer chaque type sur serveur installé, dont le certificat individuel seul, les refus et la preuve de possession.</td>
           </tr>
           <tr id="pki" data-domain="Identité et sécurité" data-status="partiel" role="row">
@@ -308,7 +308,7 @@
           <tr id="confiance" data-domain="Identité et sécurité" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Signature, anti-rejeu et anti-rollback</strong><small>Identité et sécurité · SEC-01 · CONF-02</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Les contrôles de signature et de révision protègent l’application des droits. Les modes de garde restent distincts. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Les contrôles de signature et de révision protègent l’application des droits. Les modes de garde restent distincts. Le scénario local de renouvellement choisit la signature ou la reprise exacte et refuse un changement ACL hors du hub sélectionné. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Fixture du 10 décembre : rejet des anciens epochs de session après retrait/réactivation et rotation. Exercer expiration et anti-rollback sur la publication réellement appliquée au moteur installé.</td>
           </tr>
           <tr id="securite-admin" data-domain="Identité et sécurité" data-status="partiel" role="row">
@@ -422,7 +422,7 @@
           <tr id="ha" data-domain="Exploitation et disponibilité" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>HA à deux nœuds, VIP et réplication</strong><small>Exploitation et disponibilité · OPS-02 · preuve du 25 nov. 2026</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Cession de VIP, services de gestion et écho TCP ont été exercés sur deux invités Windows. <a class="source" href="SUIVI_MISSION_V1.md">Suivi de la mission V1</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Cession de VIP, services de gestion et écho TCP ont été exercés sur deux invités Windows. L’API de test en boucle locale refuse la lecture de configuration par HTTP 503 quand l’autorité est invérifiable. <a class="source" href="SUIVI_MISSION_V1.md">Suivi de la mission V1</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Le 10 décembre, réplication, refus du broker suiveur, admission après promotion et retrait du compte passent sur fixtures. Mesurer bascule de deux installations, perte hôte, témoin, VIP et trafic réel.</td>
           </tr>
           <tr id="perf" data-domain="Exploitation et disponibilité" data-status="partiel" role="row">
