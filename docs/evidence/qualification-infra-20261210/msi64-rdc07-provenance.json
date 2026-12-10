@@ -1,0 +1,28 @@
+{
+  "Utc": "2026-12-10T12:10:00.2044391Z",
+  "Path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN\\Releases\\Serveur\\1.0.64\\Recette-interne\\Kermaria-VPN-Server-1.0.64-x64.msi",
+  "Bytes": 292716544,
+  "SHA256": "B4FBBEAA72FFD18EE32528067BB0FF39B2B9AF58ABBF0960C47C8AA7B5D69810",
+  "Authenticode": "Valid",
+  "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+  "Chain": true,
+  "Status": [],
+  "SourceMention": true,
+  "MetadataFields": [
+    "schema",
+    "classification",
+    "commercialDistribution",
+    "qualification",
+    "nativeVpnTestsPerformed",
+    "installed",
+    "sourceCommit",
+    "version",
+    "edition",
+    "msi",
+    "sha256",
+    "signature",
+    "signerThumbprint",
+    "timestamped",
+    "verificationReport"
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "Utc": "2026-12-10T12:26:23.2637728Z",
+  "StartUtc": "2026-12-10T12:21:07.1540823Z",
+  "Guest": "KVP-MSI-FRESH",
+  "SHA256": "B4FBBEAA72FFD18EE32528067BB0FF39B2B9AF58ABBF0960C47C8AA7B5D69810",
+  "TargetProductCode": "{AA94B98F-ADE5-482F-AA42-636DA6B17025}",
+  "ExitCode": 0,
+  "PID": 3808,
+  "Before": {
+    "Products": [
+      {
+        "DisplayName": "Kermaria VPN Server",
+        "DisplayVersion": "1.0.54",
+        "ProductCode": "{747C007D-6137-4962-B84A-DF40A001D687}"
+      }
+    ],
+    "Services": [
+      {
+        "Name": "KermariaVpnServerManagement",
+        "State": "Running",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 2796
+      }
+    ],
+    "ServerDataPresent": true,
+    "AdminPresent": false,
+    "ApiVersion": "1.0.54.0",
+    "ApiSha256": "0531A659780678A315C3A4B4FBAE500F2376D31753662812A893B5A580F6CBCB"
+  },
+  "After": {
+    "Products": [
+      {
+        "DisplayName": "Kermaria VPN Server",
+        "DisplayVersion": "1.0.64",
+        "ProductCode": "{AA94B98F-ADE5-482F-AA42-636DA6B17025}"
+      }
+    ],
+    "Services": [
+      {
+        "Name": "KermariaVpnServerManagement",
+        "State": "Stopped",
+        "StartName": "LocalSystem",
+        "StartMode": "Auto",
+        "ProcessId": 0
+      }
+    ],
+    "ServerDataPresent": true,
+    "AdminPresent": false,
+    "ApiVersion": "1.0.64.0",
+    "ApiSha256": "C79ABF7690DFD5CF3F661069DEE0C83A73755DC0A71E562FB55CA9013A908DE0"
+  },
+  "TargetRegistered": true,
+  "Log": "C:\\ProgramData\\Kermaria-LabMsi64-20261210\\upgrade-1.0.54-to-1.0.64.log",
+  "LogSHA256": "EB032745F8CAD2C838D8B33011D63C96956E52BD54A62C4F221B315BA960E004",
+  "InstallerMarkers": [
+    "Executing op: ActionStart(Name=StopKermariaServerServices",
+    "Executing op: ActionStart(Name=VerifyInstalledServerFiles",
+    "Executing op: ActionStart(Name=BindInstalledServerEnginePackage",
+    "Executing op: ActionStart(Name=ClearServerServiceJournal",
+    "MainEngineThread is returning 0",
+    "MainEngineThread is returning 0"
+  ]
+}

@@ -1,0 +1,13 @@
+# Recette isolée du MSI serveur 1.0.64
+
+Le 10 décembre 2026, le MSI interne serveur 1.0.64 issu de `505e3517`, SHA‑256 `B4FBBEAA72FFD18EE32528067BB0FF39B2B9AF58ABBF0960C47C8AA7B5D69810`, a été testé sur la seule VM `KVP-SSL-MSI-FRESH` (`a2e92f39-ca7e-4212-8c24-db74665e9eb8`), Windows Server 2025 Standard 26100, hors domaine et sans carte réseau. Le prévol a confirmé Secure Boot et TPM actifs, HVCI inactif, une base 1.0.54 avec la seule gestion automatique en marche et aucun administrateur produit. L’enveloppe maximale des VM actives, avec les deux VM P3 et MSI-FRESH, était de 12 Gio sur 24 Gio. [Provenance et signature](msi64-rdc07-provenance.json) · [Baseline Hyper‑V](msi64-hyperv-baseline.json) · [Baseline dans l’invité](msi64-guest-baseline.json)
+
+| Contrôle | Observation native |
+| --- | --- |
+| Chaîne et révocation avant installation | **PASS.** Le MSI vérifié sous `LocalSystem`, SID `S-1-5-18`, passe Authenticode et `Online / ExcludeRoot / NoFlag`, sans statut d’erreur. [Preuve](msi64-trust-system-before.json) |
+| Mise à niveau `1.0.54 → 1.0.64` | **PASS.** `msiexec /i /qn /norestart` de 13 h 21 min 07 s à 13 h 26 min 23 s Paris, code `0`. Seul `1.0.64` est enregistré, ProductCode `{AA94B98F-ADE5-482F-AA42-636DA6B17025}`. Le service de gestion est `Auto` et arrêté à l’issue du MSI silencieux. [Preuve](msi64-native-upgrade.json) |
+| Chaîne et révocation après installation | **PASS.** MSI exact et `Kermaria.ControlApi.exe` installé valident Authenticode et la chaîne avec révocation sous LocalSystem. [Preuve](msi64-trust-system-after.json) |
+| État neutre du produit | **PASS.** Après démarrage explicite de la seule gestion en SCM, `Running` sous LocalSystem, HTTP 200 sur `127.0.0.1:49671/api/v1/product`. Configuration et administrateur absents, aucun objet réseau créé et admission des données fermée. Moteur absent et zéro carte physique invitée. [Preuve](msi64-native-neutral-product.json) |
+| Retour au point 1.0.54 | **PASS.** Checkpoint de preuve 1.0.64 `a97ed338-3730-40d4-88e9-2513da6d38a6` conservé. Restauration du point `28b23b98-7130-4d2a-abd2-dcda86b57313` et filiation VHDX vérifiée. Le démarrage de contrôle retrouve 1.0.54, la gestion en marche et son empreinte de départ. Le banc est ensuite arrêté proprement à 13 h 29 min 37 s Paris. [Points de reprise](msi64-hyperv-restoration.json) · [Relecture du retour](msi64-restored-baseline.json) · [Arrêt](msi64-final-off.json) |
+
+La recette couvre la mise à niveau et le retour Hyper‑V du banc hors réseau. Les scénarios VPN, l’admission routée et les refus WFP attendent leur propre fenêtre. Ils n’ont donné lieu à aucun trafic, démarrage de pair Linux ni changement de transfert IPv4 dans ce créneau.

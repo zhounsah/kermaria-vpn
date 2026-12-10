@@ -1,0 +1,46 @@
+{
+  "Utc": "2026-12-10T12:28:33.5879756Z",
+  "VM": "KVP-SSL-MSI-FRESH",
+  "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+  "Applied": "28b23b98-7130-4d2a-abd2-dcda86b57313",
+  "EvidenceCheckpoint": "a97ed338-3730-40d4-88e9-2513da6d38a6",
+  "Preserved": [
+    {
+      "Name": "SSL-MSI-FRESH-WINDOWS-CLEAN",
+      "Id": "ffd9c8c3-1a71-4802-a068-28c9146d8faa"
+    },
+    {
+      "Name": "MSI-FRESH-PRE-CYCLE-20261210-0955",
+      "Id": "ab9c266a-bd93-4d9d-aa19-b32c41eafda5"
+    },
+    {
+      "Name": "MSI-FRESH-POST-CYCLE-20261210-1008",
+      "Id": "5c1d706d-22b9-4afe-bbed-2078ea43319b"
+    },
+    {
+      "Name": "MSI-FRESH-POST-REPAIR-20261210-1017",
+      "Id": "340103b8-1a33-4b32-bbdb-cb0541423ced"
+    },
+    {
+      "Name": "MSI-FRESH-CANCEL-NOT-REQUESTED-20261210-1058",
+      "Id": "81580a56-2d88-41b2-8c92-86e653db2dd3"
+    },
+    {
+      "Name": "MSI-FRESH-PRE-P5-20261210-1216",
+      "Id": "28b23b98-7130-4d2a-abd2-dcda86b57313"
+    },
+    {
+      "Name": "MSI-FRESH-P5-EVIDENCE-20261210-1235",
+      "Id": "56aaf52c-2c00-4e15-b1e7-501441e4e373"
+    },
+    {
+      "Name": "MSI-FRESH-POST-1064-RECETTE-20261210",
+      "Id": "a97ed338-3730-40d4-88e9-2513da6d38a6"
+    }
+  ],
+  "Parent": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_17F4BD75-39E9-4A14-BBDD-99B1C7355ADE.avhdx",
+  "ReturnDisk": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_17F4BD75-39E9-4A14-BBDD-99B1C7355ADE.avhdx",
+  "ParentMatchesBaseline": true,
+  "NICs": 0,
+  "State": "Running"
+}
