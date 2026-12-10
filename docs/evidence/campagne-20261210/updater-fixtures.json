@@ -1,0 +1,10 @@
+{
+  "source": "913a716b85418699535cc68b1c87f54396f3c92a",
+  "observed": "2026-12-10T11:55:28.514917+01:00",
+  "environment": "RDC-07, Windows 10.0.26300, SDK .NET 10.0.403",
+  "command": "dotnet run -c Release --project windows/client/Kermaria.Update.Tests/Kermaria.Update.Tests.csproj",
+  "scope": "checks and fixtures, no installed MSI client scenario",
+  "verdict": "PASS",
+  "exitCode": 0,
+  "output": "PASS : contrat, refus de maintenance et garde de reprise\nPASS : expiration et quarantaine reprenable sur doubles\nPASS : échec préinstallation, reprise HTTP et accusé durable sur doubles\nPASS : réparation explicite, refus de preuve absente et accusé après santé sur doubles\nPASS : reprise après sortie, refus session active et service absent\nPASS : sortie unique, santé et redémarrage updater\nPASS : identité produit active distincte du LAB\nVérifications locales des métadonnées et limite HTTP : OK"
+}
