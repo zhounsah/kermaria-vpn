@@ -5,6 +5,8 @@ Galileo conserve SSL, Turing IPsec et Carver l’infrastructure du LAB. Le manda
 
 Le 10 décembre, le propriétaire autorise Carver à effectuer la revue à froid de SRV2 et DEV2 sur les unités LAB signées et leurs retours. L’opération de placement attend la décision sur le plan exact et ses empreintes. Pour le MSI client 1.0.20, Carver peut choisir ou provisionner un Windows 11 de recette isolé, distinct du clone de référence. Fixer 2 à 4 vCPU, une RAM dynamique de 2 Gio au minimum et au démarrage, 4 à 6 Gio au maximum, et le VHDX sur F:. Le plafond global du LAB est de 24 Gio.
 
+Le 10 décembre, le propriétaire autorise la préparation sans écrasement des six dossiers frères décrits dans la revue préliminaire, deux sur SRV2 et quatre sur DEV2. Carver soumet pour approbation le contenu et l’empreinte des trois entrées exigées par le mainteneur pour chaque opération. La revue native, le placement et la remise en service ont des décisions distinctes.
+
 Statuts : VALIDÉ (exprimé par le propriétaire), ORIENTATION (choix à qualifier), HISTORIQUE (information datée), PROPOSITION (à confirmer). Ne pas marquer une fonctionnalité validée parce qu'une orientation est approuvée.
 
 | Date | Statut | Décision et justification |
