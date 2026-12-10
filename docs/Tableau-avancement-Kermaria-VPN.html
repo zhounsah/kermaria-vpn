@@ -338,7 +338,7 @@
           <tr id="l3" data-domain="Réseau et transport" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>L3 Windows avec Wintun et routage</strong><small>Réseau et transport · NET-03 · G2</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Agent et profils IPv4 L3 existent. Les essais Wintun ciblés ne démontrent pas le transit produit complet. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Sur Windows 11 isolé, le pilote Wintun installé par le MSI 1.0.20 reçoit et remet un écho IPv4 à la pile Windows. L’adaptateur temporaire, ses adresses et ses routes sont retirés. Le transit par un tunnel vers un pair reste à exercer. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Vérifier trafic dans les deux sens, routes, ACL, reconnexion et MTU. Délimiter le support IPv6.</td>
           </tr>
           <tr id="dhcp" data-domain="Réseau et transport" data-status="partiel" role="row">

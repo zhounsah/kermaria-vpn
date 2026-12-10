@@ -1,0 +1,34 @@
+{
+  "ClientVersion": "1.0.20",
+  "Source": "4ddddd289aba064e0725ce4e91acf96f1449082c",
+  "ClientMsiSHA256": "F0A87F619CA2091023633343AC39E1A03316661A65952279AD98B263AE29C6EE",
+  "Native": {
+    "At": "2026-12-10T23:35:04.5512006+01:00",
+    "End": "2026-12-10T23:35:25.3316550+01:00",
+    "Guest": "KVP-MSI-CLI10",
+    "Build": "10.0.26200",
+    "ProbeSha": "857B7C19F17D4C3CC306B07E2F4FA09FAB6C82013B7C8EB824DA383F212ED9D4",
+    "WintunSha": "E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE",
+    "WintunSignature": "Valid",
+    "Local": "10.254.91.1",
+    "Peer": "10.254.91.2",
+    "ExitCode": 0,
+    "RemainingAdapters": 0,
+    "RemainingAddresses": 0,
+    "RemainingRoutes": 0,
+    "DefaultRoutes": 0,
+    "Output": [
+      "PASS native Wintun: Windows IPv4 echo request/reply and owned adapter cleanup."
+    ],
+    "Verdict": "PASS"
+  },
+  "Restitution": {
+    "At": "2026-12-10T23:36:03.4896169+01:00",
+    "VM": "KVP-CLI-MSI-1210",
+    "Power": "Off",
+    "ConnectedNICs": 0,
+    "Checkpoints": 2,
+    "LabMaxGiB": 20.0
+  },
+  "Limit": "Actual Windows stack and installed Wintun driver. Echo reply from a local fixture on the same isolated guest. No authenticated VPN tunnel, physical peer, or throughput claim."
+}

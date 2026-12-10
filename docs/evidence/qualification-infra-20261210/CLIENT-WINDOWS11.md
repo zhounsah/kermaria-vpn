@@ -29,3 +29,9 @@ Sur le même Windows 11 isolé, le service 1.0.20 importe et énumère deux prof
 La politique machine locale pousse le profil L3 et masque le mode avancé. Le service installé refuse la revue de profil, la déconnexion et la demande de connexion avec le profil L2. Après retrait de la politique de test, le client reste Idle avec les deux profils. Aucun trafic VPN ni déploiement GPO/MDM n’a été exécuté.
 
 L’état peuplé est conservé dans le checkpoint `ddc2e53b-f35c-4d4e-8977-2450ce8f4026`. Le checkpoint initial `f5d44964-1b45-4e04-88e2-f4ba887e1286` est ensuite restauré dans cet invité isolé. Le MSI exact 1.0.20 installé directement sur cette base vierge retourne 0. Les cinq services restent arrêtés et aucun profil n’est créé. Secure Boot est actif, HVCI est inactif. La VM est restituée Off, sans NIC raccordée, avec ses deux checkpoints à 23 h 28 min 49 s Paris. [Reçus du lot](client-windows11-profiles-and-machine-policy-1020.json).
+
+## Entrée et sortie IPv4 natives de Wintun
+
+À 23 h 35, sur le même Windows 11 sans NIC raccordée, le test natif du commit exact de la 1.0.20 utilise la DLL Wintun installée par ce MSI. La signature est valide et le SHA‑256 `E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE` correspond à la distribution AMD64 épinglée. La pile Windows émet une requête ICMP IPv4 sur l’adaptateur Wintun temporaire et reçoit la réponse injectée par la fixture. La paire privée est `10.254.91.1/30` et `10.254.91.2`.
+
+Le test retourne 0. Après clôture, il ne reste ni adaptateur de fixture, ni adresse, ni route associée. La route par défaut reste absente. La VM retrouve l’état Off, sans NIC raccordée et avec ses deux checkpoints à 23 h 36. Ce test couvre le pilote et la pile IPv4 locale. Il n’exerce aucun tunnel vers une passerelle. [Reçu Windows et restitution](client-windows11-wintun-1020.json).
