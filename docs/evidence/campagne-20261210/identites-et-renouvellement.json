@@ -1,0 +1,55 @@
+{
+  "sourceCommit": "3bfdcaeb",
+  "environment": "RDC-07, Windows 10.0.26300, .NET SDK 10.0.403",
+  "sourceProject": "server/control-api/Kermaria.Commercial.Tests/Tests.csproj",
+  "assembly": "Tests.dll",
+  "configuration": "Release",
+  "scope": "fixtures and loopback HTTP; certificate request in Windows test user scope",
+  "results": [
+    {
+      "entry": "--server-certificate-request-fixture",
+      "verdict": "PASS",
+      "exitCode": 0,
+      "observed": "2026-12-10T12:19:34.516430+01:00",
+      "output": [
+        "PASS exact DNS CSR and certificate association with a non-exportable Windows CNG key in the test user scope"
+      ]
+    },
+    {
+      "entry": "--organization-renewal-fixture",
+      "verdict": "PASS",
+      "exitCode": 0,
+      "observed": "2026-12-10T12:19:34.847808+01:00",
+      "output": [
+        "PASS renewal selects signing or exact resume and refuses a pending ACL change outside the selected hub"
+      ]
+    },
+    {
+      "entry": "--admission-client-contract",
+      "verdict": "PASS",
+      "exitCode": 0,
+      "observed": "2026-12-10T12:19:34.981873+01:00",
+      "output": [
+        "Admission client contract checks passed."
+      ]
+    },
+    {
+      "entry": "--ha-configuration-read-regression",
+      "verdict": "PASS",
+      "exitCode": 0,
+      "observed": "2026-12-10T12:19:35.952471+01:00",
+      "output": [
+        "PASS missing: HTTP 200, {\"scope\":\"configuration-history\",\"peerListenerRunning\":false,\"journalInitialized\":false,\"state\":null,\"localPermit\":false,\"externalExclusionConfigured\":true,\"forwardPeerMutations\":false,\"replicateLocalHubAccounts\":false,\"replicationIntervalMs\":null,\"localRevision\":0,\"periodicReplication\":null}",
+        "PASS coordination view with local listener stopped",
+        "PASS Zabbix alert is visible without changing the role decision",
+        "PASS configured external route requires a local authority listener",
+        "PASS configured external route requires a local authority listener",
+        "PASS empty: HTTP 503, {\"error\":\"configuration_authority_unverifiable\",\"localPermit\":false}",
+        "PASS untrusted: HTTP 503, {\"error\":\"configuration_authority_unverifiable\",\"localPermit\":false}",
+        "PASS file-at-directory: HTTP 503, {\"error\":\"configuration_authority_unverifiable\",\"localPermit\":false}",
+        "PASS missing-data-root: HTTP 503, {\"error\":\"configuration_authority_unverifiable\",\"localPermit\":false}"
+      ]
+    }
+  ],
+  "launcherCorrection": "Initial generic file selection chose the linked API executable. Windows denied creation of the default ProgramData data path; corrected invocation selected the test assembly by exact name."
+}
