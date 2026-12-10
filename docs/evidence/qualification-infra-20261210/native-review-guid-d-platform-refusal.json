@@ -1,0 +1,12 @@
+{
+  "Date": "2026-12-10",
+  "Action": "Local PowerShell syntax check of the prepared Guid D native-review runner on RDC-07",
+  "Error": "CreateProcess: Rejected: blocked by policy",
+  "Executed": false,
+  "ReviewScope": [
+    "SRV2",
+    "DEV2"
+  ],
+  "CorrectedApprovalDeposited": false,
+  "NativeReviewRepeated": false
+}

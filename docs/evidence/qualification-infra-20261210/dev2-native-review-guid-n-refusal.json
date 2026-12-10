@@ -1,0 +1,88 @@
+{
+  "Utc": "2026-12-10T11:05:22.6899303Z",
+  "Guest": "KVP-S2S-DEV2",
+  "Task": "Kermaria-ClosedReview-fa14d5443cd1454f88abc5273ccf4435",
+  "TaskCode": 1,
+  "TaskFinished": true,
+  "Receipt": "C:\\ProgramData\\Kermaria-LAB-MaintenanceProof-580af5823c1cb2621f1afccbc05aa6bb\\ClosedReview-fa14d5443cd1454f88abc5273ccf4435\\scope.json.receipt.json",
+  "ScriptSHA256": "290CEA5647F2B92376E452818316077F1F2BD3682A169CE0B7EBE09B4346C76A",
+  "Native": {
+    "StartUtc": "2026-12-10T11:05:03.8921708Z",
+    "Guest": "KVP-S2S-DEV2",
+    "SystemSid": "S-1-5-18",
+    "Operation": "fa14d5443cd1454f88abc5273ccf4435",
+    "Status": "FAIL",
+    "FailurePhase": "MaintainerReview",
+    "Error": "Unhandled exception. System.Text.Json.JsonException: The JSON value could not be converted to EngineProvisionApi+LabSignerApproval. Path: $.operation | LineNumber: 2 | BytePositionInLine: 49.",
+    "NativeExitCode": null,
+    "Native": null,
+    "CRL": {
+      "Uri": "http://10.245.230.253:18090/dev-signing.crl",
+      "Status": 200,
+      "SHA256": "CE54485B39E7E77F7D834DF952A2913C3AFBAE609804BBBB76D1A9066FDCA0C3"
+    },
+    "Deployed": [
+      {
+        "File": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\lab-signer-approvals\\fa14d5443cd1454f88abc5273ccf4435.json",
+        "SHA256": "EA627C794C307E250C8CDB532363B1047E9A2BD8C4FACB22723BAD277524433C"
+      },
+      {
+        "File": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\lab-signer-approvals\\fa14d5443cd1454f88abc5273ccf4435.hot.json",
+        "SHA256": "9AFE0F9A6653C08C9B95FB3E278D3B505026415AEB2AFF8A6DF4B3CAE79C97CD"
+      },
+      {
+        "File": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\lab-signer-approvals\\fa14d5443cd1454f88abc5273ccf4435.stop-review.json",
+        "SHA256": "754FAC12EA384005B2BAE0B7942402A8361D44DC6B51B0A3E47B6992EBC6A2B9"
+      }
+    ],
+    "ContentAndServicesUnchanged": null,
+    "Before": {
+      "Frozen": [
+        {
+          "Name": "Engine",
+          "SHA256": "FDA385D62F482B0B1A5FD09FB63311F302110E3B5F391F362B611AE930EB98FA"
+        },
+        {
+          "Name": "Host",
+          "SHA256": "A5EB37225183AC04910876D953516314FFAE0C60E626178CB2144BDBE1E806B0"
+        },
+        {
+          "Name": "Ownership",
+          "SHA256": "7B05D48F8C26EC3F2F958DFF9E907CB885C7CB3FBCBF64802816AC4B932B5210"
+        },
+        {
+          "Name": "AdministrationJournal",
+          "SHA256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"
+        },
+        {
+          "Name": "PolicyState",
+          "SHA256": "1355467A7C4DEA2C4019111138B4151C7B8F26A8913B3D31F90878C8EADE45FA"
+        },
+        {
+          "Name": "PolicyDocument",
+          "SHA256": "6DFE547853670A2E195B3D1ED5A261D841529D498BF34A8D6F2B884F9F8541F5"
+        }
+      ],
+      "Services": [
+        {
+          "Name": "KermariaVpnServerEngine",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual",
+          "PathName": "\"C:\\KVP-IPSEC-DEV-TOOLS\\PAYLOADS\\lab-payload\\host\\Kermaria.ServerProduction.Host.exe\" --service --config \"C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\host.json\"",
+          "ProcessId": 0
+        },
+        {
+          "Name": "KermariaVpnServerManagement",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual",
+          "PathName": "\"C:\\KVP-IPSEC-DEV2-FIX-22BE59A2\\owned-wfp-lifecycle\\api\\Kermaria.ControlApi.exe\" --windows-service true --data-dir \"C:\\ProgramData\\KermariaVPN\\Server\" --management-url \"http://127.0.0.1:19149\"",
+          "ProcessId": 0
+        }
+      ]
+    },
+    "ReviewStartUtc": "2026-12-10T11:05:14.0130731Z",
+    "EndUtc": "2026-12-10T11:05:20.9659596Z"
+  }
+}

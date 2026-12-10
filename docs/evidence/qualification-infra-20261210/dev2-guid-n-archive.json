@@ -1,0 +1,30 @@
+{
+  "Utc": "2026-12-10T11:11:13.0347Z",
+  "Guest": "KVP-S2S-DEV2",
+  "Task": "Kermaria-Archive-DEV2-GuidN-v2-fa14d5443cd1454f88abc5273ccf4435",
+  "TaskCode": 0,
+  "Receipt": "C:\\ProgramData\\Kermaria-LAB-MaintenanceProof-580af5823c1cb2621f1afccbc05aa6bb\\ClosedReview-fa14d5443cd1454f88abc5273ccf4435\\GuidN-archive-proof-v2.json",
+  "Native": {
+    "Utc": "2026-12-10T11:11:09.9735585Z",
+    "Guest": "KVP-S2S-DEV2",
+    "SID": "S-1-5-18",
+    "Operation": "fa14d5443cd1454f88abc5273ccf4435",
+    "Status": "PASS",
+    "Error": null,
+    "Moved": [
+      {
+        "Source": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\lab-signer-approvals\\fa14d5443cd1454f88abc5273ccf4435.json",
+        "Archive": "C:\\ProgramData\\Kermaria-LAB-MaintenanceProof-580af5823c1cb2621f1afccbc05aa6bb\\ClosedReview-fa14d5443cd1454f88abc5273ccf4435\\ArchivedGuidN\\fa14d5443cd1454f88abc5273ccf4435.json",
+        "SHA256": "EA627C794C307E250C8CDB532363B1047E9A2BD8C4FACB22723BAD277524433C"
+      },
+      {
+        "Source": "C:\\ProgramData\\KermariaVPN\\Server\\engine-provision\\lab-signer-approvals\\fa14d5443cd1454f88abc5273ccf4435.stop-review.json",
+        "Archive": "C:\\ProgramData\\Kermaria-LAB-MaintenanceProof-580af5823c1cb2621f1afccbc05aa6bb\\ClosedReview-fa14d5443cd1454f88abc5273ccf4435\\ArchivedGuidN\\fa14d5443cd1454f88abc5273ccf4435.stop-review.json",
+        "SHA256": "754FAC12EA384005B2BAE0B7942402A8361D44DC6B51B0A3E47B6992EBC6A2B9"
+      }
+    ],
+    "NoPendingTransition": true,
+    "HotSHA256": "9AFE0F9A6653C08C9B95FB3E278D3B505026415AEB2AFF8A6DF4B3CAE79C97CD",
+    "Reversible": true
+  }
+}

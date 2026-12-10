@@ -83,3 +83,11 @@ Les 23 VM KVP sont éteintes. Le LAB occupe 0 Gio et SRV‑01 a 72,247 Gio libre
 ## Dépendances relevées dans les MSI de recette interne
 
 Les tables File des deux MSI épinglés indiquent `System.Private.CoreLib.dll` version fichier 10.0.1426.52326 et WireGuardNT version fichier 1.1.0.0, avec son texte de licence. Le client contient Wintun 0.14.1.0 et son texte de licence. Le serveur contient les binaires du site-à-site, `libcrypto-4-x64.dll` version fichier 4.1.0.0 et les notices strongSwan et OpenSSL. Les fichiers attendus de TAP-Windows6 et Npcap ne figurent pas dans ces tables. La recette L2 doit donc inventorier le TAP client et le Npcap serveur qui sont installés séparément sur le banc. L’inventaire décrit le contenu des paquets et laisse la redistribution commerciale et la compatibilité des pilotes à leur propre qualification. [Inventaire hors installation](msi-dependances.json).
+
+## Reprise sous délégation à 12 h
+
+La revue DEV2 a refusé la valeur GUID des premiers fichiers JSON. Les fichiers corrigés passent le modèle strict en local. La plateforme a ensuite rejeté avant exécution le contrôle syntaxique du script de revue corrigé (blocked by policy). Les deux fichiers initiaux DEV2 ont été archivés sans écrasement. Le dépôt corrigé et la revue restent à exécuter par une voie habilitée. [Refus de l’original](../qualification-infra-20261210/dev2-native-review-guid-n-refusal.json) · [Refus plateforme](../qualification-infra-20261210/native-review-guid-d-platform-refusal.json) · [Approbations corrigées](APPROBATION-REVUE-NATIVE.md).
+
+Le scénario installé P5 est réorienté vers MSI-FRESH et le MSI serveur 1.0.62 exact sur le trajet privé existant, après prévol isolé et bascule réversible. L’équivalence des deux anciennes racines DEV2 refuse les écarts de l’API et du démon IPsec sur les archives exactes. [Preuves de divergence et trajectoire](../site-to-site-20261202/p5-dev2-split-root-20261210/RESULTAT.md).
+
+Le protocole de débit SSL et ses outils épinglés sont archivés dans `bdd52901`. Le benchmark dépend toujours de la disponibilité de SRV2 après remise en service et de la vérification du trajet TAP. [Protocole P1](../ssl-p1-performance-20261210/PROTOCOLE.md).
