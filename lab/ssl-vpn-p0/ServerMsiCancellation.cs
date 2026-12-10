@@ -32,35 +32,46 @@ public static class ServerMsiCancellation
     public sealed class Result
     {
         public uint ExitCode { get; set; }
+        public int ActionStartMessages { get; set; }
+        public int ProgressMessages { get; set; }
         public bool InstallExecuteObserved { get; set; }
         public bool InstallFilesObserved { get; set; }
         public bool CancellationRequested { get; set; }
     }
 
-    public static Result Run(string package, string log)
+    private static int ObserveMessage(Result result, uint message, uint record)
     {
-        var result = new Result();
-        InstallerUi handler = (context, message, record) =>
+        uint kind = message & MessageTypeMask;
+        if (kind == ActionStart && record != 0)
         {
-            uint kind = message & MessageTypeMask;
-            if (kind == ActionStart && record != 0)
+            result.ActionStartMessages++;
+            var name = new StringBuilder(128);
+            uint length = (uint)name.Capacity;
+            // ACTIONSTART field 1 is the action name. Field 2 is its display description.
+            if (MsiRecordGetStringW(record, 1, name, ref length) == 0)
             {
-                var name = new StringBuilder(128);
-                uint length = (uint)name.Capacity;
-                if (MsiRecordGetStringW(record, 2, name, ref length) == 0)
-                {
-                    if (name.ToString() == "InstallExecute") result.InstallExecuteObserved = true;
-                    if (name.ToString() == "InstallFiles" && result.InstallExecuteObserved)
-                        result.InstallFilesObserved = true;
-                }
+                string action = name.ToString();
+                if (action == "InstallExecute") result.InstallExecuteObserved = true;
+                if (action == "InstallFiles" && result.InstallExecuteObserved)
+                    result.InstallFilesObserved = true;
             }
-            if (kind == Progress && result.InstallFilesObserved && !result.CancellationRequested)
+        }
+        if (kind == Progress)
+        {
+            result.ProgressMessages++;
+            if (result.InstallFilesObserved && !result.CancellationRequested)
             {
                 result.CancellationRequested = true;
                 return Cancel;
             }
-            return 0;
-        };
+        }
+        return 0;
+    }
+
+    public static Result Run(string package, string log)
+    {
+        var result = new Result();
+        InstallerUi handler = (context, message, record) => ObserveMessage(result, message, record);
         uint previousUi = MsiSetInternalUI(2, IntPtr.Zero);
         try
         {
