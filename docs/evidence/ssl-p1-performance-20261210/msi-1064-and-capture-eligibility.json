@@ -1,0 +1,112 @@
+{
+  "At": "2026-12-10T14:31:26.0761296+01:00",
+  "Host": "RDC-07",
+  "Msi": [
+    {
+      "Role": "Serveur",
+      "Version": "1.0.64",
+      "RelativePath": "Releases/Serveur/1.0.64/Recette-interne/Kermaria-VPN-Server-1.0.64-x64.msi",
+      "Bytes": 292716544,
+      "SHA256": "B4FBBEAA72FFD18EE32528067BB0FF39B2B9AF58ABBF0960C47C8AA7B5D69810",
+      "Source": "505e3517cff0bb041f7b67b71e9e1829dff2aeeb",
+      "Authenticode": "Valid",
+      "SignerThumbprint": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+      "VerificationContext": "interactive RDC-07",
+      "LocalSystemCheckedInThisRead": false
+    },
+    {
+      "Role": "Client",
+      "Version": "1.0.20",
+      "RelativePath": "Releases/Client/1.0.20/Recette-interne/Kermaria-VPN-Client-1.0.20-x64.msi",
+      "Bytes": 180547584,
+      "SHA256": "F0A87F619CA2091023633343AC39E1A03316661A65952279AD98B263AE29C6EE",
+      "Source": "4ddddd289aba064e0725ce4e91acf96f1449082c",
+      "Authenticode": "Valid",
+      "SignerThumbprint": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+      "VerificationContext": "interactive RDC-07",
+      "LocalSystemCheckedInThisRead": false
+    }
+  ],
+  "Npcap": {
+    "SourceCommit": "505e3517cff0bb041f7b67b71e9e1829dff2aeeb",
+    "SourceBlob": "6800bc71f1721308fbabc26dd80305e88970ceda",
+    "Symbols": [
+      "pcap_close",
+      "pcap_datalink",
+      "pcap_next_ex",
+      "pcap_open",
+      "pcap_sendpacket",
+      "pcap_setnonblock"
+    ],
+    "PacketHeaderFields": [
+      "seconds",
+      "microseconds",
+      "captured_length",
+      "wire_length"
+    ],
+    "ExposesRscSegmentCount": false,
+    "ExposesNdisChecksumMetadata": false,
+    "PreCoalescenceEstablished": false,
+    "ExpectedLocalDll": "C:\\WINDOWS\\System32\\Npcap\\wpcap.dll",
+    "LocalDllPresent": false
+  },
+  "WindowsCmdlets": {
+    "GetNetAdapterRscAvailable": true,
+    "SetNetAdapterRscHasIpv4Selector": true,
+    "ReadMetadataOnly": true
+  },
+  "HistoricalPeerLso": {
+    "Before": "2026-12-05T12:58:33.1969822+01:00",
+    "After": "2026-12-05T13:05:49.6718706+01:00",
+    "BeforeSHA256": "6707A8F8680F58B94FE465616D01B0AA18D5B179DC937D7F1FC88141F5AA7632",
+    "AfterSHA256": "CCE7CE8FF05AD1776D4D01C49C7B83B5EC7595BF807BF2FDEC976D9111A44FA9",
+    "Ipv4EnabledBeforeAndAfter": true,
+    "Ipv6EnabledBeforeAndAfter": true,
+    "CloneOffloadsIndependentlyAttested": false,
+    "NativeSamplesB": [
+      {
+        "Phase": "B1",
+        "RscIPv4": false,
+        "Up": {
+          "Bytes": 1048576,
+          "Seconds": 0.2175247,
+          "MbitPerSecond": 38.56,
+          "HashVerified": true
+        },
+        "Down": {
+          "Bytes": 1048576,
+          "Seconds": 0.7586050999999999,
+          "MbitPerSecond": 11.06,
+          "HashVerified": true
+        },
+        "Oversize": 0,
+        "MaxLanReturn": 1514,
+        "RetransBytesReturn": 122936,
+        "EvidenceSHA256": "C36D050D2BBD34A3192C21EB9D863DE9354594442A617B7B5AEC08DB71AA9FF4"
+      },
+      {
+        "Phase": "B2",
+        "RscIPv4": false,
+        "Up": {
+          "Bytes": 1048576,
+          "Seconds": 0.4524148,
+          "MbitPerSecond": 18.54,
+          "HashVerified": true
+        },
+        "Down": {
+          "Bytes": 1048576,
+          "Seconds": 1.029261,
+          "MbitPerSecond": 8.15,
+          "HashVerified": true
+        },
+        "Oversize": 0,
+        "MaxLanReturn": 1514,
+        "RetransBytesReturn": 135488,
+        "EvidenceSHA256": "26EB53303EC43B4B7C760485EB0FFD4DA361DBD58D1E82CD4219E85E7048CF20"
+      }
+    ]
+  },
+  "NativeRun": false,
+  "VmReserved": false,
+  "InstallPerformed": false
+}

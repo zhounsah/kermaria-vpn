@@ -1,0 +1,31 @@
+# SSL P1/P4 · MSI 1.0.64 et éligibilité de la capture · 10 décembre 2026
+
+## Identité du couple et disponibilité du banc
+
+Les MSI **serveur 1.0.64** (`505e3517`, `B4FBBEAA…D69810`) et **client 1.0.20** (`4ddddd28`, `F0A87F61…29C6EE`) concordent par SHA-256 et Authenticode `Valid` sous le contexte opérateur RDC-07. Le MSI serveur provient du code qui comprend le diagnostic Npcap du rejet hors borne et le traitement des trames complètes de 1 518 octets sur un trunk signé. L’acceptation Authenticode de cette relecture concerne uniquement son contexte. [Référence et résultat du contrôle](msi-1064-and-capture-eligibility.json)
+
+À 14 h 25, Carver confirme l’absence de paire et de pair LAN libres et attestés. `KVP-SSL-MSI-FRESH` est arrêtée avec le checkpoint HVCI 1.0.64 et reste candidate à la fenêtre WFP. `KVP-CLI-MSI-1210` est arrêtée sur son disque autonome. Les refus `Restricted` pour la preuve LocalSystem et de plateforme pour la préparation HVCI restent déterminants. Aucun TAP/Npcap natif n’est attesté sur cette paire. L’entrée en recette demande deux invités et un pair séparé attribués, une preuve client HVCI/chaîne sous SYSTEM obtenue par un parcours effectivement habilité, et un retour relu avant démarrage. Aucun accès, démarrage ou changement sur SRV2 ou sur le clone historique dans ce lot.
+
+## Montage indépendant à confirmer avec Carver
+
+- Deux commutateurs privés dédiés, avec le client et le serveur côté transport TLS/TCP, et une seconde carte serveur et un pair distinct côté LAN. Vérifier GUID, MAC et routes avant toute action. Le TAP rejoint le LAN par le seul pont et les adresses de fixture restent hors des réseaux de SRV2. Le pair fournit la contrepartie indépendante pour la remise des trames et, si retenu, le DHCP de fixture.
+- Sur le serveur 1.0.64 autorisé, partir de la gestion neutre. Créer depuis la console l’organisation, le hub L2, le VLAN et le compte Password de fixture avec son droit explicite. Approuver le rattachement au seul LAN Npcap avec la confirmation prévue. Publier puis relire la politique effectivement chargée avant l’export du profil TLS. Le client 1.0.20 importe ce profil et utilise le TAP vérifié. Les droits, les certificats et le profil proviennent de ce montage isolé.
+- Avant mesure confirmer `Connected` en TLS/TCP, l’identité et le bail ou l’adresse TAP prévus et la route source jusqu’au pair. Une fois les identités attestées, le protocole P1 existant peut être repris dans une copie revue sur les seuls pins du nouveau trajet. Clore par OFF, zéro session moteur, absence des objets de mesure et contrôle de restitution client. Carver conserve la vérification du point de retour, des pilotes et de l’état final des invités.
+
+## Test d’éligibilité du chemin de réception
+
+| Voie relue | Résultat et portée |
+| --- | --- |
+| Npcap livré par le moteur 1.0.64 | Le code charge `wpcap.dll` et utilise `pcap_next_ex`. Le test de la structure `PacketHeader` donne `seconds`, `microseconds`, `captured_length`, `wire_length`. Aucune indication de segments coalescés ni preuve du checksum déjà vérifié dans ce contrat. La réception pré-coalescence reste non établie. Le guide Npcap avertit que les offloads changent la représentation de paquets capturés dans la pile Windows. [Guide éditeur Npcap](https://npcap.com/guide/npcap-users-guide.html) |
+| RSC logiciel Hyper-V | Microsoft documente le réglage `EnableSoftwareRsc` à l’échelle du commutateur virtuel. Cette portée dépasse celle de la seule carte LAN désignée et ne fixe pas la frontière de capture de l’API utilisée. [Documentation RSC dans le vSwitch](https://learn.microsoft.com/en-us/windows-server/networking/technologies/hpn/rsc-in-the-vswitch) |
+| RSC IPv4 de la seule carte LAN dédiée | Le cmdlet Windows fournit `IPv4Enabled` pour une carte sélectionnée. L’éligibilité de cette voie est prouvée comme **variante de diagnostic** par les fenêtres B du 5 décembre. La valeur configurée et opérationnelle doit être relue lors de la modification et de sa restitution. [Paramètre RSC par adaptateur](https://learn.microsoft.com/en-us/powershell/module/netadapter/set-netadapterrsc?view=windowsserver2025-ps) · [Contre-épreuve datée](../ssl-p0-rsc-20261210/relecture-aba-20261205.json) |
+
+La trace A/B/A existante a livré 1 Mio intègre par sens dans chaque fenêtre B. Elle donne zéro indication LAN retour hors borne et **8,15–11,06 Mbit/s**, contre **0,47–0,52 Mbit/s** avec RSC actif. Les reçus avant et après B attestent le LSO IPv4 et IPv6 actif sur le **pair**. La conservation des réglages de chaque poste reste à relire sur les cibles de la prochaine recette. Le lien observé justifie le diagnostic au LAN du pont. La correction en produit exige une preuve propre de la frontière de capture. [Relecture et empreintes des reçus LSO](msi-1064-and-capture-eligibility.json)
+
+## Critère de passage à la remédiation
+
+1. Disposer du banc attribué et de son retour. Les deux MSI exacts, la chaîne sous le contexte effectif, Npcap/TAP officiels signés et le trajet TCP privé avec les droits créés dans la console doivent être vérifiés. La plateforme ou Windows peut refuser une étape. Le code de ce refus reste la limite de la procédure jusqu’à une preuve dans le parcours habilité.
+2. Identifier dans le chemin supporté une garantie que l’entrée du pont reçoit des trames segmentées, ou la métadonnée de coalescence et de checksum nécessaire à leur validation. L’absence de grandes indications pendant une seule fenêtre B qualifie le comportement de la variante dans cette fenêtre. Elle ne démontre pas cette garantie avec les réglages nominalement actifs.
+3. Le protocole P1 acquis exige sur les mêmes conditions la disparition du rejet ciblé, une livraison intègre par sens et des refus de trames/VLAN toujours observables, avec les optimisations de poste relues inchangées. Carver relit aussi la restitution du réglage IPv4 local après la seule variante diagnostique. [Protocole P1](PROTOCOLE.md)
+
+La relecture n’a identifié aucune voie Npcap déjà qualifiée pour fournir au pont cette garantie. Les dispositifs locaux de capture existants et la frontière du MSI ont été lus sans lancer le pont. Aucun nouveau pilote, changement de configuration, réservation de VM ou benchmark réalisé.
