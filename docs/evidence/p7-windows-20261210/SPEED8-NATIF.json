@@ -1,0 +1,130 @@
+{
+  "scope": "P7 Speed8 DEV/LAB, SRV-01, deux invités dédiés",
+  "restore": [
+    {
+      "At": "2026-12-10T23:00:27.5662178+01:00",
+      "Phase": "switch-created",
+      "Name": "KVP-SPEED8",
+      "Id": "76a538b7-e6b0-4a7c-aefa-12283e8cce68",
+      "Type": "Private",
+      "PriorAbsentId": "610823e6-33aa-49dd-9772-bb9251439b64"
+    },
+    {
+      "At": "2026-12-10T23:00:49.9745016+01:00",
+      "Phase": "links-attested",
+      "Switch": "KVP-SPEED8",
+      "SwitchId": "76a538b7-e6b0-4a7c-aefa-12283e8cce68",
+      "Type": "Private",
+      "HostNICs": 0,
+      "Members": [
+        {
+          "VM": "KVP-NATIVE-WIN-GW-20261110",
+          "Id": "453abdbd-cfe2-4d26-8db5-ba168b248606",
+          "Power": "Off",
+          "Nic": "Microsoft:453ABDBD-CFE2-4D26-8DB5-BA168B248606\\8B5F0DC4-741E-40E1-8E6C-630CFF8FD222",
+          "MAC": "00155D00D469",
+          "Vlan": "Untagged",
+          "Checkpoint": "79d41efe-8ac2-4d73-b867-675722e8cbc9"
+        },
+        {
+          "VM": "KVP-SPEED8-CLIENT-20261110",
+          "Id": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+          "Power": "Off",
+          "Nic": "Microsoft:D65DCE9C-1F70-4285-B57D-F2CBEB847B72\\7BFD6B19-F86D-4330-AB8C-B14C5812B32A",
+          "MAC": "00155D77AA10",
+          "Vlan": "Untagged",
+          "Checkpoint": "87b76c72-f77e-4195-99c8-db4bc865452b"
+        }
+      ],
+      "BudgetGiB": 24
+    }
+  ],
+  "fixture": {
+    "At": "2026-12-10T22:58:15.8802953+01:00",
+    "Path": "C:\\LAB_ONLY\\KVP-VIP-TRANSFER-bb7a6352-5cff-4386-a0d7-d64b099531b2\\fixture.zip",
+    "ProtectedParent": true,
+    "Files": [
+      {
+        "Name": "VipHandoffLab.exe",
+        "Bytes": 74132120,
+        "SHA": "32E4644510EB49727D86F348A105457F9A822526D03C8CC4FD89A1A31C9AB011"
+      },
+      {
+        "Name": "app/Kermaria.ControlApi.exe",
+        "Bytes": 105793832,
+        "SHA": "9A95F2495FA0AA936E88DEEB6AB9C3BF38FFB8E47F7C4250A99B457E013F5C68"
+      }
+    ]
+  },
+  "run": {
+    "id": "0178211c-e12f-45ab-bef5-a3c9d7614b0e",
+    "launcherSHA256": "68CD84FB2FD250CBA0B74485A3A50CE274EF43501494797015D13DEE81372C4C",
+    "reportSHA256": "413AC88ECE17BAA523E17A4DED6F3EF18CFD5069C159F728793CBA46135B47A1",
+    "start": "2026-12-10T23:03:08.2300085+01:00",
+    "end": "2026-12-10T23:05:20.3856936+01:00",
+    "phase": "guest-preflight",
+    "error": "Les informations d'identification ne sont pas valides.",
+    "steps": 0,
+    "guestErrors": [
+      {
+        "node": "b",
+        "attempt": 1,
+        "exception": "PSDirectException",
+        "id": "PSSessionOpenFailed,Microsoft.PowerShell.Commands.NewPSSessionCommand"
+      }
+    ],
+    "client": {
+      "computer": "KVP-SPEED8-CLI",
+      "uuid": "ad8b4d49-9fc3-420a-885f-636d2980675c",
+      "ipv4": "198.18.90.2",
+      "mac": "00-15-5D-77-AA-10",
+      "accessVerified": true
+    },
+    "gateway": {
+      "name": "KVP-NATIVE-WIN-GW-20261110",
+      "id": "453abdbd-cfe2-4d26-8db5-ba168b248606",
+      "attempts": 1,
+      "result": "PSDIRECT_CREDENTIAL_REJECTED"
+    }
+  },
+  "after": {
+    "At": "2026-12-10T23:06:18.8098383+01:00",
+    "Switch": "KVP-SPEED8",
+    "Id": "76a538b7-e6b0-4a7c-aefa-12283e8cce68",
+    "Type": "Private",
+    "Members": [
+      {
+        "VMName": "KVP-NATIVE-WIN-GW-20261110",
+        "MacAddress": "00155D00D469",
+        "SwitchId": "76a538b7-e6b0-4a7c-aefa-12283e8cce68"
+      },
+      {
+        "VMName": "KVP-SPEED8-CLIENT-20261110",
+        "MacAddress": "00155D77AA10",
+        "SwitchId": "76a538b7-e6b0-4a7c-aefa-12283e8cce68"
+      }
+    ],
+    "ManagementPorts": 0,
+    "LabAssignedGiB": 8,
+    "LabMaxActiveGiB": 16,
+    "Guests": [
+      {
+        "Name": "KVP-NATIVE-WIN-GW-20261110",
+        "Id": "453abdbd-cfe2-4d26-8db5-ba168b248606",
+        "Power": "Off",
+        "CheckpointIds": [
+          "79d41efe-8ac2-4d73-b867-675722e8cbc9"
+        ]
+      },
+      {
+        "Name": "KVP-SPEED8-CLIENT-20261110",
+        "Id": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+        "Power": "Off",
+        "CheckpointIds": [
+          "87b76c72-f77e-4195-99c8-db4bc865452b"
+        ]
+      }
+    ]
+  },
+  "verdict": "BLOCKED_GUEST_ACCESS_BEFORE_FIXTURE_STAGE"
+}
