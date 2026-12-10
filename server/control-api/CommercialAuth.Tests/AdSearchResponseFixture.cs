@@ -14,6 +14,7 @@ internal static class AdSearchResponseFixture
     internal static void Run()
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Windows SID fixture");
+        CheckDomainScopedRequests();
         var readUsers = Parser<Func<SearchResponse, string, object[]>>("ReadDirectoryUsers");
         var readPrincipal = Parser<Func<SearchResponse, string, (string Principal, string Sid)?>>("ReadAuthenticatedPrincipal");
         var correct = User(Principal, Sid);
@@ -38,6 +39,29 @@ internal static class AdSearchResponseFixture
         Refuse(() => { _ = readUsers(timedOut, Domain); }, "non-success Web search");
         Refuse(() => { _ = readPrincipal(timedOut, Principal); }, "non-success authentication search");
         Console.WriteLine("PASS AD search: exact UPN/SID; foreign suffix, ambiguous/disabled identity, partial and non-success responses refused; no LDAP connection.");
+    }
+
+    private static void CheckDomainScopedRequests()
+    {
+        const string domainBase = "DC=accounts,DC=p3,DC=test";
+        var create = Parser<Func<string, string, int, TimeSpan, string[], SearchRequest>>("DomainScopedSearch");
+        string[] attributes = ["objectSid", "userPrincipalName", "userAccountControl"];
+        foreach (var (searchBase, filter, sizeLimit, seconds) in new[]
+        {
+            (domainBase, $"(userPrincipalName={Principal})", 2, 5),
+            ($"CN=Users,{domainBase}", @"(objectSid=\01\05)", 2, 4),
+            (domainBase, "(objectCategory=group)", 32, 5),
+        })
+        {
+            var limit = TimeSpan.FromSeconds(seconds);
+            var request = create(searchBase, filter, sizeLimit, limit, attributes);
+            Check(request.DistinguishedName == searchBase && Equals(request.Filter, filter) &&
+                request.Scope == SearchScope.Subtree && request.SizeLimit == sizeLimit && request.TimeLimit == limit &&
+                request.Attributes.Cast<string>().SequenceEqual(attributes), "AD search scope or limits changed");
+            Check(request.Controls.Count == 1 && request.Controls[0] is DomainScopeControl
+                { IsCritical: true, ServerSide: true }, "AD domain scope must be enforced by the server");
+        }
+        Console.WriteLine("PASS AD domain scope: critical server control; original base, filter, attributes and limits retained.");
     }
 
     [SupportedOSPlatform("windows")]

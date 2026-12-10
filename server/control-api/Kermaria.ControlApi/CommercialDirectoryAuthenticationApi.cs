@@ -367,7 +367,9 @@ public static class CommercialDirectoryAuthenticationApi
         // No service-account password is collected or stored.
         ldap.Bind();
         static string Escape(string input){var value=new StringBuilder();foreach(char c in input)value.Append(c switch{'\\'=>"\\5c",'*'=>"\\2a",'('=>"\\28",')'=>"\\29",'\0'=>"\\00",_=>c.ToString()});return value.ToString();}
-        var request=new SearchRequest(config.SearchBase,"(&(objectCategory=person)(objectClass=user)(|(sAMAccountName="+Escape(query)+"*)(userPrincipalName="+Escape(query)+"*)))",SearchScope.Subtree,"objectSid","userPrincipalName","displayName","userAccountControl"){SizeLimit=32,TimeLimit=TimeSpan.FromSeconds(5)};
+        var request=DomainScopedSearch(config.SearchBase,
+            "(&(objectCategory=person)(objectClass=user)(|(sAMAccountName="+Escape(query)+"*)(userPrincipalName="+Escape(query)+"*)))",
+            32, TimeSpan.FromSeconds(5), "objectSid", "userPrincipalName", "displayName", "userAccountControl");
         return ReadDirectoryUsers((SearchResponse)ldap.SendRequest(request), config.Domain);
     }
 
@@ -392,7 +394,9 @@ public static class CommercialDirectoryAuthenticationApi
         ldap.Bind();
         static string Escape(string input){var value=new StringBuilder();foreach(char c in input)value.Append(c switch{'\\'=>"\\5c",'*'=>"\\2a",'('=>"\\28",')'=>"\\29",'\0'=>"\\00",_=>c.ToString()});return value.ToString();}
         string prefix=Escape(query)+"*";
-        var request=new SearchRequest(config.SearchBase,"(&(objectCategory=group)(objectClass=group)(groupType:1.2.840.113556.1.4.803:=2147483648)(|(displayName="+prefix+")(sAMAccountName="+prefix+")(name="+prefix+")))",SearchScope.Subtree,"objectSid","displayName","sAMAccountName","name","groupType"){SizeLimit=32,TimeLimit=TimeSpan.FromSeconds(5)};
+        var request=DomainScopedSearch(config.SearchBase,
+            "(&(objectCategory=group)(objectClass=group)(groupType:1.2.840.113556.1.4.803:=2147483648)(|(displayName="+prefix+")(sAMAccountName="+prefix+")(name="+prefix+")))",
+            32, TimeSpan.FromSeconds(5), "objectSid", "displayName", "sAMAccountName", "name", "groupType");
         var response=(SearchResponse)ldap.SendRequest(request);
         RequireCompleteDirectorySearch(response);
         var groups=new List<object>();var seen=new HashSet<string>(StringComparer.Ordinal);
@@ -425,7 +429,9 @@ public static class CommercialDirectoryAuthenticationApi
         // OS certificate/hostname validation remains enabled. No permissive callback.
         ldap.Bind(new NetworkCredential(principal,password));
         static string Filter(string input){var b=new StringBuilder();foreach(char c in input)b.Append(c switch{'\\'=>"\\5c",'*'=>"\\2a",'('=>"\\28",')'=>"\\29",'\0'=>"\\00",_=>c.ToString()});return b.ToString();}
-        var request=new SearchRequest(config.SearchBase,"(&(objectCategory=person)(objectClass=user)(userPrincipalName="+Filter(principal)+"))",SearchScope.Subtree,"objectSid","userPrincipalName","userAccountControl"){SizeLimit=2,TimeLimit=TimeSpan.FromSeconds(5)};
+        var request=DomainScopedSearch(config.SearchBase,
+            "(&(objectCategory=person)(objectClass=user)(userPrincipalName="+Filter(principal)+"))",
+            2, TimeSpan.FromSeconds(5), "objectSid", "userPrincipalName", "userAccountControl");
         return ReadAuthenticatedPrincipal((SearchResponse)ldap.SendRequest(request), principal);
     }
 
@@ -444,6 +450,17 @@ public static class CommercialDirectoryAuthenticationApi
     {
         if (response.ResultCode != ResultCode.Success || response.References.Count != 0)
             throw new InvalidDataException("Incomplete directory response");
+    }
+
+    internal static SearchRequest DomainScopedSearch(string searchBase, string filter, int sizeLimit,
+        TimeSpan timeLimit, params string[] attributes)
+    {
+        var request = new SearchRequest(searchBase, filter, SearchScope.Subtree, attributes)
+            { SizeLimit = sizeLimit, TimeLimit = timeLimit };
+        // AD can return continuation references from the domain root even when
+        // the client does not chase them. Require the server to stay in this domain.
+        request.Controls.Add(new DomainScopeControl { IsCritical = true });
+        return request;
     }
     internal static async Task<byte[]> ReadBody(HttpContext context,int maximum)
     {
@@ -506,8 +523,9 @@ public static class CommercialAdPolicyMembershipCore
                 throw new InvalidDataException("managed_security_group_unavailable");
             string filter = "(&(objectCategory=person)(objectClass=user)(userPrincipalName=*@" + Escape(config.Domain) +
                 ")(!(userAccountControl:1.2.840.113556.1.4.803:=2))(memberOf:1.2.840.113556.1.4.1941:=" + Escape(target.DistinguishedName) + "))";
-            var query = new SearchRequest(config.SearchBase, filter, SearchScope.Subtree, "objectSid", "userPrincipalName", "userAccountControl", "displayName")
-                { SizeLimit = MaximumManagedGroupMembers + 1, TimeLimit = TimeSpan.FromSeconds(5) };
+            var query = CommercialDirectoryAuthenticationApi.DomainScopedSearch(config.SearchBase, filter,
+                MaximumManagedGroupMembers + 1, TimeSpan.FromSeconds(5),
+                "objectSid", "userPrincipalName", "userAccountControl", "displayName");
             var response = (SearchResponse)ldap.SendRequest(query, TimeSpan.FromSeconds(5));
             cancellation.ThrowIfCancellationRequested();
             if (response.ResultCode == ResultCode.SizeLimitExceeded)
@@ -663,8 +681,8 @@ public static class CommercialAdPolicyMembershipCore
     static SearchResponse Search(LdapConnection ldap, string root, string filter, CancellationToken cancellation, params string[] attributes)
     {
         cancellation.ThrowIfCancellationRequested();
-        var request = new SearchRequest(root, filter, SearchScope.Subtree, attributes)
-            { SizeLimit = 2, TimeLimit = TimeSpan.FromSeconds(4) };
+        var request = CommercialDirectoryAuthenticationApi.DomainScopedSearch(root, filter,
+            2, TimeSpan.FromSeconds(4), attributes);
         var response = (SearchResponse)ldap.SendRequest(request, TimeSpan.FromSeconds(4));
         cancellation.ThrowIfCancellationRequested();
         if (response.ResultCode != ResultCode.Success || response.References.Count != 0)
