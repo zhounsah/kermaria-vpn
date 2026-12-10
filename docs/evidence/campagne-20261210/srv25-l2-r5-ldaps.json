@@ -1,0 +1,91 @@
+{
+  "serverMsi": "1.0.64+505e3517",
+  "clientMsi": "1.0.20+4ddddd28",
+  "sourceFix": "af9c6273",
+  "ldapsReferrals": [
+    {
+      "At": "2026-12-10T18:58:04.6640893+01:00",
+      "Base": "DC=home,DC=bzh",
+      "DomainScope": false,
+      "Code": "Success",
+      "Entries": 1,
+      "References": 5,
+      "Exact": true
+    },
+    {
+      "At": "2026-12-10T18:58:04.6811671+01:00",
+      "Base": "CN=Users,DC=home,DC=bzh",
+      "DomainScope": false,
+      "Code": "Success",
+      "Entries": 1,
+      "References": 0,
+      "Exact": true
+    },
+    {
+      "At": "2026-12-10T18:58:04.6877732+01:00",
+      "Base": "DC=home,DC=bzh",
+      "DomainScope": true,
+      "Code": "Success",
+      "Entries": 1,
+      "References": 0,
+      "Exact": true
+    }
+  ],
+  "directLdapsBindFromRDC07": {
+    "At": "2026-12-10T19:05:39.5606175+01:00",
+    "From": "RDC-07",
+    "Endpoint": "kermaria-srv-17.home.bzh:636",
+    "Mode": "LDAPS/Basic with publisher certificate validated by Windows",
+    "Identity": "kvp-recette-ssl@home.bzh",
+    "Bind": "PASS",
+    "Result": "Success",
+    "ExactEnabledUser": true,
+    "References": 0
+  },
+  "engineRevision": {
+    "At": "2026-12-10T19:05:40.0143279+01:00",
+    "Observation": {
+      "admissionLoopRunning": true,
+      "controlHealthy": true,
+      "listenerBound": true,
+      "mode": "COMMERCIAL",
+      "observedAtUnix": "1796925939",
+      "organization": "Kermaria",
+      "policyExpiresAtUnix": "1797525332",
+      "policyRevision": "5",
+      "policySha256": "d7ddf93a2df6672b5a2cb95a52206e2de3de90301f8a47281ef5f9c29e58c0c8",
+      "policyTimeValid": true,
+      "version": 1
+    },
+    "Outcome": "applied",
+    "ReceiptSHA": "B2C4FB72E785A6EF7F9B2DB10A4B21B5BF4E81730EEF4D52CD6EC68AFEA78ECD",
+    "Services": [
+      {
+        "Name": "KermariaVpnServerEngine",
+        "State": "Running",
+        "ProcessId": 7520
+      },
+      {
+        "Name": "RemoteAccess",
+        "State": "Running",
+        "ProcessId": 2260
+      },
+      {
+        "Name": "SstpSvc",
+        "State": "Running",
+        "ProcessId": 1276
+      }
+    ]
+  },
+  "clientProfile": {
+    "name": "Recette SSL HOME",
+    "hubId": "hub-65f3d21a-f978-47c8-8efa-5798921d0416",
+    "state": "Certificate verification passed in the form. Profile confirmation and connection pending."
+  },
+  "limits": [
+    "The bridge is not published.",
+    "No VPN session, DHCP lease or traffic exercised.",
+    "AD search base temporarily restricted on SRV-25 to the built-in Users container.",
+    "Live target still uses the original 1.0.64 MSI; source fix validated in fixtures."
+  ]
+}
