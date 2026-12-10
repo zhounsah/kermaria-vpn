@@ -880,5 +880,24 @@
     "1.stdout.log": "21C96012D2C07A58D8061FC9B0853D38A17F00DE2249360E464DB457C7689E9E",
     "2.stdout.log": "21C96012D2C07A58D8061FC9B0853D38A17F00DE2249360E464DB457C7689E9E",
     "3.stdout.log": "07F5912FBEEB7633AFF605346A515B336BB96D52E1A192148110839D9C7FE608"
+  },
+  "steadyStateSamplesFromSecond": 20,
+  "steadyStateSampleMinMax": {
+    "privateBytes": [
+      4640768,
+      4681728
+    ],
+    "workingSetBytes": [
+      17944576,
+      18067456
+    ],
+    "handles": [
+      135,
+      136
+    ],
+    "threads": [
+      2,
+      3
+    ]
   }
 }
