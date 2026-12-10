@@ -1,0 +1,11 @@
+{
+  "Utc": "2026-12-10T13:31:30.7701217Z",
+  "Path": "C:\\Users\\zhounsah\\Documents\\Dev\\Kermaria VPN IPsec\\.codex\\builds\\p5-wfp-fixture-20261210\\signed\\Kermaria.WfpGuardFixture.exe",
+  "Bytes": 73564208,
+  "SHA256": "0EF23F8B52545EC4C90AB38C2E544A038426C0C9735D89A77A4C5A638BE32DA9",
+  "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+  "Root": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+  "Authenticode": "Valid",
+  "Online": true,
+  "ChainStatus": []
+}

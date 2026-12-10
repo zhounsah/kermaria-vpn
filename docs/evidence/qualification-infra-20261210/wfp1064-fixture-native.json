@@ -1,0 +1,107 @@
+{
+  "Utc": "2026-12-10T13:39:39.7106964Z",
+  "Guest": "KVP-MSI-FRESH",
+  "Task": "Kermaria-Wfp-1064-Fixture-626fca15",
+  "Finished": true,
+  "TaskCode": 0,
+  "Receipt": "C:\\ProgramData\\Kermaria-LAB-WfpGuard-1064-626fca15219548fda9c50e64bf510920\\native-receipt.jsonl",
+  "ReceiptSHA256": "38B94985F96DA52926BD75A6E9D7C6BCCD1BA637B8D71BE3AB5E03CDEA557375",
+  "Native": [
+    {
+      "phase": "identity",
+      "machine": "KVP-MSI-FRESH",
+      "sid": "S-1-5-18",
+      "hvci": true,
+      "fixtureSha256": "0EF23F8B52545EC4C90AB38C2E544A038426C0C9735D89A77A4C5A638BE32DA9",
+      "apiSha256": "3B4DCF7D2B49710423CBBBC9A7A447225DBB7D354460F8B94C2FF07A5869D967",
+      "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+      "anchor": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+      "chain": "Online/ExcludeRoot/NoFlag",
+      "utc": "2026-12-10T13:39:37.379Z"
+    },
+    {
+      "utc": "2026-12-10T14:39:37.8396103+01:00",
+      "machine": "KVP-MSI-FRESH",
+      "sid": "S-1-5-18",
+      "phase": "preflight",
+      "result": "both_scopes_absent_read_only",
+      "pid": 4080,
+      "first": {
+        "Provider": "626fca15-2195-48fd-a9c5-0e64bf510920",
+        "Outbound": "c26fb52a-cd86-4960-a701-bab82a70016f",
+        "Inbound": "2d0e3347-146d-4524-977f-46b34bb81890",
+        "Remote": "10.252.254.0/24"
+      },
+      "second": {
+        "Provider": "52a9c89f-89d1-41fc-9373-f37838983935",
+        "Outbound": "116f74c5-9b14-4e39-b9ee-5da543b8d73e",
+        "Inbound": "86588866-e62f-46de-9812-dbb789ea29a1",
+        "Remote": "10.252.255.0/24"
+      }
+    },
+    {
+      "utc": "2026-12-10T14:39:38.1409244+01:00",
+      "machine": "KVP-MSI-FRESH",
+      "sid": "S-1-5-18",
+      "phase": "create",
+      "result": "predecessor_two_exact_denies",
+      "pid": 1744,
+      "first": {
+        "Provider": "626fca15-2195-48fd-a9c5-0e64bf510920",
+        "Outbound": "c26fb52a-cd86-4960-a701-bab82a70016f",
+        "Inbound": "2d0e3347-146d-4524-977f-46b34bb81890",
+        "Remote": "10.252.254.0/24"
+      },
+      "second": {
+        "Provider": "52a9c89f-89d1-41fc-9373-f37838983935",
+        "Outbound": "116f74c5-9b14-4e39-b9ee-5da543b8d73e",
+        "Inbound": "86588866-e62f-46de-9812-dbb789ea29a1",
+        "Remote": "10.252.255.0/24"
+      }
+    },
+    {
+      "utc": "2026-12-10T14:39:38.5232274+01:00",
+      "machine": "KVP-MSI-FRESH",
+      "sid": "S-1-5-18",
+      "phase": "replace",
+      "result": "predecessor_persisted_successor_two_exact_denies",
+      "pid": 1724,
+      "first": {
+        "Provider": "626fca15-2195-48fd-a9c5-0e64bf510920",
+        "Outbound": "c26fb52a-cd86-4960-a701-bab82a70016f",
+        "Inbound": "2d0e3347-146d-4524-977f-46b34bb81890",
+        "Remote": "10.252.254.0/24"
+      },
+      "second": {
+        "Provider": "52a9c89f-89d1-41fc-9373-f37838983935",
+        "Outbound": "116f74c5-9b14-4e39-b9ee-5da543b8d73e",
+        "Inbound": "86588866-e62f-46de-9812-dbb789ea29a1",
+        "Remote": "10.252.255.0/24"
+      }
+    },
+    {
+      "utc": "2026-12-10T14:39:38.8458+01:00",
+      "machine": "KVP-MSI-FRESH",
+      "sid": "S-1-5-18",
+      "phase": "cleanup",
+      "result": "successor_persisted_both_scopes_absent",
+      "pid": 1032,
+      "first": {
+        "Provider": "626fca15-2195-48fd-a9c5-0e64bf510920",
+        "Outbound": "c26fb52a-cd86-4960-a701-bab82a70016f",
+        "Inbound": "2d0e3347-146d-4524-977f-46b34bb81890",
+        "Remote": "10.252.254.0/24"
+      },
+      "second": {
+        "Provider": "52a9c89f-89d1-41fc-9373-f37838983935",
+        "Outbound": "116f74c5-9b14-4e39-b9ee-5da543b8d73e",
+        "Inbound": "86588866-e62f-46de-9812-dbb789ea29a1",
+        "Remote": "10.252.255.0/24"
+      }
+    }
+  ],
+  "BFE": "Running",
+  "VBS": 2,
+  "HVCIRunning": true,
+  "NICs": 0
+}

@@ -1,0 +1,25 @@
+{
+  "Utc": "2026-12-10T13:37:59.5330293Z",
+  "Guest": "KVP-MSI-FRESH",
+  "Stage": {
+    "value": "C:\\ProgramData\\Kermaria-LAB-WfpGuard-1064-626fca15219548fda9c50e64bf510920",
+    "PSComputerName": "KVP-SSL-MSI-FRESH",
+    "RunspaceId": "ed9b1fb1-ac43-4045-a9b1-018bf9047cdb",
+    "PSShowComputerName": true
+  },
+  "AclProtected": true,
+  "OwnerSid": "S-1-5-32-544",
+  "Rows": [
+    {
+      "File": "Kermaria.WfpGuardFixture.exe",
+      "SHA256": "0EF23F8B52545EC4C90AB38C2E544A038426C0C9735D89A77A4C5A638BE32DA9",
+      "Bytes": 73564208
+    },
+    {
+      "File": "Invoke-WfpGuardFixture.ps1",
+      "SHA256": "8DCD4C96ECFA5640DBCC168B577ACB027C2E8754847EE60601296E3690DF6FFF",
+      "Bytes": 9486
+    }
+  ],
+  "OriginalRelayReused": true
+}

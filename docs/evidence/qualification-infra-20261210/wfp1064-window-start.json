@@ -1,0 +1,9 @@
+{
+  "Utc": "2026-12-10T13:33:55.1956861Z",
+  "VM": "KVP-SSL-MSI-FRESH",
+  "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+  "State": "Running",
+  "BudgetMaximumGiB": 12,
+  "HVCICheckpoint": "e2575c2d-148c-432e-b2ca-cf94bce0c3c6",
+  "ReturnCheckpoint": "28b23b98-7130-4d2a-abd2-dcda86b57313"
+}

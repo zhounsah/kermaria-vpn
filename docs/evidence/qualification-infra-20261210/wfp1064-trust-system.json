@@ -1,0 +1,47 @@
+{
+  "Utc": "2026-12-10T13:39:02.3546364Z",
+  "Guest": "KVP-MSI-FRESH",
+  "Task": "Kermaria-Wfp-1064-Trust-626fca15",
+  "Finished": true,
+  "TaskCode": 0,
+  "Receipt": "C:\\ProgramData\\Kermaria-LAB-WfpGuard-1064-626fca15219548fda9c50e64bf510920\\fixture-trust-system.json",
+  "ProbeSHA256": "0B51F59FD730FC6B8A16D29F858C5FAFD8AC0FDF0BB986EBCD64829611300C0B",
+  "Native": {
+    "Utc": "2026-12-10T13:38:50.8743989Z",
+    "Guest": "KVP-MSI-FRESH",
+    "SID": "S-1-5-18",
+    "Rows": [
+      {
+        "File": "Envelope",
+        "SHA256": "8DCD4C96ECFA5640DBCC168B577ACB027C2E8754847EE60601296E3690DF6FFF",
+        "Expected": "8DCD4C96ECFA5640DBCC168B577ACB027C2E8754847EE60601296E3690DF6FFF",
+        "Authenticode": "Valid",
+        "Online": true,
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+        "Anchor": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+        "ChainStatus": []
+      },
+      {
+        "File": "Companion",
+        "SHA256": "0EF23F8B52545EC4C90AB38C2E544A038426C0C9735D89A77A4C5A638BE32DA9",
+        "Expected": "0EF23F8B52545EC4C90AB38C2E544A038426C0C9735D89A77A4C5A638BE32DA9",
+        "Authenticode": "Valid",
+        "Online": true,
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+        "Anchor": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+        "ChainStatus": []
+      },
+      {
+        "File": "InstalledAssembly",
+        "SHA256": "3B4DCF7D2B49710423CBBBC9A7A447225DBB7D354460F8B94C2FF07A5869D967",
+        "Expected": "3B4DCF7D2B49710423CBBBC9A7A447225DBB7D354460F8B94C2FF07A5869D967",
+        "Authenticode": "Valid",
+        "Online": true,
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+        "Anchor": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+        "ChainStatus": []
+      }
+    ],
+    "Error": null
+  }
+}
