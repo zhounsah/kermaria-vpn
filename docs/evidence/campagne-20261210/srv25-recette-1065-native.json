@@ -288,5 +288,80 @@
     "RawIpNameMismatch": "direct_server_untrusted",
     "NonAdminReviewRefusal": "EndOfStreamException",
     "TunnelExercise": false
+  },
+  "packageInspection": {
+    "fileAssociations": 2394,
+    "extractionReceiptSha256": "7BD2EB6A8172E3273ABDBC2EE70ED0D3640BAD7382359E413461154DB73CCBEB",
+    "detachedManifestCMS": "Verified",
+    "onlineChain": "Online / ExcludeRoot / NoFlag, operator",
+    "windowsInstallerPermissionTables": {
+      "schema": "kermaria-ssl-server-permissions-table-v1",
+      "file": "Kermaria-VPN-Server-1.0.65-x64.msi",
+      "sha256": "574A7DB416B8398E652CC3DA08452351ACFD2D20ED91F704F964618D1F02C1AF",
+      "signature": "Valid",
+      "signerThumbprint": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+      "access": "MSIDBOPEN_READONLY",
+      "tables": {
+        "Components": [
+          {
+            "Component": "ServerRootSecurity",
+            "Guid": "{A8980BB0-614A-4CBC-8C06-B8710F6025F2}",
+            "Directory": "SERVERFOLDER",
+            "Attributes": "256",
+            "Condition": "",
+            "KeyPath": ""
+          }
+        ],
+        "Directories": [
+          {
+            "Directory": "SERVERFOLDER",
+            "Parent": "SERVERPRODUCTFOLDER",
+            "DefaultDir": "Server"
+          }
+        ],
+        "Locks": [
+          {
+            "Id": "pme2Q2bYAYZwpVtudqOa5X1GMCs1zU",
+            "LockObject": "SERVERFOLDER",
+            "TargetTable": "CreateFolder",
+            "Sddl": "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)",
+            "Condition": ""
+          }
+        ],
+        "Folders": [
+          {
+            "Directory": "SERVERFOLDER",
+            "Component": "ServerRootSecurity"
+          }
+        ],
+        "Actions": [
+          {
+            "Action": "InstallInitialize",
+            "Condition": "",
+            "Sequence": "1500"
+          },
+          {
+            "Action": "InstallFinalize",
+            "Condition": "",
+            "Sequence": "6600"
+          },
+          {
+            "Action": "CreateFolders",
+            "Condition": "",
+            "Sequence": "3700"
+          }
+        ],
+        "Features": [
+          {
+            "Feature": "Main",
+            "Component": "ServerRootSecurity"
+          }
+        ]
+      },
+      "verdict": "PASS",
+      "nativeAclObserved": false
+    },
+    "qualificationMarkersInExtractedContent": 0,
+    "client1020Tables": "PASS identity, same-family upgrade, configuration choice and rollback sequence"
   }
 }
