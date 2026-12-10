@@ -1,0 +1,54 @@
+{
+  "Source": "4ddddd289aba064e0725ce4e91acf96f1449082c",
+  "ProbeSha256": "857B7C19F17D4C3CC306B07E2F4FA09FAB6C82013B7C8EB824DA383F212ED9D4",
+  "Native": {
+    "At": "2026-12-10T23:46:37.2775351+01:00",
+    "End": "2026-12-10T23:47:03.1527405+01:00",
+    "Guest": "KVP-MSI-CLI10",
+    "Input": {
+      "Msi": "OpenVPN-2.7.8-I002-amd64.msi",
+      "MsiSha": "33104DD02C48CBA172612882B1AF6276422B1B4340D4C9C84DD2AFB4B356FE9F",
+      "VendorPin": "32BF9F103192726DAA416FEF348066E5F2D831CF",
+      "Mst": "tap-only.mst",
+      "MstSha": "A4F3EF2629CAB76D2EEB86A043B5A2F6395D48981E5D6B074E3E827A3AF8ED5F",
+      "ProductCode": "{3B61DFBB-A40B-4468-8E9D-A44BED7EE492}"
+    },
+    "GuestSignature": "Valid",
+    "InstallCode": 0,
+    "InstallLogSha": "714FE5458C810CB12EB6F350EF1B71E73E3B1A24732C56545D8DD182AD3427D9",
+    "Native": {
+      "At": "2026-12-10T23:46:57.8228461+01:00",
+      "ExitCode": 0,
+      "Driver": {
+        "DeviceName": "TAP-Windows Adapter V9",
+        "DriverVersion": "9.27.0.0",
+        "DriverProviderName": "TAP-Windows Provider V9",
+        "IsSigned": true
+      },
+      "Adapter": "{CDC614F0-2F31-4880-944A-1F6CF5EAE0CE}",
+      "Output": [
+        "PASS native TAP connection 1: ARP broadcast/reply and 1500-byte IPv4 echo; Windows RTT 2 ms.",
+        "PASS native TAP connection 2: ARP broadcast/reply and 1500-byte IPv4 echo; Windows RTT 0 ms."
+      ],
+      "EchoPasses": 2
+    },
+    "Uninstall": {
+      "ExitCode": 0,
+      "LogSHA": "78898690C27B62C11196481FB74F650EF685A0000C88981F29A1EDEC54FD62E1"
+    },
+    "RemainingTAP": 0,
+    "RemainingAddresses": 0,
+    "DefaultRoutes": 0,
+    "VendorProductRemoved": true,
+    "Verdict": "PASS"
+  },
+  "Restitution": {
+    "At": "2026-12-10T23:47:47.0260756+01:00",
+    "VM": "KVP-CLI-MSI-1210",
+    "Power": "Off",
+    "ConnectedNICs": 0,
+    "Checkpoints": 2,
+    "LabMaxGiB": 20.0
+  },
+  "Limit": "Actual TAP-Windows6 driver and IPv4 stack in the isolated Windows 11 guest. Local ARP and ICMP fixture; no signed VPN session, host bridge or physical peer."
+}

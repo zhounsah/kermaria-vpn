@@ -35,3 +35,9 @@ L’état peuplé est conservé dans le checkpoint `ddc2e53b-f35c-4d4e-8977-2450
 À 23 h 35, sur le même Windows 11 sans NIC raccordée, le test natif du commit exact de la 1.0.20 utilise la DLL Wintun installée par ce MSI. La signature est valide et le SHA‑256 `E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE` correspond à la distribution AMD64 épinglée. La pile Windows émet une requête ICMP IPv4 sur l’adaptateur Wintun temporaire et reçoit la réponse injectée par la fixture. La paire privée est `10.254.91.1/30` et `10.254.91.2`.
 
 Le test retourne 0. Après clôture, il ne reste ni adaptateur de fixture, ni adresse, ni route associée. La route par défaut reste absente. La VM retrouve l’état Off, sans NIC raccordée et avec ses deux checkpoints à 23 h 36. Ce test couvre le pilote et la pile IPv4 locale. Il n’exerce aucun tunnel vers une passerelle. [Reçu Windows et restitution](client-windows11-wintun-1020.json).
+
+## Entrée et sortie Ethernet natives de TAP-Windows6
+
+À 23 h 46–47, sur KVP-CLI-MSI-1210 sans lien externe, le programme d’installation officiel OpenVPN épinglé passe Authenticode dans l’invité. Le transform audité sélectionne seulement Drivers et Drivers.TAPWindows6. L’installation et la désinstallation retournent 0. Le pilote natif signé 9.27.0.0 effectue deux cycles avec la pile Windows, ARP diffusion/réponse et aller-retour ICMP de 1 500 octets IPv4. Les deux ouvertures du TAP temporaire précèdent son retrait.
+
+Le produit de test est retiré. Il reste zéro TAP, zéro adresse de test et zéro route par défaut. La VM est Off sans NIC, avec ses deux checkpoints à 23 h 47 min 47 s Paris. La preuve porte sur la carte et la pile IPv4 locales. Le pont, les flux dans le tunnel et la reconnexion VPN restent distincts. [Reçu Windows et restitution](client-windows11-tap-1020.json).
