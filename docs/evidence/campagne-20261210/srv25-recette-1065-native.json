@@ -363,5 +363,127 @@
     },
     "qualificationMarkersInExtractedContent": 0,
     "client1020Tables": "PASS identity, same-family upgrade, configuration choice and rollback sequence"
+  },
+  "exactSourceRegressions": {
+    "Preflight": {
+      "At": "2026-12-10T23:03:42.0088939+01:00",
+      "Commit": "708461aec62fd70c7fca3921cca1cf1188a66338",
+      "MsiSha": "574A7DB416B8398E652CC3DA08452351ACFD2D20ED91F704F964618D1F02C1AF"
+    },
+    "Rust": [
+      {
+        "Log": "rust-tls-and-fabric.log",
+        "SHA256": "352489E099419792C219E000135EEEAC804BD9C7619BDCCA2E3129A996724AB9",
+        "Passed": 96
+      },
+      {
+        "Log": "first-vlan-tls.log",
+        "SHA256": "374E87B9703A9EBF3D2C001B05D21B3AC9AB1A189E4AB7D969BCE1377A9462E3",
+        "Passed": 1
+      },
+      {
+        "Log": "tls-soak-exact-1065.log",
+        "SHA256": "C5B50C410D46F7C760E4918FB21C4A338C0AA1722DBAAAC0A368365BD41587BD",
+        "Passed": 1
+      }
+    ],
+    "ExplicitPreviouslyIgnoredCases": "PASS",
+    "Soak": {
+      "Seconds": 60,
+      "FramesPerDirection": 12001,
+      "VerifiedBytesPerDirection": 8344060
+    },
+    "DotnetCommercial": [
+      {
+        "Name": "bridge",
+        "ExitCode": 0,
+        "LogSha": "92A5494B2F1B4DEFA640104FC10C09644F913067ED100E7149F9BE77DDE24B47",
+        "Summary": [
+          "PASS access and trunk bridge creation, reconfiguration and removal preserve unrelated signed membership"
+        ]
+      },
+      {
+        "Name": "ad-search",
+        "ExitCode": 0,
+        "LogSha": "3BB14E91E4A08E8B2BDADDABA325EB44D319341429AF414289AC4207EE99DD57",
+        "Summary": [
+          "PASS AD domain scope: critical server control; original base, filter, attributes and limits retained.",
+          "PASS AD search: exact UPN/SID; foreign suffix, ambiguous/disabled identity, partial and non-success responses refused; no LDAP connection."
+        ]
+      },
+      {
+        "Name": "ad-membership",
+        "ExitCode": 0,
+        "LogSha": "3D43FC93224B43FE6BCFAA5342ED2A08F44B19EDCAFE344A696278CD8D51804F",
+        "Summary": [
+          "PASS injected AD membership verification fixture"
+        ]
+      },
+      {
+        "Name": "bridge-inventory",
+        "ExitCode": 0,
+        "LogSha": "ECA1B266B732C802EE4D09C2FBA6F07D8D5D266A57776919DCA05EC04829D354",
+        "Summary": [
+          "PASS bridge inventory fixture: L2 Ethernet, four Ethernet types, filter exclusion, row count, identity, status and order",
+          "PASS native IP Helper inventory and bridge presence check (16 eligible interfaces)"
+        ]
+      },
+      {
+        "Name": "local-rights",
+        "ExitCode": 0,
+        "LogSha": "A67EFD8F457BEEED443DCC12D82193177C065496C6B8572956222DCBAD1DB1BC",
+        "Summary": [
+          "PASS local network preference legacy, explicit group, L2 denial and stale eligibility",
+          "PASS single-account withdrawal preserves unrelated signed access, ACL and bridge configuration",
+          "PASS group grant and withdrawal compile only selected members from the observed policy"
+        ]
+      },
+      {
+        "Name": "policy-rebind",
+        "ExitCode": 0,
+        "LogSha": "7CFB531E6EF5EA674BD802ACEC503FE866C532A0D16FFF53EF89D2234E6258CB",
+        "Summary": [
+          "PASS : 20 MSI rights continuity binding checks"
+        ]
+      },
+      {
+        "Name": "transit-guard",
+        "ExitCode": 0,
+        "LogSha": "E21D47A330DF574C6BAC4F5FC22406025CD128FE92CBEAF5FC0C001CE4F63083",
+        "Summary": [
+          "Site transit replacement fixtures passed: retirement, interrupted commit, resumed successor and ambiguous state refusal.",
+          "Site transit ownership fixtures passed. No WFP objects were created."
+        ]
+      },
+      {
+        "Name": "confirmed-receipt",
+        "ExitCode": 0,
+        "LogSha": "2286B37CF561FE7D72918ED17B506F21BA129DCBCE54CAB3279467DB0F6A4183",
+        "Summary": [
+          "PASS : 8 confirmed rights receipt contract checks"
+        ]
+      }
+    ],
+    "DotnetControlApi": {
+      "ExitCode": 0,
+      "LogSHA256": "A3942E8C0E230A5277B03B8C2D4E0B84E09B9D8FDD7F0FDE47FF0F1F09812359"
+    },
+    "Scope": "Local tests including signed fixture flows and actual loopback TLS/HTTP. No TAP or physical bridge exercised."
+  },
+  "outOfProcessServiceLookupAttempt": {
+    "Evidence": {
+      "At": "2026-12-10T23:10:32.2561265+01:00",
+      "Host": "KERMARIA-SRV-25",
+      "Phase": "directory-lookup",
+      "Result": "INCOMPLETE",
+      "Exception": "FileLoadException",
+      "HResult": -2146234304,
+      "MissingAssembly": null
+    },
+    "TaskResult": 1,
+    "ScriptSha": "C3CF7EC0CDF6CE20E1F2F578B3421DC06A436FF33927616A9AAEAF5969034314",
+    "ReceiptSha": "30E0B5691793ECC62C7E6B34FEB532367E244B93C244C7108DAAC4986F2F63F8",
+    "TemporaryTaskCountAfterCleanup": 0,
+    "Scope": "An external PowerShell host could not load a dependency. This result cannot verify application service LDAP behavior."
   }
 }

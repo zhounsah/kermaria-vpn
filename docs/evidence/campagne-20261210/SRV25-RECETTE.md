@@ -67,3 +67,9 @@ Sur le client 1.0.20 installé, sous jeton Windows standard, les commandes d’�
 ## Contrôle hors installation des livrables
 
 L’extraction du MSI serveur 1.0.65 confirme les 2 394 associations ID, chemin et empreinte, le CMS détaché et la chaîne avec révocation en ligne. L’audit du contenu extrait ne retrouve aucun des six marqueurs de qualification recherchés. WiX avertit que la décompilation omet une relation de permission. La lecture directe des tables Windows Installer confirme la relation vers la création de SERVERFOLDER, la DACL attendue et l’ordre des actions. Cet essai ne mesure pas l’ACL effective après installation. Les tables du MSI client 1.0.20 confirment l’identité, la mise à niveau de la même famille, le choix de conservation et l’ordre du rollback. [Reçu du candidat](srv25-recette-1065-native.json).
+
+## Non-régression du commit exact de la 1.0.65
+
+Sur le commit `708461ae`, 98 tests Rust passent. Le lot inclut le segment compilé par la console puis traversé par TLS et l’endurance bidirectionnelle en boucle locale de 60 s avec 12 001 trames et 8 344 060 octets vérifiés par sens. Huit exécutions .NET ciblées couvrent l’inventaire et les règles de pont, la recherche et les groupes AD, les droits locaux, le rattachement MSI et la garde de transit. La suite HTTP Control API passe en boucle locale. Ces essais s’ajoutent aux preuves natives du MSI installé et du catalogue sur SRV-25.
+
+La sonde de recherche sous LocalSystem, lancée séparément de la console, s’arrête au chargement d’une dépendance avec `FileLoadException`. Sa tâche temporaire est retirée. Cette sonde ne donne pas de verdict LDAP sous l’identité du service. La recherche et l’autorisation par la console restent à exercer. [Comptes et empreintes des journaux](srv25-recette-1065-native.json).
