@@ -1,5 +1,6 @@
 using Kermaria.Configuration;
 using System.Net.NetworkInformation;
+using System.Runtime.InteropServices;
 using Policy = CommercialPolicyAuthoringApi.Policy;
 using EthernetBridge = CommercialPolicyAuthoringApi.EthernetBridge;
 
@@ -10,14 +11,66 @@ public static class CommercialBridgePolicy
 
     internal static InterfaceOption[] Interfaces()
     {
-        if (!OperatingSystem.IsWindows()) return [];
-        return NetworkInterface.GetAllNetworkInterfaces()
-            .Where(item => item.NetworkInterfaceType is NetworkInterfaceType.Ethernet or NetworkInterfaceType.GigabitEthernet
-                or NetworkInterfaceType.FastEthernetFx or NetworkInterfaceType.FastEthernetT)
-            .Select(item => Guid.TryParse(item.Id, out var id) && id != Guid.Empty
-                ? new InterfaceOption(id.ToString("D"), item.Name, item.OperationalStatus.ToString()) : null)
-            .Where(item => item is not null).Select(item => item!).OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+        if (!OperatingSystem.IsWindows() || RuntimeInformation.ProcessArchitecture != Architecture.X64) return [];
+        uint error = GetIfTable2Ex(MibIfTableRaw, out nint table);
+        if (error != 0) throw new NetworkInformationException(unchecked((int)error));
+        if (table == 0) return [];
+        try { return ReadInterfaceTable(table); }
+        finally { FreeMibTable(table); }
     }
+
+    private const int MibIfTableRaw = 1;
+    private const int ErrorInvalidData = 13;
+    private const byte FilterInterface = 0x02;
+    private const int InterfaceAliasCapacity = 257;
+    private const int FirstRowOffset = 8;
+
+    // Windows x64 MIB_IF_ROW2 layout. Keep the full native stride between rows.
+    [StructLayout(LayoutKind.Explicit, Size = 1352)]
+    private unsafe struct InterfaceRow
+    {
+        [FieldOffset(12)] internal Guid Id;
+        [FieldOffset(28)] internal fixed char Alias[InterfaceAliasCapacity];
+        [FieldOffset(1128)] internal NetworkInterfaceType Type;
+        [FieldOffset(1152)] internal byte InterfaceAndOperStatusFlags;
+        [FieldOffset(1156)] internal OperationalStatus State;
+    }
+
+    [StructLayout(LayoutKind.Explicit)]
+    private struct InterfaceTable
+    {
+        [FieldOffset(0)] internal uint Count;
+        [FieldOffset(FirstRowOffset)] internal InterfaceRow FirstRow;
+    }
+
+    internal static unsafe InterfaceOption[] ReadInterfaceTable(nint buffer)
+    {
+        var table = (InterfaceTable*)buffer;
+        uint count = table->Count;
+        if (count > (int.MaxValue - FirstRowOffset) / sizeof(InterfaceRow))
+            throw new NetworkInformationException(ErrorInvalidData);
+
+        InterfaceRow* row = &table->FirstRow;
+        var options = new List<InterfaceOption>();
+        for (uint index = 0; index < count; index++, row++)
+        {
+            if (row->Id == Guid.Empty || (row->InterfaceAndOperStatusFlags & FilterInterface) != 0 ||
+                row->Type is not (NetworkInterfaceType.Ethernet or NetworkInterfaceType.GigabitEthernet
+                    or NetworkInterfaceType.FastEthernetFx or NetworkInterfaceType.FastEthernetT))
+                continue;
+
+            var alias = new ReadOnlySpan<char>(row->Alias, InterfaceAliasCapacity);
+            int terminator = alias.IndexOf('\0');
+            options.Add(new(row->Id.ToString("D"), (terminator < 0 ? alias : alias[..terminator]).ToString(), row->State.ToString()));
+        }
+        return options.OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    [DllImport("iphlpapi.dll", ExactSpelling = true)]
+    private static extern uint GetIfTable2Ex(int level, out nint table);
+
+    [DllImport("iphlpapi.dll", ExactSpelling = true)]
+    private static extern void FreeMibTable(nint memory);
 
     public static bool InterfacePresent(string interfaceId)
     {

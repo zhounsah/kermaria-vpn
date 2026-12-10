@@ -26,6 +26,11 @@ if (args is ["--ad-search-completeness"])
     AdSearchResponseFixture.Run();
     return;
 }
+if (args is ["--bridge-interface-inventory"])
+{
+    BridgeInterfaceInventoryFixture.Run();
+    return;
+}
 if (args is ["--renewed-authorization", var authorizationFixture])
 {
     await RunRenewedAuthorization(authorizationFixture);
