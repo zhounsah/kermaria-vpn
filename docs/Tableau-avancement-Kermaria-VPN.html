@@ -368,7 +368,7 @@
           <tr id="site" data-domain="Protocoles VPN" data-status="bloque" role="row">
             <th scope="row" role="rowheader"><strong>Site-à-site IKEv1 · Livebox Rue de Nantes</strong><small>Protocoles VPN · SRV‑25 · 2 déc. 2026</small></th>
             <td role="cell"><span class="badge bloque">Bloqué</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>DEV2, payload DEV dérivé de 1.0.62, pair strongSwan et deux clients LAN : IKEv1/PSK, SA et trafic aller-retour observés. Les 12 critères DEV/LAB sont acquis. Le 10 à 09 h 46, les VM du banc étaient éteintes. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>DEV2, payload DEV dérivé de 1.0.62, pair strongSwan et deux clients LAN : IKEv1/PSK, SA et trafic aller-retour observés. Les 12 critères DEV/LAB sont acquis. Le 10 à 09 h 55, DEV2 est démarrée et reçoit la CRL n°5. Les deux services SCM sont arrêtés sur des binaires dont le signataire a expiré le 5 décembre. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Installer et identifier le candidat, puis vérifier rekey, coupure, reconnexion, gardes WFP et captures hors tunnel.</td>
           </tr>
           <tr id="ikev2" data-domain="Protocoles VPN" data-status="reporte" role="row">
@@ -428,7 +428,7 @@
           <tr id="perf" data-domain="Exploitation et disponibilité" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Débit, MTU, charge et stabilité</strong><small>Exploitation et disponibilité · NET-04 · PERF-01</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Comparatif du 5 décembre, 1 Mio par sens avec SHA-256. Retour à 0,47 Mbit/s avec RSC actif et 131 indications Npcap &gt; 1 514 octets. RSC désactivé sur le seul LAN de SRV2 : 8,15–11,06 Mbit/s et zéro indication hors borne. Réactivation : 0,49–0,52 Mbit/s. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Comparatif du 5 décembre, 1 Mio par sens avec SHA-256. Retour à 0,47 Mbit/s avec RSC actif et 131 indications Npcap &gt; 1 514 octets. RSC désactivé sur le seul LAN de SRV2 : 8,15–11,06 Mbit/s et zéro indication hors borne. Réactivation : 0,49–0,52 Mbit/s. Le diagnostic du pont est intégré sur main (44011dd4), avec 79 tests de bibliothèque et deux tests de boucle TLS Password réussis. Une capture ouverte journalise son premier rejet hors taille avant lecture du contenu. Aucune mesure de débit supplémentaire. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Localiser le rejet sur le chemin de capture puis comparer un correctif à réglages identiques, sur plusieurs MTU, tailles, durées et charges. Publier pertes et retransmissions par sens.</td>
           </tr>
           <tr id="supervision" data-domain="Exploitation et disponibilité" data-status="partiel" role="row">
