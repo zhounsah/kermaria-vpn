@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Immutable;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Text;
@@ -62,6 +63,8 @@ internal static class DirectoryAdmissionV4
             throw new AuthenticationException("Périmètre KVP4 différent");
         return QuicAdmissionV3Lab.FromV4(response.AsSpan(63, 6).ToArray(), response.AsSpan(25, 16).ToArray(),
             BinaryPrimitives.ReadUInt16BigEndian(response.AsSpan(61, 2)), BinaryPrimitives.ReadUInt32BigEndian(response.AsSpan(57, 4)),
-            BinaryPrimitives.ReadUInt64BigEndian(response.AsSpan(41, 8)), BinaryPrimitives.ReadUInt64BigEndian(response.AsSpan(49, 8)), returnedOrganization, hub);
+            BinaryPrimitives.ReadUInt64BigEndian(response.AsSpan(41, 8)), BinaryPrimitives.ReadUInt64BigEndian(response.AsSpan(49, 8)),
+            returnedOrganization, hub, new DirectoryAdmissionIdentity(layer,
+                ImmutableArray.Create(response, 69, 32), ImmutableArray.CreateRange(nonce)));
     }
 }

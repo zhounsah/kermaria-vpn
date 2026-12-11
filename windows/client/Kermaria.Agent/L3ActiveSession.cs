@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Authentication;
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -69,6 +70,22 @@ internal sealed record ManagedWintunBinding(string InternalName, string Interfac
 internal static class L3ActiveSession
 {
     internal static bool RequirePolicyService;
+    internal static void RequirePasswordL3Admission(L3ActiveProfile profile, ReadOnlySpan<byte> mac,
+        QuicAdmissionV3Lab admitted, QuicAdmissionV3Lab current)
+    {
+        if (current.DirectoryIdentity is not { Layer: 3 } identity || current.Revision != profile.Revision ||
+            !current.MatchesAccess(profile.Organization, profile.Hub, profile.Port, profile.Vlan, mac))
+            throw new AuthenticationException("Admission L3 Password incohérente");
+
+        if (!ReferenceEquals(admitted, current) &&
+            (admitted.DirectoryIdentity is not { Layer: 3 } expected ||
+             current.Revision != admitted.Revision || current.ExpiresAtUnixSeconds != admitted.ExpiresAtUnixSeconds ||
+             !CryptographicOperations.FixedTimeEquals(current.SessionId.Span, admitted.SessionId.Span) ||
+             !CryptographicOperations.FixedTimeEquals(identity.Nonce.AsSpan(), expected.Nonce.AsSpan()) ||
+             !CryptographicOperations.FixedTimeEquals(identity.SubjectHash.AsSpan(), expected.SubjectHash.AsSpan())))
+            throw new AuthenticationException("Session L3 Password différente de l’admission initiale");
+    }
+
     internal static async Task RevalidateTransportAsync(IActiveTransport transport, CandidateVpnRevocation? fresh, CancellationToken stop)
     {
         if (transport is IPeriodicRevocationTransport periodic)
@@ -254,9 +271,8 @@ internal static class L3ActiveSession
         if (client is not null && !client.HasPrivateKey) throw new AuthenticationException("Clé client absente");
         var freshRevocation=CandidateVpnRevocation.Load(p);
         WssDataTransport.RequireFresh(wssEndpoint, freshRevocation);
-        // V1 network grants bind a certificate, not the KVP4 directory subject.
-        // Until a signed SID-bound grant is available, never accept one for an
-        // AD session even when an optional client certificate is also present.
+        // V1 network grants bind a certificate, not the authenticated KVP4 subject.
+        // Keep Password L3 on the profile pair until a verified grant is available.
         if (directoryCredential is not null && p.NetworkAccessEndpoint is not null)
             throw new AuthenticationException("Droits réseau signés liés au sujet AD indisponibles");
         var networkProfile = managedAdapter is null ? p : p with { DnsServers = managedAdapter.Network.DnsServers.ToArray() };
@@ -300,7 +316,17 @@ internal static class L3ActiveSession
         await WintunDevice.RunWithCleanupAsync(async () =>
         {
         var a = transport.Admission;
-        void CheckAdmission() { labAuthorization?.CheckTime(DateTimeOffset.UtcNow); if (!mac.AsSpan().SequenceEqual(a.Mac.Span) || a.Port != p.Port || a.Vlan != p.Vlan || (network is null ? a.Revision != p.Revision : a.Revision < p.Revision)) throw new AuthenticationException("Admission incohérente"); _ = a.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl); network?.Check(); }
+        void CheckAdmission()
+        {
+            labAuthorization?.CheckTime(DateTimeOffset.UtcNow);
+            if (directoryCredential is not null)
+                RequirePasswordL3Admission(p, mac, a, transport.Admission);
+            else if (!mac.AsSpan().SequenceEqual(a.Mac.Span) || a.Port != p.Port || a.Vlan != p.Vlan ||
+                (network is null ? a.Revision != p.Revision : a.Revision < p.Revision))
+                throw new AuthenticationException("Admission incohérente");
+            _ = a.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl);
+            network?.Check();
+        }
         CheckAdmission();
         var device = WintunDevice.Load(Path.Combine(AppContext.BaseDirectory, "wintun.dll"), WintunDevice.OfficialAmd64Sha256);
         await WintunDevice.RunWithCleanupAsync(async () =>

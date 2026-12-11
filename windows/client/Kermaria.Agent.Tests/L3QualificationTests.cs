@@ -5,6 +5,17 @@ using System.Security.Authentication;
 
 internal static class L3QualificationTests
 {
+    private static byte[] Packet(IPAddress source, IPAddress destination)
+    {
+        byte[] packet = new byte[20]; packet[0] = 0x45; packet[3] = 20; packet[8] = 64; packet[9] = 1;
+        source.GetAddressBytes().CopyTo(packet, 12); destination.GetAddressBytes().CopyTo(packet, 16);
+        uint sum = 0;
+        for (int i = 0; i < 20; i += 2) sum += BinaryPrimitives.ReadUInt16BigEndian(packet.AsSpan(i, 2));
+        while (sum > 0xffff) sum = (sum & 0xffff) + (sum >> 16);
+        BinaryPrimitives.WriteUInt16BigEndian(packet.AsSpan(10, 2), (ushort)~sum);
+        return packet;
+    }
+
     private static async Task ExpectCancellation(Task task)
     {
         try { await task.WaitAsync(TimeSpan.FromSeconds(5)); }
@@ -33,19 +44,25 @@ internal static class L3QualificationTests
         var local = IPAddress.Parse("10.253.0.1"); var peer = IPAddress.Parse("10.253.0.2");
         var decoder = new IpOverEthernetAdapter(localMac, peerMac, local, peer);
         var sender = new IpOverEthernetAdapter(peerMac, localMac, peer, local);
-        byte[] packet = new byte[20]; packet[0] = 0x45; packet[3] = 20; packet[8] = 64; packet[9] = 1;
-        peer.GetAddressBytes().CopyTo(packet, 12); local.GetAddressBytes().CopyTo(packet, 16);
-        uint sum = 0; for (int i = 0; i < 20; i += 2) sum += BinaryPrimitives.ReadUInt16BigEndian(packet.AsSpan(i, 2));
-        while (sum > 0xffff) sum = (sum & 0xffff) + (sum >> 16);
-        BinaryPrimitives.WriteUInt16BigEndian(packet.AsSpan(10, 2), (ushort)~sum);
+        byte[] packet = Packet(peer, local);
         byte[] frame = sender.EncodePacket(packet);
+        var ungranted = IPAddress.Parse("10.253.1.1");
+        try
+        {
+            _ = decoder.EncodePacket(Packet(local, ungranted));
+            throw new InvalidOperationException("Ungranted IPv4 destination was encoded");
+        }
+        catch (InvalidDataException) { }
+        byte[] ungrantedFrame = new IpOverEthernetAdapter(peerMac, localMac, ungranted, local)
+            .EncodePacket(Packet(ungranted, local));
         using (var stop = new CancellationTokenSource())
         {
             int reads = 0, writes = 0;
             Task pump = L3ActiveSession.ReceiveAsync(token => ++reads switch
             {
                 1 => ValueTask.FromResult<byte[]?>(new byte[60]), // foreign/malformed frame
-                2 => ValueTask.FromResult<byte[]?>(frame),
+                2 => ValueTask.FromResult<byte[]?>(ungrantedFrame),
+                3 => ValueTask.FromResult<byte[]?>(frame),
                 _ => ValueTask.FromCanceled<byte[]?>(token)
             }, () => { }, data => decoder.DecodeFrame(data), result =>
             {
@@ -72,7 +89,7 @@ internal static class L3QualificationTests
             try { await pump.WaitAsync(TimeSpan.FromSeconds(5)); throw new InvalidOperationException("EOF ignored"); }
             catch (EndOfStreamException) { }
         }
-        Console.WriteLine("PASS L3 receive: valid and foreign frames, cancellation and authorization before injection");
+        Console.WriteLine("PASS L3 frames: profile pair, ungranted IPv4 source/destination, cancellation and authorization before injection");
         await L3QualificationIdentityTests.Run();
     }
 }

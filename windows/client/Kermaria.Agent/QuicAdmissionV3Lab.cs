@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO;
 using System.Security.Authentication;
@@ -7,8 +8,12 @@ using System.Text;
 
 namespace Kermaria.Agent;
 
-// LAB_ONLY: this is an assertion from the authenticated TLS server after its
-// signed-policy check. The client does not independently verify Ed25519 here.
+// Asserted by the authenticated KVP4 channel. This carries no network grant.
+internal sealed record DirectoryAdmissionIdentity(byte Layer, ImmutableArray<byte> SubjectHash,
+    ImmutableArray<byte> Nonce);
+
+// Admission assertions from the authenticated transport. This does not
+// independently verify a signed network policy or grant.
 internal sealed class QuicAdmissionV3Lab
 {
     private const int FixedResponseSize = 102;
@@ -26,13 +31,16 @@ internal sealed class QuicAdmissionV3Lab
     internal uint Port { get; }
     internal ulong Revision { get; }
     internal ulong ExpiresAtUnixSeconds { get; }
+    internal DirectoryAdmissionIdentity? DirectoryIdentity { get; }
 
     private QuicAdmissionV3Lab(byte[] mac, byte[] sessionId, ushort vlan, uint port,
-        ulong revision, ulong expiresAt, long nowUnixSeconds, long timestamp, string organization, string hub)
+        ulong revision, ulong expiresAt, long nowUnixSeconds, long timestamp, string organization, string hub,
+        DirectoryAdmissionIdentity? directoryIdentity = null)
     {
         this.mac = mac; this.sessionId = sessionId;
         this.organization = organization; this.hub = hub;
         Vlan = vlan; Port = port; Revision = revision; ExpiresAtUnixSeconds = expiresAt;
+        DirectoryIdentity = directoryIdentity;
         admissionTimestamp = timestamp; lastTimestamp = timestamp;
         lastWallMilliseconds = checked(nowUnixSeconds * 1000);
         // Parse receives whole seconds. Round admission time upward to avoid
@@ -44,7 +52,8 @@ internal sealed class QuicAdmissionV3Lab
 
     // KVP4 is also a server assertion. It is never an independent policy proof.
     internal static QuicAdmissionV3Lab FromV4(byte[] mac, byte[] sessionId, ushort vlan, uint port,
-        ulong revision, ulong expiresAt, string organization, string hub)
+        ulong revision, ulong expiresAt, string organization, string hub,
+        DirectoryAdmissionIdentity? directoryIdentity = null)
     {
         long timestamp = Stopwatch.GetTimestamp();
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -52,7 +61,7 @@ internal sealed class QuicAdmissionV3Lab
             sessionId.Length != 16 || sessionId.All(b => b == 0) || vlan is < 1 or > 4094 ||
             port == 0 || revision == 0 || now < 0 || expiresAt <= (ulong)now)
             throw new AuthenticationException("Admission KVP4 invalide ou expirée");
-        return new(mac, sessionId, vlan, port, revision, expiresAt, now, timestamp, organization, hub);
+        return new(mac, sessionId, vlan, port, revision, expiresAt, now, timestamp, organization, hub, directoryIdentity);
     }
 
     internal static byte[] Request(string organization, string hub, ReadOnlySpan<byte> nonce)
