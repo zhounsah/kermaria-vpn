@@ -1,0 +1,376 @@
+{
+  "Scope": "Standalone TAP driver, client 1.0.20 neutral on A and B, no SSL session",
+  "Producer": ".codex/builds/server-msi-1.0.66/Install-StandaloneTap927MsiFresh.ps1",
+  "Nodes": [
+    {
+      "Source": ".codex/builds/server-msi-1.0.66/tap927-msi-fresh-install-20261211/receipt.json",
+      "SourceSHA256": "F63D1ED4A6E88B6EBDF791D113AF03F2CE9DDF737BAABEB83279D74DCC662204",
+      "Receipt": {
+        "At": "2026-12-11T04:31:56.563685+01:00",
+        "Node": "A",
+        "VM": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+        "OriginalCheckpoint": "f612f7e0-ab97-4271-ace7-a97185e40e1f",
+        "Pass": true,
+        "ProjectedGiB": 20,
+        "Native": {
+          "At": "2026-12-11T04:33:07.388137+01:00",
+          "Node": "A",
+          "Guest": "KVP-MSI-FRESH",
+          "Pass": true,
+          "Catalog": {
+            "At": "2026-12-11T04:33:17.094683+01:00",
+            "CatalogSHA256": "EE062E5EF2743CEAB10C64830E4CEFE52E35CC1ECE85947AC4E61DDD1C0B05F7",
+            "Entries": [
+              {
+                "Name": "tap0901.sys",
+                "SHA256": "581DCAACE05D5C1AC9512457FF50565ACA5D904D2C209BD3FC369CA4D4A0D2B1",
+                "DriverActionVerify": "0x00000000"
+              },
+              {
+                "Name": "OemVista.inf",
+                "SHA256": "1327AB3A8C50691F04BEA8E2CA356C5B604092A719E219464F8CC4B42E192DE9",
+                "DriverActionVerify": "0x00000000"
+              }
+            ]
+          },
+          "DevConTrust": {
+            "File": "C:\\ProgramData\\Kermaria-SSL-TAP927-Install-20261211\\devcon.exe",
+            "SHA256": "BEE3A63DB18565AB77AD5714594B658C1D47C7E475009B25D430DF9ED634EA46",
+            "CertificateSHA256": "9406808DFFD22AF703070F39AEF66208D113859FA99ACC6217A8F879AA56E315",
+            "Result": "0x00000000",
+            "Revocation": "OnlineExcludeRoot",
+            "VerifiedIndex": 0
+          },
+          "DevConExit": 0,
+          "TAP": {
+            "Guid": "{6FCBD846-F379-4D64-8EF8-3CCEEFF5A220}",
+            "Pnp": "ROOT\\NET\\0000",
+            "Mac": "00:FF:6F:CB:D8:46",
+            "Status": "OK",
+            "HardwareIds": [
+              "root\\tap0901"
+            ],
+            "SignedDriver": {
+              "DeviceID": "ROOT\\NET\\0000",
+              "DriverVersion": "9.27.0.0",
+              "IsSigned": true,
+              "InfName": "oem1.inf",
+              "Signer": "Microsoft Windows Hardware Compatibility Publisher"
+            },
+            "DriverSHA256": "581DCAACE05D5C1AC9512457FF50565ACA5D904D2C209BD3FC369CA4D4A0D2B1",
+            "DriverAuthenticode": "Valid",
+            "KernelService": "Running",
+            "SecureBoot": true,
+            "HVCI": true
+          },
+          "ClientTrust": {
+            "SHA256": "F0A87F619CA2091023633343AC39E1A03316661A65952279AD98B263AE29C6EE",
+            "CertificateSHA256": "C1F8B690188BE9E0AE5583E7168B4A30BA73CE5AB4873A2E754DEA60FF992CD4",
+            "Result": "0x00000000",
+            "VerifiedIndex": 0,
+            "Revocation": "OnlineExcludeRoot"
+          },
+          "ClientExit": 0,
+          "ClientServices": [
+            {
+              "Name": "KermariaVpnClientService",
+              "State": "Stopped",
+              "StartName": "LocalSystem",
+              "StartMode": "Manual"
+            },
+            {
+              "Name": "KermariaVpnClientPolicy",
+              "State": "Stopped",
+              "StartName": "LocalSystem",
+              "StartMode": "Manual"
+            },
+            {
+              "Name": "KermariaVpnClientTrayManager",
+              "State": "Stopped",
+              "StartName": "LocalSystem",
+              "StartMode": "Manual"
+            },
+            {
+              "Name": "KermariaVpnClientTunnel",
+              "State": "Stopped",
+              "StartName": "LocalSystem",
+              "StartMode": "Manual"
+            },
+            {
+              "Name": "KermariaVpnClientUpdater",
+              "State": "Stopped",
+              "StartName": "LocalSystem",
+              "StartMode": "Disabled"
+            }
+          ],
+          "ProfileEvidence": [],
+          "Server": {
+            "Version": "1.0.66",
+            "API": "http://127.0.0.1:49670/api/v1/product",
+            "HTTP": 200,
+            "Product": {
+              "productName": "Kermaria VPN",
+              "configured": false,
+              "administratorConfigured": false,
+              "authenticationMode": "unconfigured",
+              "dataAdmission": "denied_until_independently_authorized_policy",
+              "networkObjectsCreatedAutomatically": false,
+              "standaloneIpsec": false
+            },
+            "EnginePresent": false
+          },
+          "Logs": [
+            {
+              "Path": "C:\\ProgramData\\Kermaria-SSL-TAP927-Install-20261211\\client-1020-setup.log",
+              "SHA256": "D28A8C3BA419899D5728F4F991249608A52AD8086ABE0BDAF353AE19B200A6FC",
+              "Bytes": 2326248
+            },
+            {
+              "Path": "C:\\ProgramData\\Kermaria-SSL-TAP927-Install-20261211\\devcon-install.out",
+              "SHA256": "BB5F286D0A759981E6D0CCF9A46C0532536A1C78D64A55F63527286CBFD38E73",
+              "Bytes": 211
+            },
+            {
+              "Path": "C:\\ProgramData\\Kermaria-SSL-TAP927-Install-20261211\\devcon-install.err",
+              "SHA256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+              "Bytes": 0
+            }
+          ]
+        },
+        "PreparedCheckpoint": {
+          "Name": "MSI-FRESH-1066-1020-TAP927-20261211",
+          "Id": "712fb5eb-8b6c-41f5-be4d-df54189bc5bc",
+          "Parent": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_B98062FB-D313-4B4D-A8F2-9700568E634F.avhdx",
+          "ParentVerified": true,
+          "Count": 16
+        },
+        "Final": {
+          "At": "2026-12-11T04:33:59.8907036+01:00",
+          "State": "Off",
+          "HyperVNics": 0,
+          "Checkpoints": 16,
+          "Speed8": "Off",
+          "HistoricalGateway": "Off"
+        }
+      }
+    },
+    {
+      "Source": ".codex/builds/server-msi-1.0.66/tap927-speed8-client-install-20261211/receipt.json",
+      "SourceSHA256": "63479029C09B294809BBEA9073B88FD2C55C21302B33342FE553DD5592CDD196",
+      "Receipt": {
+        "At": "2026-12-11T04:36:49.3175123+01:00",
+        "Node": "B",
+        "VM": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+        "OriginalCheckpoint": "53b64525-5238-4ead-ae3e-fa7ddc476385",
+        "Pass": true,
+        "ProjectedGiB": 20,
+        "Native": {
+          "At": "2026-12-11T04:38:12.0129525+01:00",
+          "Node": "B",
+          "Guest": "KVP-SPEED8-CLI",
+          "Pass": true,
+          "LegacyBefore": {
+            "Version": "0.8.4",
+            "Services": [
+              {
+                "Name": "KermariaVpnPolicy",
+                "State": "Running",
+                "StartName": "LocalSystem",
+                "StartMode": "Auto",
+                "PathName": "\"C:\\Program Files\\Kermaria VPN\\host\\Kermaria.ServiceHost.exe\" --role policy",
+                "ProcessId": 3800
+              },
+              {
+                "Name": "KermariaVpnService",
+                "State": "Running",
+                "StartName": "LocalSystem",
+                "StartMode": "Auto",
+                "PathName": "\"C:\\Program Files\\Kermaria VPN\\host\\Kermaria.ServiceHost.exe\" --role supervisor",
+                "ProcessId": 952
+              },
+              {
+                "Name": "KermariaVpnTrayManager",
+                "State": "Running",
+                "StartName": "LocalSystem",
+                "StartMode": "Auto",
+                "PathName": "\"C:\\Program Files\\Kermaria VPN\\host\\Kermaria.ServiceHost.exe\" --role tray",
+                "ProcessId": 3792
+              },
+              {
+                "Name": "KermariaVpnTunnel",
+                "State": "Running",
+                "StartName": "LocalSystem",
+                "StartMode": "Auto",
+                "PathName": "\"C:\\Program Files\\Kermaria VPN\\service\\Kermaria.Agent.exe\" --service-tunnel",
+                "ProcessId": 4848
+              },
+              {
+                "Name": "KermariaVpnUpdater",
+                "State": "Stopped",
+                "StartName": "LocalSystem",
+                "StartMode": "Manual",
+                "PathName": "\"C:\\Program Files\\Kermaria VPN\\updater\\Kermaria.Update.Service.exe\" --service-updater",
+                "ProcessId": 0
+              }
+            ],
+            "Drivers": [
+              {
+                "Driver": "oem1.inf",
+                "ProviderName": "WireGuard LLC",
+                "Version": "1.1.0.0",
+                "OriginalFileName": "C:\\Windows\\System32\\DriverStore\\FileRepository\\wireguard.inf_amd64_080ede971f2e7ab1\\wireguard.inf"
+              },
+              {
+                "Driver": "oem2.inf",
+                "ProviderName": "WireGuard LLC",
+                "Version": "0.14.0.0",
+                "OriginalFileName": "C:\\Windows\\System32\\DriverStore\\FileRepository\\wintun.inf_amd64_8ed20477a29aa8f7\\wintun.inf"
+              }
+            ],
+            "IPv4": [
+              {
+                "IPAddress": "198.18.10.2",
+                "PrefixLength": 24,
+                "PrefixOrigin": 1
+              },
+              {
+                "IPAddress": "198.18.90.2",
+                "PrefixLength": 30,
+                "PrefixOrigin": 1
+              }
+            ],
+            "Profiles": []
+          },
+          "Catalog": {
+            "At": "2026-12-11T04:38:22.2322588+01:00",
+            "CatalogSHA256": "EE062E5EF2743CEAB10C64830E4CEFE52E35CC1ECE85947AC4E61DDD1C0B05F7",
+            "Entries": [
+              {
+                "Name": "tap0901.sys",
+                "SHA256": "581DCAACE05D5C1AC9512457FF50565ACA5D904D2C209BD3FC369CA4D4A0D2B1",
+                "DriverActionVerify": "0x00000000"
+              },
+              {
+                "Name": "OemVista.inf",
+                "SHA256": "1327AB3A8C50691F04BEA8E2CA356C5B604092A719E219464F8CC4B42E192DE9",
+                "DriverActionVerify": "0x00000000"
+              }
+            ]
+          },
+          "DevConTrust": {
+            "File": "C:\\ProgramData\\Kermaria-SSL-TAP927-Install-20261211\\devcon.exe",
+            "SHA256": "BEE3A63DB18565AB77AD5714594B658C1D47C7E475009B25D430DF9ED634EA46",
+            "CertificateSHA256": "9406808DFFD22AF703070F39AEF66208D113859FA99ACC6217A8F879AA56E315",
+            "Result": "0x00000000",
+            "Revocation": "OnlineExcludeRoot",
+            "VerifiedIndex": 0
+          },
+          "DevConExit": 0,
+          "TAP": {
+            "Guid": "{1D8D8EBC-B2D3-4AB1-9828-C96632C3BCCD}",
+            "Pnp": "ROOT\\NET\\0000",
+            "Mac": "00:FF:1D:8D:8E:BC",
+            "Status": "OK",
+            "HardwareIds": [
+              "root\\tap0901"
+            ],
+            "SignedDriver": {
+              "DeviceID": "ROOT\\NET\\0000",
+              "DriverVersion": "9.27.0.0",
+              "IsSigned": true,
+              "InfName": "oem3.inf",
+              "Signer": "Microsoft Windows Hardware Compatibility Publisher"
+            },
+            "DriverSHA256": "581DCAACE05D5C1AC9512457FF50565ACA5D904D2C209BD3FC369CA4D4A0D2B1",
+            "DriverAuthenticode": "Valid",
+            "KernelService": "Running",
+            "SecureBoot": "NotApplicableBIOS",
+            "HVCI": false
+          },
+          "ClientTrust": {
+            "SHA256": "F0A87F619CA2091023633343AC39E1A03316661A65952279AD98B263AE29C6EE",
+            "CertificateSHA256": "C1F8B690188BE9E0AE5583E7168B4A30BA73CE5AB4873A2E754DEA60FF992CD4",
+            "Result": "0x00000000",
+            "VerifiedIndex": 0,
+            "Revocation": "OnlineExcludeRoot"
+          },
+          "ExistingClientConfig": "Absent",
+          "ClientExit": 0,
+          "ClientServices": [
+            {
+              "Name": "KermariaVpnClientService",
+              "State": "Stopped",
+              "StartName": "LocalSystem",
+              "StartMode": "Manual"
+            },
+            {
+              "Name": "KermariaVpnClientPolicy",
+              "State": "Stopped",
+              "StartName": "LocalSystem",
+              "StartMode": "Manual"
+            },
+            {
+              "Name": "KermariaVpnClientTrayManager",
+              "State": "Stopped",
+              "StartName": "LocalSystem",
+              "StartMode": "Manual"
+            },
+            {
+              "Name": "KermariaVpnClientTunnel",
+              "State": "Stopped",
+              "StartName": "LocalSystem",
+              "StartMode": "Manual"
+            },
+            {
+              "Name": "KermariaVpnClientUpdater",
+              "State": "Stopped",
+              "StartName": "LocalSystem",
+              "StartMode": "Disabled"
+            }
+          ],
+          "ProfileEvidence": [],
+          "LegacyAfter": {
+            "Version": "0.8.4",
+            "ServicesPreserved": true,
+            "DriversPreserved": true,
+            "IPv4Preserved": true,
+            "ProfilesPreserved": true
+          },
+          "Logs": [
+            {
+              "Path": "C:\\ProgramData\\Kermaria-SSL-TAP927-Install-20261211\\client-1020-setup.log",
+              "SHA256": "D5056C0AB073F319FB2D5BC0F6D170288E5BD2BDDF760F855129E16564B33AAA",
+              "Bytes": 2327502
+            },
+            {
+              "Path": "C:\\ProgramData\\Kermaria-SSL-TAP927-Install-20261211\\devcon-install.out",
+              "SHA256": "BB5F286D0A759981E6D0CCF9A46C0532536A1C78D64A55F63527286CBFD38E73",
+              "Bytes": 211
+            },
+            {
+              "Path": "C:\\ProgramData\\Kermaria-SSL-TAP927-Install-20261211\\devcon-install.err",
+              "SHA256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855",
+              "Bytes": 0
+            }
+          ]
+        },
+        "PreparedCheckpoint": {
+          "Name": "SPEED8-1020-TAP927-20261211",
+          "Id": "4773ce4d-27d2-4e2c-8833-c8f31f5874e3",
+          "Parent": "F:\\KermariaVPN\\LAB-Speed8-20261110\\client\\client_FF4CAA5D-5B1E-455A-93A3-C5FB94C7AEF8.avhdx",
+          "ParentVerified": true,
+          "Count": 3
+        },
+        "Final": {
+          "At": "2026-12-11T04:39:08.6532015+01:00",
+          "State": "Off",
+          "HyperVNics": 1,
+          "Checkpoints": 3,
+          "Speed8": "Off",
+          "MsiFresh": "Off",
+          "HistoricalGateway": "Off"
+        }
+      }
+    }
+  ]
+}

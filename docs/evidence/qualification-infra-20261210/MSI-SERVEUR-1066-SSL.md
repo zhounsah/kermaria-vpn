@@ -55,6 +55,17 @@ Reçus bruts sous `.codex/builds/server-msi-1.0.66/tap927-official-dist/`, SHA-2
 
 À 04 h 12, le lecteur Authenticode de Kermaria a également validé en lecture seule la signature primaire horodatée de `devcon.exe`, l’outil PnP Microsoft fourni dans cette archive. SHA-256 de l’exécutable `BEE3A63DB18565AB77AD5714594B658C1D47C7E475009B25D430DF9ED634EA46`, SHA-256 du certificat `9406808DFFD22AF703070F39AEF66208D113859FA99ACC6217A8F879AA56E315`. L’outil n’a pas été exécuté.
 
+## Installation autonome PnP des deux TAP
+
+Le 11 décembre 2026, le catalogue et les deux membres ont de nouveau obtenu `0x00000000` sous `DRIVER_ACTION_VERIFY` dans chaque invité. La signature primaire Microsoft de DevCon a été vérifiée sous `WinVerifyTrust` avec révocation en ligne hors racine et le pin DER prévu. Sur chaque invité, un appel unique `DevCon install` pour `root\tap0901` et le MSI client 1.0.20 signé ont rendu 0. Le pilote 9.27.0.0 publié et chargé correspond à `581DCAACE05D5C1AC9512457FF50565ACA5D904D2C209BD3FC369CA4D4A0D2B1`. Les deux nouvelles instances sont saines.
+
+| Nœud | TAP natif | Point froid préparé | Point de retour |
+| --- | --- | --- | --- |
+| A · MSI-FRESH | `{6FCBD846-F379-4D64-8EF8-3CCEEFF5A220}`, `ROOT\NET\0000`, `00:FF:6F:CB:D8:46` | `712fb5eb-8b6c-41f5-be4d-df54189bc5bc` | `f612f7e0-ab97-4271-ace7-a97185e40e1f` |
+| B · Speed8-CLIENT | `{1D8D8EBC-B2D3-4AB1-9828-C96632C3BCCD}`, `ROOT\NET\0000`, `00:FF:1D:8D:8E:BC` | `4773ce4d-27d2-4e2c-8833-c8f31f5874e3` | `53b64525-5238-4ead-ae3e-fa7ddc476385` |
+
+Sur A, HVCI et Secure Boot sont actifs et la gestion 1.0.66 répond `200` en boucle locale en état neutre. Sur B, le client 0.8.4 reste enregistré, avec les mêmes processus, services, paquets Wintun et WireGuard et adresses historiques. Les deux clients 1.0.20 sont installés avec leurs services arrêtés et zéro profil. A et B sont revenus `Off`, A sans NIC Hyper-V, B avec sa seule liaison privée d’origine. Le gateway historique est resté arrêté. Aucun moteur ni trafic SSL n’a été exercé pendant cette installation. [Reçus d’installation et checkpoints](tap-windows6-927-standalone-pnp.json)
+
 ## Contrats de la recette L2
 
 Sur RDC-07, les vérifications avec les assemblages exacts 1.0.66 et 1.0.20 ont reproduit puis corrigé sur copies trois erreurs du harnais avant connexion. Les expressions MAC utilisent des API disponibles sous Windows PowerShell 5.1, la requête de préparation du profil fournit les champs requis, et le lecteur traite `EthernetDhcp` absent comme `false`. La variante `true` et les valeurs invalides sont refusées. Le validateur client exact accepte le profil généré. Les contrôles des deux charges de 1 Mio vérifient les données de fixture. L’application moteur, la connexion et les transferts sur le banc restent à exercer. Patch local `.tmp/campaign-1210/ssl1066-script-contract.patch`, SHA-256 `F0A30DC050D421AABA300FB74C35DDB88BCB49C25043DA985F9D84C74703296C`. Copies vérifiées sous `.codex/builds/server-msi-1.0.66/ssl1066-l2-reviewed`.
