@@ -57,4 +57,19 @@ foreach (string name in new[] { "BindInstalledServerEnginePackage", "RestoreServ
         name + " uses the verified management executable from this transaction");
 Assert(!xml.Descendants(w + "ServiceInstall").Any(e => ((string?)e.Attribute("Name")) is "KermariaVpnTcpIngress" or "KermariaVpnIngressObservation"), "no explicit service installation");
 Assert(!xml.Descendants(w + "ServiceControl").Any(e => ((string?)e.Attribute("Name")) is "KermariaVpnTcpIngress" or "KermariaVpnIngressObservation"), "no explicit service control");
+const string management = "KermariaVpnServerManagement";
+var managementService = xml.Descendants(w + "ServiceInstall").Single();
+Assert((string?)managementService.Attribute("Name") == management && (string?)managementService.Attribute("Start") == "auto" &&
+    (string?)managementService.Attribute("Account") == "LocalSystem", "only management is installed automatically at Windows boot");
+var serviceControl = xml.Descendants(w + "ServiceControl").Single();
+Assert((string?)serviceControl.Attribute("Name") == management && (string?)serviceControl.Attribute("Start") == "install" &&
+    (string?)serviceControl.Attribute("Stop") == "both" && (string?)serviceControl.Attribute("Remove") == "uninstall" &&
+    (string?)serviceControl.Attribute("Wait") == "yes", "start management during installation or repair and wait for SCM");
+XNamespace util = "http://wixtoolset.org/schemas/v4/wxs/util";
+var recovery = managementService.Element(util + "ServiceConfig");
+Assert((string?)recovery?.Attribute("FirstFailureActionType") == "restart" &&
+    (string?)recovery?.Attribute("SecondFailureActionType") == "restart" &&
+    (string?)recovery?.Attribute("ThirdFailureActionType") == "none" &&
+    (string?)recovery?.Attribute("RestartServiceDelayInSeconds") == "60" &&
+    (string?)recovery?.Attribute("ResetPeriodInDays") == "1", "bounded SCM recovery for management");
 Console.WriteLine($"{checks} guard and WiX assertions passed");

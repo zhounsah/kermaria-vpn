@@ -12,13 +12,14 @@ ADMIN_ID = "F5981e89dc55d5b4296ae5fc55a77f984"
 
 
 class AdminPackagingTests(unittest.TestCase):
-    def test_management_starts_with_windows_without_install_start(self):
+    def test_management_starts_at_install_and_with_windows(self):
         package = ET.parse(MSI / "Package.wxs")
         management = package.find(".//w:ServiceInstall[@Id='ServerManagement']", NS)
         self.assertEqual(management.get("Start"), "auto")
         self.assertEqual(management.get("Account"), "LocalSystem")
         control = package.find(".//w:ServiceControl[@Id='ServerManagementControl']", NS)
-        self.assertIsNone(control.get("Start"))
+        self.assertEqual(control.get("Start"), "install")
+        self.assertEqual(control.get("Wait"), "yes")
         self.assertIsNone(package.find(".//w:ServiceInstall[@Name='KermariaVpnServerEngine']", NS))
 
     def test_harvest_and_shortcut_target_single_file(self):

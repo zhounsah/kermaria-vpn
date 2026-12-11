@@ -415,7 +415,7 @@ $provenance=[ordered]@{
  engineSha256=(Get-FileHash $engine).Hash;manifestSha256=(Get-FileHash $manifestPath).Hash;manifestDetachedCms=$true
  bundleSha256=$ExpectedBundleSha256;installationMode='EMPTY_WITH_LOCAL_ADMIN_WIZARD'
  receiptRequired=$false;domainRequired=$false;serviceStarts='AfterExplicitWizardConfiguration'
- managementStartup='AutomaticAtWindowsBoot';engineStartupAtWindowsBoot='DisabledUntilAuthorized'
+ managementStartup='AutomaticAtWindowsBoot';managementStartsAfterInstall=$true;engineStartupAtWindowsBoot='DisabledUntilAuthorized'
  passwordOnCommandLine=$false;nativeGateway=$nativeGatewayManifest;siteToSiteRuntime=$siteIpsecManifest;nativeTestsPerformed=$false
 }
 if($LabIpsec){$provenance['deliveryScope']='LAB_IPSEC_ONLY';$provenance['labBuildId']=$LabBuildId;$provenance['sourceBranch']=$branch}
