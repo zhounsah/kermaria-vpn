@@ -40,3 +40,14 @@ Le MSI exact 1.0.66 vérifie son SHA-256, puis `WinVerifyTrust` sur la signature
 Windows Installer a ensuite rendu 0. Le binaire de gestion exact passe WinVerifyTrust et l’API LocalSystem répond `200` à `/api/v1/product` sur `127.0.0.1:49676` en mode `unconfigured`. La lecture anonyme de la configuration renvoie `401`. Le moteur et le frontal restent absents. Les PID DHCP/DNS, les portées et zones, les deux adresses et la disponibilité d’UDP 500/4500 concordent avant et après. Le SMBIOS est `B3E37DA8-A65F-4CB4-96FB-A0A197C1387A`.
 
 À 06 h 46 min 24 s, P0-PEER est `Off` au point préparé `620f1138-00bd-4da0-b3b4-a41101e71f45`, parent disque vérifié. Le point pré-P5 et le checkpoint original sont conservés. Les deux NIC privées d’origine concordent. L’essai a respecté une enveloppe maximale de 16 Gio. [Reçu de confiance et d’installation](p5-p0-peer-server1066-native.json)
+
+## Mise à niveau des deux passerelles vers 1.0.67
+
+Le 11 décembre 2026, Windows Installer (`/i /qn /norestart`) a rendu 0 sur MSI-FRESH et sur P0-PEER depuis leurs points froids 1.0.66. Le MSI exact `BCE1DCE39D7B626E628CF096581FAABCD9E17D63C1D3062F922A891312124202` et le binaire de gestion installé ont passé WinVerifyTrust et la vérification en ligne de la chaîne hors racine sous LocalSystem. La gestion locale répond HTTP 200 en mode neutre et 401 pour la lecture de configuration anonyme. Secure Boot et vTPM restent actifs sur A et B. HVCI reste actif sur A et inactif sur B, comme au départ. [Reçus natifs et SHA-256 des journaux MSI](p5-server1067-pair-native.json)
+
+| Nœud | Checkpoint 1.0.67 | État observé à Paris | Réseau Hyper-V |
+| --- | --- | --- | --- |
+| A · MSI-FRESH | `d0fdce4c-3f76-4957-a56a-69e9eee1a5ab` | `Off` à 07 h 16 min 02 s | Aucune carte |
+| B · P0-PEER | `0cc8630b-7a6d-424a-9a60-64537007e548` | `Off` à 07 h 22 min 48 s | Deux cartes privées d’origine |
+
+Les filiations des disques et la présence de tous les checkpoints antérieurs ont été relues. Sur B, les états et PID DHCP/DNS, les portées, les liaisons DHCP, les zones et les adresses concordent avant et après la mise à niveau. L’enveloppe maximale du LAB était de 16 Gio pendant l’exécution séquentielle. La négociation IKE et le trafic P5 restent à exercer dans leur fenêtre dédiée.

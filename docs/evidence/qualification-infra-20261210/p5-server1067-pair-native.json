@@ -1,0 +1,485 @@
+{
+  "Schema": "kermaria-lab-p5-server1067-native-v1",
+  "Date": "2026-12-11",
+  "Location": "SRV-01",
+  "Source": "688f314b",
+  "PackageSHA256": "BCE1DCE39D7B626E628CF096581FAABCD9E17D63C1D3062F922A891312124202",
+  "ProductCode": "{07DB816D-9054-4042-9D39-0F4AD1D5A06E}",
+  "Run": "Windows Installer /i /qn /norestart with native log",
+  "ConfiguredLaboratoryCapGiB": 24,
+  "MaxSequentialEnvelopeGiB": 16,
+  "NativeIkeNegotiationExercised": false,
+  "Nodes": [
+    {
+      "At": "2026-12-11T07:09:45.469187+01:00",
+      "Node": "A",
+      "VM": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+      "BaselinePoint": "712fb5eb-8b6c-41f5-be4d-df54189bc5bc",
+      "Pass": true,
+      "BeforeHost": {
+        "ProjectedGiB": 16,
+        "AssignedGiB": 6,
+        "Nics": [],
+        "Checkpoint": "712fb5eb-8b6c-41f5-be4d-df54189bc5bc",
+        "ParentVerified": true,
+        "CheckpointCount": 16
+      },
+      "Native": {
+        "At": "2026-12-11T07:11:07.515664+01:00",
+        "Node": "A",
+        "Guest": "KVP-MSI-FRESH",
+        "Pass": true,
+        "OS": {
+          "Build": "26100",
+          "SecureBoot": true,
+          "TPM": true,
+          "HVCI": true,
+          "SMBIOS": "7a0bb641-25f7-44f3-99b5-bf907d7f1abc"
+        },
+        "Before": {
+          "Version": "1.0.66",
+          "Endpoint": "http://127.0.0.1:49670",
+          "HTTP": 200,
+          "AnonymousConfiguration": 401,
+          "Account": "LocalSystem",
+          "EnginePresent": false,
+          "FrontPresent": false,
+          "Product": {
+            "productName": "Kermaria VPN",
+            "configured": false,
+            "administratorConfigured": false,
+            "authenticationMode": "unconfigured",
+            "dataAdmission": "denied_until_independently_authorized_policy",
+            "networkObjectsCreatedAutomatically": false,
+            "standaloneIpsec": false
+          }
+        },
+        "PrePreservation": {
+          "Physical": [],
+          "IPv4": [],
+          "NoDefaultRoute": true,
+          "IkePorts": [],
+          "Client": [
+            {
+              "DisplayVersion": "1.0.20"
+            }
+          ],
+          "TAP": [
+            {
+              "GUID": "{6FCBD846-F379-4D64-8EF8-3CCEEFF5A220}",
+              "PNPDeviceID": "ROOT\\NET\\0000",
+              "MACAddress": "00:FF:6F:CB:D8:46"
+            }
+          ],
+          "Roles": [
+            {
+              "Name": "Dhcp",
+              "State": "Running",
+              "StartName": "NT Authority\\LocalService",
+              "StartMode": "Auto",
+              "ProcessId": 1400
+            }
+          ],
+          "Scopes": [],
+          "Bindings": [],
+          "Zones": []
+        },
+        "SystemPackage": {
+          "Task": "Kermaria-P5-Server1067-Package",
+          "Done": true,
+          "TaskCode": 0,
+          "Removed": true,
+          "Native": {
+            "At": "2026-12-11T07:11:27.6870192+01:00",
+            "Guest": "KVP-MSI-FRESH",
+            "Phase": "Package",
+            "Pass": true,
+            "SID": "S-1-5-18",
+            "Files": [
+              {
+                "File": "Kermaria-VPN-Server-1.0.67-x64.msi",
+                "SHA256": "BCE1DCE39D7B626E628CF096581FAABCD9E17D63C1D3062F922A891312124202",
+                "Authenticode": "Valid",
+                "PrimaryWinVerifyTrust": "0x00000000",
+                "SignerSHA256": "C1F8B690188BE9E0AE5583E7168B4A30BA73CE5AB4873A2E754DEA60FF992CD4",
+                "RootSHA256": "FEB7EFCD197400543841FCAD35AECD4E115BC6EBCD2D0098531713A2ECA74319",
+                "Online": true,
+                "ChainStatus": []
+              }
+            ]
+          }
+        },
+        "MsiExit": 0,
+        "ProductCode": "{07DB816D-9054-4042-9D39-0F4AD1D5A06E}",
+        "SystemInstalled": {
+          "Task": "Kermaria-P5-Server1067-Installed",
+          "Done": true,
+          "TaskCode": 0,
+          "Removed": true,
+          "Native": {
+            "At": "2026-12-11T07:15:24.8401288+01:00",
+            "Guest": "KVP-MSI-FRESH",
+            "Phase": "Installed",
+            "Pass": true,
+            "SID": "S-1-5-18",
+            "Files": [
+              {
+                "File": "Kermaria-VPN-Server-1.0.67-x64.msi",
+                "SHA256": "BCE1DCE39D7B626E628CF096581FAABCD9E17D63C1D3062F922A891312124202",
+                "Authenticode": "Valid",
+                "PrimaryWinVerifyTrust": "0x00000000",
+                "SignerSHA256": "C1F8B690188BE9E0AE5583E7168B4A30BA73CE5AB4873A2E754DEA60FF992CD4",
+                "RootSHA256": "FEB7EFCD197400543841FCAD35AECD4E115BC6EBCD2D0098531713A2ECA74319",
+                "Online": true,
+                "ChainStatus": []
+              },
+              {
+                "File": "Kermaria.ControlApi.exe",
+                "SHA256": "D6778C9A46C1B50DDAE5922ABA44D80359F4DB2E27499D5F4AD9298CC3999D2C",
+                "Authenticode": "Valid",
+                "PrimaryWinVerifyTrust": "0x00000000",
+                "SignerSHA256": "C1F8B690188BE9E0AE5583E7168B4A30BA73CE5AB4873A2E754DEA60FF992CD4",
+                "RootSHA256": "FEB7EFCD197400543841FCAD35AECD4E115BC6EBCD2D0098531713A2ECA74319",
+                "Online": true,
+                "ChainStatus": []
+              }
+            ]
+          }
+        },
+        "After": {
+          "Version": "1.0.67",
+          "Endpoint": "http://127.0.0.1:49672",
+          "HTTP": 200,
+          "AnonymousConfiguration": 401,
+          "Account": "LocalSystem",
+          "EnginePresent": false,
+          "FrontPresent": false,
+          "Product": {
+            "productName": "Kermaria VPN",
+            "configured": false,
+            "administratorConfigured": false,
+            "authenticationMode": "unconfigured",
+            "dataAdmission": "denied_until_independently_authorized_policy",
+            "networkObjectsCreatedAutomatically": false,
+            "standaloneIpsec": false
+          }
+        },
+        "RolesNetworkPreserved": true,
+        "Log": {
+          "Path": "C:\\ProgramData\\Kermaria-P5-Server1067-20261211\\msi-1.0.67-upgrade.log",
+          "SHA256": "74B596C2F99E9D6FB5C79C9C71421B31547DC4824F39CAACD0A7AD40487A0272",
+          "Bytes": 8994750
+        }
+      },
+      "HostLog": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\Staging\\p5-server1067-20261211\\A-msi-1.0.67-upgrade.log",
+      "PreparedCheckpoint": {
+        "At": "2026-12-11T07:16:02.6552468+01:00",
+        "Name": "P5-A-SERVER1067-NEUTRAL-20261211",
+        "Id": "d0fdce4c-3f76-4957-a56a-69e9eee1a5ab",
+        "Parent": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_5F67B49A-29A3-4219-98A3-A541A65EC125.avhdx",
+        "ParentVerified": true,
+        "Count": 17
+      },
+      "Final": {
+        "At": "2026-12-11T07:16:02.6808077+01:00",
+        "Power": "Off",
+        "Nics": [],
+        "Checkpoints": 17
+      }
+    },
+    {
+      "At": "2026-12-11T07:16:03.4998341+01:00",
+      "Node": "B",
+      "VM": "af6eee36-b2de-4ea6-a02c-b0b7497f7280",
+      "BaselinePoint": "620f1138-00bd-4da0-b3b4-a41101e71f45",
+      "Pass": true,
+      "BeforeHost": {
+        "ProjectedGiB": 16,
+        "AssignedGiB": 6,
+        "Nics": [
+          {
+            "Id": "Microsoft:AF6EEE36-B2DE-4EA6-A02C-B0B7497F7280\\A1376550-D423-4337-AABD-D6822C051AA0",
+            "Name": "LAN",
+            "MacAddress": "00155D00D47C",
+            "SwitchId": "03978b61-ee8f-4785-9566-8b31a4205fbe",
+            "Connected": true
+          },
+          {
+            "Id": "Microsoft:AF6EEE36-B2DE-4EA6-A02C-B0B7497F7280\\D34D1EB7-8E9A-4F97-B923-F2D94C475784",
+            "Name": "LAB-D2-LAN",
+            "MacAddress": "00155D00D489",
+            "SwitchId": "2074e43d-4063-45b2-8f84-587a0353ec73",
+            "Connected": true
+          }
+        ],
+        "Checkpoint": "620f1138-00bd-4da0-b3b4-a41101e71f45",
+        "ParentVerified": true,
+        "CheckpointCount": 3
+      },
+      "Native": {
+        "At": "2026-12-11T07:17:40.8278018+01:00",
+        "Node": "B",
+        "Guest": "KVP-P0-PEER",
+        "Pass": true,
+        "OS": {
+          "Build": "26100",
+          "SecureBoot": true,
+          "TPM": true,
+          "HVCI": false,
+          "SMBIOS": "b3e37da8-a65f-4cb4-96fb-a0a197c1387a"
+        },
+        "Before": {
+          "Version": "1.0.66",
+          "Endpoint": "http://127.0.0.1:49671",
+          "HTTP": 200,
+          "AnonymousConfiguration": 401,
+          "Account": "LocalSystem",
+          "EnginePresent": false,
+          "FrontPresent": false,
+          "Product": {
+            "productName": "Kermaria VPN",
+            "configured": false,
+            "administratorConfigured": false,
+            "authenticationMode": "unconfigured",
+            "dataAdmission": "denied_until_independently_authorized_policy",
+            "networkObjectsCreatedAutomatically": false,
+            "standaloneIpsec": false
+          }
+        },
+        "PrePreservation": {
+          "Physical": [
+            {
+              "Name": "Ethernet 2",
+              "MacAddress": "00-15-5D-00-D4-89",
+              "InterfaceGuid": "{043C6C63-0CA6-4C8B-AE17-5BA684A96360}",
+              "ifIndex": 2
+            },
+            {
+              "Name": "Ethernet",
+              "MacAddress": "00-15-5D-00-D4-7C",
+              "InterfaceGuid": "{363D3C4C-1B43-4BED-9BCA-7B7521DD88CA}",
+              "ifIndex": 5
+            }
+          ],
+          "IPv4": [
+            {
+              "InterfaceIndex": 2,
+              "IPAddress": "10.193.72.2",
+              "PrefixLength": 24,
+              "PrefixOrigin": 1,
+              "AddressState": 4
+            },
+            {
+              "InterfaceIndex": 5,
+              "IPAddress": "198.51.100.2",
+              "PrefixLength": 24,
+              "PrefixOrigin": 1,
+              "AddressState": 4
+            }
+          ],
+          "NoDefaultRoute": true,
+          "IkePorts": [],
+          "Client": [],
+          "TAP": [],
+          "Roles": [
+            {
+              "Name": "Dhcp",
+              "State": "Running",
+              "StartName": "NT Authority\\LocalService",
+              "StartMode": "Auto",
+              "ProcessId": 1168
+            },
+            {
+              "Name": "DHCPServer",
+              "State": "Running",
+              "StartName": "NT AUTHORITY\\NetworkService",
+              "StartMode": "Auto",
+              "ProcessId": 2544
+            },
+            {
+              "Name": "DNS",
+              "State": "Running",
+              "StartName": "LocalSystem",
+              "StartMode": "Auto",
+              "ProcessId": 2728
+            }
+          ],
+          "Scopes": [
+            {
+              "Id": "10.193.72.0",
+              "Start": "10.193.72.100",
+              "End": "10.193.72.149",
+              "Mask": "255.255.255.0",
+              "State": "Active"
+            },
+            {
+              "Id": "198.51.100.0",
+              "Start": "198.51.100.100",
+              "End": "198.51.100.149",
+              "Mask": "255.255.255.0",
+              "State": "Active"
+            }
+          ],
+          "Bindings": [
+            {
+              "Interface": "Ethernet",
+              "IP": "198.51.100.2",
+              "Enabled": true
+            },
+            {
+              "Interface": "Ethernet 2",
+              "IP": "10.193.72.2",
+              "Enabled": true
+            }
+          ],
+          "Zones": [
+            {
+              "ZoneName": "0.in-addr.arpa",
+              "ZoneType": "Primary",
+              "IsDsIntegrated": false,
+              "IsReverseLookupZone": true,
+              "IsPaused": false
+            },
+            {
+              "ZoneName": "127.in-addr.arpa",
+              "ZoneType": "Primary",
+              "IsDsIntegrated": false,
+              "IsReverseLookupZone": true,
+              "IsPaused": false
+            },
+            {
+              "ZoneName": "255.in-addr.arpa",
+              "ZoneType": "Primary",
+              "IsDsIntegrated": false,
+              "IsReverseLookupZone": true,
+              "IsPaused": false
+            },
+            {
+              "ZoneName": "ssl-p0.test",
+              "ZoneType": "Primary",
+              "IsDsIntegrated": false,
+              "IsReverseLookupZone": false,
+              "IsPaused": false
+            }
+          ]
+        },
+        "SystemPackage": {
+          "Task": "Kermaria-P5-Server1067-Package",
+          "Done": true,
+          "TaskCode": 0,
+          "Removed": true,
+          "Native": {
+            "At": "2026-12-11T07:18:10.8623554+01:00",
+            "Guest": "KVP-P0-PEER",
+            "Phase": "Package",
+            "Pass": true,
+            "SID": "S-1-5-18",
+            "Files": [
+              {
+                "File": "Kermaria-VPN-Server-1.0.67-x64.msi",
+                "SHA256": "BCE1DCE39D7B626E628CF096581FAABCD9E17D63C1D3062F922A891312124202",
+                "Authenticode": "Valid",
+                "PrimaryWinVerifyTrust": "0x00000000",
+                "SignerSHA256": "C1F8B690188BE9E0AE5583E7168B4A30BA73CE5AB4873A2E754DEA60FF992CD4",
+                "RootSHA256": "FEB7EFCD197400543841FCAD35AECD4E115BC6EBCD2D0098531713A2ECA74319",
+                "Online": true,
+                "ChainStatus": []
+              }
+            ]
+          }
+        },
+        "MsiExit": 0,
+        "ProductCode": "{07DB816D-9054-4042-9D39-0F4AD1D5A06E}",
+        "SystemInstalled": {
+          "Task": "Kermaria-P5-Server1067-Installed",
+          "Done": true,
+          "TaskCode": 0,
+          "Removed": true,
+          "Native": {
+            "At": "2026-12-11T07:22:03.3675006+01:00",
+            "Guest": "KVP-P0-PEER",
+            "Phase": "Installed",
+            "Pass": true,
+            "SID": "S-1-5-18",
+            "Files": [
+              {
+                "File": "Kermaria-VPN-Server-1.0.67-x64.msi",
+                "SHA256": "BCE1DCE39D7B626E628CF096581FAABCD9E17D63C1D3062F922A891312124202",
+                "Authenticode": "Valid",
+                "PrimaryWinVerifyTrust": "0x00000000",
+                "SignerSHA256": "C1F8B690188BE9E0AE5583E7168B4A30BA73CE5AB4873A2E754DEA60FF992CD4",
+                "RootSHA256": "FEB7EFCD197400543841FCAD35AECD4E115BC6EBCD2D0098531713A2ECA74319",
+                "Online": true,
+                "ChainStatus": []
+              },
+              {
+                "File": "Kermaria.ControlApi.exe",
+                "SHA256": "D6778C9A46C1B50DDAE5922ABA44D80359F4DB2E27499D5F4AD9298CC3999D2C",
+                "Authenticode": "Valid",
+                "PrimaryWinVerifyTrust": "0x00000000",
+                "SignerSHA256": "C1F8B690188BE9E0AE5583E7168B4A30BA73CE5AB4873A2E754DEA60FF992CD4",
+                "RootSHA256": "FEB7EFCD197400543841FCAD35AECD4E115BC6EBCD2D0098531713A2ECA74319",
+                "Online": true,
+                "ChainStatus": []
+              }
+            ]
+          }
+        },
+        "After": {
+          "Version": "1.0.67",
+          "Endpoint": "http://127.0.0.1:49678",
+          "HTTP": 200,
+          "AnonymousConfiguration": 401,
+          "Account": "LocalSystem",
+          "EnginePresent": false,
+          "FrontPresent": false,
+          "Product": {
+            "productName": "Kermaria VPN",
+            "configured": false,
+            "administratorConfigured": false,
+            "authenticationMode": "unconfigured",
+            "dataAdmission": "denied_until_independently_authorized_policy",
+            "networkObjectsCreatedAutomatically": false,
+            "standaloneIpsec": false
+          }
+        },
+        "RolesNetworkPreserved": true,
+        "Log": {
+          "Path": "C:\\ProgramData\\Kermaria-P5-Server1067-20261211\\msi-1.0.67-upgrade.log",
+          "SHA256": "330FD52E2D186A819E7259AD08A3B86466543E278201188D98E147072FBD1E3E",
+          "Bytes": 8994758
+        }
+      },
+      "HostLog": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\Staging\\p5-server1067-20261211\\B-msi-1.0.67-upgrade.log",
+      "PreparedCheckpoint": {
+        "At": "2026-12-11T07:22:48.8326646+01:00",
+        "Name": "P5-B-SERVER1067-NEUTRAL-20261211",
+        "Id": "0cc8630b-7a6d-424a-9a60-64537007e548",
+        "Parent": "F:\\KermariaVPN\\VM\\SSL-P0\\KVP-SSL-P0-PEER\\system_BB0249CA-2A90-4F5A-9E2C-C5C420F71F0C.avhdx",
+        "ParentVerified": true,
+        "Count": 4
+      },
+      "Final": {
+        "At": "2026-12-11T07:22:48.8519788+01:00",
+        "Power": "Off",
+        "Nics": [
+          {
+            "Id": "Microsoft:AF6EEE36-B2DE-4EA6-A02C-B0B7497F7280\\A1376550-D423-4337-AABD-D6822C051AA0",
+            "Name": "LAN",
+            "MacAddress": "00155D00D47C",
+            "SwitchId": "03978b61-ee8f-4785-9566-8b31a4205fbe",
+            "Connected": true
+          },
+          {
+            "Id": "Microsoft:AF6EEE36-B2DE-4EA6-A02C-B0B7497F7280\\D34D1EB7-8E9A-4F97-B923-F2D94C475784",
+            "Name": "LAB-D2-LAN",
+            "MacAddress": "00155D00D489",
+            "SwitchId": "2074e43d-4063-45b2-8f84-587a0353ec73",
+            "Connected": true
+          }
+        ],
+        "Checkpoints": 4
+      }
+    }
+  ]
+}
