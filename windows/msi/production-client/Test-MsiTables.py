@@ -86,22 +86,39 @@ try:
     for prop, name in service_searches:
         message = messages[f'Installed OR WIX_UPGRADE_DETECTED OR NOT {prop}']
         assert name in message and 'Applications installées' in message and 'administrateur Windows' in message
-    assert dict(services).get('KermariaVpnClientUpdater') == '4'
-    assert len(services) == 5
-    assert all(int(start) in (3,4) for _,start in services)
+    dependencies = {
+        'KermariaVpnClientService': {'KermariaVpnClientPolicy', 'KermariaVpnClientTrayManager', 'KermariaVpnClientTunnel'},
+        'KermariaVpnClientPolicy': set(),
+        'KermariaVpnClientTrayManager': set(),
+        'KermariaVpnClientTunnel': {'KermariaVpnClientPolicy'},
+        'KermariaVpnClientUpdater': set(),
+    }
+    automatic = dependencies.keys() - {'KermariaVpnClientUpdater'}
+    assert dict(services) == {name: '2' if name in automatic else '4' for name in dependencies}
+    service_rows = rows('SELECT `Name`, `Dependencies`, `ServiceType`, `StartName` FROM `ServiceInstall`', 4)
+    assert {name: set(dep for dep in value.split('[~]') if dep) for name, value, _, _ in service_rows} == dependencies
+    assert all(kind == '16' and account == 'LocalSystem' for _, _, kind, account in service_rows)
     assert all(not any(word in value.casefold() for word in ('lab', 'prod', 'candidate', 'test', 'qualification')) for row in rows('SELECT `Name`, `DisplayName` FROM `ServiceInstall`', 2) for value in row)
     directories = {key:(parent, name.split('|')[-1]) for key,parent,name in rows('SELECT `Directory`, `Directory_Parent`, `DefaultDir` FROM `Directory`', 3)}
     assert directories['PRODUCTFOLDER'] == ('ProgramFiles64Folder', 'Kermaria VPN')
     assert directories['INSTALLFOLDER'] == ('PRODUCTFOLDER', 'Client')
     assert not any(any(word in name.casefold() for word in ('lab_only', 'production candidate', 'qualification')) for _, name in directories.values())
-    controls = rows('SELECT `Name`, `Event` FROM `ServiceControl`', 2)
-    assert {name for name,event in controls if int(event) & 1} == {'KermariaVpnClientService','KermariaVpnClientTunnel'}
+    controls = rows('SELECT `Name`, `Event`, `Wait` FROM `ServiceControl`', 3)
+    assert {name: (event, wait) for name, event, wait in controls} == {
+        name: ('163' if name in automatic else '162', '1') for name in dependencies
+    }
+    recovery = rows('SELECT `ServiceName`, `NewService`, `FirstFailureActionType`, `SecondFailureActionType`,'
+                    ' `ThirdFailureActionType`, `ResetPeriodInDays`, `RestartServiceDelayInSeconds`,'
+                    ' `ProgramCommandLine`, `RebootMessage` FROM `Wix4ServiceConfig`', 9)
+    assert {name: rest for name, *rest in recovery} == {
+        name: ['1', 'restart', 'restart', 'none', '1', '10', '', ''] for name in automatic
+    }
     actions = {a:(c, int(s)) for a,c,s in rows('SELECT `Action`, `Condition`, `Sequence` FROM `InstallExecuteSequence`', 3)}
     assert actions['AppSearch'][1] < actions['LaunchConditions'][1] < actions['InstallInitialize'][1]
     ui = {a:int(s) for a,s in rows('SELECT `Action`, `Sequence` FROM `InstallUISequence`', 2)}
     assert ui['InitializeClientInstallFolder'] < ui['AppSearch'] < ui['LaunchConditions']
     assert ['KERMARIA_CLIENTROOT_OCCUPIED','ExistingClientInstallDirectory'] in rows('SELECT `Property`, `Signature_` FROM `AppSearch`',2)
-    assert actions['CheckClientUpgradeOwnership'][1] < actions['InstallInitialize'][1] < actions['RemoveExistingProducts'][1]
+    assert actions['CheckClientUpgradeOwnership'][1] < actions['InstallInitialize'][1] < actions['RemoveExistingProducts'][1] < actions['InstallFiles'][1]
     assert actions['RequireClientConfigurationChoice'][1] < actions['InstallInitialize'][1]
     assert actions['StopServices'][1] < actions['RestoreClientConfiguration'][1] < actions['StageClientConfigurationReset'][1] < actions['CommitClientConfigurationReset'][1] < actions['InstallFiles'][1]
     assert all('RESET' in actions[action][0] and 'NOT Installed' in actions[action][0]
@@ -110,13 +127,18 @@ try:
     assert ['KERMARIA_ENABLE_CLIENT_ACCESS','1'] in rows('SELECT `Property`, `Value` FROM `CheckBox`', 2)
     assert actions['StageClientConfigurationReset'][1] < actions['RollbackInstallerClientAccess'][1] < actions['AuthorizeInstallerClientAccess'][1] < actions['CommitInstallerClientAccess'][1] < actions['StartServices'][1]
     assert all('NOT Installed' in actions[action][0] and 'KERMARIA_ENABLE_CLIENT_ACCESS = 1' in actions[action][0]
-               for action in ('RollbackInstallerClientAccess', 'AuthorizeInstallerClientAccess', 'CommitInstallerClientAccess', 'StartServices'))
+               for action in ('RollbackInstallerClientAccess', 'AuthorizeInstallerClientAccess', 'CommitInstallerClientAccess'))
+    assert actions['StartServices'][0] == ''
+    assert actions['InstallServices'][1] < actions['Wix4SchedServiceConfig_X64'][1] < actions['StartServices'][1] < actions['InstallFinalize'][1]
+    assert 'NOT REMOVE~="ALL"' in actions['Wix4SchedServiceConfig_X64'][0]
     custom = {a:(int(t),s,v) for a,t,s,v in rows('SELECT `Action`, `Type`, `Source`, `Target` FROM `CustomAction`', 4)}
     assert all(custom[action][2] == f'{command} [ProductCode] "[UserSID]"'
                for action, command in (('StageClientConfigurationReset', 'reset'), ('RestoreClientConfiguration', 'restore'), ('CommitClientConfigurationReset', 'commit')))
     assert custom['AuthorizeInstallerClientAccess'][2] == 'authorize [ProductCode] [UserSID]'
     assert not any('ProductionGuard' in action or 'MissingProductionReceipt' in action for action in custom)
     assert 'ConfigureKermariaRecovery' not in custom
+    assert custom['Wix4ExecServiceConfig_X64'][0] & 0xC00 == 0xC00
+    assert custom['Wix4RollbackServiceConfig_X64'][0] & 0xD00 == 0xD00
     admin = rows('SELECT `Action` FROM `AdminExecuteSequence`', 1)
     assert all([action] not in admin for action in ('ProductionGuardCheck', 'ProductionGuardRepair', 'ProductionGuardUninstall'))
     files = rows('SELECT `FileName` FROM `File`', 1)

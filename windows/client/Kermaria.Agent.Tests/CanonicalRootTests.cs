@@ -1,4 +1,5 @@
 using Kermaria.Agent;
+using Kermaria.Client;
 
 internal static class CanonicalRootTests
 {
@@ -11,7 +12,10 @@ internal static class CanonicalRootTests
         Check(canonical == Path.Combine(common, "KermariaVPN", "Client"), "Racine canonique incorrecte");
         Check(legacy == Path.Combine(common, "KermariaVpnL3Active"), "Racine LAB modifiée");
         Check(!Directory.Exists(common), "Le calcul des chemins ne doit rien créer");
-        Check(!L3ActiveScmPolicy.ValidStartType(true, 2, true) && L3ActiveScmPolicy.ValidStartType(true, 3, true), "SCM canonique manuel requis");
+        Check(L3ActiveScmPolicy.ValidStartType(true, 2, true) && L3ActiveScmPolicy.ValidStartType(true, 3, true),
+            "SCM canonique automatique ou manuel explicite attendu");
+        Check(!L3ActiveScmPolicy.ValidStartType(true, 4, true) && !L3ActiveScmPolicy.ValidStartType(true, 1, true),
+            "Un mode SCM canonique désactivé ou système est accepté");
         Check(L3ActiveScmPolicy.ValidStartType(true, 2) && !L3ActiveScmPolicy.ValidStartType(true, 3), "SCM LAB modifié");
         Check(ActiveProtocolSelection.Decide(null, null) != "accepted", "Profil inconnu accepté");
         var controller = new L3ControllerLab((_, _) => throw new Exception("Connexion non demandée"), _ => { });
@@ -38,6 +42,26 @@ internal static class CanonicalRootTests
             Check(L3ActiveProfiles.UpdateTrustPath == Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "KermariaVPN", "ActiveUpdate", "update-config.json"), "Confiance LAB modifiée");
         }
         finally { L3ActiveProfiles.CanonicalService = prior; }
+        CheckServiceLifecycle();
         Console.WriteLine("PASS racines canonique/LAB, confiance, SCM, profil inconnu et état initial (sans installation ni IPC natif).");
+    }
+
+    private static void CheckServiceLifecycle()
+    {
+        using var stopping = new CancellationTokenSource();
+        var ending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var service = new ServiceLifecycle();
+        uint clean = service.Run(ending.Task, () => service.Stop(() => { }, () =>
+        {
+            stopping.Cancel();
+            ending.SetCanceled(stopping.Token);
+        }), stopping.Token);
+        if (clean != 0 || service.Start(Task.Delay(Timeout.Infinite, stopping.Token), () => throw new Exception("RUNNING après arrêt")))
+            throw new Exception("L'arrêt SCM demandé doit rester propre et empêcher un état RUNNING tardif");
+
+        var processFailure = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        uint failure = new ServiceLifecycle().Run(processFailure.Task,
+            () => processFailure.SetException(new IOException("listener fixture failure")), CancellationToken.None);
+        if (failure != 1064) throw new Exception("La sortie inattendue du worker doit signaler l'échec SCM");
     }
 }

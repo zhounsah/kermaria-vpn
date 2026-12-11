@@ -1,0 +1,31 @@
+# P0 client Windows — démarrage SCM sur installation neutre
+
+11 décembre 2026, Europe/Paris. Base `8bef4699`, branche `codex/p0-client-scm`.
+
+Le MSI 1.0.20 contient quatre services `StartType=3`, l’updater `StartType=4` et un `StartServices` conditionné par l’octroi facultatif de l’accès Windows. Le [relevé natif du 1.0.20](../qualification-infra-20261210/CLIENT-WINDOWS11.md#démarrage-sans-session) signale SCM 7023 quand le tunnel de cette version est forcé en automatique. La règle SCM du binaire explique ce refus.
+
+## Nouveau contrat
+
+- Politique, gestion de notification, tunnel et superviseur sont des services automatiques LocalSystem. Le tunnel dépend de la politique. Le superviseur dépend de la politique, du gestionnaire de notification et du tunnel. Le gestionnaire de notification reste un service local de session 0 et ne lance pas une interface de session.
+- Windows Installer installe les services et programme leur récupération avant `StartServices`, à l’intérieur de la transaction. La création facultative de l’accès Windows conserve sa condition, sa journalisation et son rollback. L’updater reste désactivé et sans action de démarrage ou de récupération attribuée par ce MSI.
+- Le tunnel canonique accepte les modes automatique et manuel explicite sous SCM, exige LocalSystem et continue de refuser les autres modes. Les modes historiques et LAB gardent leurs propres règles. En l’absence de profil et de politique de démarrage, le contrôleur reste au repos et l’admission reste fermée. Une politique de démarrage déjà configurée reste soumise aux contrôles existants.
+- La récupération WiX Util des quatre services configure deux redémarrages à 10 secondes, puis aucune action, avec remise à zéro du compteur après un jour. L’arrêt demandé reste normal. L’écriture native des actions de récupération et leur déclenchement effectif après une défaillance restent à observer sous SCM. La fixture confirme le code de sortie après erreur d’un worker et le retour propre après arrêt. Elle ne démontre pas l’effet de ce code sur les actions de récupération natives.
+
+## Mise à niveau et retour
+
+Les identités de famille MSI, de composants et les noms de services sont conservés. Le contrôle de propriété précédent reste avant `InstallInitialize`, la désinstallation du prédécesseur dans la transaction avant `InstallFiles`. Le nouveau démarrage se situe après les actions `KEEP`/`RESET` et l’accès facultatif. L’extension WiX génère des actions d’application différée sous SYSTEM et de retour arrière. Les profils, données et droits existants suivent leur parcours normal. Une réparation qui réinstalle les composants de service peut les redémarrer par `StartServices`, conformément à la sélection des composants.
+
+La restauration exacte de l’état SCM initial après une mise à niveau interrompue reste à vérifier avec le 1.0.20 comme prédécesseur. Ses services sont manuels et son propre démarrage MSI dépend de l’option d’accès. Les tables du successeur ne prouvent donc pas que le prédécesseur reviendra immédiatement `Running` après annulation. Recette requise après intégration sur banc isolé : installation vierge et reboot sans session, refus d’un accès non accordé, arrêt normal et reprise, défaillance de processus et relecture de la récupération, upgrade `KEEP` puis annulation tardive avec comparaison des modes et états SCM, images et SHA des données. Relever l’updater `Disabled/Stopped` et l’absence de tunnel sur la fixture neutre.
+
+## Preuves locales
+
+| Contrôle | Résultat |
+|---|---|
+| Agent Release avec avertissements bloquants | 0 erreur, 0 avertissement |
+| `--canonical-root` | PASS, lectures réelles de la racine absente, zéro profil et accès, aucun démarrage VPN configuré, pas de création, modes SCM et cycle d’arrêt sur fixture |
+| `--managed-shutdown` | PASS sur doubles |
+| Entrée `--service-tunnel` sous compte non SYSTEM | Refus avant le dispatcher SCM |
+| `test_authoring.py` | 12 PASS, 1 cas historique ignoré puisque l’identité est déjà neutre |
+| `Test-MsiTables.py` sur MSI de fixture non signé | PASS, WiX 5.0.2, payload inerte, dépendances SCM, ordre, récupération et rollback inscrits dans les tables |
+
+Le projet de tests C# possède deux avertissements préexistants CS7022. Le build normal du projet et l’exécution des deux tests ciblés passent. Aucun accès invité, aucune installation locale ou signée, aucun démarrage de service produit, aucun trafic.

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Text.Json;
 using Kermaria.Client;
 using Kermaria.Agent;
@@ -175,6 +176,11 @@ static class Scm
     }
     public static void RunL3Active(bool canonical=false)
     {
+        if (canonical)
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            if (!identity.IsSystem) throw new UnauthorizedAccessException("Exécution SCM sous SYSTEM requise");
+        }
         serviceName = canonical?Kermaria.ServiceProtocol.ServiceNames.Tunnel:"KermariaVpnL3ActiveClient"; l3Mode = true; l3ActiveMode = true;
         L3ActiveSession.RequirePolicyService=canonical;
         L3ActiveProfiles.CanonicalService=canonical;

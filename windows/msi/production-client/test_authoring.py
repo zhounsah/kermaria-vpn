@@ -2,6 +2,7 @@ from pathlib import Path
 import unittest, xml.etree.ElementTree as ET, json, subprocess, sys, tempfile, uuid
 BASE=Path(__file__).resolve().parent
 NS={'w':'http://wixtoolset.org/schemas/v4/wxs'}
+CLIENT_SERVICES={'KermariaVpnClientService','KermariaVpnClientPolicy','KermariaVpnClientTrayManager','KermariaVpnClientTunnel'}
 class AuthoringTests(unittest.TestCase):
  def test_product_identity_and_preservation(self):
   identity=json.loads((BASE.parents[2]/'shared/packaging/product-identity.json').read_text(encoding='utf-8'))
@@ -55,7 +56,7 @@ class AuthoringTests(unittest.TestCase):
   self.assertEqual(search.get('Name'),'CurrentBuildNumber')
   self.assertEqual(search.get('Type'),'raw')
   self.assertEqual(search.get('Bitness'),'always64')
- def test_empty_install_has_no_business_authorization_or_autostart(self):
+ def test_empty_install_starts_neutral_services_without_assigning_access(self):
   pkg=ET.parse(BASE/'Package.wxs').getroot().find('w:Package',NS)
   text=ET.tostring(pkg,encoding='unicode')
   for forbidden in ('KVPRECEIPT','MissingProductionReceipt','ProductionGuardBinary','ProductionGuardCheck','--configure-recovery'):
@@ -64,12 +65,16 @@ class AuthoringTests(unittest.TestCase):
   self.assertEqual(pkg.find("w:Property[@Id='VpnAdmissionDefault']",NS).get('Value'),'DENY')
   self.assertIsNotNone(pkg.find("w:Property[@Id='KERMARIA_CLIENTROOT_OCCUPIED']/w:DirectorySearch",NS))
   self.assertEqual(pkg.find("w:SetProperty[@Id='INSTALLFOLDER']",NS).get('Before'),'AppSearch')
-  self.assertEqual({s.get('Name') for s in pkg.findall('.//w:ServiceControl[@Start="install"]',NS)}, {'KermariaVpnClientService','KermariaVpnClientTunnel'})
-  self.assertEqual(pkg.find(".//w:StartServices",NS).get('Condition'),'NOT Installed AND KERMARIA_ENABLE_CLIENT_ACCESS = 1')
+  self.assertEqual({s.get('Name') for s in pkg.findall('.//w:ServiceControl[@Start="install"]',NS)}, CLIENT_SERVICES)
+  self.assertIsNone(pkg.find(".//w:StartServices",NS).get('Condition'))
+  sequence={a.get('Action'):a for a in pkg.findall('w:InstallExecuteSequence/w:Custom',NS)}
+  for name in ('AuthorizeInstallerClientAccess','RollbackInstallerClientAccess','CommitInstallerClientAccess'):
+   self.assertEqual(sequence[name].get('Condition'),'NOT Installed AND KERMARIA_ENABLE_CLIENT_ACCESS = 1')
   self.assertFalse(pkg.findall('.//w:RegistryValue[@Key="Software\\Microsoft\\Windows\\CurrentVersion\\Run"]',NS))
-  self.assertTrue(all(s.get('Start') in ('demand','disabled') for s in pkg.findall('.//w:ServiceInstall',NS)))
-  names={s.get('Name') for s in pkg.findall('.//w:ServiceInstall',NS)}
-  self.assertEqual(names,{'KermariaVpnClientService','KermariaVpnClientPolicy','KermariaVpnClientTrayManager','KermariaVpnClientTunnel','KermariaVpnClientUpdater'})
+  services={s.get('Name'):s for s in pkg.findall('.//w:ServiceInstall',NS)}
+  self.assertEqual({name for name,s in services.items() if s.get('Start')=='auto'},CLIENT_SERVICES)
+  util='{http://wixtoolset.org/schemas/v4/wxs/util}ServiceConfig'
+  self.assertEqual({name for name,s in services.items() if s.find(util) is not None},CLIENT_SERVICES)
   self.assertTrue(any('KERMARIA_EXISTING_SUPERVISOR' in p.get('Condition','') for p in pkg.findall('w:Launch',NS)))
  def test_vpn_authorization_remains_in_runtime(self):
   runtime=(BASE.parents[2]/'windows/client/Kermaria.Agent/L3ActiveSession.cs').read_text(encoding='utf-8')
@@ -111,7 +116,13 @@ class AuthoringTests(unittest.TestCase):
   self.assertNotIn("dotnet publish (Join-Path $root 'windows/client/Kermaria.Update.ApplyLab/",b)
   self.assertIn("NativeLab|LAB_ONLY|ApplyLab|",b)
   for token in ['Get-KermariaSourceState','Unrelated user WIP changed during release build','PROD_CANDIDATE','NO_GO','--self-contained true','$null -ne $identity.tlsDataTcpPort','E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE','B1B85E072C45D81358BE29D94C599DC76652F912BE8C0F0A41E2D5D89A6461D3'] : self.assertIn(token,b)
-  self.assertNotIn('77931DA59EA5084AA8538C084B816C2CBFEEA034',b)
+  before_lab_gate, found, lab_gate_and_tail=b.partition('function Assert-SslLabOptions {')
+  lab_gate, invocation, after_lab_gate=lab_gate_and_tail.partition('Assert-SslLabOptions -LabOnly ')
+  self.assertTrue(found and invocation)
+  owner_lab_pin='77931DA59EA5084AA8538C084B816C2CBFEEA034'
+  self.assertIn('if ($LabOnly -and',lab_gate)
+  self.assertIn(owner_lab_pin,lab_gate)
+  self.assertNotIn(owner_lab_pin,before_lab_gate+after_lab_gate)
   self.assertNotIn('Invoke-CandidateSigning.ps1',b)
   self.assertIn("& $sign -CertificatePath $CertificatePath -ArtifactPath $owned",b)
   signing_directory=BASE.parents[2]/'server/control-api/prod-standby-package'
