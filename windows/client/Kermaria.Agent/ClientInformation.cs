@@ -5,6 +5,17 @@ namespace Kermaria.Agent;
 
 internal static class ClientInformation
 {
+    internal static ClientPresentationPolicy PresentPolicy(ClientPresentationPolicy policy,
+        IReadOnlyList<ClientConnectionProfile> profiles)
+    {
+        if (policy.ForcedProfileId is not { } forced) return policy;
+        var matches = profiles.Where(profile => ActiveConnectionPolicy.ProfileIdEquals(profile.Id, forced))
+            .Take(2).ToArray();
+        // ClientInfo consumers select an exact inventory ID. Keep the original
+        // constraint when no single inventory entry can be resolved.
+        return matches.Length == 1 && matches[0].Id != forced ? policy with { ForcedProfileId = matches[0].Id } : policy;
+    }
+
     internal static object Read(ClientConnectionProfile[]? authorizedProfiles = null, ClientPresentationPolicy? presentationPolicy = null, string? detailedState = null)
     {
         L3ActiveProfile[] profiles=[];string enrollment="unconfigured";
@@ -26,11 +37,12 @@ internal static class ClientInformation
             var states=rows.Cast<System.Management.ManagementObject>().Select(r=>(string)r["State"]).ToArray();
             updater=states.Length==0?"NotInstalled":states.Length==1?(states[0]=="Running"?"Running":"Stopped"):"Unavailable";
         }catch(System.Management.ManagementException){ }
+        var listedProfiles = authorizedProfiles ?? ClientConnectionProfiles.Load();
         return new{
             ProductVersion=Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]??"Indisponible",
             DeviceName=Environment.MachineName,EnrollmentState=enrollment,CertificateSubject=subject,CertificateIssuer=issuer,CertificateExpiresAt=expires,UpdaterState=updater,
-            Profiles=authorizedProfiles ?? ClientConnectionProfiles.Load(),
-            PresentationPolicy=presentationPolicy ?? new ClientPresentationPolicy(),
+            Profiles=listedProfiles,
+            PresentationPolicy=PresentPolicy(presentationPolicy ?? new ClientPresentationPolicy(), listedProfiles),
             DetailedState=detailedState,
             Protocols=Kermaria.ServiceProtocol.VpnProtocols.Catalog(),
             AuthenticationMethods=new[]{

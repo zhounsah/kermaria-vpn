@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Kermaria.Agent;
+using Kermaria.L3Active.Client;
 using Kermaria.ServiceProtocol;
 
 internal static class ClientMachinePolicyTests
@@ -43,6 +44,7 @@ internal static class ClientMachinePolicyTests
         Check(!L3ActiveControlPipe.AmbiguousGuidProfile("profile-1", ["profile-1", "PROFILE-1"]), "Identifiants ordinaires confondus");
         Check(guidPolicy.Refusal(Request("Connect", Guid.Parse(lowerGuid).ToString("N"))) is null, "Autre représentation du même GUID refusée");
         Check(guidPolicy.Refusal(Request("Connect")) == "policy_profile_required", "Profil absent accepté");
+        CheckPresentedProfile(effective, lowerGuid, upperGuid);
         L3ActiveControlPipe.RequireAutomaticProfile(lowerGuid, guidPolicy);
         try { L3ActiveControlPipe.RequireAutomaticProfile(Guid.NewGuid().ToString("D"), guidPolicy); throw new Exception("Autre GUID automatique accepté"); }
         catch (UnauthorizedAccessException) { }
@@ -70,6 +72,57 @@ internal static class ClientMachinePolicyTests
             Check(rejected, "Politique invalide acceptée");
         }
         Console.WriteLine("PASS politique machine client, contrat JSON et refus locaux");
+    }
+
+    private static void CheckPresentedProfile(ClientPresentationPolicy standard, string listedId, string upperGuid)
+    {
+        static void Check(bool actual, string reason)
+        {
+            if (!actual) throw new InvalidOperationException(reason);
+        }
+
+        string hash = new('A', 64);
+        string challenge = new('B', 64);
+        var listed = new ClientConnectionProfile(listedId, "Fixture", "vpn.fixture.invalid", "org",
+            "10.1.2.1", [], "CommercialCertificate", VpnProtocols.Kermaria, "hub", ProfileHash: hash);
+        var other = listed with { Id = "second-profile" };
+        foreach (var forced in new[] { upperGuid, Guid.Parse(listedId).ToString("N") })
+        {
+            var input = standard with { ForcedProfileId = forced };
+            var output = ClientInformation.PresentPolicy(input, [listed, other]);
+            var reply = new L3ActiveControlResponse(1, "ACTIVE_CANDIDATE", "Idle", "accepted", Info: new
+            {
+                ProductVersion = "1.0.20", EnrollmentState = "configured", UpdaterState = "Stopped",
+                Profiles = new[] { listed, other }, PresentationPolicy = output,
+                Protocols = VpnProtocols.Catalog(), AuthenticationMethods = Array.Empty<object>()
+            });
+            var info = ActiveProtocol.Parse(JsonSerializer.Serialize(reply), "ClientInfo").Info!;
+            var selected = info.PresentationPolicy?.ForcedProfileId;
+            Check(selected == listed.Id && ActiveProtocol.CanConnect(info, selected!, listed.Protocol),
+                "ClientInfo cannot address the unique authorized installed profile");
+            Check(info.PresentationPolicy is { AllowAdvanced: false, AllowDisconnect: false, AllowProfileChanges: false },
+                "Standard caller presentation permissions changed");
+            var request = L3ActiveControlPipe.Parse(ActiveProtocol.Request("Connect", challenge, selected,
+                listed.Protocol, layer: 3, expectedProfileHash: hash), challenge);
+            Check(input.Refusal(request) is null && InstalledPolicy.ConnectionSnapshotMatches(listed, request.ExpectedProfileHash),
+                "The installed profile ID or reviewed hash changed during Connect");
+            Check(input.Refusal(request with { ProfileId = other.Id }) == "policy_profile_required" &&
+                !InstalledPolicy.ConnectionSnapshotMatches(listed, new string('C', 64)),
+                "Forced profile or stale snapshot refusal changed");
+        }
+
+        var alias = listed with { Id = upperGuid };
+        var ambiguous = standard with { ForcedProfileId = Guid.Parse(listedId).ToString("N") };
+        Check(ClientInformation.PresentPolicy(ambiguous, [listed, alias]) == ambiguous,
+            "An ambiguous GUID alias resolved to another stored profile");
+        var exact = standard with { ForcedProfileId = upperGuid };
+        Check(ClientInformation.PresentPolicy(exact, [listed, alias]) == exact,
+            "A literal match was retargeted among equivalent GUID strings");
+        var ordinary = standard with { ForcedProfileId = other.Id.ToUpperInvariant() };
+        Check(ClientInformation.PresentPolicy(ordinary, [other]) == ordinary,
+            "A non-GUID profile ID became case-insensitive");
+        Check(ClientInformation.PresentPolicy(exact, [other]) == exact,
+            "A missing required profile was replaced or the restriction was removed");
     }
 
     internal static async Task RunStateAsync()
