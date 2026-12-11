@@ -85,5 +85,253 @@
     "Éditeur GPO local présent. Aucun chemin ordinateur de déploiement du fichier préconfiguré constaté et aucun cycle GPO exécuté."
   ],
   "RawPreflightSHA256": "A9597B81DA0E3DDC8029442CEDCB5AC53263860237AE9831F40B0D4A7F21B990",
-  "RawNativeSHA256": "2956A2A9730B81DEE500C416793D292E50180908803ED95FB23A1148C8D51873"
+  "RawNativeSHA256": "2956A2A9730B81DEE500C416793D292E50180908803ED95FB23A1148C8D51873",
+  "StandardLocalAccount": {
+    "Cases": [
+      {
+        "Source": "receipt-standard-account.json",
+        "SHA256": "2741AC89CB6E805B87046DB9E00AD906525060A2D46FF908E3995492ED53D91F",
+        "Receipt": {
+          "At": "2026-12-11T05:44:56.2115322+01:00",
+          "VM": "4e9bc068-4031-43c1-b5b5-80dc9cb7447e",
+          "Original": "df42a03c-616c-49e7-b6bc-89547fbd2aaf",
+          "Populated": "ddc2e53b-f35c-4d4e-8977-2450ce8f4026",
+          "ProbeSHA256": "F9B78791227B77BB7CEE03924255FC7CEFC279FAA5A8C6922FB9989FC6BAAAB9",
+          "Pass": false,
+          "Native": {
+            "At": "2026-12-11T05:45:09.5393245+01:00",
+            "Guest": "KVP-MSI-CLI10",
+            "Version": "1.0.20",
+            "Pass": false,
+            "Cases": {},
+            "AuthorizedSID_SHA256": "50AA250586F97D2AAF5A668D2328E4220ADD8A6BBA7E4EE9AA364B46D4417A7E",
+            "FailurePhase": "standard-fixture-user",
+            "Error": "DACL client-access divergente",
+            "ErrorId": "DACL client-access divergente"
+          },
+          "Return": {
+            "At": "2026-12-11T05:45:24.4371851+01:00",
+            "Power": "Off",
+            "Attached": 0,
+            "Origin": "df42a03c-616c-49e7-b6bc-89547fbd2aaf",
+            "PopulatedPreserved": true,
+            "Checkpoints": 3,
+            "ParentVerified": true
+          }
+        }
+      },
+      {
+        "Source": "receipt-standard-account-acl-verified.json",
+        "SHA256": "1CF9851B9C74C2E83504C811D69E09BCC265744EADC1F5AA4973C3C7C831892D",
+        "Receipt": {
+          "At": "2026-12-11T05:48:15.9137668+01:00",
+          "VM": "4e9bc068-4031-43c1-b5b5-80dc9cb7447e",
+          "Original": "df42a03c-616c-49e7-b6bc-89547fbd2aaf",
+          "Populated": "ddc2e53b-f35c-4d4e-8977-2450ce8f4026",
+          "ProbeSHA256": "F9B78791227B77BB7CEE03924255FC7CEFC279FAA5A8C6922FB9989FC6BAAAB9",
+          "Pass": false,
+          "Native": {
+            "At": "2026-12-11T05:48:28.4337594+01:00",
+            "Guest": "KVP-MSI-CLI10",
+            "Version": "1.0.20",
+            "Pass": false,
+            "Cases": {},
+            "AclCopyControl": {
+              "Before": "O:BAG:SYD:PAI(A;;FA;;;SY)(A;;FA;;;BA)",
+              "After": "O:BAG:SYD:PAI(A;;FA;;;SY)(A;;FA;;;BA)",
+              "Comparison": {
+                "Owner": true,
+                "Group": true,
+                "Protected": true,
+                "Aces": true,
+                "ControlFlagDelta": 0,
+                "Equivalent": true
+              }
+            },
+            "AuthorizedSID_SHA256": "50AA250586F97D2AAF5A668D2328E4220ADD8A6BBA7E4EE9AA364B46D4417A7E",
+            "AclGrant": {
+              "Before": "O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)",
+              "After": "O:BAG:SYD:PAI(A;;FA;;;SY)(A;;FA;;;BA)",
+              "Comparison": {
+                "Owner": true,
+                "Group": true,
+                "Protected": true,
+                "Aces": true,
+                "ControlFlagDelta": 1024,
+                "Equivalent": true
+              }
+            },
+            "StandardAccountCreated": true,
+            "OriginalClientAccessSHA256": "1029870F81FAECBA92CFE4EEE4210BF97DF55ED02D2DB4FFB398204D627425B4",
+            "ExistingProfileSHA256": "0C00CE7699F45A3DFC2BACF4A2278A1358A6F12853FC8FA618B95BA47EA6ED1F",
+            "ValidPolicySHA256": "BED657EB1A6C6BC9D290178976B55BC5EE9D0CEC26158ED04FEC1DD49E1426F4",
+            "FailurePhase": "effective-standard-token",
+            "Error": "Impossible d’exécuter cette commande en raison de l’erreur : Nom de répertoire non valide.",
+            "ErrorId": "InvalidOperationException,Microsoft.PowerShell.Commands.StartProcessCommand"
+          },
+          "Return": {
+            "At": "2026-12-11T05:48:51.4327056+01:00",
+            "Power": "Off",
+            "Attached": 0,
+            "Origin": "df42a03c-616c-49e7-b6bc-89547fbd2aaf",
+            "PopulatedPreserved": true,
+            "Checkpoints": 3,
+            "ParentVerified": true
+          }
+        }
+      },
+      {
+        "Source": "receipt-standard-account-workingdir.json",
+        "SHA256": "3B84172B7B1A5BDC4207E7CA82225E6600575963E0F4E26981D7482FA303C11F",
+        "Receipt": {
+          "At": "2026-12-11T05:50:17.3484539+01:00",
+          "VM": "4e9bc068-4031-43c1-b5b5-80dc9cb7447e",
+          "Original": "df42a03c-616c-49e7-b6bc-89547fbd2aaf",
+          "Populated": "ddc2e53b-f35c-4d4e-8977-2450ce8f4026",
+          "ProbeSHA256": "F9B78791227B77BB7CEE03924255FC7CEFC279FAA5A8C6922FB9989FC6BAAAB9",
+          "Pass": false,
+          "Native": {
+            "At": "2026-12-11T05:50:30.0573705+01:00",
+            "Guest": "KVP-MSI-CLI10",
+            "Version": "1.0.20",
+            "Pass": false,
+            "Cases": {
+              "StandardValid": {
+                "Context": {
+                  "Type": "SecondaryLogon",
+                  "RunLevel": "Standard",
+                  "Done": true,
+                  "Exit": null
+                },
+                "ErrorLine": {}
+              }
+            },
+            "AclCopyControl": {
+              "Before": "O:BAG:SYD:PAI(A;;FA;;;SY)(A;;FA;;;BA)",
+              "After": "O:BAG:SYD:PAI(A;;FA;;;SY)(A;;FA;;;BA)",
+              "Comparison": {
+                "Owner": true,
+                "Group": true,
+                "Protected": true,
+                "Aces": true,
+                "ControlFlagDelta": 0,
+                "Equivalent": true
+              }
+            },
+            "AuthorizedSID_SHA256": "50AA250586F97D2AAF5A668D2328E4220ADD8A6BBA7E4EE9AA364B46D4417A7E",
+            "AclGrant": {
+              "Before": "O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)",
+              "After": "O:BAG:SYD:PAI(A;;FA;;;SY)(A;;FA;;;BA)",
+              "Comparison": {
+                "Owner": true,
+                "Group": true,
+                "Protected": true,
+                "Aces": true,
+                "ControlFlagDelta": 1024,
+                "Equivalent": true
+              }
+            },
+            "StandardAccountCreated": true,
+            "OriginalClientAccessSHA256": "1029870F81FAECBA92CFE4EEE4210BF97DF55ED02D2DB4FFB398204D627425B4",
+            "ExistingProfileSHA256": "0C00CE7699F45A3DFC2BACF4A2278A1358A6F12853FC8FA618B95BA47EA6ED1F",
+            "ValidPolicySHA256": "BED657EB1A6C6BC9D290178976B55BC5EE9D0CEC26158ED04FEC1DD49E1426F4",
+            "FailurePhase": "effective-standard-token",
+            "Error": "Jeton standard ou résultat natif non attesté",
+            "ErrorId": "Jeton standard ou résultat natif non attesté"
+          },
+          "Return": {
+            "At": "2026-12-11T05:50:59.8418853+01:00",
+            "Power": "Off",
+            "Attached": 0,
+            "Origin": "df42a03c-616c-49e7-b6bc-89547fbd2aaf",
+            "PopulatedPreserved": true,
+            "Checkpoints": 3,
+            "ParentVerified": true
+          }
+        }
+      },
+      {
+        "Source": "receipt-standard-account-child-output.json",
+        "SHA256": "E95B0EF52DCE8FEB3D60D0AEE06CF05C76FC9C67E529077AA0872B001F3AC94F",
+        "Receipt": {
+          "At": "2026-12-11T05:52:32.2965377+01:00",
+          "VM": "4e9bc068-4031-43c1-b5b5-80dc9cb7447e",
+          "Original": "df42a03c-616c-49e7-b6bc-89547fbd2aaf",
+          "Populated": "ddc2e53b-f35c-4d4e-8977-2450ce8f4026",
+          "ProbeSHA256": "F9B78791227B77BB7CEE03924255FC7CEFC279FAA5A8C6922FB9989FC6BAAAB9",
+          "Pass": false,
+          "Native": {
+            "At": "2026-12-11T05:52:44.7652904+01:00",
+            "Guest": "KVP-MSI-CLI10",
+            "Version": "1.0.20",
+            "Pass": false,
+            "Cases": {
+              "StandardValid": {
+                "Context": {
+                  "Type": "SecondaryLogon",
+                  "RunLevel": "Standard",
+                  "Done": [],
+                  "Exit": {},
+                  "ChildOutput": true
+                }
+              }
+            },
+            "AclCopyControl": {
+              "Before": "O:BAG:SYD:PAI(A;;FA;;;SY)(A;;FA;;;BA)",
+              "After": "O:BAG:SYD:PAI(A;;FA;;;SY)(A;;FA;;;BA)",
+              "Comparison": {
+                "Owner": true,
+                "Group": true,
+                "Protected": true,
+                "Aces": true,
+                "ControlFlagDelta": 0,
+                "Equivalent": true
+              }
+            },
+            "AuthorizedSID_SHA256": "50AA250586F97D2AAF5A668D2328E4220ADD8A6BBA7E4EE9AA364B46D4417A7E",
+            "AclGrant": {
+              "Before": "O:BAG:SYD:P(A;;FA;;;SY)(A;;FA;;;BA)",
+              "After": "O:BAG:SYD:PAI(A;;FA;;;SY)(A;;FA;;;BA)",
+              "Comparison": {
+                "Owner": true,
+                "Group": true,
+                "Protected": true,
+                "Aces": true,
+                "ControlFlagDelta": 1024,
+                "Equivalent": true
+              }
+            },
+            "StandardAccountCreated": true,
+            "OriginalClientAccessSHA256": "1029870F81FAECBA92CFE4EEE4210BF97DF55ED02D2DB4FFB398204D627425B4",
+            "ExistingProfileSHA256": "0C00CE7699F45A3DFC2BACF4A2278A1358A6F12853FC8FA618B95BA47EA6ED1F",
+            "ValidPolicySHA256": "BED657EB1A6C6BC9D290178976B55BC5EE9D0CEC26158ED04FEC1DD49E1426F4",
+            "FailurePhase": "effective-standard-token",
+            "Error": "Jeton standard ou résultat natif non attesté",
+            "ErrorId": "Jeton standard ou résultat natif non attesté"
+          },
+          "Return": {
+            "At": "2026-12-11T05:53:42.5489291+01:00",
+            "Power": "Off",
+            "Attached": 0,
+            "Origin": "df42a03c-616c-49e7-b6bc-89547fbd2aaf",
+            "PopulatedPreserved": true,
+            "Checkpoints": 3,
+            "ParentVerified": true
+          }
+        }
+      }
+    ],
+    "Status": "PARTIAL_NO_NATIVE_STANDARD_RESULT",
+    "AclControl": "Owner, group, protected DACL and binary ACEs preserved; sole actual delta DiscretionaryAclAutoInherited (0x0400)",
+    "FinalBlock": "Le lancement SecondaryLogon avec répertoire explicite et capture par le processus enfant ne produit ni résultat de sonde ni code de sortie observable. Aucun verdict du canal client.",
+    "FinalReturn": {
+      "At": "2026-12-11T05:53:42.5489291+01:00",
+      "Power": "Off",
+      "Attached": 0,
+      "Origin": "df42a03c-616c-49e7-b6bc-89547fbd2aaf",
+      "PopulatedPreserved": true,
+      "Checkpoints": 3,
+      "ParentVerified": true
+    }
+  }
 }
