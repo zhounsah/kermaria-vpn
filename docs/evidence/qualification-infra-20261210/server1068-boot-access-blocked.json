@@ -1,0 +1,25 @@
+{
+  "Action": "PowerShell Direct to reobserve boot",
+  "Diagnostic": "Les informations d'identification ne sont pas valides.",
+  "NoReplay": true,
+  "HyperV": {
+    "At": "2026-12-11T07:49:04.0689296+01:00",
+    "VM": "KVP-SSL-MSI-FRESH",
+    "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+    "State": "Running",
+    "UptimeSeconds": 28.3,
+    "Heartbeat": "OkApplicationsUnknown",
+    "Shutdown": [
+      {
+        "Enabled": true,
+        "PrimaryStatusDescription": "OK"
+      }
+    ],
+    "Nics": 0,
+    "ReturnCheckpoint": "d0fdce4c-3f76-4957-a56a-69e9eee1a5ab",
+    "Count": 17,
+    "ParentVerified": true,
+    "ActiveEnvelopeGiB": 20,
+    "AssignedGiB": 10
+  }
+}

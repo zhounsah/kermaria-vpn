@@ -12,4 +12,12 @@ RDC-07, 11 décembre. Le build WiX de vérification utilise le payload signé 1.
 
 **PASS structure MSI.** Les 56 assertions du harnais `GuardTests` et les deux tests Python ciblés démarrage et raccourci passent. Deux tests Python historiques de correspondance textuelle échouent aussi sur la version préalable du dépôt, sur le nom d’un argument de signature et le découpage de `EnginePackageRefresh.cs`. Aucun verdict natif de démarrage n’est déduit de ces contrôles. Sur le candidat signé, exercer le code d’installation, l’état neutre sans commande SCM manuelle, le boot avant session, la récupération après arrêt inattendu et les cycles de maintenance prévus, sous Secure Boot et HVCI.
 
-Références : [Action Windows Installer StartServices](https://learn.microsoft.com/en-us/windows/win32/msi/startservices-action) · [Configuration de récupération WiX](https://docs.firegiant.com/wix/schema/util/serviceconfig/).
+## Mise à niveau réelle sur Windows Server 2025
+
+**PASS 1.0.67 → 1.0.68, démarrage immédiat de la gestion.** MSI 1.0.68 `155d739f`, SHA-256 `1E55DCD8FB7C2FE4F30DBE9353A1B16D2EBB58AE8400D7BBFBE1A04F2407F873`. MSI-FRESH hors réseau, Secure Boot, vTPM et HVCI actifs. Windows Installer retourne 0. Le processus de gestion LocalSystem/Auto, PID 3128, naît à 07 h 46 min 04 s, avant la fin MSI à 07 h 46 min 15 s. L’API répond 200 sur `127.0.0.1:49671`, neutre, sans moteur, administrateur ni réseau. La lecture anonyme de la configuration retourne 401. La validation de la chaîne avec révocation en ligne passe sous LocalSystem pour le MSI et la gestion. SCM déclare deux redémarrages de récupération à 60 s. [Reçu Windows natif](server1068-neutral-autostart-native.json)
+
+**Démarrage après reboot et récupération encore ouverts.** Le redémarrage normal est observé par Hyper-V. La première reprise PowerShell Direct par la référence dédiée est refusée pour identifiants invalides. Aucun nouveau résultat SCM ni API n’est revendiqué après ce boot. [Reçu du blocage après reboot](server1068-boot-access-blocked.json)
+
+Le candidat serveur 1.0.69 produit sur `530140f7` garde ce démarrage et intègre le quota unicast opt-in du pont. SHA-256 `D9F86E41C9C1A178732CF330C3DD5C47467C440833C233CE39301DC860C7D2EB`. Authenticode, chaîne avec révocation en ligne, CMS et 2 394 associations du cabinet passent sur RDC-07. Le candidat reste en recette interne. [Vérification du quota et protocole physique](../ssl-p1-performance-20261210/QUOTA-PONT-UNICAST-20261211.md)
+
+[Action Windows Installer StartServices](https://learn.microsoft.com/en-us/windows/win32/msi/startservices-action) · [Configuration de récupération WiX](https://docs.firegiant.com/wix/schema/util/serviceconfig/)

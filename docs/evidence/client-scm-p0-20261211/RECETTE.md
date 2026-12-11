@@ -29,3 +29,7 @@ La restauration exacte de l’état SCM initial après une mise à niveau interr
 | `Test-MsiTables.py` sur MSI de fixture non signé | PASS, WiX 5.0.2, payload inerte, dépendances SCM, ordre, récupération et rollback inscrits dans les tables |
 
 Le projet de tests C# possède deux avertissements préexistants CS7022. Le build normal du projet et l’exécution des deux tests ciblés passent. Aucun accès invité, aucune installation locale ou signée, aucun démarrage de service produit, aucun trafic.
+
+## Candidat de recette 1.0.21
+
+Construit et signé sur RDC-07 depuis `e78644f0086a63f3a125911fe758db6c067cc40c`, produit `{20847B8E-448B-477E-9490-F6103ECAACF1}`, SHA-256 `F0A35B37628A7F2E3F3C6F5D5D80CFE4EAD41BF68CB8381351DA979BDE0C6125`. La chaîne de signature passe avec révocation en ligne `Online / ExcludeRoot / NoFlag`. Les tables Windows Installer sont vérifiées dans le MSI signé. L’audit du payload analyse 1 118 fichiers. Le candidat et sa provenance sont conservés dans `Releases/Client/1.0.21/Recette-interne/`. Les scénarios natifs restent suivis séparément.
