@@ -1,0 +1,624 @@
+{
+  "Scope": "LAB_ONLY two Windows Server 2025 guests on SRV-01, exact 1.0.65 CommercialHost extracted from MSI, temporary SCM",
+  "MaxLabGiB": 24,
+  "Preparation": {
+    "At": "2026-12-11T02:16:35.3231291+01:00",
+    "Host": "KERMARIA-SRV-01",
+    "Checkpoints": [
+      {
+        "At": "2026-12-11T02:17:05.8293722+01:00",
+        "VM": "KVP-SSL-MSI-FRESH",
+        "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+        "Name": "P7-MSI-FRESH-AVANT-SCM-20261211",
+        "CheckpointId": "fc4c2963-0a24-458e-b38f-f33e0a06e1d1",
+        "PreviousCount": 13,
+        "Count": 14,
+        "ParentMatches": true,
+        "ReusedExisting": true
+      },
+      {
+        "At": "2026-12-11T02:17:06.6258131+01:00",
+        "VM": "KVP-SPEED8-CLIENT-20261110",
+        "Id": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+        "Name": "P7-SPEED8-CLI-AVANT-SCM-20261211",
+        "CheckpointId": "53b64525-5238-4ead-ae3e-fa7ddc476385",
+        "PreviousCount": 1,
+        "Count": 2,
+        "ParentMatches": true,
+        "ReusedExisting": true
+      }
+    ],
+    "Readbacks": [
+      {
+        "At": "2026-12-11T02:17:53.6133683+01:00",
+        "Guest": "KVP-MSI-FRESH",
+        "UUID": "7a0bb641-25f7-44f3-99b5-bf907d7f1abc",
+        "Access": "PowerShellDirect",
+        "User": "KVP-MSI-FRESH\\KvpP0Admin",
+        "Admin": true,
+        "OS": "Microsoft Windows Server 2025 Standard",
+        "Build": "26100",
+        "DomainJoined": false,
+        "DefaultRoutes": 0,
+        "Generation": 2,
+        "SecureBoot": true,
+        "TpmPresent": true,
+        "HVCI": true,
+        "NICs": [],
+        "Product": {
+          "Version": "1.0.64",
+          "ManagementSHA": "C79ABF7690DFD5CF3F661069DEE0C83A73755DC0A71E562FB55CA9013A908DE0",
+          "EnginePresent": false,
+          "Msi1065Registered": false
+        },
+        "IPv4": [],
+        "Dhcp": {},
+        "LabRoot": "Absent",
+        "FrontPresent": false,
+        "Ports": [
+          49473,
+          49475,
+          49476,
+          49477
+        ],
+        "PortsOccupied": [],
+        "PortsExcluded": [],
+        "FixtureReadbackBlocked": false,
+        "Management": {
+          "Name": "KermariaVpnServerManagement",
+          "State": "Running",
+          "StartName": "LocalSystem"
+        }
+      },
+      {
+        "At": "2026-12-11T02:18:49.5443491+01:00",
+        "Guest": "KVP-SPEED8-CLI",
+        "UUID": "ad8b4d49-9fc3-420a-885f-636d2980675c",
+        "Access": "PowerShellDirect",
+        "User": "KVP-SPEED8-CLI\\Administrateur",
+        "Admin": true,
+        "OS": "Microsoft Windows Server 2025 Standard",
+        "Build": "26100",
+        "DomainJoined": false,
+        "DefaultRoutes": 0,
+        "Generation": 1,
+        "SecureBoot": "NotApplicableBIOS",
+        "TpmPresent": false,
+        "HVCI": false,
+        "NICs": [
+          {
+            "Name": "Ethernet 2",
+            "MacAddress": "00-15-5D-77-AA-10",
+            "Status": "Up"
+          }
+        ],
+        "Product": {
+          "ManagementPresent": false
+        },
+        "IPv4": [
+          {
+            "IPAddress": "198.18.90.2",
+            "PrefixLength": 30,
+            "PrefixOrigin": 1
+          },
+          {
+            "IPAddress": "198.18.10.2",
+            "PrefixLength": 24,
+            "PrefixOrigin": 1
+          }
+        ],
+        "Dhcp": "Disabled",
+        "LabRoot": "LocalDirectory",
+        "FrontPresent": false,
+        "Ports": [
+          49473,
+          49475,
+          49476,
+          49477
+        ],
+        "PortsOccupied": [],
+        "PortsExcluded": [],
+        "FixtureReadbackBlocked": false,
+        "Management": {}
+      }
+    ],
+    "Steps": [
+      {
+        "At": "2026-12-11T02:17:07.9870936+01:00",
+        "Guest": "KVP-MSI-FRESH",
+        "Action": "Start",
+        "ProjectedMaxGiB": 20
+      },
+      {
+        "At": "2026-12-11T02:17:58.8933667+01:00",
+        "Guest": "KVP-MSI-FRESH",
+        "Action": "Shutdown",
+        "State": "Off"
+      },
+      {
+        "At": "2026-12-11T02:18:02.34371+01:00",
+        "Guest": "KVP-SPEED8-CLI",
+        "Action": "Start",
+        "ProjectedMaxGiB": 20
+      },
+      {
+        "At": "2026-12-11T02:18:56.166931+01:00",
+        "Guest": "KVP-SPEED8-CLI",
+        "Action": "Shutdown",
+        "State": "Off"
+      }
+    ],
+    "PrivateSwitch": {
+      "Name": "KVP-SPEED8",
+      "Id": "76a538b7-e6b0-4a7c-aefa-12283e8cce68",
+      "HostPorts": 0,
+      "Members": [
+        {
+          "VMName": "KVP-NATIVE-WIN-GW-20261110",
+          "VMId": "453abdbd-cfe2-4d26-8db5-ba168b248606",
+          "Id": "Microsoft:453ABDBD-CFE2-4D26-8DB5-BA168B248606\\8B5F0DC4-741E-40E1-8E6C-630CFF8FD222",
+          "SwitchId": "76a538b7-e6b0-4a7c-aefa-12283e8cce68",
+          "MacAddress": "00155D00D469",
+          "Connected": true
+        },
+        {
+          "VMName": "KVP-SPEED8-CLIENT-20261110",
+          "VMId": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+          "Id": "Microsoft:D65DCE9C-1F70-4285-B57D-F2CBEB847B72\\7BFD6B19-F86D-4330-AB8C-B14C5812B32A",
+          "SwitchId": "76a538b7-e6b0-4a7c-aefa-12283e8cce68",
+          "MacAddress": "00155D77AA10",
+          "Connected": true
+        }
+      ],
+      "GatewayOff": true
+    },
+    "Baseline": {
+      "MaxGiB": 16,
+      "AssignedGiB": 8.0078125
+    },
+    "Candidates": [
+      {
+        "Name": "KVP-SSL-MSI-FRESH",
+        "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+        "Power": "Off",
+        "PortCount": 0,
+        "BudgetGiB": 4,
+        "Dynamic": true,
+        "Cpu": 2
+      },
+      {
+        "Name": "KVP-SPEED8-CLIENT-20261110",
+        "Id": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+        "Power": "Off",
+        "PortCount": 1,
+        "BudgetGiB": 4,
+        "Dynamic": false,
+        "Cpu": 8
+      }
+    ],
+    "Passed": true,
+    "Final": [
+      {
+        "Name": "KVP-SSL-MSI-FRESH",
+        "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+        "State": "Off",
+        "Nics": [],
+        "Checkpoints": [
+          {
+            "value": "fc4c2963-0a24-458e-b38f-f33e0a06e1d1",
+            "Guid": "fc4c2963-0a24-458e-b38f-f33e0a06e1d1"
+          }
+        ]
+      },
+      {
+        "Name": "KVP-SPEED8-CLIENT-20261110",
+        "Id": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+        "State": "Off",
+        "Nics": [
+          {
+            "SwitchId": "76a538b7-e6b0-4a7c-aefa-12283e8cce68",
+            "MacAddress": "00155D77AA10",
+            "Connected": true
+          }
+        ],
+        "Checkpoints": [
+          {
+            "value": "53b64525-5238-4ead-ae3e-fa7ddc476385",
+            "Guid": "53b64525-5238-4ead-ae3e-fa7ddc476385"
+          }
+        ]
+      }
+    ],
+    "GatewayState": "Off",
+    "FinalBudget": {
+      "MaxGiB": 16,
+      "AssignedGiB": 8.0078125
+    }
+  },
+  "MsiFreshPreparation": {
+    "At": "2026-12-11T02:25:48.4629312+01:00",
+    "VM": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+    "Checkpoint": "fc4c2963-0a24-458e-b38f-f33e0a06e1d1",
+    "Pass": true,
+    "NIC": {
+      "Id": "Microsoft:A2E92F39-CA7E-4212-8C24-DB74665E9EB8\\F9CA3BC1-D519-4AB9-B170-32EDEF02120E",
+      "Name": "P7-Configuration-Private",
+      "SwitchId": "76a538b7-e6b0-4a7c-aefa-12283e8cce68",
+      "Mac": "00155D00D497"
+    },
+    "Guest": {
+      "At": "2026-12-11T02:26:50.6779369+01:00",
+      "Guest": "KVP-MSI-FRESH",
+      "Pass": true,
+      "ReadAfterBoot": [
+        {
+          "Store": "ActiveStore",
+          "Dhcp": "Disabled",
+          "Addresses": [
+            {
+              "IPAddress": "198.18.90.1",
+              "PrefixLength": 30
+            }
+          ],
+          "Exact": 1
+        },
+        {
+          "Store": "PersistentStore",
+          "Dhcp": "",
+          "Addresses": [
+            {
+              "IPAddress": "198.18.90.1",
+              "PrefixLength": 30
+            }
+          ],
+          "Exact": 1
+        }
+      ],
+      "FinalIPv4": [
+        {
+          "Store": "ActiveStore",
+          "Dhcp": "Disabled",
+          "Addresses": [
+            {
+              "IPAddress": "198.18.90.1",
+              "PrefixLength": 30
+            }
+          ],
+          "Exact": 1
+        },
+        {
+          "Store": "PersistentStore",
+          "Dhcp": "",
+          "Addresses": [
+            {
+              "IPAddress": "198.18.90.1",
+              "PrefixLength": 30
+            }
+          ],
+          "Exact": 1
+        }
+      ],
+      "PrivateIPv4": "198.18.90.1/30",
+      "NIC": {
+        "Name": "Ethernet 2",
+        "MacAddress": "00-15-5D-00-D4-97",
+        "InterfaceGuid": "{9A94734A-B3E6-4029-91CE-C5B0CF447CF1}"
+      },
+      "ExitCode": 0,
+      "LogPath": "C:\\LAB_ONLY\\msi64-p7-uninstall-20261211.log",
+      "LogSHA": "720D296A12577EEC2868D1BB37F28A4900630C0A80DB364631C28A586803FB11"
+    },
+    "HostLog": "C:\\LAB_ONLY\\P7-MsiFresh-Preparation-20261211\\msi64-uninstall.log",
+    "FinalState": "Off",
+    "GatewayState": "Off"
+  },
+  "Cooperative": {
+    "NativeSource": {
+      "Path": ".codex/builds/p7-speed8-scm-20261210/prepare-pair-slot-native-20261211/ConfigurationAuthority-da751032468d4e6f8c86f797069ccbad.json",
+      "SHA256": "76F0E6AC5B93A2CDEA62F12780C70D89A5E83487C3D59E2C29FF8FCFF5B547BD"
+    },
+    "Run": "da751032-468d-4e6f-8c86-f797069ccbad",
+    "Status": "PASS",
+    "Started": "2026-12-11T02:29:47.5722155+01:00",
+    "Finished": "2026-12-11T02:39:34.5330838+01:00",
+    "Steps": 15,
+    "Revision1SHA256": "1b8222df0a7951b9e24efc13d9ce84785a44e7012fe24121e6a6d1cae9b49a62",
+    "Revision2SHA256": "f42e3e78d8a92bde9deb5cb2096bf6dd16412ec6f6431f958ce5e1143ebdacab",
+    "Epoch": 2,
+    "Transfer": "ee9a33af-4849-4bb6-b361-47f220dbee10",
+    "Holder": "b",
+    "FormerHolderHTTP": 409,
+    "StaleRevisionHTTP": 409,
+    "Postflight": {
+      "b": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null,
+        "isolationRemoved": null
+      },
+      "a": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null,
+        "isolationRemoved": null
+      }
+    }
+  },
+  "Partition": {
+    "NativeSource": {
+      "Path": ".codex/builds/p7-speed8-scm-20261210/prepare-pair-slot-native-20261211/AuthorityPartition-0190ded032eb4e7fa975c84861b4043e.json",
+      "SHA256": "D7ABE9704FC9F5175AA5D0699373EAE83FEB075364075EFCE8223E371642E8EE"
+    },
+    "Run": "0190ded0-32eb-4e7f-a975-c84861b4043e",
+    "Status": "FAILED",
+    "Started": "2026-12-11T02:41:05.575758+01:00",
+    "Finished": "2026-12-11T03:00:26.4031872+01:00",
+    "Phase": "partition-restored",
+    "FirstError": "Exception lors de l'appel de « ReadAllText » avec « 1 » argument(s) : « Le processus ne peut pas accéder au fichier 'C:\\LAB_ONLY\\KVP-VIP-HANDOFF-0190ded0-32eb-4e7f-a975-c84861b4043e\\result-6.json', car il est en cours d'utilisation par un autre processus. »",
+    "Steps": 15,
+    "Proofs": [
+      {
+        "Node": "a",
+        "Sequence": 2,
+        "Command": "partition-proof-open",
+        "OK": true,
+        "TCP": null,
+        "Authenticated": true
+      },
+      {
+        "Node": "b",
+        "Sequence": 2,
+        "Command": "partition-proof-open",
+        "OK": true,
+        "TCP": null,
+        "Authenticated": true
+      },
+      {
+        "Node": "a",
+        "Sequence": 3,
+        "Command": "partition-proof-blocked",
+        "OK": true,
+        "TCP": false,
+        "Authenticated": null
+      },
+      {
+        "Node": "b",
+        "Sequence": 3,
+        "Command": "partition-proof-blocked",
+        "OK": true,
+        "TCP": false,
+        "Authenticated": null
+      },
+      {
+        "Node": "a",
+        "Sequence": 8,
+        "Command": "partition-proof-open",
+        "OK": true,
+        "TCP": null,
+        "Authenticated": true
+      }
+    ],
+    "LivePID": 5712,
+    "RestartedPID": 7536,
+    "Refusals": [
+      {
+        "Node": "b",
+        "Command": "partition-refuse-follower",
+        "ConfigurationHTTP": 409,
+        "ConfigurationCode": "configuration_authority_transition_refused",
+        "VipHTTP": 409,
+        "VipCode": "ingress_vip_transition_refused",
+        "WriteHTTP": 409,
+        "WriteCode": "configuration_authority_unavailable",
+        "ExternalConfigHTTP": 409,
+        "ExternalVipHTTP": 409,
+        "ExternalConfigVerified": false,
+        "ExternalVipVerified": false,
+        "ConfigurationPermit": false,
+        "VipPermit": false,
+        "Revision": 0
+      },
+      {
+        "Node": "a",
+        "Command": "partition-refuse-cold",
+        "ConfigurationHTTP": 409,
+        "ConfigurationCode": "configuration_authority_transition_refused",
+        "VipHTTP": 409,
+        "VipCode": "ingress_vip_transition_refused",
+        "WriteHTTP": 409,
+        "WriteCode": "configuration_authority_unavailable",
+        "ExternalConfigHTTP": 409,
+        "ExternalVipHTTP": 409,
+        "ExternalConfigVerified": false,
+        "ExternalVipVerified": false,
+        "ConfigurationPermit": false,
+        "VipPermit": false,
+        "Revision": 0
+      }
+    ],
+    "ProofListeners": [
+      {
+        "phase": "blocked",
+        "node": "a",
+        "listener": {
+          "localAddress": "198.18.90.2",
+          "localPort": 49473,
+          "owningProcess": 5712,
+          "state": "Listen",
+          "observedUtc": "2026-12-11T02:57:24.2961623+01:00",
+          "PSComputerName": "KVP-SPEED8-CLIENT-20261110",
+          "RunspaceId": "ada863a2-42ed-43a7-955f-00b7eb35cfb4",
+          "PSShowComputerName": true
+        }
+      },
+      {
+        "phase": "blocked",
+        "node": "b",
+        "listener": {
+          "localAddress": "198.18.90.1",
+          "localPort": 49473,
+          "owningProcess": 5016,
+          "state": "Listen",
+          "observedUtc": "2026-12-11T02:57:26.9071909+01:00",
+          "PSComputerName": "KVP-SSL-MSI-FRESH",
+          "RunspaceId": "088a2c54-f8d5-4655-ba71-1cbe77874faf",
+          "PSShowComputerName": true
+        }
+      },
+      {
+        "phase": "blocked-confirmed",
+        "node": "a",
+        "listener": {
+          "localAddress": "198.18.90.2",
+          "localPort": 49473,
+          "owningProcess": 5712,
+          "state": "Listen",
+          "observedUtc": "2026-12-11T02:57:38.9908994+01:00",
+          "PSComputerName": "KVP-SPEED8-CLIENT-20261110",
+          "RunspaceId": "ada863a2-42ed-43a7-955f-00b7eb35cfb4",
+          "PSShowComputerName": true
+        }
+      },
+      {
+        "phase": "blocked-confirmed",
+        "node": "b",
+        "listener": {
+          "localAddress": "198.18.90.1",
+          "localPort": 49473,
+          "owningProcess": 5016,
+          "state": "Listen",
+          "observedUtc": "2026-12-11T02:57:39.3094249+01:00",
+          "PSComputerName": "KVP-SSL-MSI-FRESH",
+          "RunspaceId": "088a2c54-f8d5-4655-ba71-1cbe77874faf",
+          "PSShowComputerName": true
+        }
+      },
+      {
+        "phase": "cold",
+        "node": "a",
+        "listener": {
+          "localAddress": "198.18.90.2",
+          "localPort": 49473,
+          "owningProcess": 7536,
+          "state": "Listen",
+          "observedUtc": "2026-12-11T02:58:10.2169055+01:00",
+          "PSComputerName": "KVP-SPEED8-CLIENT-20261110",
+          "RunspaceId": "ada863a2-42ed-43a7-955f-00b7eb35cfb4",
+          "PSShowComputerName": true
+        }
+      },
+      {
+        "phase": "cold",
+        "node": "b",
+        "listener": {
+          "localAddress": "198.18.90.1",
+          "localPort": 49473,
+          "owningProcess": 5016,
+          "state": "Listen",
+          "observedUtc": "2026-12-11T02:58:10.5083168+01:00",
+          "PSComputerName": "KVP-SSL-MSI-FRESH",
+          "RunspaceId": "088a2c54-f8d5-4655-ba71-1cbe77874faf",
+          "PSShowComputerName": true
+        }
+      },
+      {
+        "phase": "cold-confirmed",
+        "node": "a",
+        "listener": {
+          "localAddress": "198.18.90.2",
+          "localPort": 49473,
+          "owningProcess": 7536,
+          "state": "Listen",
+          "observedUtc": "2026-12-11T02:58:29.0806858+01:00",
+          "PSComputerName": "KVP-SPEED8-CLIENT-20261110",
+          "RunspaceId": "ada863a2-42ed-43a7-955f-00b7eb35cfb4",
+          "PSShowComputerName": true
+        }
+      },
+      {
+        "phase": "cold-confirmed",
+        "node": "b",
+        "listener": {
+          "localAddress": "198.18.90.1",
+          "localPort": 49473,
+          "owningProcess": 5016,
+          "state": "Listen",
+          "observedUtc": "2026-12-11T02:58:29.4284646+01:00",
+          "PSComputerName": "KVP-SSL-MSI-FRESH",
+          "RunspaceId": "088a2c54-f8d5-4655-ba71-1cbe77874faf",
+          "PSShowComputerName": true
+        }
+      }
+    ],
+    "Postflight": {
+      "b": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null,
+        "isolationRemoved": true
+      },
+      "a": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null,
+        "isolationRemoved": true
+      }
+    }
+  },
+  "Restitution": {
+    "At": "2026-12-11T03:01:01.3290049+01:00",
+    "Rows": [
+      {
+        "At": "2026-12-11T03:00:57.429884+01:00",
+        "VM": "KVP-SSL-MSI-FRESH",
+        "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+        "Power": "Off",
+        "Nics": 0,
+        "Checkpoint": "fc4c2963-0a24-458e-b38f-f33e0a06e1d1",
+        "CheckpointCount": 14,
+        "ParentVerified": true,
+        "Active": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_929DD3A2-C881-4671-A13F-DABFB4C14A87.avhdx",
+        "Parent": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_58E9A742-7C80-4950-808F-F896D6339FEC.avhdx"
+      },
+      {
+        "At": "2026-12-11T03:00:58.6430561+01:00",
+        "VM": "KVP-SPEED8-CLIENT-20261110",
+        "Id": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+        "Power": "Off",
+        "Nics": 1,
+        "Checkpoint": "53b64525-5238-4ead-ae3e-fa7ddc476385",
+        "CheckpointCount": 2,
+        "ParentVerified": true,
+        "Active": "F:\\KermariaVPN\\LAB-Speed8-20261110\\client\\client_D8AD645D-9565-464D-8769-00E12E40AADC.avhdx",
+        "Parent": "F:\\KermariaVPN\\LAB-Speed8-20261110\\client\\client_A682C16C-6AB6-4737-B0DB-BB83C2E50668.avhdx"
+      }
+    ],
+    "GatewayState": "Off",
+    "AssignedGiB": 8.0078125,
+    "MaxGiB": 16
+  }
+}
