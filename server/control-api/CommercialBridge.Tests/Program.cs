@@ -34,6 +34,25 @@ Refuses(current with { EthernetSegments = [] }, request, "bridge_existing_unbrid
 Refuses(result, request, "bridge_existing_unbridged_segment_required");
 Refuses(current with { EthernetSegments = [new(hub, 10, null), new("other", 20, new(9, adapter))] },
     request, "bridge_interface_in_use_or_limit_reached");
+var changeQuota = request with { ExistingPortId = 3, MaxUnicastFramesPerSecond = 1200 };
+var withQuota = Bridge.Prepare(result, changeQuota);
+if (withQuota.EthernetSegments!.Single().Bridge is not { PortId: 3, MaxUnicastFramesPerSecond: 1200 } ||
+    !ReferenceEquals(withQuota.Rules, result.Rules) || !ReferenceEquals(withQuota.SubjectBindings, result.SubjectBindings))
+    throw new InvalidOperationException("Quota change replaced unrelated privileges");
+Refuses(withQuota, changeQuota with { MaxUnicastFramesPerSecond = null }, "bridge_configuration_unchanged");
+Refuses(result, changeQuota with { MaxUnicastFramesPerSecond = 65537 }, "bridge_invalid_request");
+Refuses(withQuota, changeQuota with { Remove = true }, "bridge_invalid_request");
+var replacedWithDefaultQuota = Bridge.Prepare(withQuota, changeQuota with
+{
+    InterfaceId = "22222222-2222-2222-2222-222222222222", MaxUnicastFramesPerSecond = null
+});
+if (replacedWithDefaultQuota.EthernetSegments!.Single().Bridge!.MaxUnicastFramesPerSecond is not null)
+    throw new InvalidOperationException("The previous interface quota was inherited");
+var resetQuota = Bridge.Prepare(withQuota, changeQuota with { MaxUnicastFramesPerSecond = 0 });
+var bridgeJson = JsonSerializer.SerializeToElement(resetQuota.EthernetSegments!.Single().Bridge,
+    new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower });
+if (bridgeJson.TryGetProperty("max_unicast_frames_per_second", out _))
+    throw new InvalidOperationException("Default quota changed the signed wire format");
 var second = subject with { SubjectSid = "local:22222222222222222222222222222222", PortId = 3, VlanId = 20, SourceMac = [2, 0, 0, 0, 0, 3] };
 var twoVlans = current with { SubjectBindings = [subject, second], EthernetSegments = [new(hub, 10, null), new(hub, 20, null)] };
 var trunkRequest = request with { AcknowledgedClientPorts = [1, 2, 3], Trunk = new([20, 10], 20) };

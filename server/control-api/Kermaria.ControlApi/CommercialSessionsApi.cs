@@ -35,6 +35,8 @@ public static class CommercialSessionsApi
     {
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? OversizedCaptureRejections { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? IngressRateLimitRejections { get; init; }
     }
     internal sealed record BridgeTrunkStatus(ushort[] AllowedVlans, ushort? NativeVlan);
     internal sealed record StatusBridge(string HubId, uint PortId, string InterfaceId, string State, BridgeCounters? Counters = null,
@@ -390,7 +392,8 @@ public static class CommercialSessionsApi
                         trunk.NativeVlan is ushort native && !trunk.AllowedVlans.Contains(native)) ||
                     b.Counters is { } counts && (counts.PolicyRevision == "0" || !DecimalCounter(counts.PolicyRevision)
                         || !DecimalCounter(counts.CapturedFrames) || !DecimalCounter(counts.InjectedFrames)
-                        || counts.OversizedCaptureRejections is { } oversized && !DecimalCounter(oversized))) ||
+                        || counts.OversizedCaptureRejections is { } oversized && !DecimalCounter(oversized)
+                        || counts.IngressRateLimitRejections is { } rateLimited && !DecimalCounter(rateLimited))) ||
                 bridges.Select(b => b.InterfaceId).Distinct(StringComparer.Ordinal).Count() != bridges.Length)) return null;
             return new PortRuntime(
                 s.Hubs.Select(h => new { h.Id, ports = h.Ports.Select(p => new { p.Id, admission = p.State == "connected" ? "admitted" : "not_admitted" }).ToArray() }).ToArray(),

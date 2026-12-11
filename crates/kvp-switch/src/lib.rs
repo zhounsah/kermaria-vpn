@@ -271,8 +271,20 @@ impl Hub {
         frame: &[u8],
         now_ms: u64,
     ) -> Result<Vec<Delivery>, Error> {
-        self.forward_accounted(ingress, frame, now_ms, false)
+        self.forward_accounted(ingress, frame, now_ms, false, None)
     }
+    /// Only a live, admitted VPN destination can use the bridge's separate
+    /// unicast quota. The caller checks admission in the same dispatch.
+    pub fn forward_bridge(
+        &mut self,
+        ingress: PortId,
+        frame: &[u8],
+        now_ms: u64,
+        admitted_destination: impl Fn(PortId) -> bool,
+    ) -> Result<Vec<Delivery>, Error> {
+        self.forward_accounted(ingress, frame, now_ms, false, Some(&admitted_destination))
+    }
+
     /// A routed session with a reserved MAC has a static destination and
     /// does not need to publish a dynamic learned entry on the shared LAN.
     pub fn forward_routed(
@@ -281,7 +293,7 @@ impl Hub {
         frame: &[u8],
         now_ms: u64,
     ) -> Result<Vec<Delivery>, Error> {
-        self.forward_accounted(ingress, frame, now_ms, true)
+        self.forward_accounted(ingress, frame, now_ms, true, None)
     }
     fn forward_accounted(
         &mut self,
@@ -289,10 +301,11 @@ impl Hub {
         frame: &[u8],
         now_ms: u64,
         routed: bool,
+        bridge_admitted: Option<&dyn Fn(PortId) -> bool>,
     ) -> Result<Vec<Delivery>, Error> {
         self.stats.received = self.stats.received.saturating_add(1);
         self.stats.received_bytes = self.stats.received_bytes.saturating_add(frame.len() as u64);
-        let result = self.forward_inner(ingress, frame, now_ms, routed);
+        let result = self.forward_inner(ingress, frame, now_ms, routed, bridge_admitted);
         match &result {
             Ok(deliveries) => {
                 self.stats.forwarded = self.stats.forwarded.saturating_add(deliveries.len() as u64);
@@ -321,6 +334,7 @@ impl Hub {
         frame: &[u8],
         now_ms: u64,
         routed: bool,
+        bridge_admitted: Option<&dyn Fn(PortId) -> bool>,
     ) -> Result<Vec<Delivery>, Error> {
         if now_ms < self.last_time_ms {
             return Err(Error::TimeWentBackwards);
@@ -353,17 +367,19 @@ impl Hub {
         let unicast_limit = port.max_unicast_frames_per_second;
         let ordinary_limit = port.frames_per_second;
         let destination_key = (vlan, info.destination);
-        let target = if info.destination[0] & 1 == 0 {
-            self.reserved.get(&destination_key).copied().or_else(|| {
+        let (reserved_destination, target) = if info.destination[0] & 1 == 0 {
+            let reserved_destination = self.reserved.get(&destination_key).copied();
+            let target = reserved_destination.or_else(|| {
                 self.fdb
                     .get(&destination_key)
                     .filter(|entry| {
                         now_ms.saturating_sub(entry.last_seen_ms) < self.limits.aging_ms
                     })
                     .map(|entry| entry.port)
-            })
+            });
+            (reserved_destination, target)
         } else {
-            None
+            (None, None)
         };
         let known_unicast = unicast_limit.is_some()
             && target.is_some_and(|target| {
@@ -372,6 +388,9 @@ impl Hub {
                     && self.ports.get(&target).is_some_and(|output| {
                         output.enabled && egress_tagged(&output.vlan, vlan).is_some()
                     })
+                    && (port.kind != PortKind::Bridge
+                        || reserved_destination == Some(target)
+                            && bridge_admitted.is_some_and(|admitted| admitted(target)))
             });
         let (rates, rate_limit) = if known_unicast {
             (&mut self.unicast_rate, unicast_limit.unwrap())
@@ -857,6 +876,29 @@ mod tests {
             assert_eq!(h.forward(1, &known, now), Err(Error::RateLimited));
             assert_eq!(h.stats().rate_limited, 1);
         }
+    }
+
+    #[test]
+    fn bridge_quota_requires_reserved_destination_and_keeps_vlan_and_acl_guards() {
+        let mut hub = Hub::new(Limits::default());
+        let mut bridge = Port::access(PortKind::Bridge, 7);
+        bridge.frames_per_second = 1;
+        bridge.max_unicast_frames_per_second = Some(3);
+        hub.attach_port(1, bridge).unwrap();
+        hub.attach_port(2, Port::access(PortKind::Client, 7)).unwrap();
+        hub.allow(1, 2).unwrap();
+        hub.forward(2, &frame(2, [255; 6], 0x0806), 0).unwrap();
+        let packet = frame(1, mac(2), 0x0800);
+        assert_eq!(hub.forward_bridge(1, &packet, 1, |_| true).unwrap().len(), 1);
+        assert_eq!(hub.forward_bridge(1, &packet, 1, |_| true), Err(Error::RateLimited));
+
+        hub.reserve_mac(7, mac(2), 2).unwrap();
+        assert_eq!(hub.forward(1, &packet, 1), Err(Error::RateLimited));
+        assert_eq!(hub.forward_bridge(1, &packet, 1, |target| target == 2).unwrap().len(), 1);
+        assert_eq!(hub.forward_bridge(1, &rewrite_vlan(&packet, false, 8, true), 1, |_| true),
+            Err(Error::VlanDenied));
+        hub.deny(1, 2);
+        assert_eq!(hub.forward_bridge(1, &packet, 1, |_| true), Err(Error::RateLimited));
     }
 }
 

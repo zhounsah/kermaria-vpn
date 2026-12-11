@@ -53,6 +53,7 @@ pub(super) struct Counters {
     pub(super) captured_frames: u64,
     pub(super) injected_frames: u64,
     pub(super) oversized_capture_rejections: u64,
+    pub(super) ingress_rate_limit_rejections: u64,
 }
 
 pub(super) struct Frame {

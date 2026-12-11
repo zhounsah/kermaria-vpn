@@ -113,6 +113,7 @@ struct BridgeCounters {
     captured_frames: String,
     injected_frames: String,
     oversized_capture_rejections: String,
+    ingress_rate_limit_rejections: String,
 }
 
 #[derive(Serialize)]
@@ -1684,6 +1685,7 @@ async fn status(
                 captured_frames: counters.captured_frames.to_string(),
                 injected_frames: counters.injected_frames.to_string(),
                 oversized_capture_rejections: counters.oversized_capture_rejections.to_string(),
+                ingress_rate_limit_rejections: counters.ingress_rate_limit_rejections.to_string(),
             });
             Some(BridgeStatus {
                 hub_id: key.1, port_id: key.2, vlan_id: segment.vlan_id, interface_id: bridge.interface_id.clone(),
@@ -2415,6 +2417,7 @@ mod tests {
                 captured_frames: 8,
                 injected_frames: 3,
                 oversized_capture_rejections: u64::MAX,
+                ingress_rate_limit_rejections: 7,
             });
             state.commercial_listener.clone().unwrap()
         };
@@ -2430,7 +2433,7 @@ mod tests {
         let value: serde_json::Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
         assert_eq!(value["bridges"][0]["counters"], serde_json::json!({
             "policyRevision":"1", "capturedFrames":"8", "injectedFrames":"3",
-            "oversizedCaptureRejections":"18446744073709551615"
+            "oversizedCaptureRejections":"18446744073709551615", "ingressRateLimitRejections":"7"
         }));
         server.install_commercial_policy(revoked, &observed).unwrap();
         assert!(server.state.lock().unwrap().fabric.hub("org-a", "org-a", "hub-a").is_err());

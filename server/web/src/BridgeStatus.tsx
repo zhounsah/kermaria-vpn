@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useLanguage } from "./i18n";
 import BridgeAuthoring from "./BridgeAuthoring";
 
-type Counters = { policyRevision: string; capturedFrames: string; injectedFrames: string; oversizedCaptureRejections?: string };
+type Counters = { policyRevision: string; capturedFrames: string; injectedFrames: string; oversizedCaptureRejections?: string; ingressRateLimitRejections?: string };
 type Bridge = { hubId: string; portId: number; interfaceId: string; vlanId?: number | null;
   state: "open" | "blocked" | "unavailable" | "idle"; counters?: Counters | null;
   trunk?: { allowedVlans: number[]; nativeVlan: number | null } | null };
@@ -29,6 +29,7 @@ function validCounters(counters: Counters | null | undefined) {
   if (counters == null) return true;
   const values = [counters.policyRevision, counters.capturedFrames, counters.injectedFrames];
   if (counters.oversizedCaptureRejections !== undefined) values.push(counters.oversizedCaptureRejections);
+  if (counters.ingressRateLimitRejections !== undefined) values.push(counters.ingressRateLimitRejections);
   return counters.policyRevision !== "0" && values.every(value =>
     typeof value === "string" && /^(0|[1-9][0-9]{0,19})$/.test(value)
     && (value.length < 20 || value <= "18446744073709551615"));
@@ -90,7 +91,8 @@ export default function BridgeStatus({ token, organizationId, hubId, disabled, o
                   t(`VLAN natif ${bridge.trunk.nativeVlan}`, `Native VLAN ${bridge.trunk.nativeVlan}`)}</p>}
                 {bridge.counters
                   ? <p>{t("Révision", "Revision")} {count(bridge.counters.policyRevision)} · {t("Trames capturées vers le hub", "Frames captured for the hub")} {count(bridge.counters.capturedFrames)} · {t("Trames injectées vers le réseau", "Frames injected into the network")} {count(bridge.counters.injectedFrames)}
-                    {bridge.counters.oversizedCaptureRejections !== undefined && <> · {t("Captures hors limite refusées", "Oversized captures refused")} {count(bridge.counters.oversizedCaptureRejections)}</>}</p>
+                    {bridge.counters.oversizedCaptureRejections !== undefined && <> · {t("Captures hors limite refusées", "Oversized captures refused")} {count(bridge.counters.oversizedCaptureRejections)}</>}
+                    {bridge.counters.ingressRateLimitRejections !== undefined && <> · {t("Trames refusées par le quota entrant", "Frames refused by the ingress quota")} {count(bridge.counters.ingressRateLimitRejections)}</>}</p>
                   : bridge.state !== "idle" && <p>{t("Compteurs indisponibles.", "Frame counters unavailable.")}</p>}
                 {bridge.vlanId != null && <details><summary>{t("Détails de l’interface", "Adapter details")}</summary><code>{bridge.interfaceId}</code></details>}
               </li>)}</ul>}

@@ -109,7 +109,7 @@ public static partial class CommercialPolicyAuthoringApi
                     var bridge = row.Bridge!;
                     var coveredVlans = CommercialBridgePolicy.CoveredVlans(row);
                     var currentInterface = inventory.SingleOrDefault(item => item.InterfaceId == bridge.InterfaceId);
-                    return new { row.VlanId, bridge.PortId, bridge.InterfaceId, bridge.Trunk, currentInterface,
+                    return new { row.VlanId, bridge.PortId, bridge.InterfaceId, bridge.Trunk, bridge.MaxUnicastFramesPerSecond, currentInterface,
                         segments = allSegments.Where(segment => coveredVlans.Contains(segment.vlanId)).ToArray() };
                 }).ToArray();
                 var repeated = await CommercialSessionsApi.ReadLocalPolicy(root, org, hub, stop);

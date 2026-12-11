@@ -671,7 +671,7 @@ mod tests {
         let (mut policy, _, _) = sample(true, 1500);
         policy.lab_only = false;
         policy.ethernet_segments.push(EthernetSegment { hub_id: "b".into(), vlan_id: 10,
-            bridge: Some(EthernetBridge { port_id: 9, interface_id: "b9612b15-de1c-47b3-9334-fdf681f7e2d0".into(), trunk: None }) });
+            bridge: Some(EthernetBridge { port_id: 9, interface_id: "b9612b15-de1c-47b3-9334-fdf681f7e2d0".into(), trunk: None, max_unicast_frames_per_second: None }) });
         let signing = Ed25519KeyPair::from_seed_unchecked(&[38; 32]).unwrap();
         let check = |value: &Policy| {
             let document = serde_json::to_vec(value).unwrap();

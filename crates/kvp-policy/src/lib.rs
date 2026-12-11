@@ -137,6 +137,9 @@ pub struct EthernetBridge {
     /// A single bridge port can carry several signed segments of its hub.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "ip_access::non_null")]
     pub trunk: Option<EthernetBridgeTrunk>,
+    /// Optional ingress quota for known unicast to an admitted VPN client.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "ip_access::non_null")]
+    pub max_unicast_frames_per_second: Option<u32>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -1934,6 +1937,7 @@ fn validate_document(
         if let Some(bridge) = &segment.bridge {
             let id = bridge.interface_id.as_bytes();
             if bridge.port_id == 0
+                || bridge.max_unicast_frames_per_second.is_some_and(|n| !(1..=65536).contains(&n))
                 || ports.contains(&(hub, bridge.port_id))
                 || !bridge_ports.insert((hub, bridge.port_id))
                 || id.len() != 36

@@ -81,7 +81,7 @@ public static class CommercialBridgePolicy
 
     public sealed record Request(string HubId, ushort VlanId, string InterfaceId,
         uint[] AcknowledgedClientPorts, bool AcknowledgedNetworkConnection, CommercialPolicyAuthoringApi.EthernetBridgeTrunk? Trunk = null,
-        uint? ExistingPortId = null, bool Remove = false);
+        uint? ExistingPortId = null, bool Remove = false, uint? MaxUnicastFramesPerSecond = null);
 
     internal static ushort[] CoveredVlans(CommercialPolicyAuthoringApi.EthernetSegment segment) =>
         segment.Bridge?.Trunk?.AllowedVlans ?? [segment.VlanId];
@@ -112,7 +112,9 @@ public static class CommercialBridgePolicy
         if (current is null || request is null || current.Version != 2 || current.LabOnly ||
             !ProductConfiguration.Id(request.HubId) || request.VlanId is < 1 or > 4094 ||
             !request.AcknowledgedNetworkConnection || request.AcknowledgedClientPorts is null ||
-            request.ExistingPortId == 0 || request.Remove && (request.ExistingPortId is null || request.Trunk is not null) ||
+            request.MaxUnicastFramesPerSecond is > 65536 ||
+            request.ExistingPortId == 0 || request.Remove && (request.ExistingPortId is null ||
+                request.Trunk is not null || request.MaxUnicastFramesPerSecond is not null) ||
             !Guid.TryParseExact(request.InterfaceId, "D", out Guid adapter) || adapter == Guid.Empty ||
             request.InterfaceId != adapter.ToString("D"))
             throw new InvalidDataException("bridge_invalid_request");
@@ -154,8 +156,20 @@ public static class CommercialBridgePolicy
             while (occupied.Contains(port)) port = checked(port + 1);
 
         var trunk = request.Trunk is null ? null : request.Trunk with { AllowedVlans = vlans.Order().ToArray() };
-        var next = new CommercialPolicyAuthoringApi.EthernetSegment(request.HubId, request.VlanId, new EthernetBridge(port, request.InterfaceId, trunk));
-        if (!request.Remove && SameBridgeScope(existing, next)) throw new InvalidDataException("bridge_configuration_unchanged");
+        var bridge = new EthernetBridge(port, request.InterfaceId, trunk);
+        var next = new CommercialPolicyAuthoringApi.EthernetSegment(request.HubId, request.VlanId, bridge);
+        bool sameScope = SameBridgeScope(existing, next);
+        // Zero in the admin request resets to the ordinary quota. An omitted
+        // value is retained only for an edit of this same physical scope.
+        uint? maxUnicast = request.MaxUnicastFramesPerSecond switch
+        {
+            0 => null,
+            uint value => value,
+            null => sameScope ? existing?.Bridge?.MaxUnicastFramesPerSecond : null
+        };
+        if (!request.Remove && sameScope && maxUnicast == existing?.Bridge?.MaxUnicastFramesPerSecond)
+            throw new InvalidDataException("bridge_configuration_unchanged");
+        next = next with { Bridge = bridge with { MaxUnicastFramesPerSecond = maxUnicast } };
         var occupiedVlans = bindings.Select(item => item.VlanId).ToHashSet();
         return current with { EthernetSegments = segments
             .Where(row => row.HubId != request.HubId || !before.Contains(row.VlanId) || vlans.Contains(row.VlanId) || occupiedVlans.Contains(row.VlanId))

@@ -3,12 +3,14 @@ import { isObject } from "./localHubAccountApi.ts";
 type BridgeSegment = { vlanId: number; clients: { portId: number; kind: string; name: string }[] };
 type Adapter = { interfaceId: string; name: string; state: string };
 export type ExistingBridge = { vlanId: number; portId: number; interfaceId: string; trunk: BridgeTrunk | null;
+  maxUnicastFramesPerSecond?: number | null;
   currentInterface: Adapter | null; segments: BridgeSegment[] };
 export type BridgeOptions = { organizationId: string; hubId: string; accountRevision: string; policyRevision: string;
   policySha256: string; segments: BridgeSegment[]; interfaces: Adapter[]; existingBridges: ExistingBridge[] };
 export type BridgeTrunk = { allowedVlans: number[]; nativeVlan: number | null };
 const digest = (value: unknown) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 const port = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= 0xffffffff;
+export const validBridgeUnicastQuota = (value: unknown): value is number => port(value) && value <= 65536;
 const guid = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value) && value !== "00000000-0000-0000-0000-000000000000";
 
 export function parseBridgeOptions(value: unknown, organizationId: string, hubId: string): BridgeOptions {
@@ -44,6 +46,7 @@ export function parseBridgeOptions(value: unknown, organizationId: string, hubId
   for (const item of existing) {
     if (!isObject(item) || !port(item.vlanId) || item.vlanId > 4094 || !port(item.portId) || ports.has(item.portId) ||
         !guid(item.interfaceId) || adapters.has(item.interfaceId) ||
+        item.maxUnicastFramesPerSecond != null && !validBridgeUnicastQuota(item.maxUnicastFramesPerSecond) ||
         item.currentInterface != null && (!adapterValid(item.currentInterface) || item.currentInterface.interfaceId !== item.interfaceId) ||
         !Array.isArray(item.segments) || item.segments.length === 0 || item.segments.length > 256) throw new Error("invalid_bridge_options");
     ports.add(item.portId);

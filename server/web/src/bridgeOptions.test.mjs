@@ -24,6 +24,14 @@ test("bridge options bind the selected hub and reject ambiguous clients or adapt
   existing.existingBridges = [{ portId: 8, vlanId: 20, interfaceId: adapter, currentInterface: null, trunk: null,
     segments: [{ vlanId: 20, clients: [] }] }];
   assert.equal(parseBridgeOptions(existing, "org", "hub").existingBridges[0].portId, 8);
+  existing.existingBridges[0].maxUnicastFramesPerSecond = 1200;
+  assert.equal(parseBridgeOptions(existing, "org", "hub").existingBridges[0].maxUnicastFramesPerSecond, 1200);
+  for (const invalid of [0, 65537, 1.5, "1200"]) {
+    existing.existingBridges[0].maxUnicastFramesPerSecond = invalid;
+    assert.throws(() => parseBridgeOptions(existing, "org", "hub"));
+  }
+  existing.existingBridges[0].maxUnicastFramesPerSecond = null;
+  assert.equal(parseBridgeOptions(existing, "org", "hub").existingBridges[0].maxUnicastFramesPerSecond, null);
   existing.existingBridges[0].vlanId = 10;
   assert.throws(() => parseBridgeOptions(existing, "org", "hub"));
 });

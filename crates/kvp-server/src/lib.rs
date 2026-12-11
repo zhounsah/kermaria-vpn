@@ -394,6 +394,7 @@ fn configure_ethernet_segments(
         if let Some(bridge) = bridges.get(&(segment.hub_id.as_str(), segment.vlan_id)) {
             if hub.port(bridge.port_id).is_none() {
                 let mut port = Port::access(PortKind::Bridge, segment.vlan_id);
+                port.max_unicast_frames_per_second = bridge.max_unicast_frames_per_second;
                 if let Some(trunk) = &bridge.trunk {
                     port.vlan = kvp_switch::VlanPolicy::Trunk {
                         allowed: trunk.allowed_vlans.iter().copied().collect(),
@@ -2421,14 +2422,33 @@ fn dispatch_frame(
         let from_l3 = shared.sessions.get(&(org.to_owned(), hub.clone(), port))
             .is_some_and(|s| matches!(&s.identity, SessionIdentity::Directory { layer: 3, .. } | SessionIdentity::CommercialCertificate { layer: 3, .. }));
         let from_router = shared.router.as_ref().is_some_and(|r| r.is_port(&hub, port));
-        let result = shared.fabric.hub_mut(org, org, &hub).and_then(|h| {
-            let result = if from_l3 { h.forward_routed(port, &frame, now) } else { h.forward(port, &frame, now) };
-            result
-                .map_err(|_| kvp_switch::FabricError::UnknownHub)
+        let bridge_key = match &origin {
+            FrameOrigin::Bridge { key, .. } if key.1 == hub && key.2 == port => Some(key),
+            _ => None,
+        };
+        let sessions = &shared.sessions;
+        let result = shared.fabric.hub_mut(org, org, &hub).map(|h| {
+            if bridge_key.is_some() {
+                h.forward_bridge(port, &frame, now, |target| {
+                    sessions.get(&(org.to_owned(), hub.clone(), target)).is_some_and(|session|
+                        session.is_admitted_now() && !matches!(&session.identity,
+                            SessionIdentity::Directory { layer: 3, .. } |
+                            SessionIdentity::CommercialCertificate { layer: 3, .. }))
+                })
+            } else if from_l3 {
+                h.forward_routed(port, &frame, now)
+            } else {
+                h.forward(port, &frame, now)
+            }
         });
         let deliveries = match result {
-            Ok(v) => v,
-            Err(_) => {
+            Ok(Ok(v)) => v,
+            failure => {
+                if matches!(failure, Ok(Err(kvp_switch::Error::RateLimited))) {
+                    if let Some(counters) = bridge_key.and_then(|key| shared.bridge_counters.get_mut(key)) {
+                        counters.ingress_rate_limit_rejections = counters.ingress_rate_limit_rejections.saturating_add(1);
+                    }
+                }
                 event(audit_mode, "frame_refused", org, &hub, port);
                 continue;
             }
@@ -2593,42 +2613,51 @@ async fn serve_session(
 mod generation_tests {
     use super::*;
 
-    #[test]
-    fn p1_signed_client_unicast_quota_does_not_change_physical_bridge_ingress_quota() {
+    fn signed_bridge_quota_policy(quota: Option<serde_json::Value>) -> Result<VerifiedPolicy, kvp_policy::Error> {
         use ring::signature::{Ed25519KeyPair, KeyPair};
 
         let signer = Ed25519KeyPair::from_seed_unchecked(&[38; 32]).unwrap();
-        let client_mac = [2, 0, 0, 0, 0, 1];
-        let lan_mac = [2, 0, 0, 0, 0, 2];
-        let document = serde_json::to_vec(&serde_json::json!({
+        let mut policy = serde_json::json!({
             "version": 2, "lab_only": false, "organization_id": "org",
             "revision": 1, "issued_at": 10, "expires_at": 100,
             "max_sessions": 2, "queue_capacity": 4, "revoked_subjects": [],
             "bindings": [{
                 "certificate_der": [1], "organization_id": "org",
                 "hub_id": "hub", "port_id": 1, "vlan_id": 7,
-                "source_mac": client_mac, "max_unicast_frames_per_second": 10_000
+                "source_mac": [2, 0, 0, 0, 0, 1], "max_unicast_frames_per_second": 10_000
             }],
             "rules": [],
             "ethernet_segments": [{ "hub_id": "hub", "vlan_id": 7, "bridge": {
                 "port_id": 9, "interface_id": "71d03153-a018-4273-b773-95c3db2df9e7"
             }}]
-        })).unwrap();
-        let verified = VerifiedPolicy::verify_active_candidate_readonly(
+        });
+        if let Some(quota) = quota {
+            policy["ethernet_segments"][0]["bridge"]["max_unicast_frames_per_second"] = quota;
+        }
+        let document = serde_json::to_vec(&policy).unwrap();
+        VerifiedPolicy::verify_active_candidate_readonly(
             &document, signer.sign(&document).as_ref(), signer.public_key().as_ref(),
             "org", 20, |_| Ok(()),
-        ).unwrap();
+        )
+    }
+
+    fn bridge_quota_frame(source: [u8; 6], destination: [u8; 6]) -> Vec<u8> {
+        let mut frame = vec![0; 1514];
+        frame[..6].copy_from_slice(&destination);
+        frame[6..12].copy_from_slice(&source);
+        frame[12..14].copy_from_slice(&0x88b5u16.to_be_bytes());
+        frame
+    }
+
+    #[test]
+    fn p1_signed_client_unicast_quota_does_not_change_physical_bridge_ingress_quota() {
+        let client_mac = [2, 0, 0, 0, 0, 1];
+        let lan_mac = [2, 0, 0, 0, 0, 2];
+        let verified = signed_bridge_quota_policy(None).unwrap();
         let (mut fabric, _) = build_commercial_fabric(&verified).unwrap();
         let hub = fabric.hub_mut("org", "org", "hub").unwrap();
-        let unicast = |source: [u8; 6], destination: [u8; 6]| {
-            let mut frame = vec![0; 1514];
-            frame[..6].copy_from_slice(&destination);
-            frame[6..12].copy_from_slice(&source);
-            frame[12..14].copy_from_slice(&0x88b5u16.to_be_bytes());
-            frame
-        };
-        let from_lan = unicast(lan_mac, client_mac);
-        let from_client = unicast(client_mac, lan_mac);
+        let from_lan = bridge_quota_frame(lan_mac, client_mac);
+        let from_client = bridge_quota_frame(client_mac, lan_mac);
 
         for _ in 0..1000 {
             let delivery = hub.forward(9, &from_lan, 1).unwrap();
@@ -2645,6 +2674,80 @@ mod generation_tests {
         assert_eq!(hub.stats().rate_limited, 1);
         assert_eq!(hub.forward(9, &from_lan, 1001).unwrap()[0].port, 1);
         println!("bridge ingress: 1000 forwarded, frame 1001 rate limited, next window forwarded; signed client ingress: 1001 forwarded");
+    }
+
+    #[test]
+    fn bridge_quota_signed_opt_in_boosts_only_admitted_l2_unicast() {
+        for invalid in [serde_json::json!(0), serde_json::json!(65537), serde_json::Value::Null] {
+            assert!(signed_bridge_quota_policy(Some(invalid)).is_err());
+        }
+        let server = Server::new_commercial(signed_bridge_quota_policy(Some(serde_json::json!(1200))).unwrap()).unwrap();
+        let mut state = server.state.lock().unwrap();
+        let bridge_key = ("org".into(), "hub".into(), 9);
+        let client_key = ("org".into(), "hub".into(), 1);
+        let (bridge_tx, _bridge_rx) = mpsc::channel(4);
+        state.bridge_senders.insert(bridge_key.clone(), bridge_tx);
+        state.bridge_counters.entry(bridge_key.clone()).or_default();
+        let (sender, mut received) = mpsc::channel(4);
+        state.sessions.insert(client_key.clone(), ActiveSession {
+            sender, generation: [1;16], certificate_sha256: None,
+            identity: SessionIdentity::CommercialCertificate { layer: 2, local_account_id: None },
+            admitted: true, admission_expires_at: None, closer: None,
+            transport: "tls_tcp", listener_id: "fixture".into(),
+        });
+        let send = |state: &mut State, frame: &[u8], now| {
+            dispatch_frame(state, AuditMode::Commercial, "org", "hub", 9, [0;16], frame.to_vec(), now,
+                "physical_ethernet");
+        };
+        let lan = [2,0,0,0,0,2];
+        let unicast = bridge_quota_frame(lan, [2,0,0,0,0,1]);
+        for _ in 0..1200 {
+            send(&mut state, &unicast, 1);
+            assert_eq!(received.try_recv().unwrap(), unicast);
+        }
+        send(&mut state, &unicast, 1);
+        assert!(received.try_recv().is_err());
+        assert_eq!(state.bridge_counters[&bridge_key].ingress_rate_limit_rejections, 1);
+
+        let ordinary = [
+            bridge_quota_frame(lan, [255;6]),
+            bridge_quota_frame(lan, [1,0,0,0,0,1]),
+            bridge_quota_frame(lan, [2,0,0,0,0,3]),
+        ];
+        for index in 0..1000 {
+            let frame = &ordinary[index % ordinary.len()];
+            send(&mut state, frame, 1001);
+            assert_eq!(received.try_recv().unwrap(), *frame);
+        }
+        for frame in &ordinary {
+            send(&mut state, frame, 1001);
+            assert!(received.try_recv().is_err());
+        }
+        assert_eq!(state.bridge_counters[&bridge_key].ingress_rate_limit_rejections, 4);
+        let spoof = bridge_quota_frame([2,0,0,0,0,1], [255;6]);
+        send(&mut state, &spoof, 1001);
+        assert_eq!(state.bridge_counters[&bridge_key].ingress_rate_limit_rejections, 4);
+
+        state.sessions.get_mut(&client_key).unwrap().admitted = false;
+        send(&mut state, &unicast, 1001);
+        assert!(received.try_recv().is_err());
+        assert_eq!(state.bridge_counters[&bridge_key].ingress_rate_limit_rejections, 5);
+        let session = state.sessions.get_mut(&client_key).unwrap();
+        session.admitted = true;
+        session.admission_expires_at = Some(0);
+        send(&mut state, &unicast, 1001);
+        assert!(received.try_recv().is_err());
+        assert_eq!(state.bridge_counters[&bridge_key].ingress_rate_limit_rejections, 6);
+        let session = state.sessions.get_mut(&client_key).unwrap();
+        session.admission_expires_at = None;
+        session.identity = SessionIdentity::CommercialCertificate { layer: 3, local_account_id: None };
+        send(&mut state, &unicast, 1001);
+        assert!(received.try_recv().is_err());
+        assert_eq!(state.bridge_counters[&bridge_key].ingress_rate_limit_rejections, 7);
+        state.sessions.get_mut(&client_key).unwrap().identity =
+            SessionIdentity::CommercialCertificate { layer: 2, local_account_id: None };
+        send(&mut state, &unicast, 1001);
+        assert_eq!(received.try_recv().unwrap(), unicast);
     }
 
     #[test]

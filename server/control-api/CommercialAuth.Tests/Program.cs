@@ -595,16 +595,22 @@ try{
      if(counters.GetProperty("capturedFrames").GetString()!=rawCount || counters.TryGetProperty("oversizedCaptureRejections", out _))
          throw new InvalidOperationException("Bridge counter precision lost");
  }
- object CaptureRejections(string value) => new { bridgeCounters.policyRevision, bridgeCounters.capturedFrames, bridgeCounters.injectedFrames, oversizedCaptureRejections = value };
- var bridgeWithRejections = parseRuntime.Invoke(null, [BridgeStatusWire("open", bridgeInterface, CaptureRejections(rawCount)), "qa-org", false])
-     ?? throw new InvalidOperationException("Valid capture rejections counter refused");
+ object BridgeRejections(string oversized, string rateLimited) => new
+ { bridgeCounters.policyRevision, bridgeCounters.capturedFrames, bridgeCounters.injectedFrames, oversizedCaptureRejections = oversized, ingressRateLimitRejections = rateLimited };
+ var bridgeWithRejections = parseRuntime.Invoke(null, [BridgeStatusWire("open", bridgeInterface, BridgeRejections(rawCount, rawCount)), "qa-org", false])
+     ?? throw new InvalidOperationException("Valid bridge rejection counters refused");
  using (var normalized = JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(bridgeWithRejections, new JsonSerializerOptions(JsonSerializerDefaults.Web))))
-     if (normalized.RootElement.GetProperty("bridges")[0].GetProperty("counters").GetProperty("oversizedCaptureRejections").GetString() != rawCount)
-         throw new InvalidOperationException("Capture rejections counter precision lost");
+ {
+     var counters = normalized.RootElement.GetProperty("bridges")[0].GetProperty("counters");
+     if (counters.GetProperty("oversizedCaptureRejections").GetString() != rawCount ||
+         counters.GetProperty("ingressRateLimitRejections").GetString() != rawCount)
+         throw new InvalidOperationException("Bridge rejection counter precision lost");
+ }
  if(parseRuntime.Invoke(null,[BridgeStatusWire("open",bridgeInterface,new { bridgeCounters.policyRevision, capturedFrames="18446744073709551616", bridgeCounters.injectedFrames }),"qa-org",false]) is not null)
      throw new InvalidOperationException("Overflowing bridge counter accepted");
- if (parseRuntime.Invoke(null, [BridgeStatusWire("open", bridgeInterface, CaptureRejections("18446744073709551616")), "qa-org", false]) is not null)
-     throw new InvalidOperationException("Overflowing capture rejections counter accepted");
+ if (parseRuntime.Invoke(null, [BridgeStatusWire("open", bridgeInterface, BridgeRejections("18446744073709551616", "7")), "qa-org", false]) is not null ||
+     parseRuntime.Invoke(null, [BridgeStatusWire("open", bridgeInterface, BridgeRejections("7", "18446744073709551616")), "qa-org", false]) is not null)
+     throw new InvalidOperationException("Overflowing bridge rejection counter accepted");
  results.Add(new{name="wire bridge counters preserve precision and reject overflow",kind="wire_fixture",accepted=true});
  object? Trunk(int[] vlans, int? native) => parseRuntime.Invoke(null, [BridgeStatusWire("open", bridgeInterface, bridgeCounters, 7,
      new { allowedVlans=vlans, nativeVlan=native }), "qa-org", false]);

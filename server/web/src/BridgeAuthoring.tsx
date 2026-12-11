@@ -4,7 +4,7 @@ import { isObject } from "./localHubAccountApi";
 import { auditHeaders } from "./auditReason";
 import { localRightsPreview, type LocalRightsPreview } from "./LocalRightsPublicationReview";
 import { requestLocalRightsApplication } from "./policyTransition";
-import { bridgeObserved, parseBridgeOptions, type BridgeOptions, type BridgeTrunk } from "./bridgeOptions";
+import { bridgeObserved, parseBridgeOptions, validBridgeUnicastQuota, type BridgeOptions, type BridgeTrunk } from "./bridgeOptions";
 
 type Target = { organizationId: string; hubId: string; interfaceId: string; vlanId: number; trunk?: BridgeTrunk;
   portId?: number; removed?: boolean; authorityId: string; revision: number; policySha256: string };
@@ -21,6 +21,7 @@ export default function BridgeAuthoring({ organizationId, hubId, token = "", dis
   const [mode, setMode] = useState<"access" | "trunk">("access");
   const [trunkVlans, setTrunkVlans] = useState<number[]>([]);
   const [nativeVlan, setNativeVlan] = useState("");
+  const [unicastQuota, setUnicastQuota] = useState("");
   const [adapter, setAdapter] = useState("");
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -40,7 +41,9 @@ export default function BridgeAuthoring({ organizationId, hubId, token = "", dis
   const availableAdapters = [...(options?.interfaces ?? []), ...(existing?.currentInterface ? [existing.currentInterface] : [])];
   const selectedAdapter = availableAdapters.find(item => item.interfaceId === adapter);
   const targetInterface = removeExisting ? existing?.interfaceId : selectedAdapter?.interfaceId;
-  const canPrepare = !!anchor && !!targetInterface && (!manageExisting || !!existing);
+  const quota = Number(unicastQuota);
+  const canPrepare = !!anchor && !!targetInterface && (!manageExisting || !!existing) &&
+    (removeExisting || unicastQuota === "" || validBridgeUnicastQuota(quota));
   const reason = "Physical bridge configuration";
   useEffect(() => { onEditingChange?.(!!options || !!review || busy); return () => onEditingChange?.(false); }, [options, review, busy, onEditingChange]);
 
@@ -54,7 +57,7 @@ export default function BridgeAuthoring({ organizationId, hubId, token = "", dis
   const post = (path: string, body: unknown) => json(`/api/v1/policy-authoring/${path}`, { method: "POST", body: JSON.stringify(body) });
   async function load(manage = false) {
     setBusy(true); setMessage(""); setReview(null); setConsent(false); setVlan(""); setAdapter("");
-    setMode("access"); setTrunkVlans([]); setNativeVlan("");
+    setMode("access"); setTrunkVlans([]); setNativeVlan(""); setUnicastQuota("");
     setManageExisting(manage); setExistingPort(""); setRemoveExisting(false); setTarget(null); setOpened(false);
     try { setOptions(parseBridgeOptions(await json(`/api/v1/hubs/${encodeURIComponent(organizationId)}/${encodeURIComponent(hubId)}/bridge-options`), organizationId, hubId)); }
     catch (error) {
@@ -75,6 +78,7 @@ export default function BridgeAuthoring({ organizationId, hubId, token = "", dis
     setMode(selected?.trunk ? "trunk" : "access");
     setTrunkVlans(selected?.trunk?.allowedVlans ?? []);
     setNativeVlan(selected?.trunk?.nativeVlan == null ? "" : String(selected.trunk.nativeVlan));
+    setUnicastQuota(selected?.maxUnicastFramesPerSecond == null ? "" : String(selected.maxUnicastFramesPerSecond));
   }
   async function prepare() {
     if (!options || !anchor || !targetInterface || !canPrepare || !consent || busy || disabled) return;
@@ -85,6 +89,8 @@ export default function BridgeAuthoring({ organizationId, hubId, token = "", dis
         bridge: { hubId, vlanId: anchor.vlanId, interfaceId: targetInterface,
           acknowledgedClientPorts: affectedSegments.flatMap(item => item.clients.map(client => client.portId)), acknowledgedNetworkConnection: true,
           ...(existing ? { existingPortId: existing.portId, ...(removeExisting ? { remove: true } : {}) } : {}),
+          ...(!removeExisting && (unicastQuota !== "" || existing?.maxUnicastFramesPerSecond != null)
+            ? { maxUnicastFramesPerSecond: quota } : {}),
           ...(trunk ? { trunk } : {}) } });
       const parsed = localRightsPreview(value, hubId, options.accountRevision, Number(options.policyRevision));
       if (!parsed.bridgeChanged || parsed.renewalReviewedHubs != null || !parsed.review?.authorityId || !parsed.review.trustSha256 || parsed.changes.length || parsed.blockers.length ||
@@ -173,6 +179,10 @@ export default function BridgeAuthoring({ organizationId, hubId, token = "", dis
             {segments.map(item => <option key={item.vlanId} value={item.vlanId}>{item.vlanId}</option>)}</select></label>
         </>}
         <label>{t("Carte réseau", "Network adapter")} <select value={adapter} disabled={busy || disabled} onChange={event => { setAdapter(event.target.value); setConsent(false); }}><option value="">{t("Choisir", "Choose")}</option>{availableAdapters.map(item => <option key={item.interfaceId} value={item.interfaceId}>{item.name} · {item.state}</option>)}</select></label>
+        <label>{t("Quota entrant unicast admis (trames/s)", "Admitted unicast ingress quota (frames/s)")}
+          <input type="number" min={1} max={65536} step={1} value={unicastQuota} disabled={busy || disabled}
+            placeholder={t("Quota ordinaire", "Ordinary quota")} onChange={event => { setUnicastQuota(event.target.value); setConsent(false); }}/>
+        </label>
         {availableAdapters.length === 0 && <p>{t("Aucune carte Ethernet disponible dans l’inventaire du serveur.", "No Ethernet adapter is available in the server inventory.")}</p>}
         </>}
         {anchor && <><p>{t("Accès concernés par la modification du pont", "Access affected by the bridge change")}</p>
@@ -188,6 +198,8 @@ export default function BridgeAuthoring({ organizationId, hubId, token = "", dis
       t("Création du pont", "Bridge creation")} · VLAN {affectedSegments.map(item => item.vlanId).join(", ")}{selectedAdapter && ` · ${selectedAdapter.name}`}</p>
       {trunk && <p>{trunk.nativeVlan === null ? t("Trames non taggées refusées", "Untagged frames rejected") :
         t(`VLAN natif ${trunk.nativeVlan}`, `Native VLAN ${trunk.nativeVlan}`)}</p>}
+      {!removeExisting && <p>{unicastQuota === "" ? t("Unicast entrant au quota ordinaire", "Ingress unicast uses the ordinary quota") :
+        t(`Quota entrant unicast admis : ${quota} trames/s`, `Admitted unicast ingress quota: ${quota} frames/s`)}</p>}
       <ul>{affectedSegments.flatMap(item => item.clients.map(client => <li key={client.portId}>{client.name} · VLAN {item.vlanId}</li>))}</ul>
       <button type="button" disabled={busy || disabled} onClick={() => void confirm()}>{t("Confirmer et appliquer", "Confirm and apply")}</button>
       <button type="button" disabled={busy} onClick={() => setReview(null)}>{t("Modifier", "Edit")}</button></div>}
