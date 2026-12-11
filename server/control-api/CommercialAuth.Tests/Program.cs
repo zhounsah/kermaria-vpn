@@ -542,7 +542,8 @@ try{
  var parsePreparedListeners=typeof(CommercialSessionsApi).GetMethod("ParseRuntimeCore",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)!;
  var expectedEndpoint=new IPEndPoint(IPAddress.Parse("192.0.2.1"),443);
  bool ListenerVerified(byte[] status, string org, params IPEndPoint[] endpoints) =>
-     parsePreparedListeners.Invoke(null,[status,org,true,endpoints]) is true;
+     parsePreparedListeners.Invoke(null,[status,org,true,endpoints]) is { } observation &&
+     observation.GetType().GetProperty("Revision")?.GetValue(observation) is 1UL;
  var startupWire=System.Text.Json.Nodes.JsonNode.Parse(Encoding.UTF8.GetString(wire))!;
  startupWire["listeners"]![0]!["state"]="listening";
  byte[] listening=JsonSerializer.SerializeToUtf8Bytes(startupWire);
@@ -589,10 +590,21 @@ try{
  var bridgeWithCounters=parseRuntime.Invoke(null,[BridgeStatusWire("open",bridgeInterface,bridgeCounters),"qa-org",false])
      ?? throw new InvalidOperationException("Valid bridge counters refused");
  using(var normalized=JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(bridgeWithCounters,new JsonSerializerOptions(JsonSerializerDefaults.Web))))
-     if(normalized.RootElement.GetProperty("bridges")[0].GetProperty("counters").GetProperty("capturedFrames").GetString()!=rawCount)
+ {
+     var counters = normalized.RootElement.GetProperty("bridges")[0].GetProperty("counters");
+     if(counters.GetProperty("capturedFrames").GetString()!=rawCount || counters.TryGetProperty("oversizedCaptureRejections", out _))
          throw new InvalidOperationException("Bridge counter precision lost");
+ }
+ object CaptureRejections(string value) => new { bridgeCounters.policyRevision, bridgeCounters.capturedFrames, bridgeCounters.injectedFrames, oversizedCaptureRejections = value };
+ var bridgeWithRejections = parseRuntime.Invoke(null, [BridgeStatusWire("open", bridgeInterface, CaptureRejections(rawCount)), "qa-org", false])
+     ?? throw new InvalidOperationException("Valid capture rejections counter refused");
+ using (var normalized = JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(bridgeWithRejections, new JsonSerializerOptions(JsonSerializerDefaults.Web))))
+     if (normalized.RootElement.GetProperty("bridges")[0].GetProperty("counters").GetProperty("oversizedCaptureRejections").GetString() != rawCount)
+         throw new InvalidOperationException("Capture rejections counter precision lost");
  if(parseRuntime.Invoke(null,[BridgeStatusWire("open",bridgeInterface,new { bridgeCounters.policyRevision, capturedFrames="18446744073709551616", bridgeCounters.injectedFrames }),"qa-org",false]) is not null)
      throw new InvalidOperationException("Overflowing bridge counter accepted");
+ if (parseRuntime.Invoke(null, [BridgeStatusWire("open", bridgeInterface, CaptureRejections("18446744073709551616")), "qa-org", false]) is not null)
+     throw new InvalidOperationException("Overflowing capture rejections counter accepted");
  results.Add(new{name="wire bridge counters preserve precision and reject overflow",kind="wire_fixture",accepted=true});
  object? Trunk(int[] vlans, int? native) => parseRuntime.Invoke(null, [BridgeStatusWire("open", bridgeInterface, bridgeCounters, 7,
      new { allowedVlans=vlans, nativeVlan=native }), "qa-org", false]);

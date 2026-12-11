@@ -52,6 +52,7 @@ fn valid_full_trunk_frame(frame: &[u8]) -> bool {
 pub(super) struct Counters {
     pub(super) captured_frames: u64,
     pub(super) injected_frames: u64,
+    pub(super) oversized_capture_rejections: u64,
 }
 
 pub(super) struct Frame {
@@ -385,15 +386,21 @@ mod windows {
                 }
                 let enabled = fabric_port(&shared, key).is_some_and(|port| port.enabled);
                 if enabled {
-                    if !oversized_reported && matches!(&captured, Captured::Oversized) {
-                        event(
-                            AuditMode::Commercial,
-                            "bridge_capture_oversized_rejected",
-                            &key.0,
-                            &key.1,
-                            key.2,
-                        );
-                        oversized_reported = true;
+                    if matches!(&captured, Captured::Oversized) {
+                        if let Some(counters) = shared.bridge_counters.get_mut(key) {
+                            counters.oversized_capture_rejections =
+                                counters.oversized_capture_rejections.saturating_add(1);
+                        }
+                        if !oversized_reported {
+                            event(
+                                AuditMode::Commercial,
+                                "bridge_capture_oversized_rejected",
+                                &key.0,
+                                &key.1,
+                                key.2,
+                            );
+                            oversized_reported = true;
+                        }
                     }
                     if let Some(frame) =
                         outgoing.filter(|frame| frame.source_is_admitted(&shared, key))

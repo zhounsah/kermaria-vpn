@@ -44,7 +44,7 @@ test("bridge authoring reviews the exact selection and waits for engine observat
       const bridges = [{ hubId: "hub", portId: 8, vlanId: 20, interfaceId: "22222222-2222-4222-8222-222222222222",
         state: "idle", counters: null }];
       if (observed) bridges.push({ hubId: "hub", portId: 9, vlanId: 10, interfaceId: adapter, state: "open",
-        counters: { policyRevision: "5", capturedFrames: "0", injectedFrames: "0" } });
+        counters: { policyRevision: "5", capturedFrames: "0", injectedFrames: "0", oversizedCaptureRejections: "131" } });
       data = { available: true, source: "engine_status", organizations: [{ organizationId: "org", state: "observed", data: { bridges } }] };
     }
     else throw new Error(`Unexpected route ${path}`);
@@ -54,8 +54,8 @@ test("bridge authoring reviews the exact selection and waits for engine observat
   await page.getByText("En veille, aucun accès rattaché", { exact: false }).waitFor();
   try { await page.getByRole("button", { name: "Créer un pont", exact: true }).click(); }
   catch (error) { throw new Error(`Bridge screen unavailable: ${JSON.stringify(errors)} ${await page.locator("body").innerText()}`, { cause: error }); }
-  await page.getByRole("combobox").nth(0).selectOption("10");
-  await page.getByRole("combobox").nth(1).selectOption(adapter);
+  await page.getByRole("combobox").filter({ has: page.locator('option[value="10"]') }).selectOption("10");
+  await page.getByRole("combobox").filter({ has: page.locator(`option[value="${adapter}"]`) }).selectOption(adapter);
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Préparer", exact: true }).click();
   assert.equal(prepared.expectedPolicySha256, hash);
@@ -69,5 +69,7 @@ test("bridge authoring reviews the exact selection and waits for engine observat
   assert.equal(confirmed, true);
   observed = true;
   await page.getByText("Pont ouvert par le moteur pour la politique attendue.").waitFor({ timeout: 8000 });
+  await page.getByRole("button", { name: "Actualiser", exact: true }).click();
+  await page.getByText("Captures hors limite refusées 131", { exact: false }).waitFor();
   assert.deepEqual(errors, []);
 });

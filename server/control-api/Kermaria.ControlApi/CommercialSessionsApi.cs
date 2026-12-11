@@ -31,7 +31,11 @@ public static class CommercialSessionsApi
     private sealed record StatusHub(string Id, StatusPort[] Ports, StatusCounters Counters);
     private sealed record StatusSession(string HubId, uint PortId, string State, string Transport, string ListenerId);
     private sealed record StatusLocalPort(string HubId, uint PortId, [property:JsonPropertyName("type")] string Type);
-    internal sealed record BridgeCounters(string PolicyRevision, string CapturedFrames, string InjectedFrames);
+    internal sealed record BridgeCounters(string PolicyRevision, string CapturedFrames, string InjectedFrames)
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? OversizedCaptureRejections { get; init; }
+    }
     internal sealed record BridgeTrunkStatus(ushort[] AllowedVlans, ushort? NativeVlan);
     internal sealed record StatusBridge(string HubId, uint PortId, string InterfaceId, string State, BridgeCounters? Counters = null,
         ushort? VlanId = null, [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] BridgeTrunkStatus? Trunk = null);
@@ -385,7 +389,8 @@ public static class CommercialSessionsApi
                         b.VlanId is not ushort anchor || !trunk.AllowedVlans.Contains(anchor) ||
                         trunk.NativeVlan is ushort native && !trunk.AllowedVlans.Contains(native)) ||
                     b.Counters is { } counts && (counts.PolicyRevision == "0" || !DecimalCounter(counts.PolicyRevision)
-                        || !DecimalCounter(counts.CapturedFrames) || !DecimalCounter(counts.InjectedFrames))) ||
+                        || !DecimalCounter(counts.CapturedFrames) || !DecimalCounter(counts.InjectedFrames)
+                        || counts.OversizedCaptureRejections is { } oversized && !DecimalCounter(oversized))) ||
                 bridges.Select(b => b.InterfaceId).Distinct(StringComparer.Ordinal).Count() != bridges.Length)) return null;
             return new PortRuntime(
                 s.Hubs.Select(h => new { h.Id, ports = h.Ports.Select(p => new { p.Id, admission = p.State == "connected" ? "admitted" : "not_admitted" }).ToArray() }).ToArray(),

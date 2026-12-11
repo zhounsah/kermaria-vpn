@@ -112,6 +112,7 @@ struct BridgeCounters {
     policy_revision: String,
     captured_frames: String,
     injected_frames: String,
+    oversized_capture_rejections: String,
 }
 
 #[derive(Serialize)]
@@ -1682,6 +1683,7 @@ async fn status(
                 policy_revision: engine.policy.revision.to_string(),
                 captured_frames: counters.captured_frames.to_string(),
                 injected_frames: counters.injected_frames.to_string(),
+                oversized_capture_rejections: counters.oversized_capture_rejections.to_string(),
             });
             Some(BridgeStatus {
                 hub_id: key.1, port_id: key.2, vlan_id: segment.vlan_id, interface_id: bridge.interface_id.clone(),
@@ -2407,12 +2409,15 @@ mod tests {
         server.register_commercial_listener(crate::listeners::ListenerConfig::ssl_tls(&[address]), address).unwrap();
         let bridge_key = ("org-a".into(), "hub-a".into(), 9);
         let observed = {
-            let state = server.state.lock().unwrap();
+            let mut state = server.state.lock().unwrap();
             assert!(crate::ethernet_bridge::fabric_port(&state, &bridge_key).is_some());
+            state.bridge_counters.insert(bridge_key, crate::ethernet_bridge::Counters {
+                captured_frames: 8,
+                injected_frames: 3,
+                oversized_capture_rejections: u64::MAX,
+            });
             state.commercial_listener.clone().unwrap()
         };
-        server.install_commercial_policy(revoked, &observed).unwrap();
-        assert!(server.state.lock().unwrap().fabric.hub("org-a", "org-a", "hub-a").is_err());
         let token = "a".repeat(32);
         let service = server.status_service_commercial(StatusConfig {
             organization_id: "org-a".into(), token: token.clone(), port: 0
@@ -2420,6 +2425,15 @@ mod tests {
         let listener = service.bind().await.unwrap();
         let address = listener.local_addr().unwrap();
         let task = tokio::spawn(service.serve(listener));
+        let response = get_request(address, &token, "/internal/v1/status?organization=org-a").await;
+        assert!(response.starts_with("HTTP/1.1 200"), "{:?}", response.lines().next());
+        let value: serde_json::Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(value["bridges"][0]["counters"], serde_json::json!({
+            "policyRevision":"1", "capturedFrames":"8", "injectedFrames":"3",
+            "oversizedCaptureRejections":"18446744073709551615"
+        }));
+        server.install_commercial_policy(revoked, &observed).unwrap();
+        assert!(server.state.lock().unwrap().fabric.hub("org-a", "org-a", "hub-a").is_err());
         let response = get_request(address, &token, "/internal/v1/status?organization=org-a").await;
         assert!(response.starts_with("HTTP/1.1 200"), "{:?}", response.lines().next());
         let value: serde_json::Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();

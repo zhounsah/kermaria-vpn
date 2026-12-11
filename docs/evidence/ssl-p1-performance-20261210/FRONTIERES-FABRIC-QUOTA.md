@@ -27,3 +27,9 @@ cargo +stable-x86_64-pc-windows-gnu test --locked --offline -p kvp-server --lib 
 ```
 
 [Journal des trois rejeux](fixture-debit-et-quota-20261210.txt) · SHA-256 Windows CRLF `9B5A638DBA0D3FBE575B469F3799D784B4173963A23D643064E3ABDD2429EAE6` · SHA-256 Git LF `C4B523BDDCC131AAF81ADCFEA26B9045DB7E290F42BBD12CAADE8141D15D9492`
+
+## Compteur de rejets hors limite
+
+Le 11 décembre, le moteur compte séparément les indications que le pont classait déjà `Oversized`. L’état de pont renvoie `oversizedCaptureRejections` en chaîne décimale, à côté des trames capturées et injectées et avec la même révision de référence. Sur une même révision, le delta entre deux relevés permet d’isoler ces rejets du quota du fabric. Ce compteur couvre le contrôle de taille du pont, dont le refus d’une indication longue dépourvue d’un tag valide sur un trunk. La seule valeur du compteur ne permet pas d’attribuer un rejet au RSC.
+
+La lecture passe sur un compteur valant le maximum de `u64`, et l’API refuse le dépassement. Un moteur ancien qui omet le champ conserve un statut lisible. Les 83 tests Rust, les 109 contrôles du composant commercial, la compilation Web et le scénario navigateur du pont passent. Le scénario navigateur observe le nouveau libellé et une valeur synthétique après actualisation. La recette Npcap avec trafic natif et la mesure A/B restent ouvertes.
