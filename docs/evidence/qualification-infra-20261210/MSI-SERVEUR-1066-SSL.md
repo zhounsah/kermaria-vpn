@@ -37,8 +37,6 @@ Sur MSI-FRESH, le contrôle Authenticode du MSI OpenVPN exact a passé avant la 
 
 Le 11 décembre 2026 à 04 h 22 Paris, MSI-FRESH a validé le catalogue officiel autonome TAP-Windows6 9.27.0 de Microsoft Windows Hardware Compatibility Publisher. `WinVerifyTrust` sous la politique pilote `DRIVER_ACTION_VERIFY`, avec hash catalogue SHA-256, révocation en ligne hors racine et horodatage natif, renvoie `0x00000000` pour `tap0901.sys` et `OemVista.inf`. Le SYS est au pin produit `581DCAACE05D5C1AC9512457FF50565ACA5D904D2C209BD3FC369CA4D4A0D2B1`. Le catalogue autonome et le MSI OpenVPN utilisent des signataires distincts. [Archive d’origine](https://github.com/OpenVPN/tap-windows6/releases/tag/9.27.0)
 
-L’exécutable PnP proposé pour une future étape autorisée est le `devcon.exe` x64 livré dans cette archive, version 10.0.22621.382. Authenticode est `Valid` sur RDC‑07. SHA-256 du fichier `BEE3A63DB18565AB77AD5714594B658C1D47C7E475009B25D430DF9ED634EA46`. SHA-256 DER du certificat Microsoft `9406808DFFD22AF703070F39AEF66208D113859FA99ACC6217A8F879AA56E315`. L’exécutable n’a pas été lancé.
-
 Le contrôle a laissé zéro instance TAP avant et après lecture et zéro adaptateur. À 04 h 22 min 58 s, MSI-FRESH est revenue `Off`, sans NIC et avec le parent confirmé du point 1.0.66 neutre. L’enveloppe maximale du contrôle était de 20 Gio. [Reçu catalogue MSI-FRESH](tap-windows6-927-catalog-msi-fresh.json)
 
 ## Catalogue pilote autonome vérifié sur RDC-07
@@ -53,6 +51,10 @@ Le 11 décembre à 04 h 11 Paris, le lecteur Windows PowerShell 5.1 a vérifié 
 | `tap0901.sys` | `581DCAACE05D5C1AC9512457FF50565ACA5D904D2C209BD3FC369CA4D4A0D2B1` | `0x00000000` |
 | `OemVista.inf` | `1327AB3A8C50691F04BEA8E2CA356C5B604092A719E219464F8CC4B42E192DE9` | `0x00000000` |
 
-Reçus bruts sous `.codex/builds/server-msi-1.0.66/tap927-official-dist/`, SHA-256 `FF5845D69579B073EB85D2956B382FDDAD6C879F5BA5C19452C7CE53DE806EC6` et `AA40457929C1C7075C5C1FA17AC71E16EE66EBF60CA6A57A6C68D893FD53A7CC`. La chaîne X.509 du certificat Microsoft vérifiée à la date courante, indépendamment de l’horodatage, renvoie `NotTimeValid`. La vérification native observée concerne les seuls fichiers du pilote sur RDC-07. L’admission du catalogue, le chargement du pilote sur l’invité HVCI et le trafic SSL restent à exercer.
+Reçus bruts sous `.codex/builds/server-msi-1.0.66/tap927-official-dist/`, SHA-256 `FF5845D69579B073EB85D2956B382FDDAD6C879F5BA5C19452C7CE53DE806EC6` et `AA40457929C1C7075C5C1FA17AC71E16EE66EBF60CA6A57A6C68D893FD53A7CC`. La chaîne X.509 du certificat Microsoft vérifiée à la date courante, indépendamment de l’horodatage, renvoie `NotTimeValid`. Ces résultats attestent la vérification des fichiers sur disque. Le chargement du pilote sous HVCI et le trafic SSL restent à exercer.
 
 À 04 h 12, le lecteur Authenticode de Kermaria a également validé en lecture seule la signature primaire horodatée de `devcon.exe`, l’outil PnP Microsoft fourni dans cette archive. SHA-256 de l’exécutable `BEE3A63DB18565AB77AD5714594B658C1D47C7E475009B25D430DF9ED634EA46`, SHA-256 du certificat `9406808DFFD22AF703070F39AEF66208D113859FA99ACC6217A8F879AA56E315`. L’outil n’a pas été exécuté.
+
+## Contrats de la recette L2
+
+Sur RDC-07, les vérifications avec les assemblages exacts 1.0.66 et 1.0.20 ont reproduit puis corrigé sur copies trois erreurs du harnais avant connexion. Les expressions MAC utilisent des API disponibles sous Windows PowerShell 5.1, la requête de préparation du profil fournit les champs requis, et le lecteur traite `EthernetDhcp` absent comme `false`. La variante `true` et les valeurs invalides sont refusées. Le validateur client exact accepte le profil généré. Les contrôles des deux charges de 1 Mio vérifient les données de fixture. L’application moteur, la connexion et les transferts sur le banc restent à exercer. Patch local `.tmp/campaign-1210/ssl1066-script-contract.patch`, SHA-256 `F0A30DC050D421AABA300FB74C35DDB88BCB49C25043DA985F9D84C74703296C`. Copies vérifiées sous `.codex/builds/server-msi-1.0.66/ssl1066-l2-reviewed`.
