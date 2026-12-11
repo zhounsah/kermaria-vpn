@@ -317,11 +317,11 @@
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Authentification admin, contrôle de portée et traces d’administration présents. L’API site-à-site refuse hors session sur SRV‑25. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Mesurer le verrouillage effectif, vérifier les rôles et contrôler l’absence de secrets dans les journaux.</td>
           </tr>
-          <tr id="tls" data-domain="Réseau et transport" data-status="bloque" role="row">
+          <tr id="tls" data-domain="Réseau et transport" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>SSL‑VPN TLS 1.3 sur TCP</strong><small>Réseau et transport · Transport prioritaire · G1</small></th>
-            <td role="cell"><span class="badge bloque">Bloqué</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>À 17 h 54 Paris sur SRV-25, le moteur confirme la politique Kermaria r4 exacte, valide, avec contrôle sain et boucle d’admission active. À 17 h 56, l’état agrégé disponible rapporte zéro hub et zéro session. RRAS et SSTP sont Running, aux mêmes PID. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Identifier un hub et un compte de recette effectivement autorisés, puis établir la session et observer le flux attribué sans modifier les services tiers.</td>
+            <td role="cell"><span class="badge partiel">Partiel</span></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le 11 décembre, le serveur 1.0.66 et deux clients 1.0.20 ont échangé 1 Mio TCP intègre par sens sur un tunnel SSL L2 privé. Les clients imposent TLS 1.3 et contrôlent la version négociée. OFF et reconnexion automatique après perte du lien sont observés. <a class="source" href="#msi66-tap">Reçus d’admission, trafic et reconnexion</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Exercer une session et son trafic sur SRV-25, puis qualifier le parcours L3 Windows et la reprise sur les coupures restantes. Le relevé du 10 décembre sur SRV-25 établit le rétablissement du contrôle moteur et le maintien de RRAS et SSTP. <a class="source" href="context/PROJECT_STATE.md">État du projet</a></td>
           </tr>
           <tr id="l2" data-domain="Réseau et transport" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Ethernet L2, TAP-Windows6 et pont physique</strong><small>Réseau et transport · NET-01 · NET-02 · NET-04</small></th>
