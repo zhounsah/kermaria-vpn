@@ -1,0 +1,302 @@
+{
+  "Scope": "SSL 1.0.66 TAP preparation, no installer call, no server initialization",
+  "Stage": {
+    "At": "2026-12-11T03:48:39.4370135+01:00",
+    "Path": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\Staging\\ssl1066-l2-fixture-20261211",
+    "Files": [
+      {
+        "Name": "Kermaria-VPN-Client-1.0.20-x64.msi",
+        "Bytes": 180547584,
+        "SHA256": "F0A87F619CA2091023633343AC39E1A03316661A65952279AD98B263AE29C6EE"
+      },
+      {
+        "Name": "OpenVPN-2.7.8-I002-amd64.msi",
+        "Bytes": 5922816,
+        "SHA256": "33104DD02C48CBA172612882B1AF6276422B1B4340D4C9C84DD2AFB4B356FE9F"
+      },
+      {
+        "Name": "tap-only.mst",
+        "Bytes": 20480,
+        "SHA256": "A4F3EF2629CAB76D2EEB86A043B5A2F6395D48981E5D6B074E3E827A3AF8ED5F"
+      },
+      {
+        "Name": "Initialize-Ssl1066FixtureServer.ps1",
+        "Bytes": 10342,
+        "SHA256": "397F430E04A42F5E42DD3DE7C6134E3C14D0D472959284E97DE00DBAB34F108F"
+      },
+      {
+        "Name": "Kermaria.Pki.exe",
+        "Bytes": 73645136,
+        "SHA256": "935AE15685E6617FCD6478A958614906E02B5B22A69A90B6E821B9D3709FDAB4"
+      }
+    ]
+  },
+  "SourceReceiptSHA256": "8C3A18CDEE7D6FFF69788CA518EFE17E31EF204A1E0FFBCA74ECEA102801A046",
+  "Native": {
+    "At": "2026-12-11T03:54:13.6471558+01:00",
+    "Pass": false,
+    "Reads": {
+      "A": {
+        "At": "2026-12-11T03:56:07.7594595+01:00",
+        "Node": "A",
+        "Guest": "KVP-MSI-FRESH",
+        "Phase": "Read",
+        "Pass": true,
+        "Physical": {
+          "Name": "Ethernet 2",
+          "Guid": "{228A72D1-0030-4328-83AB-F42A819F1119}",
+          "MAC": "00-15-5D-00-D4-99",
+          "Index": 3
+        },
+        "PowerShell": {
+          "HostVersion": "5.1.26100.33438",
+          "PwshPresent": false,
+          "PwshProductVersion": {},
+          "PwshPath": {}
+        },
+        "BeforeLegacyServices": {},
+        "BeforeTransportIPv4": [
+          {
+            "IPAddress": "169.254.11.146",
+            "PrefixLength": 16,
+            "PrefixOrigin": 2
+          }
+        ],
+        "BeforeSoftware": [
+          {
+            "PSChildName": "{10F43415-CC1C-446B-A980-DBD4CE54216D}",
+            "DisplayName": "Kermaria VPN Server",
+            "DisplayVersion": "1.0.66"
+          }
+        ],
+        "BeforeDriverStore": {},
+        "LegacySockets": {
+          "TcpEstablished": [],
+          "UdpOffLoopback": []
+        },
+        "Logs": []
+      },
+      "B": {
+        "At": "2026-12-11T03:56:37.3966956+01:00",
+        "Node": "B",
+        "Guest": "KVP-SPEED8-CLI",
+        "Phase": "Read",
+        "Pass": true,
+        "Physical": {
+          "Name": "Ethernet 2",
+          "Guid": "{B2CDAA96-046A-4AE4-A3D9-AA08BDAC2124}",
+          "MAC": "00-15-5D-77-AA-10",
+          "Index": 11
+        },
+        "PowerShell": {
+          "HostVersion": "5.1.26100.32995",
+          "PwshPresent": false,
+          "PwshProductVersion": {},
+          "PwshPath": {}
+        },
+        "BeforeLegacyServices": [
+          {
+            "Name": "KermariaVpnPolicy",
+            "State": "Running",
+            "StartName": "LocalSystem",
+            "StartMode": "Auto",
+            "PathName": "\"C:\\Program Files\\Kermaria VPN\\host\\Kermaria.ServiceHost.exe\" --role policy",
+            "ProcessId": 3928
+          },
+          {
+            "Name": "KermariaVpnService",
+            "State": "Running",
+            "StartName": "LocalSystem",
+            "StartMode": "Auto",
+            "PathName": "\"C:\\Program Files\\Kermaria VPN\\host\\Kermaria.ServiceHost.exe\" --role supervisor",
+            "ProcessId": 4964
+          },
+          {
+            "Name": "KermariaVpnTrayManager",
+            "State": "Running",
+            "StartName": "LocalSystem",
+            "StartMode": "Auto",
+            "PathName": "\"C:\\Program Files\\Kermaria VPN\\host\\Kermaria.ServiceHost.exe\" --role tray",
+            "ProcessId": 3936
+          },
+          {
+            "Name": "KermariaVpnTunnel",
+            "State": "Running",
+            "StartName": "LocalSystem",
+            "StartMode": "Auto",
+            "PathName": "\"C:\\Program Files\\Kermaria VPN\\service\\Kermaria.Agent.exe\" --service-tunnel",
+            "ProcessId": 5060
+          },
+          {
+            "Name": "KermariaVpnUpdater",
+            "State": "Stopped",
+            "StartName": "LocalSystem",
+            "StartMode": "Manual",
+            "PathName": "\"C:\\Program Files\\Kermaria VPN\\updater\\Kermaria.Update.Service.exe\" --service-updater",
+            "ProcessId": 0
+          }
+        ],
+        "BeforeTransportIPv4": [
+          {
+            "IPAddress": "198.18.90.2",
+            "PrefixLength": 30,
+            "PrefixOrigin": 1
+          },
+          {
+            "IPAddress": "198.18.10.2",
+            "PrefixLength": 24,
+            "PrefixOrigin": 1
+          }
+        ],
+        "BeforeSoftware": [
+          {
+            "PSChildName": "{60EECA2E-6CEE-4155-8DE0-BB977EDC0176}",
+            "DisplayName": "Kermaria VPN",
+            "DisplayVersion": "0.8.4"
+          }
+        ],
+        "BeforeDriverStore": [
+          {
+            "Driver": "oem1.inf",
+            "ProviderName": "WireGuard LLC",
+            "Version": "1.1.0.0",
+            "OriginalFileName": "C:\\Windows\\System32\\DriverStore\\FileRepository\\wireguard.inf_amd64_080ede971f2e7ab1\\wireguard.inf"
+          },
+          {
+            "Driver": "oem2.inf",
+            "ProviderName": "WireGuard LLC",
+            "Version": "0.14.0.0",
+            "OriginalFileName": "C:\\Windows\\System32\\DriverStore\\FileRepository\\wintun.inf_amd64_8ed20477a29aa8f7\\wintun.inf"
+          }
+        ],
+        "LegacySockets": {
+          "TcpEstablished": [],
+          "UdpOffLoopback": []
+        },
+        "Logs": []
+      }
+    },
+    "Installs": {
+      "A": {
+        "At": "2026-12-11T03:57:28.4224239+01:00",
+        "Node": "A",
+        "Guest": "KVP-MSI-FRESH",
+        "Phase": "Install",
+        "Pass": false,
+        "Physical": {
+          "Name": "Ethernet 2",
+          "Guid": "{228A72D1-0030-4328-83AB-F42A819F1119}",
+          "MAC": "00-15-5D-00-D4-99",
+          "Index": 3
+        },
+        "PowerShell": {
+          "HostVersion": "5.1.26100.33438",
+          "PwshPresent": false,
+          "PwshProductVersion": {},
+          "PwshPath": {}
+        },
+        "BeforeLegacyServices": {},
+        "BeforeTransportIPv4": [
+          {
+            "IPAddress": "169.254.11.146",
+            "PrefixLength": 16,
+            "PrefixOrigin": 2
+          }
+        ],
+        "BeforeSoftware": [
+          {
+            "PSChildName": "{10F43415-CC1C-446B-A980-DBD4CE54216D}",
+            "DisplayName": "Kermaria VPN Server",
+            "DisplayVersion": "1.0.66"
+          }
+        ],
+        "BeforeDriverStore": {},
+        "LegacySockets": {
+          "TcpEstablished": [],
+          "UdpOffLoopback": []
+        },
+        "FailurePhase": "package-trust",
+        "Error": "Chaîne en ligne refusée : OpenVPN-2.7.8-I002-amd64.msi / PartialChain,NotTimeValid,RevocationStatusUnknown,OfflineRevocation",
+        "ErrorId": "Chaîne en ligne refusée : OpenVPN-2.7.8-I002-amd64.msi / PartialChain,NotTimeValid,RevocationStatusUnknown,OfflineRevocation",
+        "Logs": []
+      }
+    },
+    "BudgetBefore": {
+      "MaxGiB": 16,
+      "AssignedGiB": 8.0078125
+    },
+    "CheckpointB": "53b64525-5238-4ead-ae3e-fa7ddc476385",
+    "CheckpointA": {
+      "Id": "f612f7e0-ab97-4271-ace7-a97185e40e1f",
+      "Name": "SSL-MSI1066-NEUTRAL-BEFORE-L2-20261211",
+      "ParentVerified": true,
+      "Prior": 14,
+      "Count": 15,
+      "ReusedExisting": true
+    },
+    "FailurePhase": "install-tap-and-client-A",
+    "Error": "Installation A incomplète",
+    "ErrorId": "Installation A incomplète",
+    "Final": {
+      "At": "2026-12-11T03:57:38.3807205+01:00",
+      "MSIFresh": "Off",
+      "Speed8": "Off",
+      "HistoricalGateway": "Off",
+      "Lab": {
+        "MaxGiB": 16,
+        "AssignedGiB": 8.0078125
+      }
+    }
+  },
+  "VendorSignaturePublic": {
+    "ObservationHost": "RDC-07",
+    "SHA256": "33104DD02C48CBA172612882B1AF6276422B1B4340D4C9C84DD2AFB4B356FE9F",
+    "Authenticode": "Valid",
+    "SignerPin": "32BF9F103192726DAA416FEF348066E5F2D831CF",
+    "SignerStarts": "2025-12-04T01:00:00.0000000+01:00",
+    "SignerExpires": "2026-12-04T00:59:59.0000000+01:00",
+    "TimestampPresent": true,
+    "TimestampSignerPin": "51D9ABDA034973D84F4266ACA48248E6B369C439"
+  },
+  "Restitution": {
+    "At": "2026-12-11T03:59:40.034343+01:00",
+    "VM": "KVP-SSL-MSI-FRESH",
+    "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+    "Power": "Off",
+    "Nics": [],
+    "Point": "f612f7e0-ab97-4271-ace7-a97185e40e1f",
+    "Checkpoints": 15,
+    "CheckpointIds": [
+      "ffd9c8c3-1a71-4802-a068-28c9146d8faa",
+      "ab9c266a-bd93-4d9d-aa19-b32c41eafda5",
+      "5c1d706d-22b9-4afe-bbed-2078ea43319b",
+      "340103b8-1a33-4b32-bbdb-cb0541423ced",
+      "81580a56-2d88-41b2-8c92-86e653db2dd3",
+      "28b23b98-7130-4d2a-abd2-dcda86b57313",
+      "56aaf52c-2c00-4e15-b1e7-501441e4e373",
+      "a97ed338-3730-40d4-88e9-2513da6d38a6",
+      "5aec338a-aa56-4c70-a728-09247c4b8300",
+      "dd433f83-b08f-48cd-b4c9-134077af6118",
+      "e2575c2d-148c-432e-b2ca-cf94bce0c3c6",
+      "2977965f-e9d7-44a5-9c73-eb277001facd",
+      "69ff3ad9-d882-43d8-830b-c676333fdb64",
+      "fc4c2963-0a24-458e-b38f-f33e0a06e1d1",
+      "f612f7e0-ab97-4271-ace7-a97185e40e1f"
+    ],
+    "Active": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_B98062FB-D313-4B4D-A8F2-9700568E634F.avhdx",
+    "Parent": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_C8D1ECC3-4DF2-4784-87F9-562EFC0E9907.avhdx",
+    "ParentVerified": true,
+    "ParentExists": true,
+    "Speed8State": "Off",
+    "Speed8Nics": [
+      {
+        "Name": "Network Adapter",
+        "SwitchId": "76a538b7-e6b0-4a7c-aefa-12283e8cce68",
+        "MacAddress": "00155D77AA10"
+      }
+    ],
+    "Gateway": "Off",
+    "MaxGiB": 16,
+    "AssignedGiB": 8.0078125
+  }
+}
