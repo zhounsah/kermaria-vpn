@@ -1,0 +1,66 @@
+{
+  "Source": {
+    "At": "2026-12-11T04:08:03.1651489+01:00",
+    "Source": "https://github.com/OpenVPN/tap-windows6/releases/tag/9.27.0",
+    "Url": "https://github.com/OpenVPN/tap-windows6/releases/download/9.27.0/dist.win10.zip",
+    "Published": "2024-03-19T13:47:12Z",
+    "AssetId": 162183069,
+    "Bytes": 189720,
+    "PublishedDigest": null,
+    "SHA256": "36E2609B7CEEFEDCB978CE5C48CAF9E0E5AF83423717C4E2E3C1D7EBCA8F62A5"
+  },
+  "Native": {
+    "At": "2026-12-11T04:21:58.7700498+01:00",
+    "VM": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+    "Checkpoint": "f612f7e0-ab97-4271-ace7-a97185e40e1f",
+    "ScriptSHA256": "C21F74A33EC874CE55F065CAD019A1316D27C695A894238D01D10EE8BE4120C2",
+    "Policy": "DRIVER_ACTION_VERIFY / SHA256 / revocation online exclude root",
+    "Pass": true,
+    "ProjectedGiB": 20,
+    "Native": {
+      "Guest": "KVP-MSI-FRESH",
+      "Operator": "KVP-MSI-FRESH\\KvpP0Admin",
+      "PowerShell": "5.1.26100.33438",
+      "CatalogSignature": "Valid",
+      "CatalogSigner": "CN=Microsoft Windows Hardware Compatibility Publisher, O=Microsoft Corporation, L=Redmond, S=Washington, C=US",
+      "CatalogPin": "6C582870828074ABF44AA0D61070E04036D9115B",
+      "CatalogTimestamp": true,
+      "CatalogResult": {
+        "At": "2026-12-11T04:22:55.2529536+01:00",
+        "CatalogSHA256": "EE062E5EF2743CEAB10C64830E4CEFE52E35CC1ECE85947AC4E61DDD1C0B05F7",
+        "Entries": [
+          {
+            "Name": "tap0901.sys",
+            "SHA256": "581DCAACE05D5C1AC9512457FF50565ACA5D904D2C209BD3FC369CA4D4A0D2B1",
+            "DriverActionVerify": "0x00000000"
+          },
+          {
+            "Name": "OemVista.inf",
+            "SHA256": "1327AB3A8C50691F04BEA8E2CA356C5B604092A719E219464F8CC4B42E192DE9",
+            "DriverActionVerify": "0x00000000"
+          }
+        ]
+      },
+      "TapBefore": 0,
+      "TapAfter": 0,
+      "AdaptersAfter": 0
+    },
+    "Final": {
+      "At": "2026-12-11T04:22:58.4352207+01:00",
+      "Power": "Off",
+      "Nics": 0,
+      "Point": "f612f7e0-ab97-4271-ace7-a97185e40e1f",
+      "ParentVerified": true,
+      "P6Client": "Off"
+    }
+  },
+  "RawReceiptSHA256": "426258081064EE92CBABAFF92148B49F4006D9CDB0FF2B5602494F1DF3C3DE3D",
+  "DevCon": {
+    "Path": ".codex/builds/server-msi-1.0.66/tap927-official-dist/dist.win10/amd64/devcon.exe",
+    "SHA256": "BEE3A63DB18565AB77AD5714594B658C1D47C7E475009B25D430DF9ED634EA46",
+    "Version": "10.0.22621.382",
+    "Authenticode": "Valid",
+    "CertificateSHA256": "9406808DFFD22AF703070F39AEF66208D113859FA99ACC6217A8F879AA56E315",
+    "Executed": false
+  }
+}

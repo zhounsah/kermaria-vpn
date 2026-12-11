@@ -33,6 +33,14 @@ Sur MSI-FRESH, le contrôle Authenticode du MSI OpenVPN exact a passé avant la 
 
 À 03 h 59 min 40 s Paris, la relecture Hyper-V confirme MSI-FRESH `Off`, sans NIC, avec les 15 checkpoints et le parent disque du point froid neutre. Speed8-CLIENT est `Off` avec sa liaison d’origine. Le gateway est `Off`. Le LAB alloue 8,01 Gio pour 16 Gio d’enveloppe active. [Reçu de préparation et de restitution](msi66-ssl-tap-preparation.json)
 
+## Catalogue TAP autonome
+
+Le 11 décembre 2026 à 04 h 22 Paris, MSI-FRESH a validé le catalogue officiel autonome TAP-Windows6 9.27.0 de Microsoft Windows Hardware Compatibility Publisher. `WinVerifyTrust` sous la politique pilote `DRIVER_ACTION_VERIFY`, avec hash catalogue SHA-256, révocation en ligne hors racine et horodatage natif, renvoie `0x00000000` pour `tap0901.sys` et `OemVista.inf`. Le SYS est au pin produit `581DCAACE05D5C1AC9512457FF50565ACA5D904D2C209BD3FC369CA4D4A0D2B1`. Le catalogue autonome et le MSI OpenVPN utilisent des signataires distincts. [Archive d’origine](https://github.com/OpenVPN/tap-windows6/releases/tag/9.27.0)
+
+L’exécutable PnP proposé pour une future étape autorisée est le `devcon.exe` x64 livré dans cette archive, version 10.0.22621.382. Authenticode est `Valid` sur RDC‑07. SHA-256 du fichier `BEE3A63DB18565AB77AD5714594B658C1D47C7E475009B25D430DF9ED634EA46`. SHA-256 DER du certificat Microsoft `9406808DFFD22AF703070F39AEF66208D113859FA99ACC6217A8F879AA56E315`. L’exécutable n’a pas été lancé.
+
+Le contrôle a laissé zéro instance TAP avant et après lecture et zéro adaptateur. À 04 h 22 min 58 s, MSI-FRESH est revenue `Off`, sans NIC et avec le parent confirmé du point 1.0.66 neutre. L’enveloppe maximale du contrôle était de 20 Gio. [Reçu catalogue MSI-FRESH](tap-windows6-927-catalog-msi-fresh.json)
+
 ## Catalogue pilote autonome vérifié sur RDC-07
 
 L’archive `dist.win10.zip` publiée par OpenVPN pour TAP-Windows6 9.27.0 a le SHA-256 `36E2609B7CEEFEDCB978CE5C48CAF9E0E5AF83423717C4E2E3C1D7EBCA8F62A5`. Son pilote AMD64 correspond à l’empreinte exigée par Kermaria 1.0.20. Le catalogue est signé et horodaté par Microsoft Windows Hardware Compatibility Publisher, certificat `6C582870828074ABF44AA0D61070E04036D9115B`. [Distribution autonome officielle](https://github.com/OpenVPN/tap-windows6/releases/tag/9.27.0)
