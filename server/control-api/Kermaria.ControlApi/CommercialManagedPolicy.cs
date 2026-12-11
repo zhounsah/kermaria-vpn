@@ -12,7 +12,8 @@ public static partial class CommercialPolicyAuthoringApi
         string? GroupSid = null, string? CertificateDerBase64 = null, string? NeighborAddress = null, bool JoinedEthernet = false,
         [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GroupDisplayName = null,
         [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AutomaticMembership = false,
-        [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AutomaticBridgeMembership = false);
+        [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool AutomaticBridgeMembership = false,
+        [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] uint? MaxUnicastFramesPerSecond = null);
     public sealed record ManagedIdentity(string Kind, string IdentityId, string? CertificateSha256 = null);
     public sealed record ManagedAttachments(string Revision, ManagedAttachment[] Attachments, ManagedIdentity[] Retired,
         [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManagedAttachment[]? GroupMembers = null,
@@ -70,6 +71,7 @@ public static partial class CommercialPolicyAuthoringApi
             if (!ValidAdSid(definition.IdentityId) || !groups.TryAdd(definition.IdentityId, definition) ||
                 definition.SourceMac != "" || definition.VlanId is < 1 or > 4094 || definition.AllowedModes is not ["l2"] ||
                 definition.GroupSid is not null || definition.CertificateDerBase64 is not null || definition.NeighborAddress is not null ||
+                definition.MaxUnicastFramesPerSecond is not null ||
                 definition.GroupDisplayName is not null && !Text(definition.GroupDisplayName, 1024) ||
                 definition.AutomaticBridgeMembership && (!definition.AutomaticMembership || !definition.JoinedEthernet))
                 throw new InvalidDataException("invalid_managed_ad_group");
@@ -92,7 +94,7 @@ public static partial class CommercialPolicyAuthoringApi
         {
             if (member is not { Kind: "ad", GroupSid: { } group } || !groups.TryGetValue(group, out var definition) ||
                 member.IdentityId == group || member.VlanId != definition.VlanId || member.JoinedEthernet != definition.JoinedEthernet ||
-                member.AllowedModes is not ["l2"] || !ValidAttachmentMac(member.SourceMac))
+                member.AllowedModes is not ["l2"] || member.MaxUnicastFramesPerSecond is not null || !ValidAttachmentMac(member.SourceMac))
                 throw new InvalidDataException("invalid_managed_ad_group_members");
         }
 
@@ -105,6 +107,8 @@ public static partial class CommercialPolicyAuthoringApi
                 entry.AllowedModes is not { Length: > 0 and <= 2 } ||
                 entry.AllowedModes.Any(mode => mode is not ("l2" or "l3")) ||
                 entry.AllowedModes.Distinct(StringComparer.Ordinal).Count() != entry.AllowedModes.Length ||
+                entry.MaxUnicastFramesPerSecond is uint quota &&
+                    (quota is < 1 or > 65536 || entry.Kind is not ("local" or "ad") || entry.AllowedModes is not ["l2"]) ||
                 entry.JoinedEthernet && !entry.AllowedModes.Contains("l2") ||
                 (entry.GroupSid is not null && (entry.Kind != "ad" || !ValidAdSid(entry.GroupSid))) ||
                 entry.GroupDisplayName is not null || entry.AutomaticMembership || entry.AutomaticBridgeMembership ||
@@ -646,13 +650,15 @@ public static partial class CommercialPolicyAuthoringApi
                     oldModes.Contains("l2") && oldModes.Contains("l3") && enabled.Length == 1 && enabled[0] == "l2";
                 if (!l3OnlyWithdrawal) resetPorts.Add(port);
             }
+            else if (oldSubject?.MaxUnicastFramesPerSecond != item.MaxUnicastFramesPerSecond) changed++;
             if (identity.Kind == "certificate")
             {
                 int[] der = CertificateBytes(item);
                 certificates.Add(new(der, org, hub, port, item.VlanId, sourceMac, oldCertificate?.MaxUnicastFramesPerSecond));
                 modes.Add(new(hub, identity.CertificateSha256!, enabled));
             }
-            else subjects.Add(new(org, identity.IdentityId, hub, port, item.VlanId, sourceMac, enabled, item.GroupSid, signedCertificate, requireDirectoryFreshness));
+            else subjects.Add(new(org, identity.IdentityId, hub, port, item.VlanId, sourceMac, enabled, item.GroupSid,
+                signedCertificate, requireDirectoryFreshness, item.MaxUnicastFramesPerSecond));
             active.Add(port);
         }
 

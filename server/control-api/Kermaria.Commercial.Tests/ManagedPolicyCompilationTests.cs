@@ -231,6 +231,34 @@ internal static class ManagedPolicyCompilationTests
         bool Observes(PolicyAuthoring.Policy policy, PolicyAuthoring.ManagedAttachments desired) =>
             observe.Invoke(null, [policy, hub, desired, accounts, identities, config]) is true;
         check(Observes(first.Policy, placements));
+        var quotas = placements with
+        {
+            Attachments = [localItem with { MaxUnicastFramesPerSecond = 1200 }, adItem with { MaxUnicastFramesPerSecond = 1500 }, certItem]
+        };
+        var configuredQuotas = PolicyAuthoring.CompileManagedPolicy(first.Policy, hub, quotas, accounts, identities, config, members);
+        check(configuredQuotas.Changes == new PolicyAuthoring.ManagedPolicyChanges(2, 0, false, false));
+        check(configuredQuotas.Policy.SubjectBindings.Single(item => item.SubjectSid == local).MaxUnicastFramesPerSecond == 1200);
+        check(configuredQuotas.Policy.SubjectBindings.Single(item => item.SubjectSid == ad).MaxUnicastFramesPerSecond == 1500);
+        check(configuredQuotas.Policy.Rules.ToHashSet().SetEquals(first.Policy.Rules));
+        check(!Observes(first.Policy, quotas) && Observes(configuredQuotas.Policy, quotas));
+        var resetQuotas = PolicyAuthoring.CompileManagedPolicy(configuredQuotas.Policy, hub, placements, accounts, identities, config, members);
+        check(resetQuotas.Changes == new PolicyAuthoring.ManagedPolicyChanges(2, 0, false, false));
+        check(resetQuotas.Policy.SubjectBindings.All(item => item.MaxUnicastFramesPerSecond is null));
+        foreach (var invalid in new[]
+        {
+            localItem with { MaxUnicastFramesPerSecond = 0 },
+            adItem with { MaxUnicastFramesPerSecond = 65537 },
+            localItem with { AllowedModes = ["l2", "l3"], NeighborAddress = "10.44.0.2", MaxUnicastFramesPerSecond = 1200 },
+            certItem with { MaxUnicastFramesPerSecond = 1200 }
+        })
+        {
+            try
+            {
+                PolicyAuthoring.CompileManagedPolicy(first.Policy, hub, placements with { Attachments = [invalid] }, accounts, identities, config, members);
+                check(false);
+            }
+            catch (InvalidDataException error) { check(error.Message == "invalid_managed_attachment"); }
+        }
         check(Observes(directPolicy.Policy, direct));
         check(!Observes(first.Policy, direct));
         check(!Observes(deniedDirect.Policy, direct));

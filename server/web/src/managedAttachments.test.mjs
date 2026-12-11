@@ -21,6 +21,16 @@ test("an empty MAC is accepted only in drafts, and readback verifies the assigne
   assert.equal(sameSavedAttachments([blank], [{ ...local, sourceMac: "02:00:00:00:00:02" }], [local]), false);
 });
 const ad = { kind: "ad", identityId: "S-1-5-21-123-1001", groupSid: "S-1-5-21-123-2001", vlanId: 21, sourceMac: "02:00:00:00:00:02", allowedModes: ["l2", "l3"], neighborAddress: "192.0.2.10", joinedEthernet: true };
+test("the optional bridge unicast quota is saved only for explicit L2 account attachments", () => {
+  const tuned = { ...local, maxUnicastFramesPerSecond: 1200 };
+  assert.ok(validAttachment(tuned));
+  assert.ok(validAttachment({ ...ad, allowedModes: ["l2"], neighborAddress: null, maxUnicastFramesPerSecond: 1200 }));
+  assert.equal(validAttachment({ ...ad, maxUnicastFramesPerSecond: 1200 }), false);
+  assert.equal(validAttachment({ ...local, maxUnicastFramesPerSecond: 0 }), false);
+  assert.equal(validAttachment({ ...local, maxUnicastFramesPerSecond: 65537 }), false);
+  assert.equal(sameAttachments([tuned], [local]), false);
+  assert.equal(sameSavedAttachments([tuned], [local], [local]), false);
+});
 test("a direct AD account can explicitly omit the group condition", () => {
   assert.equal(validAttachment({ ...ad, groupSid: null }), true);
   assert.equal(validAttachment({ ...ad, groupSid: undefined }), true);

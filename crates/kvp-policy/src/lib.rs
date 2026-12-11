@@ -169,6 +169,9 @@ pub struct SubjectBinding {
     /// Managed accounts can require proof that the AD user remains enabled without a group constraint.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub require_directory_freshness: bool,
+    /// Optional ingress quota to a known bridge destination for an L2-only subject.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "ip_access::non_null")]
+    pub max_unicast_frames_per_second: Option<u32>,
 }
 
 impl SubjectBinding {
@@ -674,6 +677,40 @@ pub fn propose_enrollment(
 #[cfg(test)]
 mod enrollment_proposal_tests {
     use super::*;
+
+    #[test]
+    fn subject_unicast_quota_is_signed_bounded_and_l2_only() {
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        use serde_json::json;
+        let signer = Ed25519KeyPair::from_seed_unchecked(&[42; 32]).unwrap();
+        let mut candidate = policy().0;
+        candidate.lab_only = false;
+        let mut document = serde_json::to_value(&candidate).unwrap();
+        document["subject_bindings"] = json!([{
+            "organization_id": "org-a", "subject_sid": "local:0123456789abcdef0123456789abcdef",
+            "hub_id": "hub", "port_id": 2, "vlan_id": 10, "source_mac": [2,0,0,0,0,2],
+            "allowed_modes": ["l2"], "max_unicast_frames_per_second": 1200
+        }]);
+        let bytes = serde_json::to_vec(&document).unwrap();
+        let signature = signer.sign(&bytes);
+        let verify = |bytes: &[u8], signature: &[u8]| VerifiedPolicy::verify_active_candidate_readonly(
+            bytes, signature, signer.public_key().as_ref(), "org-a", 20, |_| Ok(()));
+        assert_eq!(verify(&bytes, signature.as_ref()).unwrap().subject_bindings()[0].max_unicast_frames_per_second, Some(1200));
+        for invalid in [json!(0), json!(65537), json!(null)] {
+            let mut changed = document.clone();
+            changed["subject_bindings"][0]["max_unicast_frames_per_second"] = invalid;
+            let bytes = serde_json::to_vec(&changed).unwrap();
+            assert!(verify(&bytes, signer.sign(&bytes).as_ref()).is_err());
+        }
+        for modes in [json!(["l3"]), json!(["l2", "l3"])] {
+            let mut changed = document.clone();
+            changed["subject_bindings"][0]["allowed_modes"] = modes;
+            let bytes = serde_json::to_vec(&changed).unwrap();
+            assert!(verify(&bytes, signer.sign(&bytes).as_ref()).is_err());
+        }
+        document["subject_bindings"][0]["max_unicast_frames_per_second"] = json!(1201);
+        assert!(verify(&serde_json::to_vec(&document).unwrap(), signature.as_ref()).is_err());
+    }
 
     #[test]
     fn local_account_freshness_is_signed_scoped_and_validated() {
@@ -1877,6 +1914,8 @@ fn validate_document(
             || b.source_mac == [0; 6] || b.source_mac[0] & 1 != 0
             || b.allowed_modes.is_empty() || b.allowed_modes.len() > 2
             || b.allowed_modes.iter().any(|m| !modes.insert(*m))
+            || b.max_unicast_frames_per_second.is_some_and(|n|
+                !(1..=65536).contains(&n) || b.allowed_modes.as_slice() != [SubjectMode::L2])
             || !subject_identities.insert((&b.subject_sid, &b.hub_id))
             || !ports.insert((&b.hub_id, b.port_id))
             || !macs.insert((&b.hub_id, b.vlan_id, b.source_mac))

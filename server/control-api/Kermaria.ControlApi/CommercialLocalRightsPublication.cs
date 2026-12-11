@@ -166,7 +166,11 @@ public static partial class CommercialPolicyAuthoringApi
                 retiredPorts.Add(binding.PortId);
                 if (binding.AllowedModes.Contains("l3")) retiredL3Bindings.Add(binding);
             }
-            else bindings.Add(binding with { AllowedModes = wanted, SignedCertificate = account?.SignedCertificate });
+            else bindings.Add(binding with
+            {
+                AllowedModes = wanted, SignedCertificate = account?.SignedCertificate,
+                MaxUnicastFramesPerSecond = wanted is ["l2"] ? binding.MaxUnicastFramesPerSecond : null
+            });
         }
 
         foreach (var account in accounts.Values)

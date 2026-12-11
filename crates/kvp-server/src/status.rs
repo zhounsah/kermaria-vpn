@@ -2959,7 +2959,75 @@ mod tests {
     }
 
     #[cfg(windows)]
-    enum MixedTlsScenario { Directory, LocalEpoch, AdAccount, AdGroup, AdUnavailable, Renewal, SignedDisconnect }
+    #[tokio::test]
+    async fn password_and_ad_subject_ingress_quota_to_bridge() {
+        for local in [true, false] {
+            for quota in [None, Some(1200)] {
+                mixed_tls_commercial_fabric(MixedTlsScenario::SubjectQuota { local, quota }).await;
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    fn check_subject_bridge_quota(state: &mut crate::State, quota: Option<u32>) {
+        let expected = quota.unwrap_or(1000);
+        let client_key = ("org-a".into(), "hub".into(), 2);
+        let session = &state.sessions[&client_key];
+        assert!(matches!(session.identity, crate::SessionIdentity::Directory { layer: 2, .. }));
+        assert!(session.certificate_sha256.is_none());
+        let generation = session.generation;
+        let frame = |dst: [u8; 6], src: [u8; 6]| {
+            let mut frame = vec![0; 1514];
+            frame[..6].copy_from_slice(&dst);
+            frame[6..12].copy_from_slice(&src);
+            frame[12..14].copy_from_slice(&0x88b5u16.to_be_bytes());
+            frame
+        };
+        let lan = [2,0,0,0,0,9];
+        let client = [2,0,0,0,0,2];
+        let hub = state.fabric.hub_mut("org-a", "org-a", "hub").unwrap();
+        // Model the LAN at the normal bridge queue. No Npcap handle or
+        // physical NIC is required to exercise the admitted subject's limit.
+        hub.attach_port(9, kvp_switch::Port::access(kvp_switch::PortKind::Bridge, 10)).unwrap();
+        hub.allow(2, 9).unwrap();
+        hub.deny(2, 1); // Only the bridge queue is observed in this fixture.
+        hub.forward(9, &frame([255;6], lan), 0).unwrap();
+        let (sender, mut received) = tokio::sync::mpsc::channel(4);
+        state.bridge_senders.insert(("org-a".into(), "hub".into(), 9), sender);
+        let unicast = frame(lan, client);
+        let send = |state: &mut crate::State, frame: &[u8]| {
+            crate::dispatch_frame(state, crate::AuditMode::Commercial, "org-a", "hub", 2, generation,
+                frame.to_vec(), 0, "tls_tcp");
+        };
+        for _ in 0..expected {
+            send(state, &unicast);
+            assert_eq!(received.try_recv().unwrap().bytes, unicast);
+        }
+        send(state, &unicast);
+        assert!(received.try_recv().is_err());
+        assert_eq!(state.fabric.hub("org-a", "org-a", "hub").unwrap().stats().rate_limited, 1);
+        if quota.is_some() {
+            let ordinary = [
+                frame([255;6], client),
+                frame([1,0,0,0,0,1], client),
+                frame([2,0,0,0,0,8], client),
+            ];
+            for index in 0..1000 {
+                let packet = &ordinary[index % ordinary.len()];
+                send(state, packet);
+                assert_eq!(received.try_recv().unwrap().bytes.as_slice(), packet.as_slice());
+            }
+            for packet in &ordinary {
+                send(state, packet);
+                assert!(received.try_recv().is_err());
+            }
+            assert_eq!(state.fabric.hub("org-a", "org-a", "hub").unwrap().stats().rate_limited, 4);
+        }
+        println!("KVP4 without client certificate: {expected} subject unicasts to bridge queue; next refused");
+    }
+
+    #[cfg(windows)]
+    enum MixedTlsScenario { Directory, LocalEpoch, AdAccount, AdGroup, AdUnavailable, Renewal, SignedDisconnect, SubjectQuota { local: bool, quota: Option<u32> } }
 
     #[cfg(windows)]
     async fn mixed_tls_commercial_fabric(scenario: MixedTlsScenario) {
@@ -2969,8 +3037,8 @@ mod tests {
         use rustls::pki_types::{CertificateRevocationListDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         use std::time::Duration;
-        let local_account = matches!(scenario, MixedTlsScenario::LocalEpoch);
-        let ad_account = matches!(scenario, MixedTlsScenario::AdAccount);
+        let local_account = matches!(scenario, MixedTlsScenario::LocalEpoch | MixedTlsScenario::SubjectQuota { local: true, .. });
+        let ad_account = matches!(scenario, MixedTlsScenario::AdAccount | MixedTlsScenario::SubjectQuota { local: false, .. });
         let ad_unavailable = matches!(scenario, MixedTlsScenario::AdUnavailable);
         let ad_group = (ad_unavailable || matches!(scenario, MixedTlsScenario::AdGroup)).then_some("S-1-5-21-1-2-3-2001");
         let renewal = matches!(scenario, MixedTlsScenario::Renewal);
@@ -3007,6 +3075,9 @@ mod tests {
             "rules":[{"organization_id":"org-a","hub_id":"hub","from_port":1,"to_port":2},{"organization_id":"org-a","hub_id":"hub","from_port":2,"to_port":1}],"revoked_subjects":[]});
         if ad_account { signed_policy["subject_bindings"][0]["require_directory_freshness"] = true.into(); }
         if let Some(group) = ad_group { signed_policy["subject_bindings"][0]["required_group_sid"] = group.into(); }
+        if let MixedTlsScenario::SubjectQuota { quota: Some(quota), .. } = scenario {
+            signed_policy["subject_bindings"][0]["max_unicast_frames_per_second"] = quota.into();
+        }
         let certificate_subject = "local:abcdef0123456789abcdef0123456789";
         if renewal || signed_disconnect {
             signed_policy["bindings"] = serde_json::json!([]);
@@ -3123,6 +3194,19 @@ mod tests {
         let mut reply = [0;109];
         tokio::time::timeout(std::time::Duration::from_secs(5), dir.read_exact(&mut reply)).await.unwrap().unwrap(); assert_eq!(&reply[..4], b"KVA4");
         tokio::time::timeout(std::time::Duration::from_secs(5), cert.read_exact(&mut reply)).await.unwrap().unwrap(); assert_eq!(&reply[..4], b"KVA5");
+        if let MixedTlsScenario::SubjectQuota { quota, .. } = scenario {
+            tokio::time::timeout(Duration::from_secs(5), async {
+                loop {
+                    if engine_state.lock().unwrap().sessions.get(&("org-a".into(), "hub".into(), 2))
+                        .is_some_and(crate::ActiveSession::is_admitted_now) { break; }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            }).await.unwrap();
+            check_subject_bridge_quota(&mut engine_state.lock().unwrap(), quota);
+            stop.send(()).unwrap();
+            tokio::time::timeout(Duration::from_secs(5), engine).await.unwrap().unwrap();
+            return;
+        }
         let mut packet = [0;62]; packet[..2].copy_from_slice(&60u16.to_be_bytes());
         packet[2..16].copy_from_slice(&[2,0,0,0,0,1, 2,0,0,0,0,2, 0x88,0xb5]);
         dir.write_all(&packet).await.unwrap(); let mut received=[0;62];

@@ -446,6 +446,8 @@ fn build_fabric_with_subjects(policy: &Policy, subjects: &[kvp_policy::SubjectBi
         let hub = fabric.hub_mut(&b.organization_id, &b.organization_id, &b.hub_id)
             .map_err(|_| ServerError::InvalidPolicy)?;
         let mut port = Port::access(PortKind::Client, b.vlan_id);
+        port.max_unicast_frames_per_second = b.max_unicast_frames_per_second;
+        port.unicast_quota_bridge_only = true;
         port.allowed_sources = Some([b.source_mac].into_iter().collect());
         hub.attach_port(b.port_id, port).map_err(|_| ServerError::InvalidPolicy)?;
     }

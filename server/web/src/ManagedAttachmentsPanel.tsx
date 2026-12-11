@@ -237,8 +237,18 @@ export default function ManagedAttachmentsPanel({ organizationId, hubId, token, 
           <small>{t("Si le champ est vide, le serveur conserve l’adresse de la liaison existante ou en attribue une à une nouvelle liaison.",
             "An empty field keeps the existing attachment’s address or assigns one to a new attachment.")}</small>
         </details>
-        {(["l2", "l3"] as const).map(mode => <label key={mode}><input type="checkbox" checked={row.allowedModes.includes(mode)} onChange={e => update(index, { allowedModes: e.target.checked ? [...row.allowedModes, mode] : row.allowedModes.filter(m => m !== mode), ...(mode === "l3" && !e.target.checked ? { neighborAddress: null } : {}) })}/> {t("Autoriser", "Allow")} {mode.toUpperCase()}</label>)}
+        {(["l2", "l3"] as const).map(mode => <label key={mode}><input type="checkbox" checked={row.allowedModes.includes(mode)} onChange={e => {
+          const allowedModes = e.target.checked ? [...row.allowedModes, mode] : row.allowedModes.filter(m => m !== mode);
+          update(index, { allowedModes, ...(mode === "l3" && !e.target.checked ? { neighborAddress: null } : {}),
+            ...(allowedModes.length === 1 && allowedModes[0] === "l2" ? {} : { maxUnicastFramesPerSecond: null }) });
+        }}/> {t("Autoriser", "Allow")} {mode.toUpperCase()}</label>)}
         {row.allowedModes.includes("l3") && <label>{t("IPv4 voisine", "Neighbor IPv4")}<input value={row.neighborAddress ?? ""} onChange={e => update(index, { neighborAddress: e.target.value })}/></label>}
+        {(row.kind === "local" || row.kind === "ad") && row.allowedModes.length === 1 && row.allowedModes[0] === "l2" &&
+          <label>{t("Quota unicast vers le pont (trames/s)", "Unicast quota to the bridge (frames/s)")}
+            <input type="number" min={1} max={65536} step={1} value={row.maxUnicastFramesPerSecond ?? ""}
+              placeholder={t("Quota ordinaire", "Ordinary quota")}
+              onChange={e => update(index, { maxUnicastFramesPerSecond: e.target.value === "" ? null : Number(e.target.value) })}/>
+          </label>}
         </>}
         <label><input type="checkbox" checked={row.joinedEthernet === true} onChange={e => update(index, { joinedEthernet: e.target.checked,
           ...(e.target.checked ? {} : { automaticBridgeMembership: false }) })}/>{t(" Raccorder au segment Ethernet du VLAN", " Join the VLAN Ethernet segment")}</label>

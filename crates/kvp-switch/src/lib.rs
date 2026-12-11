@@ -111,6 +111,8 @@ pub struct Port {
     pub frames_per_second: u32,
     /// Separate quota for known, permitted unicast; absent preserves the legacy bucket.
     pub max_unicast_frames_per_second: Option<u32>,
+    /// Restrict the optional quota to a physical bridge egress.
+    pub unicast_quota_bridge_only: bool,
     /// Opt-in ingress controls; malformed or fragmented IP is rejected when enabled.
     pub block_dhcp_server: bool,
     pub block_router_advertisement: bool,
@@ -124,6 +126,7 @@ impl Port {
             allowed_sources: None,
             frames_per_second: 1000,
             max_unicast_frames_per_second: None,
+            unicast_quota_bridge_only: false,
             block_dhcp_server: false,
             block_router_advertisement: false,
         }
@@ -387,6 +390,7 @@ impl Hub {
                     && self.acl.contains(&(ingress, target))
                     && self.ports.get(&target).is_some_and(|output| {
                         output.enabled && egress_tagged(&output.vlan, vlan).is_some()
+                            && (!port.unicast_quota_bridge_only || output.kind == PortKind::Bridge)
                     })
                     && (port.kind != PortKind::Bridge
                         || reserved_destination == Some(target)
@@ -899,6 +903,30 @@ mod tests {
             Err(Error::VlanDenied));
         hub.deny(1, 2);
         assert_eq!(hub.forward_bridge(1, &packet, 1, |_| true), Err(Error::RateLimited));
+    }
+
+    #[test]
+    fn subject_quota_does_not_accelerate_unicast_to_another_client() {
+        let mut hub = Hub::new(Limits::default());
+        let mut subject = Port::access(PortKind::Client, 7);
+        subject.frames_per_second = 1;
+        subject.max_unicast_frames_per_second = Some(2);
+        subject.unicast_quota_bridge_only = true;
+        hub.attach_port(1, subject).unwrap();
+        hub.attach_port(2, Port::access(PortKind::Client, 7)).unwrap();
+        hub.attach_port(3, Port::access(PortKind::Bridge, 7)).unwrap();
+        hub.allow(1, 2).unwrap();
+        hub.allow(1, 3).unwrap();
+        for port in [2, 3] {
+            hub.forward(port, &frame(port as u8, [255;6], 0x0806), 0).unwrap();
+        }
+        let peer = frame(1, mac(2), 0x0800);
+        assert_eq!(hub.forward(1, &peer, 1).unwrap()[0].port, 2);
+        assert_eq!(hub.forward(1, &peer, 1), Err(Error::RateLimited));
+        let lan = frame(1, mac(3), 0x0800);
+        assert_eq!(hub.forward(1, &lan, 1).unwrap()[0].port, 3);
+        hub.deny(1, 3);
+        assert_eq!(hub.forward(1, &lan, 1), Err(Error::RateLimited));
     }
 }
 

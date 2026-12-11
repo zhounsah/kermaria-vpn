@@ -1,6 +1,7 @@
 import { isObject, type LocalMode } from "./localHubAccountApi.ts";
+import { validBridgeUnicastQuota } from "./bridgeOptions.ts";
 
-export type ManagedAttachment = { kind: "local" | "ad" | "ad_group" | "certificate"; identityId: string; groupSid?: string | null; groupDisplayName?: string | null; certificateDerBase64?: string | null; vlanId: number; sourceMac: string; allowedModes: LocalMode[]; neighborAddress?: string | null; joinedEthernet?: boolean; automaticMembership?: boolean; automaticBridgeMembership?: boolean };
+export type ManagedAttachment = { kind: "local" | "ad" | "ad_group" | "certificate"; identityId: string; groupSid?: string | null; groupDisplayName?: string | null; certificateDerBase64?: string | null; vlanId: number; sourceMac: string; allowedModes: LocalMode[]; neighborAddress?: string | null; joinedEthernet?: boolean; automaticMembership?: boolean; automaticBridgeMembership?: boolean; maxUnicastFramesPerSecond?: number | null };
 export type AttachmentSnapshot = { revision: string; attachments: ManagedAttachment[]; groupMemberCounts?: Record<string, number> };
 export type ManagedAttachmentApplication = { state: "applied" | "pending" | "not_configured" | "error"; reason: string; automaticBridgeAuthorizationRequired?: boolean };
 export function readAttachmentApplication(value: unknown, organizationId: string, hubId: string, revision: string): ManagedAttachmentApplication {
@@ -11,7 +12,7 @@ export function readAttachmentApplication(value: unknown, organizationId: string
     throw new Error("invalid_attachment_application");
   return { state: value.state, reason: value.reason, automaticBridgeAuthorizationRequired: value.automaticBridgeAuthorizationRequired };
 }
-const fields = new Set(["kind", "identityId", "groupSid", "groupDisplayName", "certificateDerBase64", "vlanId", "sourceMac", "allowedModes", "neighborAddress", "joinedEthernet", "automaticMembership", "automaticBridgeMembership"]);
+const fields = new Set(["kind", "identityId", "groupSid", "groupDisplayName", "certificateDerBase64", "vlanId", "sourceMac", "allowedModes", "neighborAddress", "joinedEthernet", "automaticMembership", "automaticBridgeMembership", "maxUnicastFramesPerSecond"]);
 const sid = /^S-1-(?:\d+-)*\d+$/;
 const mac = /^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i;
 function ipv4(value: string): boolean {
@@ -24,6 +25,9 @@ function validAttachmentFields(x: unknown, allowUnassignedMac: boolean): x is Ma
       !Number.isInteger(x.vlanId) || Number(x.vlanId) < 1 || Number(x.vlanId) > 4094 ||
       !Array.isArray(x.allowedModes) || x.allowedModes.length < 1 || x.allowedModes.length > 2 || new Set(x.allowedModes).size !== x.allowedModes.length || x.allowedModes.some(m => m !== "l2" && m !== "l3") ||
       (x.joinedEthernet !== undefined && typeof x.joinedEthernet !== "boolean")) return false;
+  if (x.maxUnicastFramesPerSecond != null && ((x.kind !== "local" && x.kind !== "ad") ||
+      x.allowedModes.length !== 1 || x.allowedModes[0] !== "l2" ||
+      !validBridgeUnicastQuota(x.maxUnicastFramesPerSecond))) return false;
   if (x.kind === "ad_group") return sid.test(x.identityId) && x.sourceMac === "" && x.allowedModes.length === 1 &&
     x.allowedModes[0] === "l2" && x.groupSid == null && x.certificateDerBase64 == null && x.neighborAddress == null &&
     (x.automaticMembership === undefined || typeof x.automaticMembership === "boolean") &&
@@ -50,7 +54,7 @@ export function readAttachmentSnapshot(value: unknown): AttachmentSnapshot {
   return { revision: value.revision, attachments: value.attachments, groupMemberCounts: counts as Record<string, number> };
 }
 export function sameAttachments(a: ManagedAttachment[], b: ManagedAttachment[]): boolean {
-  const key = (row: ManagedAttachment) => JSON.stringify([row.kind, row.identityId, row.groupSid ?? null, row.groupDisplayName ?? null, row.certificateDerBase64 ?? null, row.vlanId, row.sourceMac.toLowerCase(), [...row.allowedModes].sort(), row.neighborAddress || null, row.joinedEthernet === true, row.automaticMembership === true, row.automaticBridgeMembership === true]);
+  const key = (row: ManagedAttachment) => JSON.stringify([row.kind, row.identityId, row.groupSid ?? null, row.groupDisplayName ?? null, row.certificateDerBase64 ?? null, row.vlanId, row.sourceMac.toLowerCase(), [...row.allowedModes].sort(), row.neighborAddress || null, row.joinedEthernet === true, row.automaticMembership === true, row.automaticBridgeMembership === true, row.maxUnicastFramesPerSecond ?? null]);
   if (a.length !== b.length) return false;
   const actual = b.map(key).sort();
   return a.map(key).sort().every((value, index) => value === actual[index]);
