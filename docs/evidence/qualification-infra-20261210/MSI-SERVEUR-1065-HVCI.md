@@ -12,3 +12,5 @@ Le 11 décembre 2026, MSI‑FRESH a exercé le paquet signé exact `574A7DB416B8
 | Restitution Hyper‑V | **PASS.** Le point froid est restauré. Windows confirme la 1.0.64 Running, l’absence de la 1.0.65 et HVCI, TPM et Secure Boot actifs. L’invité est `Off` à 00 h 58 min 02 s Paris avec zéro NIC et les 13 checkpoints préservés. |
 
 Les verdicts couvrent l’installation neutre et la gestion locale. La continuité de droits, journaux et révocations peuplés ainsi que la production restent hors du périmètre de cet essai.
+
+La valeur `5` peut désigner une action réussie dans le journal Windows Installer. Dans ce reçu, le message se trouve après `End` et la trace d’appel de `RestoreKermariaServerServices`, sans résultat individuel de cette action. La restauration Hyper-V remet l’invité à un état antérieur à la création du journal brut. Le reçu conserve son empreinte et les lignes extraites. Le rejeu doit conserver le journal MSI brut et vérifier l’état du journal de restauration avant tout retour Hyper-V. [Valeurs d’action dans les journaux Windows Installer](https://learn.microsoft.com/en-us/windows/win32/msi/logging-of-action-return-values).
