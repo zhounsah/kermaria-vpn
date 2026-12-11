@@ -888,13 +888,13 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
 
     private static void RequireInterface(Profile profile)
     {
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        if (!OperatingSystem.IsWindowsVersionAtLeast(6, 0, 6000)) throw new PlatformNotSupportedException();
         var addressProperties = NetworkInterface.GetAllNetworkInterfaces()
             .Where(n => n.Name == profile.InterfaceName)
             .Select(n => n.GetIPProperties())
             .FirstOrDefault(p => p.UnicastAddresses.Any(a => a.Address.Equals(profile.ServiceAddress)));
         if (addressProperties is null) throw new Refusal("windows_ipsec_local_address_unavailable");
-        if (profile.RequiresForwarding && !addressProperties.GetIPv4Properties().IsForwardingEnabled)
+        if (profile.RequiresForwarding && !WindowsSiteRoute.IsIPv4ForwardingEnabled(addressProperties.GetIPv4Properties().Index))
             throw new Refusal("windows_ipsec_forwarding_required");
     }
 

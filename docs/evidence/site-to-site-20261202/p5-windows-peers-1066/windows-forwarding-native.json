@@ -1,0 +1,44 @@
+{
+  "Scope": "P5 sur WAN privé sans LAN et avant activation IKE",
+  "Run": "add1d93c-0977-434f-90ba-dfb4b51c4a2b",
+  "BootstrapEngineVerified": true,
+  "Phase": "ForwardingPrivateWAN",
+  "Error": "WAN IPv4 forwarding was not effective.",
+  "IkeActivationRequested": false,
+  "Readback": [
+    {
+      "Alias": "Ethernet 4",
+      "PersistentStore": null,
+      "DotNetForwarding": false,
+      "ActiveStore": "Enabled",
+      "At": "2026-12-11T06:53:05.3922821+01:00",
+      "OnlyWan": true,
+      "Guest": "KVP-MSI-FRESH",
+      "InterfaceIndex": 13,
+      "IPEnableRouter": 0,
+      "Wan": "10.245.230.3",
+      "PSComputerName": "KVP-SSL-MSI-FRESH",
+      "RunspaceId": "c2535311-4c2d-4b75-895c-5fd77f7297b7",
+      "PSShowComputerName": true
+    },
+    {
+      "Alias": "Ethernet 3",
+      "PersistentStore": null,
+      "DotNetForwarding": false,
+      "ActiveStore": "Disabled",
+      "At": "2026-12-11T06:53:07.4252240+01:00",
+      "OnlyWan": true,
+      "Guest": "KVP-P0-PEER",
+      "InterfaceIndex": 14,
+      "IPEnableRouter": 0,
+      "Wan": "10.245.230.4",
+      "PSComputerName": "KVP-SSL-P0-PEER",
+      "RunspaceId": "dd8b6ab7-4672-4993-998b-8e6c645f4b83",
+      "PSShowComputerName": true
+    }
+  ],
+  "SourceSha256": {
+    "Run": "63714CE8DDAB7346D972880967D056B22AF5C2328811DCF6C4DF67DB571BD0EE",
+    "Readback": "BDD8FB4937C5A58F5F606F9882225BCB5FD7685B564DC61DA5534C158681F921"
+  }
+}

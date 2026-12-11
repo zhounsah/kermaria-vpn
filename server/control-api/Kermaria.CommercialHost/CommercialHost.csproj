@@ -39,6 +39,7 @@
     <Compile Include="../Kermaria.ControlApi/WindowsIkeIngressFence.cs" Link="WindowsIkeIngressFence.cs" />
     <Compile Include="../Kermaria.ControlApi/WindowsSiteTransitGuard.cs" Link="WindowsSiteTransitGuard.cs" />
     <Compile Include="../Kermaria.ControlApi/WindowsSiteRoute.cs" Link="WindowsSiteRoute.cs" />
+    <AdditionalFiles Include="../Kermaria.ControlApi/NativeMethods.txt" />
     <Compile Include="../../ssl-tls-service-host/Job.cs" Link="Job.cs" />
     <Compile Include="../../../windows/server/Kermaria.NativeGateway.Policy/WfpNative.cs" Link="WfpNative.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialAuditReason.cs" Link="CommercialAuditReason.cs" />
@@ -99,6 +100,7 @@
     <PackageReference Include="System.DirectoryServices" Version="10.0.14" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.Negotiate" Version="10.0.14" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.367" PrivateAssets="all" />
   </ItemGroup>
 <ItemGroup><PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" /></ItemGroup>
 </Project>

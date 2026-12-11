@@ -5,6 +5,9 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using Windows.Win32;
+using Windows.Win32.NetworkManagement.IpHelper;
+using Windows.Win32.Networking.WinSock;
 
 // The route is installed behind the transit deny. Windows exposes no route
 // generation token: an unconfirmed create is quarantined rather than adopted.
@@ -16,6 +19,18 @@ internal static class WindowsSiteRoute
         byte Loopback, byte AutoconfigureAddress, byte Publish, byte Immortal);
 
     private const uint NotFound = 1168, NetMgmt = 3;
+
+    [SupportedOSPlatform("windows6.0.6000")]
+    internal static unsafe bool IsIPv4ForwardingEnabled(int interfaceIndex)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(interfaceIndex);
+        MIB_IPINTERFACE_ROW row = default;
+        PInvoke.InitializeIpInterfaceEntry(&row);
+        row.Family = ADDRESS_FAMILY.AF_INET;
+        row.InterfaceIndex = (uint)interfaceIndex;
+        Check((uint)PInvoke.GetIpInterfaceEntry(&row), "Read site interface IPv4 forwarding");
+        return row.ForwardingEnabled;
+    }
 
     internal static Intent Plan(string selector, string peer, string interfaceName, IPAddress local, Guid generation)
     {

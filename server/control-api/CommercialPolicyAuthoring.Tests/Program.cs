@@ -1,6 +1,17 @@
 using System.Text;
 using System.Text.Json;
 
+if (args is ["--site-interface-forwarding", var indexText, var expectedText])
+{
+    if (!OperatingSystem.IsWindowsVersionAtLeast(6, 0, 6000)) throw new PlatformNotSupportedException();
+    if (!int.TryParse(indexText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int index) ||
+        !bool.TryParse(expectedText, out bool expected)) throw new ArgumentException("Supply an IPv4 interface index and its expected forwarding state.");
+    bool actual = WindowsSiteRoute.IsIPv4ForwardingEnabled(index);
+    if (actual != expected) throw new InvalidOperationException($"IPv4 forwarding on interface {index}: expected {expected}, observed {actual}.");
+    Console.WriteLine($"PASS Windows IPv4 forwarding on interface {index}: {actual}.");
+    return;
+}
+
 if (args.Contains("--site-transit-guard", StringComparer.Ordinal))
 {
     SiteTransitGuardTests.Run();
