@@ -1,0 +1,510 @@
+{
+  "Scope": "P2 DEV/LAB, MSI serveur 1.0.64 vers 1.0.65, annulation unique sur données de gestion peuplées",
+  "MaxLabDuringGiB": 20,
+  "InitialApiValidation": {
+    "Task": "Kermaria-P2-Populated1065-Before",
+    "Done": true,
+    "TaskCode": 1,
+    "Removed": true,
+    "Native": {
+      "Phase": "Before",
+      "Time": "2026-12-11T01:48:21.949441+01:00",
+      "Guest": "KVP-MSI-FRESH",
+      "Steps": [
+        {
+          "Method": "GET",
+          "Path": "/api/v1/product",
+          "Status": 200
+        },
+        {
+          "Method": "GET",
+          "Path": "/api/v1/product",
+          "Status": 200
+        },
+        {
+          "Method": "GET",
+          "Path": "/api/v1/configuration",
+          "Status": 401
+        },
+        {
+          "Method": "GET",
+          "Path": "/api/v1/configuration",
+          "Status": 200
+        },
+        {
+          "Method": "PUT",
+          "Path": "/api/v1/configuration",
+          "Status": 200
+        },
+        {
+          "Method": "GET",
+          "Path": "/api/v1/local-hub-accounts/p2-rollback-fixture/p2-rollback-hub",
+          "Status": 200
+        },
+        {
+          "Method": "PUT",
+          "Path": "/api/v1/local-hub-accounts/p2-rollback-fixture/p2-rollback-hub",
+          "Status": 200
+        },
+        {
+          "Method": "PUT",
+          "Path": "/api/v1/local-hub-accounts/p2-rollback-fixture/p2-rollback-hub",
+          "Status": 400,
+          "ErrorCode": "invalid_administrator_configuration"
+        }
+      ],
+      "SID": "S-1-5-18",
+      "HVCI": true,
+      "Version": "1.0.64",
+      "Markers": [
+        {
+          "Name": "9fa622454c4d48db873cb43e8f672510.json",
+          "State": "Absent"
+        },
+        {
+          "Name": "9fa622454c4d48db873cb43e8f672510.json.binding-rollback",
+          "State": "Absent"
+        }
+      ],
+      "MsiTrust": {
+        "SHA256": "574A7DB416B8398E652CC3DA08452351ACFD2D20ED91F704F964618D1F02C1AF",
+        "Authenticode": "Valid",
+        "Online": true,
+        "Anchor": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B"
+      },
+      "InitializeExitCode": 0,
+      "AuthenticationMode": "legacy_token",
+      "InitialAccountRevision": "1",
+      "Pass": false,
+      "FailurePhase": "fixtures",
+      "ErrorType": "System.Management.Automation.RuntimeException",
+      "HResult": -2146233087
+    }
+  },
+  "NativeRun": {
+    "At": "2026-12-11T01:50:45.3282874+01:00",
+    "Guest": "KVP-MSI-FRESH",
+    "Before": {
+      "Task": "Kermaria-P2-Populated1065-Resume",
+      "Done": true,
+      "TaskCode": 0,
+      "Removed": true,
+      "Native": {
+        "Phase": "Resume",
+        "Time": "2026-12-11T01:50:46.884448+01:00",
+        "Guest": "KVP-MSI-FRESH",
+        "Steps": [
+          {
+            "Method": "GET",
+            "Path": "/api/v1/product",
+            "Status": 200
+          },
+          {
+            "Method": "GET",
+            "Path": "/api/v1/configuration",
+            "Status": 401
+          },
+          {
+            "Method": "GET",
+            "Path": "/api/v1/configuration",
+            "Status": 200
+          },
+          {
+            "Method": "GET",
+            "Path": "/api/v1/local-hub-accounts/p2-rollback-fixture/p2-rollback-hub",
+            "Status": 200
+          },
+          {
+            "Method": "PUT",
+            "Path": "/api/v1/local-hub-accounts/p2-rollback-fixture/p2-rollback-hub",
+            "Status": 200
+          },
+          {
+            "Method": "GET",
+            "Path": "/api/v1/configuration",
+            "Status": 200
+          },
+          {
+            "Method": "GET",
+            "Path": "/api/v1/local-hub-accounts/p2-rollback-fixture/p2-rollback-hub",
+            "Status": 200
+          },
+          {
+            "Method": "GET",
+            "Path": "/api/v1/local-hub-accounts/p2-rollback-fixture/p2-rollback-hub/application",
+            "Status": 200
+          }
+        ],
+        "SID": "S-1-5-18",
+        "HVCI": true,
+        "Version": "1.0.64",
+        "Markers": [
+          {
+            "Name": "9fa622454c4d48db873cb43e8f672510.json",
+            "State": "Absent"
+          },
+          {
+            "Name": "9fa622454c4d48db873cb43e8f672510.json.binding-rollback",
+            "State": "Absent"
+          }
+        ],
+        "MsiTrust": {
+          "SHA256": "574A7DB416B8398E652CC3DA08452351ACFD2D20ED91F704F964618D1F02C1AF",
+          "Authenticode": "Valid",
+          "Online": true,
+          "Anchor": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B"
+        },
+        "AuthenticationMode": "legacy_token",
+        "InitialAccountRevision": "1",
+        "Configuration": {
+          "Revision": 1,
+          "Organizations": [
+            {
+              "id": "p2-rollback-fixture",
+              "name": "P2 rollback fixture"
+            }
+          ],
+          "Hubs": [
+            {
+              "id": "p2-rollback-hub",
+              "organizationId": "p2-rollback-fixture",
+              "layer": "client_selected"
+            }
+          ]
+        },
+        "Accounts": {
+          "Revision": "2",
+          "Rows": [
+            {
+              "username": "p2-allow",
+              "enabled": true,
+              "allowModes": [
+                "l2"
+              ],
+              "denyModes": [],
+              "effective": [
+                {
+                  "mode": "l2",
+                  "allowed": true,
+                  "sources": [
+                    "account:allow"
+                  ]
+                },
+                {
+                  "mode": "l3",
+                  "allowed": false,
+                  "sources": [
+                    "default:deny"
+                  ]
+                }
+              ],
+              "subjectId": "local:9901c2900e4243c2bd556095199917b5"
+            },
+            {
+              "username": "p2-revoke",
+              "enabled": false,
+              "allowModes": [],
+              "denyModes": [
+                "l2"
+              ],
+              "effective": [
+                {
+                  "mode": "l2",
+                  "allowed": false,
+                  "sources": [
+                    "account:disabled"
+                  ]
+                },
+                {
+                  "mode": "l3",
+                  "allowed": false,
+                  "sources": [
+                    "account:disabled"
+                  ]
+                }
+              ],
+              "subjectId": "local:b84b16189c1c40c48392df4dbebbf0e5"
+            }
+          ]
+        },
+        "EngineObservation": {
+          "desiredRevision": "2",
+          "state": "pending",
+          "reason": "engine_policy_unavailable",
+          "observationState": "not_configured",
+          "policyRevision": null,
+          "policySha256": null
+        },
+        "Files": [
+          {
+            "Name": "configuration-history.json",
+            "State": "Present",
+            "SHA256": "8F9448E8C8DC763AD6FB65F5C74DB1D6142351D609F51822491313F748A93655",
+            "Dacl": "D:P(A;;FA;;;SY)(A;;FA;;;BA)",
+            "Owner": "S-1-5-32-544",
+            "Group": "S-1-5-18",
+            "DaclProtected": true
+          },
+          {
+            "Name": "local-hub-accounts.json",
+            "State": "Present",
+            "SHA256": "E64247159182D0B0C02468464BD872B1872FCE8464D00CE68493A6EB7FA98238",
+            "Dacl": "D:P(A;;FA;;;SY)(A;;FA;;;BA)",
+            "Owner": "S-1-5-32-544",
+            "Group": "S-1-5-18",
+            "DaclProtected": true
+          },
+          {
+            "Name": "administrator.json",
+            "State": "Present",
+            "SHA256": "756701D284C6DCDA11F0CC544C7D7373D8BC80A9BDC88C1C5052049C650B93AF",
+            "Dacl": "D:P(A;;FA;;;SY)(A;;FA;;;BA)",
+            "Owner": "S-1-5-32-544",
+            "Group": "S-1-5-18",
+            "DaclProtected": true
+          }
+        ],
+        "Pass": true
+      }
+    },
+    "Cancellation": {
+      "Guest": "KVP-MSI-FRESH",
+      "MsiSha256": "574A7DB416B8398E652CC3DA08452351ACFD2D20ED91F704F964618D1F02C1AF",
+      "Installer": {
+        "ExitCode": 1602,
+        "ActionStartMessages": 52,
+        "ProgressMessages": 12581,
+        "InstallExecuteObserved": true,
+        "InstallFilesObserved": true,
+        "CancellationRequested": true
+      },
+      "BaselineVersionAfter": "1.0.64",
+      "ManagementAfter": "Running",
+      "BaselineRegistrationAndServiceRestored": true,
+      "Log": "C:\\ProgramData\\Kermaria-P2-Populated1065-20261211\\cancel-1065-populated.log"
+    },
+    "RawLogSha256": "8D4D9F8C7FD8981AE9D384FE3A105E4B34368FBEA23C889F8CE5A729DDBC48C8",
+    "RawLogBytes": 1549422,
+    "After": {
+      "Task": "Kermaria-P2-Populated1065-After",
+      "Done": true,
+      "TaskCode": 0,
+      "Removed": true,
+      "Native": {
+        "Phase": "After",
+        "Time": "2026-12-11T01:52:05.8984238+01:00",
+        "Guest": "KVP-MSI-FRESH",
+        "Steps": [
+          {
+            "Method": "GET",
+            "Path": "/api/v1/product",
+            "Status": 200
+          },
+          {
+            "Method": "GET",
+            "Path": "/api/v1/configuration",
+            "Status": 401
+          },
+          {
+            "Method": "GET",
+            "Path": "/api/v1/configuration",
+            "Status": 200
+          },
+          {
+            "Method": "GET",
+            "Path": "/api/v1/configuration",
+            "Status": 200
+          },
+          {
+            "Method": "GET",
+            "Path": "/api/v1/local-hub-accounts/p2-rollback-fixture/p2-rollback-hub",
+            "Status": 200
+          },
+          {
+            "Method": "GET",
+            "Path": "/api/v1/local-hub-accounts/p2-rollback-fixture/p2-rollback-hub/application",
+            "Status": 200
+          }
+        ],
+        "SID": "S-1-5-18",
+        "HVCI": true,
+        "Version": "1.0.64",
+        "Markers": [
+          {
+            "Name": "9fa622454c4d48db873cb43e8f672510.json",
+            "State": "Absent"
+          },
+          {
+            "Name": "9fa622454c4d48db873cb43e8f672510.json.binding-rollback",
+            "State": "Absent"
+          }
+        ],
+        "AuthenticationMode": "legacy_token",
+        "Configuration": {
+          "Revision": 1,
+          "Organizations": [
+            {
+              "id": "p2-rollback-fixture",
+              "name": "P2 rollback fixture"
+            }
+          ],
+          "Hubs": [
+            {
+              "id": "p2-rollback-hub",
+              "organizationId": "p2-rollback-fixture",
+              "layer": "client_selected"
+            }
+          ]
+        },
+        "Accounts": {
+          "Revision": "2",
+          "Rows": [
+            {
+              "username": "p2-allow",
+              "enabled": true,
+              "allowModes": [
+                "l2"
+              ],
+              "denyModes": [],
+              "effective": [
+                {
+                  "mode": "l2",
+                  "allowed": true,
+                  "sources": [
+                    "account:allow"
+                  ]
+                },
+                {
+                  "mode": "l3",
+                  "allowed": false,
+                  "sources": [
+                    "default:deny"
+                  ]
+                }
+              ],
+              "subjectId": "local:9901c2900e4243c2bd556095199917b5"
+            },
+            {
+              "username": "p2-revoke",
+              "enabled": false,
+              "allowModes": [],
+              "denyModes": [
+                "l2"
+              ],
+              "effective": [
+                {
+                  "mode": "l2",
+                  "allowed": false,
+                  "sources": [
+                    "account:disabled"
+                  ]
+                },
+                {
+                  "mode": "l3",
+                  "allowed": false,
+                  "sources": [
+                    "account:disabled"
+                  ]
+                }
+              ],
+              "subjectId": "local:b84b16189c1c40c48392df4dbebbf0e5"
+            }
+          ]
+        },
+        "EngineObservation": {
+          "desiredRevision": "2",
+          "state": "pending",
+          "reason": "engine_policy_unavailable",
+          "observationState": "not_configured",
+          "policyRevision": null,
+          "policySha256": null
+        },
+        "Files": [
+          {
+            "Name": "configuration-history.json",
+            "State": "Present",
+            "SHA256": "8F9448E8C8DC763AD6FB65F5C74DB1D6142351D609F51822491313F748A93655",
+            "Dacl": "D:P(A;;FA;;;SY)(A;;FA;;;BA)",
+            "Owner": "S-1-5-32-544",
+            "Group": "S-1-5-18",
+            "DaclProtected": true
+          },
+          {
+            "Name": "local-hub-accounts.json",
+            "State": "Present",
+            "SHA256": "E64247159182D0B0C02468464BD872B1872FCE8464D00CE68493A6EB7FA98238",
+            "Dacl": "D:P(A;;FA;;;SY)(A;;FA;;;BA)",
+            "Owner": "S-1-5-32-544",
+            "Group": "S-1-5-18",
+            "DaclProtected": true
+          },
+          {
+            "Name": "administrator.json",
+            "State": "Present",
+            "SHA256": "756701D284C6DCDA11F0CC544C7D7373D8BC80A9BDC88C1C5052049C650B93AF",
+            "Dacl": "D:P(A;;FA;;;SY)(A;;FA;;;BA)",
+            "Owner": "S-1-5-32-544",
+            "Group": "S-1-5-18",
+            "DaclProtected": true
+          }
+        ],
+        "Pass": true
+      }
+    }
+  },
+  "BeforeHyperVComparison": {
+    "At": "2026-12-11T01:52:45.8707214+01:00",
+    "Equal": {
+      "Configuration": true,
+      "Accounts": true,
+      "EngineObservation": true,
+      "Files": true,
+      "Markers": true,
+      "Version": true,
+      "AuthenticationMode": true
+    },
+    "RawLogSha256": "8D4D9F8C7FD8981AE9D384FE3A105E4B34368FBEA23C889F8CE5A729DDBC48C8",
+    "LogMarkers": [
+      {
+        "LineNumber": 2938,
+        "Line": "MSI (s) (C4:44) [01:51:48:163]: Executing op: ActionStart(Name=RestoreKermariaServerServices,,)"
+      },
+      {
+        "LineNumber": 5937,
+        "Line": "MSI (s) (C4:44) [01:51:56:943]: Executing op: ActionStart(Name=RestoreKermariaServerServices,,)"
+      },
+      {
+        "LineNumber": 5938,
+        "Line": "MSI (s) (C4:44) [01:51:56:995]: Executing op: CustomActionRollback(Action=RestoreKermariaServerServices,ActionType=3394,Source=BinaryData,Target=restore-services \"C:\\Program Files\\Kermaria VPN\\Server\\.\" {9FA62245-4C4D-48DB-873C-B43E8F672510},)"
+      },
+      {
+        "LineNumber": 5940,
+        "Line": "MSI (s) (C4:44) [01:52:00:446]: Error in rollback skipped.\tReturn: 5"
+      },
+      {
+        "LineNumber": 5958,
+        "Line": "MSI (s) (C4:44) [01:52:00:530]: MainEngineThread is returning 1602"
+      },
+      {
+        "LineNumber": 5969,
+        "Line": "MSI (c) (0C:F0) [01:52:00:563]: MainEngineThread is returning 1602"
+      }
+    ]
+  },
+  "RawArchiveRelative": ".codex/builds/p2-server1065-20261211/rollback-peuple-resultat-20261211/cancel-1065-populated.log",
+  "HyperVReturn": {
+    "At": "2026-12-11T01:53:01.8504797+01:00",
+    "Host": "KERMARIA-SRV-01",
+    "Guest": "KVP-SSL-MSI-FRESH",
+    "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+    "Power": "Off",
+    "Nics": 0,
+    "Checkpoints": 13,
+    "ReturnCheckpoint": "69ff3ad9-d882-43d8-830b-c676333fdb64",
+    "ParentMatches": true,
+    "LabAssignedGiB": 8.0078125,
+    "LabMaxActiveGiB": 16,
+    "ActiveDisk": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_58E9A742-7C80-4950-808F-F896D6339FEC.avhdx",
+    "Parent": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_7D553C49-D4F1-42C5-840A-F46AB9ED5831.avhdx"
+  }
+}
