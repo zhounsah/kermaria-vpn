@@ -1,0 +1,214 @@
+{
+  "Scope": "MSI-FRESH offline, exact signed 1.0.66 neutral upgrade, no engine or client launch",
+  "HostStaging": {
+    "At": "2026-12-11T03:26:18.0558371+01:00",
+    "Host": "KERMARIA-SRV-01",
+    "Path": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\Staging\\ssl-server1066-20261211\\Kermaria-VPN-Server-1.0.66-x64.msi",
+    "Bytes": 292708352,
+    "SHA256": "6056D82064025BC6DA92B4B88B85FAA44A8EF4AD5EAEB75D266C702E0F999A46",
+    "Private": true
+  },
+  "Native": {
+    "At": "2026-12-11T03:29:03.744263+01:00",
+    "VM": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+    "Checkpoint": "fc4c2963-0a24-458e-b38f-f33e0a06e1d1",
+    "Pass": true,
+    "Preflight": {
+      "Host": "KERMARIA-SRV-01",
+      "ParentVerified": true,
+      "Nics": 0,
+      "Checkpoints": 14,
+      "SecureBoot": true,
+      "TPM": true,
+      "ProjectedMaxGiB": 20,
+      "AssignedGiB": 8.0078125
+    },
+    "Guest": {
+      "At": "2026-12-11T03:30:33.800765+01:00",
+      "Guest": "KVP-MSI-FRESH",
+      "Pass": true,
+      "OS": {
+        "Caption": "Microsoft Windows Server 2025 Standard",
+        "Build": "26100",
+        "SecureBoot": true,
+        "TPM": true,
+        "HVCI": true,
+        "NICs": 0,
+        "DefaultRoutes": 0
+      },
+      "Baseline": {
+        "Version": "1.0.64",
+        "ApiSha256": "C79ABF7690DFD5CF3F661069DEE0C83A73755DC0A71E562FB55CA9013A908DE0",
+        "Http": 200,
+        "Endpoint": "http://127.0.0.1:49670",
+        "AnonymousConfiguration": 401,
+        "PID": 2752,
+        "Service": "Running",
+        "Account": "LocalSystem",
+        "Startup": "Auto",
+        "EnginePresent": false,
+        "FrontPresent": false,
+        "Listeners": [
+          {
+            "LocalAddress": "127.0.0.1",
+            "LocalPort": 49670
+          }
+        ],
+        "Product": {
+          "productName": "Kermaria VPN",
+          "configured": false,
+          "administratorConfigured": false,
+          "authenticationMode": "unconfigured",
+          "dataAdmission": "denied_until_independently_authorized_policy",
+          "networkObjectsCreatedAutomatically": false,
+          "standaloneIpsec": false
+        }
+      },
+      "SystemPackage": {
+        "Task": "Kermaria-SSL-Msi1066-Package",
+        "Done": true,
+        "TaskCode": 0,
+        "Removed": true,
+        "Native": {
+          "At": "2026-12-11T03:30:46.132886+01:00",
+          "Phase": "Package",
+          "Guest": "KVP-MSI-FRESH",
+          "Pass": true,
+          "SID": "S-1-5-18",
+          "SecureBoot": true,
+          "HVCI": true,
+          "Files": [
+            {
+              "Artifact": "Kermaria-VPN-Server-1.0.66-x64.msi",
+              "SHA256": "6056D82064025BC6DA92B4B88B85FAA44A8EF4AD5EAEB75D266C702E0F999A46",
+              "Authenticode": "Valid",
+              "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+              "Online": true,
+              "Anchor": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+              "ChainStatus": [],
+              "Pass": true
+            }
+          ]
+        }
+      },
+      "WindowsInstallerExit": 0,
+      "ProductCode": "{10F43415-CC1C-446B-A980-DBD4CE54216D}",
+      "SystemInstalled": {
+        "Task": "Kermaria-SSL-Msi1066-Installed",
+        "Done": true,
+        "TaskCode": 0,
+        "Removed": true,
+        "Native": {
+          "At": "2026-12-11T03:35:25.9588597+01:00",
+          "Phase": "Installed",
+          "Guest": "KVP-MSI-FRESH",
+          "Pass": true,
+          "SID": "S-1-5-18",
+          "SecureBoot": true,
+          "HVCI": true,
+          "Files": [
+            {
+              "Artifact": "Kermaria-VPN-Server-1.0.66-x64.msi",
+              "SHA256": "6056D82064025BC6DA92B4B88B85FAA44A8EF4AD5EAEB75D266C702E0F999A46",
+              "Authenticode": "Valid",
+              "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+              "Online": true,
+              "Anchor": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+              "ChainStatus": [],
+              "Pass": true
+            },
+            {
+              "Artifact": "Kermaria.ControlApi.exe",
+              "SHA256": "1690E6162B81A1103E2871426E9CFEE6005EA714F414A70C20CE538F4BF1F04A",
+              "Authenticode": "Valid",
+              "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+              "Online": true,
+              "Anchor": "60AB363ABA5E763DE4B4FB7C5695A09C08660E5B",
+              "ChainStatus": [],
+              "Pass": true
+            }
+          ],
+          "InstallationAcl": {
+            "Path": "C:\\Program Files\\Kermaria VPN\\Server",
+            "DACL": "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)",
+            "Owner": "S-1-5-18",
+            "Protected": true,
+            "ExactAces": true
+          }
+        }
+      },
+      "After": {
+        "Version": "1.0.66",
+        "ApiSha256": "1690E6162B81A1103E2871426E9CFEE6005EA714F414A70C20CE538F4BF1F04A",
+        "Http": 200,
+        "Endpoint": "http://127.0.0.1:49672",
+        "AnonymousConfiguration": 401,
+        "PID": 1888,
+        "Service": "Running",
+        "Account": "LocalSystem",
+        "Startup": "Auto",
+        "EnginePresent": false,
+        "FrontPresent": false,
+        "Listeners": [
+          {
+            "LocalAddress": "127.0.0.1",
+            "LocalPort": 49672
+          }
+        ],
+        "Product": {
+          "productName": "Kermaria VPN",
+          "configured": false,
+          "administratorConfigured": false,
+          "authenticationMode": "unconfigured",
+          "dataAdmission": "denied_until_independently_authorized_policy",
+          "networkObjectsCreatedAutomatically": false,
+          "standaloneIpsec": false
+        }
+      },
+      "Log": {
+        "Path": "C:\\ProgramData\\Kermaria-SSL-Msi1066-20261211\\msi-1.0.66-upgrade.log",
+        "SHA256": "0C820B31D557939F76B60CE899BD33F599973E42E3DB35811BA9C040BFADDF5A",
+        "Bytes": 8994480
+      }
+    },
+    "HostLog": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\Staging\\ssl-server1066-20261211\\msi-1.0.66-upgrade.log",
+    "Final": {
+      "At": "2026-12-11T03:36:06.1849604+01:00",
+      "Power": "Running",
+      "Nics": 0,
+      "OldGateway": "Off",
+      "Speed8Client": "Off",
+      "Checkpoints": 14,
+      "Lab": {
+        "MaxGiB": 20,
+        "AssignedGiB": 10.0078125
+      }
+    }
+  },
+  "RawLogLocal": ".codex/builds/server-msi-1.0.66/ssl-msi1066-native-20261211/msi-1.0.66-upgrade.log",
+  "TapPreflight": {
+    "At": "2026-12-11T03:37:18.1392729+01:00",
+    "Switch": "76a538b7-e6b0-4a7c-aefa-12283e8cce68",
+    "Members": [
+      {
+        "VMName": "KVP-NATIVE-WIN-GW-20261110",
+        "VMId": "453abdbd-cfe2-4d26-8db5-ba168b248606"
+      },
+      {
+        "VMName": "KVP-SPEED8-CLIENT-20261110",
+        "VMId": "d65dce9c-1f70-4285-b57d-f2cbeb847b72"
+      }
+    ],
+    "ManagementPorts": 0,
+    "GuestRoutersOff": true,
+    "Guest": {
+      "At": "2026-12-11T03:37:18.1081762+01:00",
+      "Guest": "KVP-MSI-FRESH",
+      "Software": [],
+      "NetPnP": [],
+      "DriverStore": [],
+      "Services": [],
+      "NoPhysicalAdapter": true
+    }
+  }
+}

@@ -1,0 +1,20 @@
+# MSI serveur 1.0.66 — mise à niveau neutre avant recette SSL
+
+Le 11 décembre 2026 à 03 h 36 Paris, `KVP-SSL-MSI-FRESH` (`a2e92f39-ca7e-4212-8c24-db74665e9eb8`) a terminé la mise à niveau **1.0.64 → 1.0.66** avec Windows Installer `0`. Le MSI interne exact porte le SHA-256 `6056D82064025BC6DA92B4B88B85FAA44A8EF4AD5EAEB75D266C702E0F999A46`. L’invité Windows Server 2025 build 26100 est resté sans carte, sans route par défaut et avec Secure Boot, vTPM et HVCI actifs.
+
+| Contrôle | Constat natif |
+| --- | --- |
+| Chaîne et empreintes | Sous LocalSystem `S-1-5-18`, Authenticode `Valid` et chaîne `Online / ExcludeRoot / NoFlag` pour le MSI et le binaire installé. Celui-ci correspond à `1690E6162B81A1103E2871426E9CFEE6005EA714F414A70C20CE538F4BF1F04A`. Les deux tâches de relevé ont été retirées. |
+| DACL de la racine serveur | DACL protégée, propriétaire SYSTEM. Les ACE binaires concordent avec la table MSI. SYSTEM et Administrateurs ont le contrôle total, les Utilisateurs ont lecture et exécution. |
+| Gestion locale | `KermariaVpnServerManagement` tourne sous LocalSystem. Le seul listener relevé est `127.0.0.1:49672`. `GET /api/v1/product` renvoie `200`, `configured=false`, `administratorConfigured=false`, `authenticationMode=unconfigured` et admission fermée en attente de politique autorisée. `GET /api/v1/configuration` sans authentification renvoie `401`. |
+| Mise à disposition | MSI-FRESH reste `Running` hors réseau, sans service moteur ni frontal. Les 14 checkpoints sont conservés, retour froid `fc4c2963-0a24-458e-b38f-f33e0a06e1d1`. Speed8-CLIENT et le gateway historique sont `Off`. Le LAB alloue 10,01 Gio avec une enveloppe maximale active de 20 Gio. |
+
+Le journal MSI brut est conservé sur RDC‑07 sous `.codex/builds/server-msi-1.0.66/ssl-msi1066-native-20261211/msi-1.0.66-upgrade.log`, SHA-256 `0C820B31D557939F76B60CE899BD33F599973E42E3DB35811BA9C040BFADDF5A`. [Provenance du paquet](../campagne-20261210/MSI-SERVEUR-1.0.66.md)
+
+## Prévol des deux TAP dédiés
+
+À 03 h 37 Paris, la lecture MSI-FRESH du registre de désinstallation, des périphériques réseau PnP, du magasin de pilotes et des services ne trouve ni OpenVPN, ni TAP-Windows6, ni Wintun, ni Npcap, ni client Kermaria dans le périmètre contrôlé. La coexistence du MSI client 1.0.20 avec le serveur et HVCI a déjà été observée sur cet invité. L’admission du pilote TAP sous HVCI reste à exercer. L’inventaire récent de Speed8-CLIENT confirme son identité et sa liaison privée. Il ne couvre pas les pilotes et produits tiers. La VM est restée arrêtée pendant ce lot.
+
+Le paquet OpenVPN et son transform TAP vérifiés localement portent les SHA-256 `33104DD02C48CBA172612882B1AF6276422B1B4340D4C9C84DD2AFB4B356FE9F` et `A4F3EF2629CAB76D2EEB86A043B5A2F6395D48981E5D6B074E3E827A3AF8ED5F`. Le pilote 9.27.0.0 a déjà passé un cycle natif sans réseau sur un Windows 11 distinct. La 1.0.20 exige l’empreinte `581DCAACE05D5C1AC9512457FF50565ACA5D904D2C209BD3FC369CA4D4A0D2B1` et l’identité propre du TAP. Le MSI OpenVPN contient des règles de mise à niveau. Avant toute installation, vérifier les produits apparentés et les pilotes en service pour écarter un remplacement. Un TAP officiel conforme et libre peut être attribué à sa seule session de fixture par GUID, instance PnP et MAC. [Preuve TAP Windows 11](client-windows11-tap-1020.json) · [Coexistence client et HVCI](client1020-server2025-hvci-native.json)
+
+Le commutateur `KVP-SPEED8` `76a538b7-e6b0-4a7c-aefa-12283e8cce68` est privé sans port hôte. Les seuls ports sont ceux de Speed8-CLIENT et du gateway historique, tous deux arrêtés. Après accord, l’ajout de MSI-FRESH au créneau et la mise en marche de Speed8-CLIENT porteraient l’enveloppe à 24 Gio. La proposition sépare le transport `10.245.244.0/29` et les adresses de données `10.245.246.1/30` et `10.245.246.2/30` sur les TAP. La disponibilité des adresses et la qualification des deux pilotes restent à confirmer avant l’essai. [Preuves de l’isolement Speed8](../p7-windows-20261210/SCM-1065.md) · [Reçu du lot](msi66-ssl-neutral-native.json)
