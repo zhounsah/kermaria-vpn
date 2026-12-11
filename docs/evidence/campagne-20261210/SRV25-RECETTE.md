@@ -2,6 +2,8 @@
 
 Au 11 décembre, 07 h 47 Paris, le serveur 1.0.65 négocie TLS 1.3 et ALPN `kermaria/4` sur TCP 18443 et 2026 depuis RDC-07. SslStream valide le nom `KERMARIA-SRV-25.home.bzh` avec révocation en ligne et observe la même empreinte DER sur les deux écoutes. Le relevé Kerberos précédent confirme gestion, moteur, RRAS et SSTP actifs. Verdict transport seulement. L’admission du profil et les flux de recette restent à exercer. [Reçu TLS natif du 11 décembre](srv25-tls1065-current-1211.json)
 
+À 07 h 56, le relevé Kerberos ne compte aucune connexion TCP établie sur les ports 443, 1723, 9443, 18443 et 2026 à cet instant. La gestion et le moteur 1.0.65 restent actifs, avec reçu r6 `applied` au SHA-256 `cea7ddaa2a8d149c5c34076ac57347714b8018b75d47c39a84c2010ca78d369d`. À 07 h 59, le candidat 1.0.69 est déposé dans un dossier de préproduction dédié et passe la vérification d’empreinte, Authenticode et révocation en ligne sur SRV-25. La version installée demeure la 1.0.65. [Prévol 1.0.65](srv25-1069-readonly-preflight.json) · [Dépôt vérifié 1.0.69](srv25-1069-staged.json)
+
 ## Parcours AD depuis la console 1.0.49
 
 À 18 h 15 Paris, sur la console HTTPS de SRV‑25, le hub `Recette SSL HOME` est enregistré dans l’organisation `Kermaria`. La configuration LDAPS existante de l’organisation indique `kermaria-srv-17.home.bzh:636`, `home.bzh` et `DC=home,DC=bzh`.

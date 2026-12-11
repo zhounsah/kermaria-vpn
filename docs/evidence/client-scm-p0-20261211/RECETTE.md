@@ -33,3 +33,7 @@ Le projet de tests C# possède deux avertissements préexistants CS7022. Le buil
 ## Candidat de recette 1.0.21
 
 Construit et signé sur RDC-07 depuis `e78644f0086a63f3a125911fe758db6c067cc40c`, produit `{20847B8E-448B-477E-9490-F6103ECAACF1}`, SHA-256 `F0A35B37628A7F2E3F3C6F5D5D80CFE4EAD41BF68CB8381351DA979BDE0C6125`. La chaîne de signature passe avec révocation en ligne `Online / ExcludeRoot / NoFlag`. Les tables Windows Installer sont vérifiées dans le MSI signé. L’audit du payload analyse 1 118 fichiers. Le candidat et sa provenance sont conservés dans `Releases/Client/1.0.21/Recette-interne/`. Les scénarios natifs restent suivis séparément.
+
+La lecture du cabinet du MSI signé vérifie les 1 118 empreintes par comparaison de leur inventaire avec le manifeste. Le reçu d’extraction est conservé dans `.codex/builds/client-msi-1.0.21/extraction-verification.json`.
+
+**PASS installation vierge.** Sur KVP-CLI-MSI-1210, Windows 11 Pro 25H2 build 26200 hors réseau, la 1.0.21 termine à code 0 sans opt-in d’accès, avec quatre services Auto/Running sous SYSTEM en session 0. Le service de mise à jour est Disabled/Stopped. L’IPC indique `Idle`, aucun profil ni autorisation, et une demande de connexion à un profil inconnu est refusée. Secure Boot est actif et HVCI est inactif sur ce banc. Le premier relevé après reboot est arrêté par une erreur du collecteur d’événements. Son résultat global demeure non concluant au-delà de l’installation. [Reçu du premier passage](../qualification-infra-20261210/client1021-neutral-autostart-native.json)

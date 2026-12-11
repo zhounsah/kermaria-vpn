@@ -1,0 +1,55 @@
+{
+  "scope": "LOCAL_CROSS_LANGUAGE_TLS_WSS_NO_DATA_ADMISSION",
+  "policyCreated": false,
+  "grants": 0,
+  "signerInvoked": false,
+  "caInstalled": false,
+  "privateKeyFilesWrittenByHarness": false,
+  "clientKeyStorage": "temporary named CurrentUser CNG, non-exportable; deletion verified",
+  "vpnNativeE2E": false,
+  "cases": [
+    {
+      "scenario": "proxy-backpressure",
+      "passed": true,
+      "client": {
+        "scenario": "proxy-backpressure",
+        "websocketOpened": true,
+        "pauseAck": true,
+        "pendingBeforeCancel": true,
+        "cancelled": true,
+        "cancelElapsedMs": 7,
+        "canWriteAfterCancel": false,
+        "fixtureBytes": 33554432,
+        "admissionReturned": false,
+        "activeTransportCreated": false,
+        "vpnConnected": false
+      },
+      "server": {
+        "admitted": false,
+        "error": "Transport"
+      },
+      "fixtureCngKeyDeleted": true,
+      "proxy": {
+        "connections": 1,
+        "targetExact": true,
+        "headersExact": true,
+        "upstreamConnections": 1,
+        "clientEof": false,
+        "clientReset": false,
+        "clientBytesAfterConnect": 1317,
+        "pauseAcknowledged": true,
+        "forwardedAfterPause": 0,
+        "receiveBufferRequested": 4096,
+        "receiveBufferActual": 4096
+      },
+      "crlHttpFetches": 1,
+      "crlPublicationsServed": [
+        "crl1"
+      ],
+      "transitions": [],
+      "rootSha256": "91d279a1be168216cb12b5741e1a0a2dc9855c3a7a8da3bcf2304fdd694575fa",
+      "serverSha256": "bf947fdb689a9f27377fb591a403a17caa87dd7d0ab72c2f4ed4a3617cd6a947",
+      "clientSha256": "4449f181e5c60bb4facbea484dcbfd3bb4f0987ffe0f130a74fa28cec813d945"
+    }
+  ]
+}

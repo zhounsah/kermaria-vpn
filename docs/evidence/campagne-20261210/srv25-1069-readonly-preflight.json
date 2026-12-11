@@ -1,0 +1,61 @@
+{
+  "At": "2026-12-11T07:56:04.5548367+01:00",
+  "Target": "KERMARIA-SRV-25",
+  "Version": [
+    {
+      "DisplayVersion": "1.0.65",
+      "PSChildName": "{9FA62245-4C4D-48DB-873C-B43E8F672510}"
+    }
+  ],
+  "Services": [
+    {
+      "Name": "KermariaVpnCrlHomeBzh",
+      "State": "Running",
+      "StartName": "LocalSystem",
+      "StartMode": "Auto",
+      "ProcessId": 4892
+    },
+    {
+      "Name": "KermariaVpnServerEngine",
+      "State": "Running",
+      "StartName": "LocalSystem",
+      "StartMode": "Manual",
+      "ProcessId": 5824
+    },
+    {
+      "Name": "KermariaVpnSiteToSiteManagement",
+      "State": "Running",
+      "StartName": "LocalSystem",
+      "StartMode": "Auto",
+      "ProcessId": 3084
+    },
+    {
+      "Name": "RemoteAccess",
+      "State": "Running",
+      "StartName": "localSystem",
+      "StartMode": "Auto",
+      "ProcessId": 2260
+    },
+    {
+      "Name": "SstpSvc",
+      "State": "Running",
+      "StartName": "NT Authority\\LocalService",
+      "StartMode": "Manual",
+      "ProcessId": 1276
+    },
+    {
+      "Name": "KermariaVpnServerManagement",
+      "State": "Running",
+      "StartName": "LocalSystem",
+      "StartMode": "Auto",
+      "ProcessId": 9164
+    }
+  ],
+  "Established": [],
+  "ObservedReceipt": {
+    "Accessible": true,
+    "Revision": 6,
+    "PolicySha256": "cea7ddaa2a8d149c5c34076ac57347714b8018b75d47c39a84c2010ca78d369d",
+    "Outcome": "applied"
+  }
+}
