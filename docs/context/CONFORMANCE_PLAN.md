@@ -1,5 +1,7 @@
 # Plan de mise en conformité
 
+**11 décembre, P5 site-à-site.** Le banc privé MSI-FRESH et P0-PEER a démarré les deux moteurs 1.0.66 sous SYSTEM. L’essai a buté avant IKE sur la lecture globale du transfert IPv4 par .NET. Le serveur signé 1.0.67 (`688f314b`) interroge l’interface Windows exacte et son cabinet concorde avec le manifeste vérifié. Rejouer sous la version installée avant de statuer sur les SA, le trafic et les refus des flux en clair. [Reçu du candidat et diagnostic natif](../evidence/site-to-site-20261202/p5-windows-peers-1066/RECETTE.md).
+
 **11 décembre, AUTH-04.** Le composant LDAPS du MSI 1.0.65 installé sur SRV-25 autorise sous LocalSystem le membre actif et refuse le membre désactivé et l’utilisateur retiré dans chacun des trois domaines. Le scénario VPN reste ouvert jusqu’à l’observation des droits appliqués par groupe, de l’admission, du trafic et de la fermeture des sessions après retrait. [Reçus Windows et versions](../evidence/campagne-20261210/SRV25-RECETTE.md#recherche-home-sous-localsystem).
 
 **11 décembre, NET-01 et NET-03.** Le harnais LAB à deux TAP compile sur `84459880`. Sur le banc L3 indépendant, le prévol CDP réussit et la configuration identique en source et destination est refusée avant TLS. Le lancement corrigé a été rejeté par le contrôle de plateforme avant exécution. Les deux invités et le commutateur ont été restitués. Trafic, OFF et reconnexion restent à exercer. [Harnais L2](../../lab/ssl-tls/NativeG1G2/README.md) · [Reçu du banc L3](../evidence/qualification-infra-20261210/l3-independent-1211-blocked.json).

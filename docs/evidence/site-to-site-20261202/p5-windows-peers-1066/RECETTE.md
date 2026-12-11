@@ -53,3 +53,18 @@ Le 11 décembre à 06 h 53 Paris, les deux moteurs issus du MSI 1.0.66 sont dém
 La propriété .NET utilisée par la 1.0.66 interroge le routage global de l’hôte. Le correctif lit `GetIpInterfaceEntry` pour la famille IPv4 et l’index de la liaison qui porte l’adresse déclarée. L’autorisation des profils routés dépend de cette interface. La valeur globale conserve sa configuration. [Source .NET 10](https://github.com/dotnet/runtime/blob/v10.0.0/src/libraries/System.Net.NetworkInformation/src/System/Net/NetworkInformation/SystemIPv4InterfaceProperties.cs) · [API Windows](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getipinterfaceentry)
 
 Le projet de gestion empaqueté compile sans avertissement à `-warnaserror`. La sonde `CommercialPolicyAuthoring.Tests --site-interface-forwarding 1 false` lit le désarmement IPv4 de la boucle locale de RDC-07. `--site-transit-guard` confirme la propriété des règles, le remplacement et le refus des états ambigus sur fixtures. Verdict source. La qualification IKE et le trafic restent soumis au rejeu du paquet corrigé dans les deux invités.
+
+## Candidat de recette 1.0.67
+
+Le 11 décembre, RDC-07 a construit le MSI serveur 1.0.67 depuis `688f314b72f3db66deeee2fed78a528860064c77`. Windows Installer identifie le produit `{07DB816D-9054-4042-9D39-0F4AD1D5A06E}`. Le candidat est disponible dans `Releases/Serveur/1.0.67/Recette-interne/`.
+
+| Objet | SHA-256 |
+| --- | --- |
+| MSI x64 | `BCE1DCE39D7B626E628CF096581FAABCD9E17D63C1D3062F922A891312124202` |
+| Manifeste du payload | `BD8CBF778D3CF5B85051F9938FA9DDBEAC6E898562C70A8594700B88B06C9DB7` |
+| CMS détaché | `B4706676E2343A904B0403479B0D7CBB2A16886A1525940557688D8F34725B16` |
+| API de gestion | `AA79980DFDF2DB81B61AE4BFDE4A627DB5D691053ACA3A81750E82A45AA4D05D` |
+
+**PASS paquet et provenance.** Authenticode valide sur RDC-07. Le CMS détaché vérifie les octets du manifeste et le même signataire. La chaîne de signature de code passe avec révocation en ligne et `ExcludeRoot / NoFlag` sous le compte opérateur. La lecture du cabinet et le rapprochement avec les sources WiX et le manifeste confirment 2 394 associations ID, chemin d’installation et SHA-256, dont 2 392 fichiers du payload et les deux fichiers du manifeste. WiX signale `WIX1059` sur une référence de permissions de `SERVERFOLDER` lors de la décompilation. Le contrôle des permissions appliquées reste du ressort de l’installation native. Reçu intégral conservé dans `.codex/builds/server-msi-1.0.67/extraction-verification.json`.
+
+Les deux passerelles doivent encore confirmer le transfert sur leur interface privée exacte, les SA réciproques puis le trafic entre LAN et l’absence de clair. Le profil de reprise affecte `10.245.231.0/24` à LAN A et `10.245.232.0/24` à LAN B pour reprendre les sélecteurs du témoin historique. Les deux LAN restent déconnectés pendant la première négociation. SRV-25 et la Livebox restent hors de ce rejeu.
