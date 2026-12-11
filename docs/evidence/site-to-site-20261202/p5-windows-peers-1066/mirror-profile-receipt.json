@@ -1,0 +1,54 @@
+{
+  "scope": "OFFLINE_EXACT_SIGNED_MANAGED_BINARY",
+  "binarySha256": "DC59821531D078A2166B64DDD9B039378DE68E925EF8A3C7366270EE253D6A72",
+  "signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034",
+  "gatewayA": {
+    "local": "10.245.230.3",
+    "peer": "10.245.230.4",
+    "localSelector": "10.245.233.0/24",
+    "remoteSelector": "10.245.232.0/24",
+    "hash": "d17bb92008dc0e62837b3aca418c833790385853111c699fdd21676a55f7834f",
+    "ikePorts": [
+      500,
+      4500
+    ],
+    "profile": "connections {\r\n  kvp-p5-win {\r\n    version = 1\naggressive = no\ndpd_timeout = 30s\r\n    local_addrs = 10.245.230.3\r\n    remote_addrs = 10.245.230.4\r\n    \r\n    proposals = aes256-sha256-modp2048\r\n    dpd_delay = 10s\r\n    reauth_time = 25920s\r\n    over_time = 2880s\r\n    rand_time = 0s\r\n    local {\r\n      auth = psk\r\n      id = 10.245.230.3\r\n    }\r\n    remote {\r\n      auth = psk\r\n      id = 10.245.230.4\r\n    }\r\n    children {\r\n      kvp-p5-win-net-1 {\r\n        mode = tunnel\r\n        local_ts = 10.245.233.0/24\r\n        remote_ts = 10.245.232.0/24\r\n        esp_proposals = aes256-sha256-modp2048\r\n        life_time = 3600s\r\n        \r\n        reqid = 4211\r\n        start_action = none\r\n        dpd_action = clear\r\n      }\r\n    }\r\n  }\r\n}\n",
+    "initiation": [
+      "--initiate",
+      "--ike",
+      "kvp-p5-win",
+      "--child",
+      "kvp-p5-win-net-1",
+      "--timeout",
+      "5"
+    ],
+    "guardRulesPlanned": 2,
+    "forwardingRequired": true
+  },
+  "gatewayB": {
+    "local": "10.245.230.4",
+    "peer": "10.245.230.3",
+    "localSelector": "10.245.232.0/24",
+    "remoteSelector": "10.245.233.0/24",
+    "hash": "d3e8c67ad1e2e5c638d68019e08f9ee77a0f85807dcb58effeda7dbc2427d419",
+    "ikePorts": [
+      500,
+      4500
+    ],
+    "profile": "connections {\r\n  kvp-p5-win {\r\n    version = 1\naggressive = no\ndpd_timeout = 30s\r\n    local_addrs = 10.245.230.4\r\n    remote_addrs = 10.245.230.3\r\n    \r\n    proposals = aes256-sha256-modp2048\r\n    dpd_delay = 10s\r\n    reauth_time = 25920s\r\n    over_time = 2880s\r\n    rand_time = 0s\r\n    local {\r\n      auth = psk\r\n      id = 10.245.230.4\r\n    }\r\n    remote {\r\n      auth = psk\r\n      id = 10.245.230.3\r\n    }\r\n    children {\r\n      kvp-p5-win-net-1 {\r\n        mode = tunnel\r\n        local_ts = 10.245.232.0/24\r\n        remote_ts = 10.245.233.0/24\r\n        esp_proposals = aes256-sha256-modp2048\r\n        life_time = 3600s\r\n        \r\n        reqid = 4211\r\n        start_action = none\r\n        dpd_action = clear\r\n      }\r\n    }\r\n  }\r\n}\n",
+    "initiation": [
+      "--initiate",
+      "--ike",
+      "kvp-p5-win",
+      "--child",
+      "kvp-p5-win-net-1",
+      "--timeout",
+      "5"
+    ],
+    "guardRulesPlanned": 2,
+    "forwardingRequired": true
+  },
+  "saObserved": false,
+  "networkOrWfpOpened": false,
+  "fixtureValuesAreReservedAddresses": false
+}
