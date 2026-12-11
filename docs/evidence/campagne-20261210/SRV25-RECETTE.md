@@ -4,6 +4,12 @@ Au 11 décembre, 07 h 47 Paris, le serveur 1.0.65 négocie TLS 1.3 et ALPN `kerm
 
 À 07 h 56, le relevé Kerberos ne compte aucune connexion TCP établie sur les ports 443, 1723, 9443, 18443 et 2026 à cet instant. La gestion et le moteur 1.0.65 restent actifs, avec reçu r6 `applied` au SHA-256 `cea7ddaa2a8d149c5c34076ac57347714b8018b75d47c39a84c2010ca78d369d`. À 07 h 59, le candidat 1.0.69 est déposé dans un dossier de préproduction dédié et passe la vérification d’empreinte, Authenticode et révocation en ligne sur SRV-25. La version installée demeure la 1.0.65. [Prévol 1.0.65](srv25-1069-readonly-preflight.json) · [Dépôt vérifié 1.0.69](srv25-1069-staged.json)
 
+## Mise à niveau SRV-25 vers la 1.0.69
+
+Le 11 décembre, point de retour Hyper-V `086ce994-04fc-403b-87a9-e01d50335302` créé en mode ProductionOnly. La VM reste Running et la filiation active est vérifiée vers le disque de la 1.0.65/r6. Le point contient une capture d’état Off et aucun retour de ce point n’a été exécuté. À 08 h 11 min 42 s, après relecture de zéro connexion établie sur les cinq ports suivis et du reçu r6, Windows Installer lance la mise à niveau exacte, sans redémarrage du serveur. L’opération rend 0 à 08 h 13 min 11 s. Les diagnostics de rattachement et de commit moteur rendent chacun `ok`. SHA-256 du journal `A0FE0C9B45E177C37150D036A0D5A06BBCB49DCFC8E2E58CEB42A7AD0BDB2124`. [Point froid](srv25-1069-checkpoint-r6.json) · [Reçu Windows Installer](srv25-native-1069-upgrade.json)
+
+**PASS mise à niveau, gestion et transport.** La gestion et le moteur 1.0.69 sont Running sans démarrage SCM manuel. RRAS, SSTP, le diffuseur CRL et le service annexe site-à-site gardent leurs PID. À 08 h 13 min 43 s, le moteur confirme le même SHA-256 de politique r6 ainsi que `admissionLoopRunning` et `controlHealthy`. La gestion HTTPS renvoie 200 sur `/api/v1/product`. TCP 18443 et 2026 négocient TLS 1.3 et `kermaria/4` avec le même certificat vérifié en ligne. L’admission VPN, les droits de groupe dans une session, le pont physique et les mesures de débit restent à exercer sur cette version. [Observation moteur](srv25-1069-engine-observation.json) · [API de gestion](srv25-1069-public-management.json) · [Sondes TLS](srv25-1069-tls-native.json)
+
 ## Parcours AD depuis la console 1.0.49
 
 À 18 h 15 Paris, sur la console HTTPS de SRV‑25, le hub `Recette SSL HOME` est enregistré dans l’organisation `Kermaria`. La configuration LDAPS existante de l’organisation indique `kermaria-srv-17.home.bzh:636`, `home.bzh` et `DC=home,DC=bzh`.

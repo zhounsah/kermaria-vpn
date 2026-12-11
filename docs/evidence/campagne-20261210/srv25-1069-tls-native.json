@@ -1,0 +1,22 @@
+[
+  {
+    "At": "2026-12-11T08:13:42.1432339+01:00",
+    "Port": 18443,
+    "Tls": "Tls13",
+    "Alpn": "kermaria/4",
+    "CertificateSha256": "EDB4799B4929A48E5025A153C6489046A7416D9918EEB72FFDD4FA43EE368899",
+    "Verification": "Platform default, online revocation",
+    "VpnAdmissionExercised": false,
+    "Pass": true
+  },
+  {
+    "At": "2026-12-11T08:13:42.1707138+01:00",
+    "Port": 2026,
+    "Tls": "Tls13",
+    "Alpn": "kermaria/4",
+    "CertificateSha256": "EDB4799B4929A48E5025A153C6489046A7416D9918EEB72FFDD4FA43EE368899",
+    "Verification": "Platform default, online revocation",
+    "VpnAdmissionExercised": false,
+    "Pass": true
+  }
+]
