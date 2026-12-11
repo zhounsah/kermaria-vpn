@@ -620,5 +620,236 @@
     "GatewayState": "Off",
     "AssignedGiB": 8.0078125,
     "MaxGiB": 16
+  },
+  "PartitionReplay": {
+    "Run": "ed66f432-6ad4-4c75-bcce-ddb2e085c32f",
+    "Status": "PASS",
+    "Started": "2026-12-11T03:08:21.7994847+01:00",
+    "Finished": "2026-12-11T03:20:33.6122778+01:00",
+    "Steps": 18,
+    "LauncherCommit": "277ede30",
+    "LauncherSHA256": "BDAF11233030C743CBFE718C309BD2E3A0053271DA7A8367FEA918746B5E6599",
+    "ArchiveSHA256": "1C4D727701A3CEA06E86D103E17427DE437C46FE550B5C3C7BC1CBAFEFC529F8",
+    "RawPath": ".codex/builds/p7-speed8-scm-20261210/prepare-pair-replay-native-20261211/AuthorityPartition-ed66f4326ad44c75bcceddb2e085c32f.json",
+    "RawSHA256": "9B07BD38D4DCEA767B0CB7BCB6A7B2474EEDDE23E0E452BD571C3B9BAD054C8B",
+    "PrivateControlTcp": 49473,
+    "TcpBlockedBothDirections": true,
+    "Refusals": [
+      {
+        "Node": "b",
+        "Command": "partition-refuse-follower",
+        "ConfigurationHTTP": 409,
+        "ConfigurationCode": "configuration_authority_transition_refused",
+        "VipHTTP": 409,
+        "VipCode": "ingress_vip_transition_refused",
+        "WriteHTTP": 409,
+        "WriteCode": "configuration_authority_unavailable",
+        "ExternalConfigHTTP": 409,
+        "ExternalVipHTTP": 409,
+        "ExternalConfigVerified": false,
+        "ExternalVipVerified": false,
+        "ConfigurationPermit": false,
+        "VipPermit": false,
+        "Revision": 0
+      },
+      {
+        "Node": "a",
+        "Command": "partition-refuse-cold",
+        "ConfigurationHTTP": 409,
+        "ConfigurationCode": "configuration_authority_transition_refused",
+        "VipHTTP": 409,
+        "VipCode": "ingress_vip_transition_refused",
+        "WriteHTTP": 409,
+        "WriteCode": "configuration_authority_unavailable",
+        "ExternalConfigHTTP": 409,
+        "ExternalVipHTTP": 409,
+        "ExternalConfigVerified": false,
+        "ExternalVipVerified": false,
+        "ConfigurationPermit": false,
+        "VipPermit": false,
+        "Revision": 0
+      }
+    ],
+    "ProofListeners": [
+      {
+        "phase": "blocked",
+        "node": "a",
+        "listener": {
+          "localAddress": "198.18.90.2",
+          "localPort": 49473,
+          "owningProcess": 3360,
+          "state": "Listen",
+          "observedUtc": "2026-12-11T03:17:14.6372853+01:00",
+          "PSComputerName": "KVP-SPEED8-CLIENT-20261110",
+          "RunspaceId": "dc6f4dc8-3558-42af-b74d-c676184bea12",
+          "PSShowComputerName": true
+        }
+      },
+      {
+        "phase": "blocked",
+        "node": "b",
+        "listener": {
+          "localAddress": "198.18.90.1",
+          "localPort": 49473,
+          "owningProcess": 3868,
+          "state": "Listen",
+          "observedUtc": "2026-12-11T03:17:15.2410253+01:00",
+          "PSComputerName": "KVP-SSL-MSI-FRESH",
+          "RunspaceId": "27072bf5-2f3c-4a46-8f3b-199f9a849aa3",
+          "PSShowComputerName": true
+        }
+      },
+      {
+        "phase": "blocked-confirmed",
+        "node": "a",
+        "listener": {
+          "localAddress": "198.18.90.2",
+          "localPort": 49473,
+          "owningProcess": 3360,
+          "state": "Listen",
+          "observedUtc": "2026-12-11T03:17:27.3265499+01:00",
+          "PSComputerName": "KVP-SPEED8-CLIENT-20261110",
+          "RunspaceId": "dc6f4dc8-3558-42af-b74d-c676184bea12",
+          "PSShowComputerName": true
+        }
+      },
+      {
+        "phase": "blocked-confirmed",
+        "node": "b",
+        "listener": {
+          "localAddress": "198.18.90.1",
+          "localPort": 49473,
+          "owningProcess": 3868,
+          "state": "Listen",
+          "observedUtc": "2026-12-11T03:17:27.6584627+01:00",
+          "PSComputerName": "KVP-SSL-MSI-FRESH",
+          "RunspaceId": "27072bf5-2f3c-4a46-8f3b-199f9a849aa3",
+          "PSShowComputerName": true
+        }
+      },
+      {
+        "phase": "cold",
+        "node": "a",
+        "listener": {
+          "localAddress": "198.18.90.2",
+          "localPort": 49473,
+          "owningProcess": 4300,
+          "state": "Listen",
+          "observedUtc": "2026-12-11T03:17:59.6783936+01:00",
+          "PSComputerName": "KVP-SPEED8-CLIENT-20261110",
+          "RunspaceId": "dc6f4dc8-3558-42af-b74d-c676184bea12",
+          "PSShowComputerName": true
+        }
+      },
+      {
+        "phase": "cold",
+        "node": "b",
+        "listener": {
+          "localAddress": "198.18.90.1",
+          "localPort": 49473,
+          "owningProcess": 3868,
+          "state": "Listen",
+          "observedUtc": "2026-12-11T03:17:59.979542+01:00",
+          "PSComputerName": "KVP-SSL-MSI-FRESH",
+          "RunspaceId": "27072bf5-2f3c-4a46-8f3b-199f9a849aa3",
+          "PSShowComputerName": true
+        }
+      },
+      {
+        "phase": "cold-confirmed",
+        "node": "a",
+        "listener": {
+          "localAddress": "198.18.90.2",
+          "localPort": 49473,
+          "owningProcess": 4300,
+          "state": "Listen",
+          "observedUtc": "2026-12-11T03:18:18.5716316+01:00",
+          "PSComputerName": "KVP-SPEED8-CLIENT-20261110",
+          "RunspaceId": "dc6f4dc8-3558-42af-b74d-c676184bea12",
+          "PSShowComputerName": true
+        }
+      },
+      {
+        "phase": "cold-confirmed",
+        "node": "b",
+        "listener": {
+          "localAddress": "198.18.90.1",
+          "localPort": 49473,
+          "owningProcess": 3868,
+          "state": "Listen",
+          "observedUtc": "2026-12-11T03:18:18.8477864+01:00",
+          "PSComputerName": "KVP-SSL-MSI-FRESH",
+          "RunspaceId": "27072bf5-2f3c-4a46-8f3b-199f9a849aa3",
+          "PSShowComputerName": true
+        }
+      }
+    ],
+    "BeforePID": 3360,
+    "AfterPID": 4300,
+    "RecoveredEpoch": 1,
+    "Holder": "a",
+    "ConfigurationPermit": true,
+    "VipPermit": true,
+    "RestoredMtlSBothDirections": true,
+    "RelayReply": "a",
+    "Postflight": {
+      "a": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null,
+        "isolationRemoved": true
+      },
+      "b": {
+        "state": "Off",
+        "taskRemoved": true,
+        "rulesRemoved": true,
+        "addressesAbsent": true,
+        "productServicesAbsent": true,
+        "productCredentialsAbsent": true,
+        "runnerError": "",
+        "stopError": null,
+        "error": null,
+        "isolationRemoved": true
+      }
+    },
+    "Msi64UninstallLogSHA256": "62A6AC7A8B1942FE975946A8C9D4696C9363E7FA27C09404CDD984B0AED5DC14",
+    "Restitution": {
+      "At": "2026-12-11T03:21:00.5469455+01:00",
+      "Rows": [
+        {
+          "At": "2026-12-11T03:20:57.0368582+01:00",
+          "VM": "KVP-SSL-MSI-FRESH",
+          "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+          "Power": "Off",
+          "Nics": 0,
+          "Checkpoint": "fc4c2963-0a24-458e-b38f-f33e0a06e1d1",
+          "CheckpointCount": 14,
+          "ParentVerified": true,
+          "Active": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_C8D1ECC3-4DF2-4784-87F9-562EFC0E9907.avhdx",
+          "Parent": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_58E9A742-7C80-4950-808F-F896D6339FEC.avhdx"
+        },
+        {
+          "At": "2026-12-11T03:20:58.1095103+01:00",
+          "VM": "KVP-SPEED8-CLIENT-20261110",
+          "Id": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+          "Power": "Off",
+          "Nics": 1,
+          "Checkpoint": "53b64525-5238-4ead-ae3e-fa7ddc476385",
+          "CheckpointCount": 2,
+          "ParentVerified": true,
+          "Active": "F:\\KermariaVPN\\LAB-Speed8-20261110\\client\\client_FF4CAA5D-5B1E-455A-93A3-C5FB94C7AEF8.avhdx",
+          "Parent": "F:\\KermariaVPN\\LAB-Speed8-20261110\\client\\client_A682C16C-6AB6-4737-B0DB-BB83C2E50668.avhdx"
+        }
+      ],
+      "GatewayState": "Off",
+      "AssignedGiB": 8.0078125,
+      "MaxGiB": 16
+    }
   }
 }
