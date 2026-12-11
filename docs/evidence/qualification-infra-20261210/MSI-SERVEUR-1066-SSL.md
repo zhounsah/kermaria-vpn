@@ -32,3 +32,19 @@ Sur MSI-FRESH, le contrôle Authenticode du MSI OpenVPN exact a passé avant la 
 À 04 h 00 Paris, le paquet OpenVPN 2.7.10-I001 de la distribution éditeur a été comparé sur RDC‑07. SHA-256 `77B20C83628280422CA04D8979FF61E5871592283231B258EEC63AFD1E8F3BC3`, Authenticode `Valid` avec horodatage, empreinte du signataire `32BF9F103192726DAA416FEF348066E5F2D831CF`, identique à la 2.7.8-I002. Le contrôle de chaîne `Online / ExcludeRoot / NoFlag` à la date courante a renvoyé uniquement `NotTimeValid`. Ce contrôle distinct ne conclut ni sur la révocation en ligne dans l’invité ni sur l’admission du pilote. Le paquet n’a pas été transféré sur le banc. [Paquet officiel OpenVPN 2.7.10-I001](https://swupdate.openvpn.org/community/releases/OpenVPN-2.7.10-I001-amd64.msi)
 
 À 03 h 59 min 40 s Paris, la relecture Hyper-V confirme MSI-FRESH `Off`, sans NIC, avec les 15 checkpoints et le parent disque du point froid neutre. Speed8-CLIENT est `Off` avec sa liaison d’origine. Le gateway est `Off`. Le LAB alloue 8,01 Gio pour 16 Gio d’enveloppe active. [Reçu de préparation et de restitution](msi66-ssl-tap-preparation.json)
+
+## Catalogue pilote autonome vérifié sur RDC-07
+
+L’archive `dist.win10.zip` publiée par OpenVPN pour TAP-Windows6 9.27.0 a le SHA-256 `36E2609B7CEEFEDCB978CE5C48CAF9E0E5AF83423717C4E2E3C1D7EBCA8F62A5`. Son pilote AMD64 correspond à l’empreinte exigée par Kermaria 1.0.20. Le catalogue est signé et horodaté par Microsoft Windows Hardware Compatibility Publisher, certificat `6C582870828074ABF44AA0D61070E04036D9115B`. [Distribution autonome officielle](https://github.com/OpenVPN/tap-windows6/releases/tag/9.27.0)
+
+Le 11 décembre à 04 h 11 Paris, le lecteur Windows PowerShell 5.1 a vérifié l’appartenance des fichiers au catalogue avec `WinVerifyTrust` (`DRIVER_ACTION_VERIFY`), les empreintes membres SHA-256 et la révocation de chaîne hors racine. Il laisse Windows traiter l’horodatage Authenticode. Aucun réglage de confiance ou de révocation n’a été modifié. Un ajout de six octets à une copie de l’INF fait passer son résultat de `0x00000000` à `0x800B0100`, et le fichier SYS intact continue à passer. [Lecteur de contrôle](Test-TapDriverCatalogTrust.ps1) · [Action Windows de vérification des pilotes](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/nf-wintrust-winverifytrust)
+
+| Fichier exact | SHA-256 | Résultat Windows |
+| --- | --- | --- |
+| `tap0901.cat` | `EE062E5EF2743CEAB10C64830E4CEFE52E35CC1ECE85947AC4E61DDD1C0B05F7` | Authenticode `Valid` |
+| `tap0901.sys` | `581DCAACE05D5C1AC9512457FF50565ACA5D904D2C209BD3FC369CA4D4A0D2B1` | `0x00000000` |
+| `OemVista.inf` | `1327AB3A8C50691F04BEA8E2CA356C5B604092A719E219464F8CC4B42E192DE9` | `0x00000000` |
+
+Reçus bruts sous `.codex/builds/server-msi-1.0.66/tap927-official-dist/`, SHA-256 `FF5845D69579B073EB85D2956B382FDDAD6C879F5BA5C19452C7CE53DE806EC6` et `AA40457929C1C7075C5C1FA17AC71E16EE66EBF60CA6A57A6C68D893FD53A7CC`. La chaîne X.509 du certificat Microsoft vérifiée à la date courante, indépendamment de l’horodatage, renvoie `NotTimeValid`. La vérification native observée concerne les seuls fichiers du pilote sur RDC-07. L’admission du catalogue, le chargement du pilote sur l’invité HVCI et le trafic SSL restent à exercer.
+
+À 04 h 12, le lecteur Authenticode de Kermaria a également validé en lecture seule la signature primaire horodatée de `devcon.exe`, l’outil PnP Microsoft fourni dans cette archive. SHA-256 de l’exécutable `BEE3A63DB18565AB77AD5714594B658C1D47C7E475009B25D430DF9ED634EA46`, SHA-256 du certificat `9406808DFFD22AF703070F39AEF66208D113859FA99ACC6217A8F879AA56E315`. L’outil n’a pas été exécuté.
