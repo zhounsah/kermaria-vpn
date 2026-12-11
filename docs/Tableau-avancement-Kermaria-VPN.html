@@ -410,8 +410,8 @@
           <tr id="profils" data-domain="Client Windows" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Profils, import et choix L2/L3</strong><small>Client Windows · G2 · UX-01</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Profils L2/L3 et export sont présents. Les éditions gèrent plusieurs chemins d’accès selon le profil. Les tests du commit exact de la 1.0.20 refusent les mutations hors politique et le remplacement ambigu d’un profil. <a class="source" href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Exercer la connexion et le repli explicite depuis un compte standard. L’import de deux profils a été vérifié avec un compte habilité sur Windows 11 isolé.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Windows 11 isolé a importé les deux profils L2/L3 sur le client 1.0.20. Le correctif source <code>f4e83364</code> présente l’identifiant exact du seul profil imposé correspondant. Le cycle ClientInfo puis Connect passe sur fixture avec la restriction et l’empreinte intactes. Reçu Git <code>docs/evidence/qualification-infra-20261210/P6-PROFIL-ACTIF-20261211.md</code>.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Exercer la connexion au profil imposé et le repli explicite depuis une session Windows standard sur le client installé.</td>
           </tr>
           <tr id="updates" data-domain="Client Windows" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Mises à jour et migration client</strong><small>Client Windows · G8 · OPS-01</small></th>
