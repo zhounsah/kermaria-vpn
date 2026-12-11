@@ -481,5 +481,122 @@
         "Checkpoints": 4
       }
     }
-  ]
+  ],
+  "RestitutionAfterSuspension": {
+    "ExternalReceiptSHA256": "278BAE69896AF2BFA0E93D8611B6A137130741A08B747A7888863034FCC3417C",
+    "BeforeShutdown": [
+      {
+        "At": "2026-12-11T07:29:46.8188992+01:00",
+        "Task": "Kermaria-P5-Windows-fdec7def14f1464c90f2b876900c2128",
+        "TaskState": "Absent",
+        "TaskCode": {},
+        "Bootstrap": {
+          "SHA256": "EFCC61606F34C3414B53B30714ED4B65478D5DFCBBD70AF4A7CF92D2E80D4735",
+          "EngineVerified": true,
+          "EngineState": "Running"
+        },
+        "IkePorts": [],
+        "BusyProcesses": [],
+        "Services": [
+          {
+            "Name": "KermariaVpnServerEngine",
+            "State": "Running",
+            "ProcessId": 3380,
+            "StartMode": "Manual"
+          }
+        ],
+        "Safe": true,
+        "PSComputerName": "KVP-SSL-MSI-FRESH",
+        "RunspaceId": "213fdc62-231a-4f75-a502-e747500e5b85",
+        "PSShowComputerName": true
+      },
+      {
+        "At": "2026-12-11T07:29:54.3950794+01:00",
+        "Task": "Kermaria-P5-Windows-fdec7def14f1464c90f2b876900c2128",
+        "TaskState": "Absent",
+        "TaskCode": {},
+        "Bootstrap": {
+          "SHA256": "E2A71D3C23DDBB2877FA4B066DE39CBEB2D981ECDFD50E606FA401AC99CE5D56",
+          "EngineVerified": true,
+          "EngineState": "Running"
+        },
+        "IkePorts": [],
+        "BusyProcesses": [],
+        "Services": [
+          {
+            "Name": "DHCPServer",
+            "State": "Running",
+            "ProcessId": 2624,
+            "StartMode": "Auto"
+          },
+          {
+            "Name": "DNS",
+            "State": "Running",
+            "ProcessId": 2688,
+            "StartMode": "Auto"
+          },
+          {
+            "Name": "KermariaVpnServerEngine",
+            "State": "Running",
+            "ProcessId": 4128,
+            "StartMode": "Manual"
+          }
+        ],
+        "Safe": true,
+        "PSComputerName": "KVP-SSL-P0-PEER",
+        "RunspaceId": "ff43d3d4-0fc4-43e7-b64b-f47383a8bc3b",
+        "PSShowComputerName": true
+      }
+    ],
+    "ImmediatePostRestoreCheck": "B marked divergent by bulk comparison; independent field-by-field host verification passed without replaying restore",
+    "HostVerification": {
+      "At": "2026-12-11T07:31:28.3932934+01:00",
+      "Pass": true,
+      "Nodes": [
+        {
+          "Node": "A",
+          "VM": "KVP-SSL-MSI-FRESH",
+          "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+          "Power": "Off",
+          "Checkpoint": "d0fdce4c-3f76-4957-a56a-69e9eee1a5ab",
+          "Checkpoints": 17,
+          "ParentVerified": true,
+          "Disk": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_28AE4FA4-656A-4B1C-A35B-3D6ABAE99ABB.avhdx",
+          "Parent": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_5F67B49A-29A3-4219-98A3-A541A65EC125.avhdx",
+          "Nics": []
+        },
+        {
+          "Node": "B",
+          "VM": "KVP-SSL-P0-PEER",
+          "Id": "af6eee36-b2de-4ea6-a02c-b0b7497f7280",
+          "Power": "Off",
+          "Checkpoint": "0cc8630b-7a6d-424a-9a60-64537007e548",
+          "Checkpoints": 4,
+          "ParentVerified": true,
+          "Disk": "F:\\KermariaVPN\\VM\\SSL-P0\\KVP-SSL-P0-PEER\\system_EB046686-84F5-4409-A2B5-7BF8EC49E13C.avhdx",
+          "Parent": "F:\\KermariaVPN\\VM\\SSL-P0\\KVP-SSL-P0-PEER\\system_BB0249CA-2A90-4F5A-9E2C-C5C420F71F0C.avhdx",
+          "Nics": [
+            {
+              "Id": "Microsoft:AF6EEE36-B2DE-4EA6-A02C-B0B7497F7280\\A1376550-D423-4337-AABD-D6822C051AA0",
+              "Name": "LAN",
+              "MacAddress": "00155D00D47C",
+              "SwitchId": "03978b61-ee8f-4785-9566-8b31a4205fbe",
+              "SwitchName": "KVP-SSL-P0-LAN",
+              "Connected": true
+            },
+            {
+              "Id": "Microsoft:AF6EEE36-B2DE-4EA6-A02C-B0B7497F7280\\D34D1EB7-8E9A-4F97-B923-F2D94C475784",
+              "Name": "LAB-D2-LAN",
+              "MacAddress": "00155D00D489",
+              "SwitchId": "2074e43d-4063-45b2-8f84-587a0353ec73",
+              "SwitchName": "KVP-SSL-D2-LAN",
+              "Connected": true
+            }
+          ]
+        }
+      ],
+      "MaxGiB": 12,
+      "AssignedGiB": 6
+    }
+  }
 }

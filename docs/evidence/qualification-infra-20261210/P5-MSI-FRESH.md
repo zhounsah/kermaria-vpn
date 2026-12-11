@@ -51,3 +51,5 @@ Le 11 décembre 2026, Windows Installer (`/i /qn /norestart`) a rendu 0 sur MSI-
 | B · P0-PEER | `0cc8630b-7a6d-424a-9a60-64537007e548` | `Off` à 07 h 22 min 48 s | Deux cartes privées d’origine |
 
 Les filiations des disques et la présence de tous les checkpoints antérieurs ont été relues. Sur B, les états et PID DHCP/DNS, les portées, les liaisons DHCP, les zones et les adresses concordent avant et après la mise à niveau. L’enveloppe maximale du LAB était de 16 Gio pendant l’exécution séquentielle. La négociation IKE et le trafic P5 restent à exercer dans leur fenêtre dédiée.
+
+À 07 h 31 Paris, après suspension de P5, le duo est revenu `Off` aux mêmes points 1.0.67. La tâche d’amorçage ponctuelle avait terminé sur les deux invités et avait été retirée. Les moteurs de fixture avaient démarré. Avant l’arrêt normal, aucun démon IKE ni écouteur UDP 500/4500 n’était observé et DHCP/DNS étaient encore actifs sur B. Les LAN P5 sont restés fermés. Une lecture Hyper-V indépendante a vérifié les deux parents disque, les points conservés, A sans carte et B sur ses deux liens privés d’origine. Le LAB est revenu à 6 Gio alloués pour un maximum configuré de 12 Gio.
