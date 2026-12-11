@@ -1,0 +1,152 @@
+{
+  "scope": "P2 DEV/LAB, rejeu unique de l’annulation du MSI serveur 1.0.65 exact, MSI-FRESH zéro NIC sous HVCI",
+  "boot": {
+    "At": "2026-12-11T01:05:06.9227308+01:00",
+    "VM": "KVP-SSL-MSI-FRESH",
+    "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+    "Power": "Running",
+    "NICs": 0,
+    "Checkpoint": "69ff3ad9-d882-43d8-830b-c676333fdb64",
+    "LabMaxGiB": 20
+  },
+  "replay": {
+    "wrapperExit": 0,
+    "wrapperOutputSHA": "18A8D6A6121DF5D6EA0C15700D3CF7BF1976C944CD379FC03B200838AED3D485",
+    "result": {
+      "At": "2026-12-11T01:08:13.7878619+01:00",
+      "Phase": "Cancellation",
+      "Native": {
+        "Guest": "KVP-MSI-FRESH",
+        "MsiSha256": "574A7DB416B8398E652CC3DA08452351ACFD2D20ED91F704F964618D1F02C1AF",
+        "Installer": {
+          "ExitCode": 1602,
+          "ActionStartMessages": 52,
+          "ProgressMessages": 12602,
+          "InstallExecuteObserved": true,
+          "InstallFilesObserved": true,
+          "CancellationRequested": true
+        },
+        "BaselineVersionAfter": "1.0.64",
+        "ManagementAfter": "Running",
+        "BaselineRegistrationAndServiceRestored": true,
+        "Log": "C:\\ProgramData\\Kermaria-P2-Server1065-Cancel-20261211\\cancel-1065.log"
+      },
+      "BeforeAPI": "C79ABF7690DFD5CF3F661069DEE0C83A73755DC0A71E562FB55CA9013A908DE0",
+      "AfterAPI": "C79ABF7690DFD5CF3F661069DEE0C83A73755DC0A71E562FB55CA9013A908DE0",
+      "LogSHA": "9DEDE642FBE8288675CFDCD2BE8757C22CF5FE8CC12010EB2CC9D4D6AFD0B7F2",
+      "InstallerMarkers": [
+        "CustomAction  returned actual error code 1602 (note this may not be 100% accurate if translation happened inside sandbox)",
+        "MSI (s) (DC:24) [01:08:03:562]: Machine policy value 'DisableRollback' is 0",
+        "MSI (s) (DC:24) [01:08:03:669]: Executing op: RollbackInfo(,RollbackAction=Rollback,RollbackDescription=Revenir à l'action précédente : [1],,CleanupAction=RollbackCleanup,CleanupDescription=Suppression des fichiers de sauvegarde Fichier : [1],)",
+        "MSI (s) (DC:24) [01:08:03:722]: Executing op: CustomActionRollback(Action=RestoreKermariaServerServices,ActionType=3394,Source=BinaryData,Target=restore-services \"C:\\Program Files\\Kermaria VPN\\Server\\.\" {9FA62245-4C4D-48DB-873C-B43E8F672510},)",
+        "MSI (s) (DC:24) [01:08:13:107]: Error in rollback skipped.\tReturn: 5",
+        "MSI (s) (DC:24) [01:08:13:153]: Windows Installer a installé le produit. Nom du produit : Kermaria VPN Server. Version du produit : 1.0.65. Langue du produit : 1036. Fabricant : Kermaria. Réussite de l'installation ou état d'erreur : 1602.",
+        "MSI (s) (DC:24) [01:08:13:224]: MainEngineThread is returning 1602",
+        "MSI (s) (DC:14) [01:08:13:250]: User policy value 'DisableRollback' is 0",
+        "MSI (s) (DC:14) [01:08:13:260]: Machine policy value 'DisableRollback' is 0",
+        "MSI (s) (DC:14) [01:08:13:260]: Note: 1: 1402 2: HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Installer\\Rollback\\Scripts 3: 2 ",
+        "MSI (s) (DC:14) [01:08:13:263]: Note: 1: 1402 2: HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Installer\\Rollback\\Scripts 3: 2 ",
+        "MSI (c) (30:5C) [01:08:13:276]: MainEngineThread is returning 1602"
+      ]
+    }
+  },
+  "rawExport": {
+    "beforeHyperVReturn": true,
+    "bytes": 1549930,
+    "sha256": "9DEDE642FBE8288675CFDCD2BE8757C22CF5FE8CC12010EB2CC9D4D6AFD0B7F2",
+    "verifiedInGuestHostAndRDC07": true,
+    "pathOnRDC07": ".codex/builds/p2-server1065-20261211/rollback-brut-rejeu-20261211-0105/cancel-1065.log",
+    "excludedFromGit": true
+  },
+  "logContext": {
+    "SHA": "9DEDE642FBE8288675CFDCD2BE8757C22CF5FE8CC12010EB2CC9D4D6AFD0B7F2",
+    "Warnings": [
+      {
+        "LineNumber": 5940,
+        "Line": "MSI (s) (DC:24) [01:08:13:107]: Error in rollback skipped.\tReturn: 5",
+        "Before": [
+          "MSI (s) (DC:24) [01:08:03:562]: Machine policy value 'DisableRollback' is 0",
+          "MSI (s) (DC:24) [01:08:03:570]: Note: 1: 2318 2:  ",
+          "MSI (s) (DC:24) [01:08:03:636]: Executing op: Header(Signature=1397708873,Version=500,Timestamp=1569392892,LangId=1036,Platform=589824,ScriptType=2,ScriptMajorVersion=21,ScriptMinorVersion=4,ScriptAttributes=1)",
+          "MSI (s) (DC:24) [01:08:03:667]: Executing op: DialogInfo(Type=0,Argument=1036)",
+          "MSI (s) (DC:24) [01:08:03:669]: Executing op: DialogInfo(Type=1,Argument=Kermaria VPN Server)",
+          "MSI (s) (DC:24) [01:08:03:669]: Executing op: RollbackInfo(,RollbackAction=Rollback,RollbackDescription=Revenir à l'action précédente : [1],,CleanupAction=RollbackCleanup,CleanupDescription=Suppression des fichiers de sauvegarde Fichier : [1],)",
+          "MSI (s) (DC:24) [01:08:03:671]: Executing op: ActionStart(Name=StopKermariaServerServices,,)",
+          "MSI (s) (DC:24) [01:08:03:671]: Executing op: ProductInfo(ProductKey={9FA62245-4C4D-48DB-873C-B43E8F672510},ProductName=Kermaria VPN Server,PackageName=Kermaria-VPN-Server-1.0.65-x64.msi,Language=1036,Version=16777281,Assignment=1,ObsoleteArg=0,,,PackageCode={625B3445-BCBC-4160-AC4D-6A73BE5B8AAF},,,InstanceType=0,LUASetting=0,RemoteURTInstalls=0,ProductDeploymentFlags=3)",
+          "MSI (s) (DC:24) [01:08:03:673]: Executing op: ActionStart(Name=RestoreKermariaServerServices,,)",
+          "MSI (s) (DC:24) [01:08:03:722]: Executing op: CustomActionRollback(Action=RestoreKermariaServerServices,ActionType=3394,Source=BinaryData,Target=restore-services \"C:\\Program Files\\Kermaria VPN\\Server\\.\" {9FA62245-4C4D-48DB-873C-B43E8F672510},)",
+          "MSI (s) (DC:24) [01:08:13:105]: Executing op: End(Checksum=0,ProgressTotalHDWord=0,ProgressTotalLDWord=0)"
+        ],
+        "After": [
+          "MSI (s) (DC:24) [01:08:13:117]: Note: 1: 2318 2:  ",
+          "MSI (s) (DC:24) [01:08:13:137]: Note: 1: 2318 2:  ",
+          "MSI (s) (DC:24) [01:08:13:139]: No System Restore sequence number for this installation.",
+          "MSI (s) (DC:24) [01:08:13:141]: Unlocking Server",
+          "MSI (s) (DC:24) [01:08:13:143]: PROPERTY CHANGE: Deleting UpdateStarted property. Its current value is '1'.",
+          "Fin de l’action 01:08:13 : INSTALL. Valeur renvoyée : 2.",
+          "=== Fin de l’écriture dans le journal : 11/12/2026  01:08:13 ==="
+        ]
+      }
+    ],
+    "ActionSummary": [
+      {
+        "LineNumber": 5958,
+        "Line": "MSI (s) (DC:24) [01:08:13:224]: MainEngineThread is returning 1602"
+      },
+      {
+        "LineNumber": 5969,
+        "Line": "MSI (c) (30:5C) [01:08:13:276]: MainEngineThread is returning 1602"
+      }
+    ]
+  },
+  "protectedMarkers": {
+    "At": "2026-12-11T01:18:59.7357978+01:00",
+    "Task": "Kermaria-P2-Server1065-RollbackMarkers-20261211",
+    "Finished": true,
+    "TaskCode": 0,
+    "TaskRemoved": true,
+    "BeforeHyperVReturn": true,
+    "Native": {
+      "At": "2026-12-11T01:18:57.8102002+01:00",
+      "Guest": "KVP-MSI-FRESH",
+      "SID": "S-1-5-18",
+      "HVCI": true,
+      "Rows": [
+        {
+          "File": "C:\\ProgramData\\Kermaria VPN Installer\\9fa622454c4d48db873cb43e8f672510.json",
+          "State": "absent",
+          "Reason": null
+        },
+        {
+          "File": "C:\\ProgramData\\Kermaria VPN Installer\\9fa622454c4d48db873cb43e8f672510.json.binding-rollback",
+          "State": "absent",
+          "Reason": null
+        }
+      ],
+      "ReadBytes": false
+    }
+  },
+  "restitution": {
+    "firstRead": "Après restauration, Get-VHD a momentanément référencé l’ancien disque de travail retiré.",
+    "observed": {
+      "At": "2026-12-11T01:23:40.4660781+01:00",
+      "VM": "KVP-SSL-MSI-FRESH",
+      "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+      "Power": "Off",
+      "Status": "Fonctionnement normal",
+      "NICs": 0,
+      "AssignedGiB": 0,
+      "Checkpoints": 13,
+      "PointPresent": true,
+      "Disk": [
+        {
+          "Path": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_950DA270-12FA-4710-82AD-0647B164D7C3.avhdx",
+          "Exists": true,
+          "ParentPath": "F:\\KermariaVPN\\VM\\SSL-MSI-FRESH\\KVP-SSL-MSI-FRESH\\system_7D553C49-D4F1-42C5-840A-F46AB9ED5831.avhdx"
+        }
+      ]
+    },
+    "noBootAfterRestore": true
+  },
+  "conclusion": "1602 et retour .64 mesurés. Les deux marqueurs protégés sont absents sous LocalSystem avant restauration. Return:5 après End reste un avertissement interne sans retour d’action isolé dans ce journal."
+}
