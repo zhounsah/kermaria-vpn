@@ -18,6 +18,8 @@ RDC-07, 11 décembre. Le build WiX de vérification utilise le payload signé 1.
 
 **Démarrage après reboot et récupération encore ouverts.** Le redémarrage normal est observé par Hyper-V. La première reprise PowerShell Direct par la référence dédiée est refusée pour identifiants invalides. Aucun nouveau résultat SCM ni API n’est revendiqué après ce boot. [Reçu du blocage après reboot](server1068-boot-access-blocked.json)
 
+Un point froid 1.0.68 `e22ad321-a7da-47b6-b8fe-bc8d70426d1d` garde l’état après le reboot observé. Après l’arrêt normal de 07 h 51, MSI-FRESH revient Off sans NIC sur son point 1.0.67 `d0fdce4c-3f76-4957-a56a-69e9eee1a5ab`. Les parents de disque et les 18 checkpoints sont relus. [Reçu de restitution](server1068-fresh-cold-return.json)
+
 Le candidat serveur 1.0.69 produit sur `530140f7` garde ce démarrage et intègre le quota unicast opt-in du pont. SHA-256 `D9F86E41C9C1A178732CF330C3DD5C47467C440833C233CE39301DC860C7D2EB`. Authenticode, chaîne avec révocation en ligne, CMS et 2 394 associations du cabinet passent sur RDC-07. Le candidat reste en recette interne. [Vérification du quota et protocole physique](../ssl-p1-performance-20261210/QUOTA-PONT-UNICAST-20261211.md)
 
 [Action Windows Installer StartServices](https://learn.microsoft.com/en-us/windows/win32/msi/startservices-action) · [Configuration de récupération WiX](https://docs.firegiant.com/wix/schema/util/serviceconfig/)
