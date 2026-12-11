@@ -1,0 +1,69 @@
+{
+  "scope": "Prévol natif d’admissibilité du WAN P5 sur SRV-01",
+  "ike_sa_observed": false,
+  "checks": {
+    "Speed8Wan": {
+      "sha256": "D0E60D08B87EF355A7E149C45FA94E61BDE70578524B823B32B23F6226E10811",
+      "data": {
+        "At": "2026-12-11T06:22:04.7250537+01:00",
+        "Pass": false,
+        "ProjectedGiB": 20,
+        "WAN": "40a8f8cb-0b51-4fd6-8704-9238f0439be7",
+        "LANConnected": false,
+        "A": {
+          "Forwarding": "Disabled",
+          "PkiPresent": true,
+          "Prefix": 24,
+          "Guid": "{0E2E93C4-276B-43E2-87C8-32F8740BB017}",
+          "Mac": "00155D00D49E",
+          "Guest": "KVP-MSI-FRESH",
+          "Address": "10.245.230.3",
+          "Interface": "Ethernet 3",
+          "Stage": "C:\\ProgramData\\Kermaria-P5-Windows-1066",
+          "PSComputerName": "KVP-SSL-MSI-FRESH",
+          "RunspaceId": "cbecf7bb-6421-47a4-ba62-4f1a3358cf3a",
+          "PSShowComputerName": true
+        },
+        "Error": "Competing IKE sockets on KVP-SPEED8-CLI: :::4500 PID 3692; :::500 PID 3692; 0.0.0.0:4500 PID 3692; 0.0.0.0:500 PID 3692",
+        "Power": [
+          {
+            "Node": "A",
+            "State": "Off"
+          },
+          {
+            "Node": "B",
+            "State": "Off"
+          }
+        ]
+      }
+    },
+    "AlternateServer": {
+      "sha256": "D2EC85AD1303704797F9B0FC3FCAFF5E7875B92BEF0934E6CD5B33C351053BDB",
+      "data": {
+        "At": "2026-12-11T06:27:04.2792201+01:00",
+        "Target": "KVP-SSL-P0-PEER",
+        "ProjectedGiB": 16,
+        "Observed": true,
+        "Guest": {
+          "ActiveRoles": [
+            "DHCPServer",
+            "DNS"
+          ],
+          "Build": "26100",
+          "OS": "Microsoft Windows Server 2025 Standard",
+          "ProductType": 3,
+          "Host": "KVP-P0-PEER",
+          "OtherKermaria": [],
+          "DefaultRoutes": 0,
+          "DomainJoined": false,
+          "UDPIkeBindings": [],
+          "PSComputerName": "KVP-SSL-P0-PEER",
+          "RunspaceId": "593ada5e-af8a-421f-9a8b-008781adf5b3",
+          "PSShowComputerName": true
+        },
+        "FinalState": "Off",
+        "PointsPreserved": true
+      }
+    }
+  }
+}
