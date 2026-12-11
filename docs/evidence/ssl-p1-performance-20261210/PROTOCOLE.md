@@ -13,6 +13,12 @@ Relire les GUID des VM, les deux commutateurs privés et les routes effectives. 
 
 Consigner avant et après chaque phase l’état IPv4/IPv6 RSC du seul LAN SRV2, LSO/RSS/checksum du pair et du clone, les bindings, la MTU relue des interfaces, le nombre de sessions, le quota CPU/RAM des invités et la charge concurrente observable. Carver conserve la coordination des bancs et celle du plafond LAB de 24 Gio. La mesure ne part qu’après remise explicite du trajet et du retour de service validés.
 
+## Banc de reprise avec MSI-FRESH 1.0.66
+
+Le 11 décembre, `KVP-SSL-P0-PEER` répond via PowerShell Direct et confirme `10.193.72.2/24` en état `Preferred`, DHCP et DNS actifs, sans route par défaut. Il est rendu Off avec ses points conservés. Une fois la Windows 11 de recette rendue Off, la projection relue pour MSI-FRESH, Speed8-CLIENT et le pair est de **24 Gio**. Les deux commutateurs privés, les points de retour et l’arrêt de l’ancien serveur et de la passerelle sont vérifiés. MSI-FRESH attend ses deux liaisons de recette. [Reçus hôte et pair](trio-1066-preflight-native.json)
+
+L’installateur autonome Npcap 1.90, SHA-256 `682B57E1C05EF375931975C9D6DED40888F4BFDF9F4B11571E654F962F1199B6`, est déposé dans MSI-FRESH hors réseau. Authenticode passe et le pin Nmap correspond. La chaîne demandée avec révocation en ligne indique `PartialChain`, `RevocationStatusUnknown` et `OfflineRevocation`. Les deux CRL DigiCert tirées du cache opérateur passent la vérification cryptographique. La reprise s’arrête en constatant l’absence de la racine DigiCert Trusted Root G4 attendue dans l’invité. Aucun objet public n’est importé et MSI-FRESH revient Off, sans pilote Npcap. La reprise demande une filière de confiance Windows admissible et une installation conforme aux droits disponibles. La distribution publique prévoit une limite de cinq installations et réserve le mode silencieux à OEM. [Prévol de chaîne dans l’invité](trio-1066-preflight-native.json) · [Conditions Npcap](https://npcap.com/oem/)
+
 ## Matrice de mesure
 
 Le débit retenu est `octets reçus × 8 / durée au récepteur`, en Mbit/s décimaux. Aller et retour ont des résultats propres, chacun exige la longueur et le SHA-256 attendus. Relever le MSS réellement négocié et la MTU IPv4 `NlMtu` des interfaces utiles. Une valeur de TCP_INFO peut dépendre de l’instant et de l’extrémité. Conserver cette information dans chaque comparaison. Les volumes, l’espacement et la charge sont des variables distinctes.

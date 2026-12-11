@@ -1,0 +1,124 @@
+{
+  "Scope": "Qualification P1 du trio privé avec MSI serveur 1.0.66 et client 1.0.20",
+  "MeasurementTaken": false,
+  "Checks": {
+    "HyperV": {
+      "ReceiptSha256": "FFE7CDD9CF82167BC62A8F315A9FAE899458084C6DC00AF049200F1378FC8361",
+      "Data": {
+        "At": "2026-12-11T05:57:21.6985365+01:00",
+        "Host": "KERMARIA-SRV-01",
+        "ProjectedGiB": 24,
+        "Trio": [
+          {
+            "Name": "KVP-SSL-MSI-FRESH",
+            "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+            "State": 3
+          },
+          {
+            "Name": "KVP-SPEED8-CLIENT-20261110",
+            "Id": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+            "State": 3
+          },
+          {
+            "Name": "KVP-SSL-P0-PEER",
+            "Id": "af6eee36-b2de-4ea6-a02c-b0b7497f7280",
+            "State": 3
+          }
+        ],
+        "Blockers": [
+          "MSI_FRESH_NEEDS_OBSERVED_LAN_AND_TRANSPORT"
+        ],
+        "HostReady": false,
+        "GuestTrustChecked": false
+      }
+    },
+    "Peer": {
+      "ReceiptSha256": "957579909A8479A60EA433CE84D1071DE3677BAD73937338AB4B1E440B4031FB",
+      "Data": {
+        "At": "2026-12-11T05:46:58.1643211+01:00",
+        "Target": "KVP-SSL-P0-PEER",
+        "ProjectedGiB": 16,
+        "Pass": true,
+        "Guest": {
+          "DefaultRoutes": 0,
+          "Npcap": [],
+          "Services": [
+            {
+              "Name": "Dhcp",
+              "State": "Running"
+            },
+            {
+              "Name": "DHCPServer",
+              "State": "Running"
+            },
+            {
+              "Name": "DNS",
+              "State": "Running"
+            }
+          ],
+          "IPv4": [
+            {
+              "IPAddress": "10.193.72.2",
+              "PrefixLength": 24,
+              "AddressState": "Preferred"
+            }
+          ],
+          "Windows": "KVP-P0-PEER",
+          "PSComputerName": "KVP-SSL-P0-PEER",
+          "RunspaceId": "4bff6379-ee28-48de-a155-4c6d7e87cb43",
+          "PSShowComputerName": true
+        },
+        "FinalState": "Off",
+        "PointsPreserved": true
+      }
+    },
+    "InstallerStaging": {
+      "ReceiptSha256": "A5E15A3B87513E59351FB885C3D93F085EA9D85CE08BDECCE96D91A914909F2A",
+      "Data": {
+        "At": "2026-12-11T05:49:04.8526418+01:00",
+        "Target": "KVP-SSL-MSI-FRESH",
+        "ProjectedGiB": 16,
+        "Staged": true,
+        "Installed": false,
+        "Guest": {
+          "Path": "C:\\ProgramData\\Kermaria-P1-Npcap-190\\npcap-1.90.exe",
+          "SHA256": "682B57E1C05EF375931975C9D6DED40888F4BFDF9F4B11571E654F962F1199B6",
+          "Authenticode": "Valid",
+          "Signer": "2D9CC425F85F18C4373BB43B764D2B81EE6EE00F6F7F11CC82679AC610AF66B7",
+          "OnlineChain": false,
+          "Status": [
+            "PartialChain",
+            "RevocationStatusUnknown",
+            "OfflineRevocation"
+          ],
+          "NpcapStatus": false,
+          "PSComputerName": "KVP-SSL-MSI-FRESH",
+          "RunspaceId": "30170ae5-546e-486a-af34-41fbfa209e28",
+          "PSShowComputerName": true
+        },
+        "FinalState": "Off"
+      }
+    },
+    "OfflinePublicChain": {
+      "ReceiptSha256": "EBB4D07C3CEF73302EAACB4FE0119BBBC6540E8D5DE06794CE1A448506EF709C",
+      "Data": {
+        "At": "2026-12-11T05:54:47.5115862+01:00",
+        "Target": "KVP-SSL-MSI-FRESH",
+        "ProjectedGiB": 16,
+        "Pass": false,
+        "Guest": {
+          "RootImported": false,
+          "Pass": false,
+          "PublicObjects": [],
+          "ImportStore": "LocalMachine\\CA",
+          "Reason": "required_existing_root_absent",
+          "ExistingRoot": false,
+          "PSComputerName": "KVP-SSL-MSI-FRESH",
+          "RunspaceId": "730dc9f0-61e4-4d97-8822-2bfbb1af140f",
+          "PSShowComputerName": true
+        },
+        "FinalState": "Off"
+      }
+    }
+  }
+}
