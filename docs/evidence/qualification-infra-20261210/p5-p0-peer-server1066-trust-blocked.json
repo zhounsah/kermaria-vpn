@@ -1,0 +1,221 @@
+{
+  "Scope": "P0-PEER seulement, préparation B P5, arrêt avant Windows Installer",
+  "MsiSHA256": "6056D82064025BC6DA92B4B88B85FAA44A8EF4AD5EAEB75D266C702E0F999A46",
+  "TrustHRESULT": "0x800B010A",
+  "TrustSymbol": "CERT_E_CHAINING",
+  "InstallerInvoked": false,
+  "RawReceiptSHA256": "BC1033C6150BC3094C69748D68231FC775F561BDFD036B3CC514ECD7C492DC13",
+  "Native": {
+    "At": "2026-12-11T06:31:31.654901+01:00",
+    "VM": "af6eee36-b2de-4ea6-a02c-b0b7497f7280",
+    "Pass": false,
+    "HostBefore": {
+      "BudgetGiB": 16,
+      "AssignedGiB": 6,
+      "Nics": [
+        {
+          "Id": "Microsoft:AF6EEE36-B2DE-4EA6-A02C-B0B7497F7280\\A1376550-D423-4337-AABD-D6822C051AA0",
+          "Name": "LAN",
+          "MacAddress": "00155D00D47C",
+          "SwitchId": "03978b61-ee8f-4785-9566-8b31a4205fbe",
+          "Connected": true
+        },
+        {
+          "Id": "Microsoft:AF6EEE36-B2DE-4EA6-A02C-B0B7497F7280\\D34D1EB7-8E9A-4F97-B923-F2D94C475784",
+          "Name": "LAB-D2-LAN",
+          "MacAddress": "00155D00D489",
+          "SwitchId": "2074e43d-4063-45b2-8f84-587a0353ec73",
+          "Connected": true
+        }
+      ],
+      "Checkpoints": [
+        "968fe374-9004-4f88-a6a8-e20c2dfaaa37"
+      ],
+      "OtherMembersOff": true
+    },
+    "OriginalPoint": {
+      "At": "2026-12-11T06:32:10.8751551+01:00",
+      "Name": "P5-P0-PEER-BEFORE-SERVER1066-20261211",
+      "Id": "0cdf9cbd-0b41-4df5-a1f2-d1e482cdd105",
+      "Parent": "F:\\KermariaVPN\\VM\\SSL-P0\\KVP-SSL-P0-PEER\\system_A06F753D-F033-4E8E-8E13-C93B43203063.avhdx",
+      "ParentVerified": true,
+      "Count": 2
+    },
+    "Native": {
+      "At": "2026-12-11T06:33:21.8113741+01:00",
+      "Guest": "KVP-P0-PEER",
+      "Pass": false,
+      "GuestPreflight": {
+        "Host": true,
+        "LocalAccount": true,
+        "UUID": true,
+        "Admin": true,
+        "Server2025": true,
+        "Workgroup": true,
+        "Unregistered": true,
+        "ProgramPathFree": true,
+        "DataPathFree": true,
+        "NoServerServices": true,
+        "FreshLog": true,
+        "PrivateStage": true
+      },
+      "OS": {
+        "Caption": "Microsoft Windows Server 2025 Standard",
+        "Build": "26100",
+        "HVCI": false,
+        "DomainJoined": false,
+        "UUID": "B3E37DA8-A65F-4CB4-96FB-A0A197C1387A",
+        "SecureBoot": true,
+        "TPM": true
+      },
+      "BeforePeerRoles": {
+        "Services": [
+          {
+            "Name": "Dhcp",
+            "State": "Running",
+            "StartName": "NT Authority\\LocalService",
+            "StartMode": "Auto",
+            "ProcessId": 1204
+          },
+          {
+            "Name": "DHCPServer",
+            "State": "Running",
+            "StartName": "NT AUTHORITY\\NetworkService",
+            "StartMode": "Auto",
+            "ProcessId": 2644
+          },
+          {
+            "Name": "DNS",
+            "State": "Running",
+            "StartName": "LocalSystem",
+            "StartMode": "Auto",
+            "ProcessId": 2836
+          }
+        ],
+        "Scopes": [
+          {
+            "Id": "10.193.72.0",
+            "Start": "10.193.72.100",
+            "End": "10.193.72.149",
+            "Mask": "255.255.255.0",
+            "State": "Active",
+            "LeaseDuration": "8.00:00:00"
+          },
+          {
+            "Id": "198.51.100.0",
+            "Start": "198.51.100.100",
+            "End": "198.51.100.149",
+            "Mask": "255.255.255.0",
+            "State": "Active",
+            "LeaseDuration": "8.00:00:00"
+          }
+        ],
+        "Bindings": [
+          {
+            "Interface": "Ethernet",
+            "IP": "198.51.100.2",
+            "Enabled": true
+          },
+          {
+            "Interface": "Ethernet 2",
+            "IP": "10.193.72.2",
+            "Enabled": true
+          }
+        ],
+        "Zones": [
+          {
+            "ZoneName": "0.in-addr.arpa",
+            "ZoneType": "Primary",
+            "IsDsIntegrated": false,
+            "IsReverseLookupZone": true,
+            "IsPaused": false
+          },
+          {
+            "ZoneName": "127.in-addr.arpa",
+            "ZoneType": "Primary",
+            "IsDsIntegrated": false,
+            "IsReverseLookupZone": true,
+            "IsPaused": false
+          },
+          {
+            "ZoneName": "255.in-addr.arpa",
+            "ZoneType": "Primary",
+            "IsDsIntegrated": false,
+            "IsReverseLookupZone": true,
+            "IsPaused": false
+          },
+          {
+            "ZoneName": "ssl-p0.test",
+            "ZoneType": "Primary",
+            "IsDsIntegrated": false,
+            "IsReverseLookupZone": false,
+            "IsPaused": false
+          }
+        ]
+      },
+      "BeforeNetwork": {
+        "Adapters": [
+          {
+            "Name": "Ethernet 2",
+            "MacAddress": "00-15-5D-00-D4-89",
+            "InterfaceGuid": "{043C6C63-0CA6-4C8B-AE17-5BA684A96360}",
+            "ifIndex": 2,
+            "Status": "Up"
+          },
+          {
+            "Name": "Ethernet",
+            "MacAddress": "00-15-5D-00-D4-7C",
+            "InterfaceGuid": "{363D3C4C-1B43-4BED-9BCA-7B7521DD88CA}",
+            "ifIndex": 5,
+            "Status": "Up"
+          }
+        ],
+        "IPv4": [
+          {
+            "InterfaceIndex": 2,
+            "IPAddress": "10.193.72.2",
+            "PrefixLength": 24,
+            "PrefixOrigin": 1,
+            "AddressState": 4
+          },
+          {
+            "InterfaceIndex": 5,
+            "IPAddress": "198.51.100.2",
+            "PrefixLength": 24,
+            "PrefixOrigin": 1,
+            "AddressState": 4
+          }
+        ],
+        "NoDefaultRoute": true,
+        "Udp5004500Bindings": []
+      },
+      "FailurePhase": "msi-primary-chain",
+      "Error": "Exception lors de l'appel de « Verify » avec « 3 » argument(s) : « Primary Authenticode verification failed (0x800B010A). »",
+      "ErrorId": "InvalidDataException"
+    },
+    "FailurePhase": "native-server-install",
+    "Error": "Installation, neutralité ou rôles du pair non attestés",
+    "ErrorId": "Installation, neutralité ou rôles du pair non attestés",
+    "Final": {
+      "At": "2026-12-11T06:33:51.3851199+01:00",
+      "Power": "Off",
+      "Nics": [
+        {
+          "Id": "Microsoft:AF6EEE36-B2DE-4EA6-A02C-B0B7497F7280\\A1376550-D423-4337-AABD-D6822C051AA0",
+          "Name": "LAN",
+          "MacAddress": "00155D00D47C",
+          "SwitchId": "03978b61-ee8f-4785-9566-8b31a4205fbe",
+          "Connected": true
+        },
+        {
+          "Id": "Microsoft:AF6EEE36-B2DE-4EA6-A02C-B0B7497F7280\\D34D1EB7-8E9A-4F97-B923-F2D94C475784",
+          "Name": "LAB-D2-LAN",
+          "MacAddress": "00155D00D489",
+          "SwitchId": "2074e43d-4063-45b2-8f84-587a0353ec73",
+          "Connected": true
+        }
+      ],
+      "Checkpoints": 2
+    }
+  }
+}

@@ -26,3 +26,11 @@ Le 11 décembre 2026 à 06 h 15 Paris, Speed8-CLIENT (`d65dce9c-1f70-4285-b57d-f
 La gestion LocalSystem répond `200` à `/api/v1/product` sur `127.0.0.1:49677`, en mode `unconfigured`, et la lecture anonyme de la configuration renvoie `401`. Le moteur et le frontal sont absents. Les clients 0.8.4 et 1.0.20, leurs dix services et binaires contrôlés, le TAP, les autres pilotes réseau et les adresses historiques concordent avant et après.
 
 Speed8-CLIENT est `Off` au point `e20557ef-45c2-4e0b-8697-b2780a326d4e`, parent disque vérifié. Les trois checkpoints antérieurs sont conservés. Le LAB est à 6 Gio alloués pour 12 Gio d’enveloppe active. Deux passerelles de 4 Gio porteraient l’enveloppe à 20 Gio. Quatre invités Windows de 4 Gio exigent 8 Gio d’activité hors lot au maximum. Ce résultat valide la préparation de la deuxième passerelle. L’activation IKE et le trafic inter-LAN Windows–Windows restent à exercer. [Reçu du serveur Speed8 1.0.66](p5-speed8-server1066-native.json)
+
+## Préparation de P0-PEER comme passerelle B
+
+Le 11 décembre 2026 à 06 h 32 Paris, le point froid pré-P5 `0cdf9cbd-0b41-4df5-a1f2-d1e482cdd105` est créé sur `KVP-SSL-P0-PEER` et son parent disque est vérifié. L’invité confirme Windows Server 2025, Secure Boot et vTPM. Les deux NIC privées portent `198.51.100.2/24` et `10.193.72.2/24`. DHCP et DNS sont actifs avec les deux portées attendues. Aucune route par défaut et aucun écouteur UDP 500/4500 ne sont relevés.
+
+Le MSI exact 1.0.66 vérifie son SHA-256, puis `WinVerifyTrust` sur la signature primaire avec révocation en ligne hors racine renvoie `0x800B010A` (`CERT_E_CHAINING`). Windows ne construit pas la chaîne jusqu’à une racine de confiance dans cet invité. Le contrôle n’identifie pas le certificat intermédiaire ou racine en cause. L’arrêt intervient avant Windows Installer, sans service de gestion 1.0.66 ni point préparé.
+
+À 06 h 33 min 51 s, P0-PEER est `Off`, avec les deux cartes privées d’origine et les deux checkpoints conservés. L’essai a utilisé 16 Gio d’enveloppe LAB maximale. [Reçu du point froid et de la chaîne refusée](p5-p0-peer-server1066-trust-blocked.json)
