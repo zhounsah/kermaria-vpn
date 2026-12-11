@@ -18,3 +18,11 @@ Les trois Linux sont revenus à `Off`. MSI-FRESH a été arrêté, le point de p
 ## Banc initial du 2 décembre, relecture du 11 décembre
 
 À 01 h 30 min 23 s Paris, une lecture Hyper‑V de SRV-01 confirme trois commutateurs `Private` et quatre invités à l’arrêt. Le WAN relie les VM historiques Windows et Linux. Le LAN-A relie Windows au client A et le LAN-B relie Linux au client B. Les deux LAN ont des GUID distincts. L’enveloppe active était de 16 Gio et les quatre VM ajouteraient 8 Gio. Les reçus du 2 décembre attestent le SSH épinglé à partir de la VM Windows historique. Cette VM reste conservée comme preuve d’incident en 1.0.58. L’accès courant au pair depuis une autre VM et la recette de trafic de la 1.0.65 restent à établir. [Topologie et historique de qualification](../site-to-site-20261202/SUIVI.md).
+
+## Deuxième passerelle Windows 1.0.66
+
+Le 11 décembre 2026 à 06 h 15 Paris, Speed8-CLIENT (`d65dce9c-1f70-4285-b57d-f2cbeb847b72`), Windows Server 2025, conserve son unique raccordement sur le Private Speed8. La passerelle historique reste arrêtée. Le serveur 1.0.66 exact, SHA-256 `6056D82064025BC6DA92B4B88B85FAA44A8EF4AD5EAEB75D266C702E0F999A46`, a passé WinVerifyTrust primaire avec révocation en ligne hors racine dans B. Windows Installer a rendu 0. Le binaire de gestion installé a également passé le contrôle primaire au SHA-256 attendu.
+
+La gestion LocalSystem répond `200` à `/api/v1/product` sur `127.0.0.1:49677`, en mode `unconfigured`, et la lecture anonyme de la configuration renvoie `401`. Le moteur et le frontal sont absents. Les clients 0.8.4 et 1.0.20, leurs dix services et binaires contrôlés, le TAP, les autres pilotes réseau et les adresses historiques concordent avant et après.
+
+Speed8-CLIENT est `Off` au point `e20557ef-45c2-4e0b-8697-b2780a326d4e`, parent disque vérifié. Les trois checkpoints antérieurs sont conservés. Le LAB est à 6 Gio alloués pour 12 Gio d’enveloppe active. Deux passerelles de 4 Gio porteraient l’enveloppe à 20 Gio. Quatre invités Windows de 4 Gio exigent 8 Gio d’activité hors lot au maximum. Ce résultat valide la préparation de la deuxième passerelle. L’activation IKE et le trafic inter-LAN Windows–Windows restent à exercer. [Reçu du serveur Speed8 1.0.66](p5-speed8-server1066-native.json)
