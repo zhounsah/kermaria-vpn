@@ -210,5 +210,246 @@
       "Services": [],
       "NoPhysicalAdapter": true
     }
+  },
+  "Speed8ClientReadOnly": {
+    "At": "2026-12-11T03:39:41.9618594+01:00",
+    "VM": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+    "Checkpoint": "53b64525-5238-4ead-ae3e-fa7ddc476385",
+    "Pass": true,
+    "Host": {
+      "Switch": "76a538b7-e6b0-4a7c-aefa-12283e8cce68",
+      "Members": [
+        {
+          "VMName": "KVP-NATIVE-WIN-GW-20261110",
+          "VMId": "453abdbd-cfe2-4d26-8db5-ba168b248606"
+        },
+        {
+          "VMName": "KVP-SPEED8-CLIENT-20261110",
+          "VMId": "d65dce9c-1f70-4285-b57d-f2cbeb847b72"
+        }
+      ],
+      "ManagementPorts": 0,
+      "ProjectedGiB": 24
+    },
+    "Guest": {
+      "At": "2026-12-11T03:41:18.9083902+01:00",
+      "Guest": "KVP-SPEED8-CLI",
+      "Build": "26100",
+      "OS": "Microsoft Windows Server 2025 Standard",
+      "HVCI": false,
+      "Software": [
+        {
+          "DisplayName": "Kermaria VPN",
+          "DisplayVersion": "0.8.4"
+        }
+      ],
+      "NetPnP": [
+        {
+          "Status": "OK",
+          "FriendlyName": "Kermaria Managed Tunnel",
+          "InstanceId": "SWD\\WINTUN\\{93DC21EF-2525-AED6-B57C-73F9F45A0EBB}"
+        },
+        {
+          "Status": "OK",
+          "FriendlyName": "Kermaria Managed Tunnel",
+          "InstanceId": "SWD\\WINTUN\\{3E9EC6E2-401E-603D-E229-72B74EAF3E7D}"
+        }
+      ],
+      "DriverStore": [
+        {
+          "Driver": "oem1.inf",
+          "ProviderName": "WireGuard LLC",
+          "Version": "1.1.0.0",
+          "OriginalFileName": "C:\\Windows\\System32\\DriverStore\\FileRepository\\wireguard.inf_amd64_080ede971f2e7ab1\\wireguard.inf"
+        },
+        {
+          "Driver": "oem2.inf",
+          "ProviderName": "WireGuard LLC",
+          "Version": "0.14.0.0",
+          "OriginalFileName": "C:\\Windows\\System32\\DriverStore\\FileRepository\\wintun.inf_amd64_8ed20477a29aa8f7\\wintun.inf"
+        }
+      ],
+      "DriverServices": [
+        {
+          "Name": "wintun",
+          "State": "Running",
+          "StartMode": "Manual"
+        },
+        {
+          "Name": "WireGuard",
+          "State": "Stopped",
+          "StartMode": "Manual"
+        }
+      ],
+      "Services": [
+        {
+          "Name": "KermariaVpnPolicy",
+          "State": "Running",
+          "StartName": "LocalSystem",
+          "StartMode": "Auto"
+        },
+        {
+          "Name": "KermariaVpnService",
+          "State": "Running",
+          "StartName": "LocalSystem",
+          "StartMode": "Auto"
+        },
+        {
+          "Name": "KermariaVpnTrayManager",
+          "State": "Running",
+          "StartName": "LocalSystem",
+          "StartMode": "Auto"
+        },
+        {
+          "Name": "KermariaVpnTunnel",
+          "State": "Running",
+          "StartName": "LocalSystem",
+          "StartMode": "Auto"
+        },
+        {
+          "Name": "KermariaVpnUpdater",
+          "State": "Stopped",
+          "StartName": "LocalSystem",
+          "StartMode": "Manual"
+        }
+      ],
+      "Routes": [
+        {
+          "AddressFamily": 2,
+          "DestinationPrefix": "255.255.255.255/32",
+          "NextHop": "0.0.0.0",
+          "InterfaceIndex": 11,
+          "RouteMetric": 256
+        },
+        {
+          "AddressFamily": 2,
+          "DestinationPrefix": "224.0.0.0/4",
+          "NextHop": "0.0.0.0",
+          "InterfaceIndex": 11,
+          "RouteMetric": 256
+        },
+        {
+          "AddressFamily": 2,
+          "DestinationPrefix": "198.18.90.3/32",
+          "NextHop": "0.0.0.0",
+          "InterfaceIndex": 11,
+          "RouteMetric": 256
+        },
+        {
+          "AddressFamily": 2,
+          "DestinationPrefix": "198.18.90.2/32",
+          "NextHop": "0.0.0.0",
+          "InterfaceIndex": 11,
+          "RouteMetric": 256
+        },
+        {
+          "AddressFamily": 2,
+          "DestinationPrefix": "198.18.90.0/30",
+          "NextHop": "0.0.0.0",
+          "InterfaceIndex": 11,
+          "RouteMetric": 256
+        },
+        {
+          "AddressFamily": 2,
+          "DestinationPrefix": "198.18.10.255/32",
+          "NextHop": "0.0.0.0",
+          "InterfaceIndex": 11,
+          "RouteMetric": 256
+        },
+        {
+          "AddressFamily": 2,
+          "DestinationPrefix": "198.18.10.2/32",
+          "NextHop": "0.0.0.0",
+          "InterfaceIndex": 11,
+          "RouteMetric": 256
+        },
+        {
+          "AddressFamily": 2,
+          "DestinationPrefix": "198.18.10.0/24",
+          "NextHop": "0.0.0.0",
+          "InterfaceIndex": 11,
+          "RouteMetric": 256
+        },
+        {
+          "AddressFamily": 23,
+          "DestinationPrefix": "ff00::/8",
+          "NextHop": "::",
+          "InterfaceIndex": 11,
+          "RouteMetric": 256
+        },
+        {
+          "AddressFamily": 23,
+          "DestinationPrefix": "fe80::3325:f74d:544c:f67b/128",
+          "NextHop": "::",
+          "InterfaceIndex": 11,
+          "RouteMetric": 256
+        },
+        {
+          "AddressFamily": 23,
+          "DestinationPrefix": "fe80::/64",
+          "NextHop": "::",
+          "InterfaceIndex": 11,
+          "RouteMetric": 256
+        }
+      ],
+      "IPv4": [
+        {
+          "IPAddress": "198.18.90.2",
+          "PrefixLength": 30,
+          "PrefixOrigin": 1
+        },
+        {
+          "IPAddress": "198.18.10.2",
+          "PrefixLength": 24,
+          "PrefixOrigin": 1
+        }
+      ],
+      "Transport": [
+        {
+          "Name": "Ethernet 2",
+          "ifIndex": 11,
+          "MacAddress": "00-15-5D-77-AA-10",
+          "InterfaceGuid": "{B2CDAA96-046A-4AE4-A3D9-AA08BDAC2124}",
+          "Status": "Up"
+        }
+      ],
+      "DefaultRoutes": 0
+    },
+    "Return": {
+      "At": "2026-12-11T03:41:23.6206556+01:00",
+      "Client": "Off",
+      "Gateway": "Off",
+      "ServerNics": 0,
+      "ClientNICs": [
+        {
+          "SwitchId": "76a538b7-e6b0-4a7c-aefa-12283e8cce68",
+          "MacAddress": "00155D77AA10"
+        }
+      ],
+      "CheckpointPreserved": true
+    }
+  },
+  "Client1066LabComparison": {
+    "ClientMsiVersion": "1.0.20",
+    "SHA256": "F0A87F619CA2091023633343AC39E1A03316661A65952279AD98B263AE29C6EE",
+    "SCM": [
+      "KermariaVpnClientService",
+      "KermariaVpnClientPolicy",
+      "KermariaVpnClientTrayManager",
+      "KermariaVpnClientTunnel",
+      "KermariaVpnClientUpdater"
+    ],
+    "LegacyDetection": [
+      {
+        "Action": "LEGACYPASSIVEPRODUCTS",
+        "OnlyDetect": true
+      },
+      {
+        "Action": "LEGACYACTIVEPRODUCTS",
+        "OnlyDetect": true
+      }
+    ],
+    "SCMNameCollision": false,
+    "CoexistenceInstallationTested": false
   }
 }
