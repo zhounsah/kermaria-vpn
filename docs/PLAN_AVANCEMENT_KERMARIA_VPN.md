@@ -1,5 +1,18 @@
 # PLAN D’AVANCEMENT KERMARIA VPN
 
+## Priorités de campagne au 11 décembre 2026
+
+| Priorité | Recette active |
+| --- | --- |
+| P0 SSL-VPN | TLS 1.3/TCP sur SRV-25. Qualifier L2/TAP, L3/Wintun, Password, AD et certificats, hubs/VLAN/ACL, trafic, OFF, reconnexion et endurance. |
+| P0 performances | Mesures TCP/UDP utiles selon le transport, bidirectionnelles, latence, pertes, CPU et RAM. Trajet natif et SoftEther lorsque comparable. Plusieurs volumes, MTU, durées et charges. Qualification des corrections Npcap/RSC/LSO, de files ou de taille de trame avec non-régression de sécurité. |
+| P0 installation | Démarrage automatique fiable des services nécessaires des MSI serveur et client, état neutre vierge, sûreté du retour, reprise après incident, dépendances, fonctionnement sans session, Secure Boot et HVCI. Mise à jour conditionnée à sa qualification. |
+| P1 protocoles et Windows | Admission, trafic, révocation, performances et stabilité sur OpenVPN, SSTP, WireGuard, WSS et HTTP CONNECT. Modes Windows, profils imposés, Always On et opérations CLI/API. |
+| P2 HA | Reprendre la résilience native après stabilisation des principaux parcours VPN. |
+| P3 IPsec | IKEv1, IKEv2 et L2TP/IPsec suspendus. Conserver les preuves, le paquet 1.0.67 et les points froids. |
+
+Le code QUIC reste conservé et sa qualification est exclue. Les sections historiques gardent leurs versions, résultats et périmètres. [Décision du 11 décembre](context/DECISIONS.md#arbitrage-actif-du-propriétaire-du-11-décembre-2026) · [Tableau officiel](Tableau-avancement-Kermaria-VPN.html)
+
 ## Reprise G0 à G8
 
 Le périmètre couvre toute la matrice. La reprise de la recette G3 est déléguée à Codex. Les verdicts de qualification ci-dessous correspondent aux campagnes déjà exécutées sur leurs versions respectives.

@@ -158,28 +158,31 @@
   <header>
     <div class="top wrap">
       <div class="product"><span class="monogram" aria-hidden="true">K</span>Kermaria VPN</div>
-      <div class="top-right"><span>État au <time datetime="2026-12-10">10 décembre 2026</time></span><button id="print" type="button" hidden>Imprimer</button></div>
+      <div class="top-right"><span>État au <time datetime="2026-12-11">11 décembre 2026</time></span><button id="print" type="button" hidden>Imprimer</button></div>
     </div>
   </header>
   <main class="wrap">
     <section class="snapshot" aria-labelledby="titre">
       <div class="intro">
-        <div><h1 id="titre">Tableau d’avancement</h1><p>Priorité à la recette SSL-VPN et AD sur SRV‑25, avec les domaines HOME.BZH et les services actifs préservés.</p></div>
-        <div class="release"><strong>Recette interne · serveur 1.0.64 et client 1.0.20</strong><p>Signatures et empreintes vérifiées le 10 décembre sur RDC-07. Production : NO-GO.</p></div>
+        <div><h1 id="titre">Tableau d’avancement</h1><p>Priorité à la recette SSL-VPN TLS 1.3 sur SRV‑25, aux performances et au démarrage automatique en état neutre.</p></div>
+        <div class="release"><strong>Recette interne · serveur 1.0.67 et client 1.0.20</strong><p>La 1.0.67 est signée et installée sur deux bancs LAB. La recette des lots P0 reste ouverte. Production : NO-GO.</p></div>
       </div>
       <dl class="metrics">
         <div class="metric"><dt>Validé dans le périmètre</dt><dd>4</dd></div>
-        <div class="metric"><dt>Disponible à qualifier</dt><dd>1</dd></div>
+        <div class="metric"><dt>Disponible à qualifier ou bloqué</dt><dd>0</dd></div>
         <div class="metric"><dt>Partiel ou en cours</dt><dd>26</dd></div>
-        <div class="metric"><dt>À faire ou reporté</dt><dd>10</dd></div>
+        <div class="metric"><dt>À faire ou reporté</dt><dd>11</dd></div>
       </dl>
     </section>
     <section class="priorities" aria-labelledby="priorites">
       <h2 id="priorites">Priorités de recette</h2>
       <ul>
-        <li><a href="#ad">Recette AD sur SRV‑25</a><small>Profil, compte dédié, droit moteur et flux attribués</small></li>
-        <li><a href="#windows-client">Client Windows simple, avancé et administré</a><small>Parcours standard et restrictions vérifiées par le service</small></li>
-        <li><a href="#tls">Admission et trafic SSL réels</a><small>Connexion sur le profil de recette, trafic puis OFF vérifié</small></li>
+        <li><a href="#tls">P0 · SSL-VPN sur SRV‑25</a><small>L2, L3, Password, AD, certificats, trafic, OFF et endurance</small></li>
+        <li><a href="#perf">P0 · Performances</a><small>TCP/UDP utile par sens, latence, pertes, CPU et RAM</small></li>
+        <li><a href="#installation">P0 · Démarrage automatique</a><small>MSI serveur et client, neutralité, reboot, récupération et HVCI</small></li>
+        <li><a href="#interop">P1 · Protocoles et client Windows</a><small>OpenVPN, SSTP, WireGuard, WSS, HTTP CONNECT et Always On</small></li>
+        <li><a href="#ha">P2 · Haute disponibilité</a><small>Reprise après stabilisation des fonctions VPN principales</small></li>
+        <li><a href="#site">P3 · IPsec suspendu</a><small>Paquet 1.0.67, correctifs, bancs et preuves conservés</small></li>
       </ul>
     </section>
     <section class="work" aria-labelledby="chantiers">
@@ -225,7 +228,7 @@
             <th scope="row" role="rowheader"><strong>Installation neutre et assistant serveur</strong><small>Livraison · OPS-01 · 10 déc. 2026</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Sur MSI-FRESH hors réseau sous HVCI, le MSI serveur 1.0.65 s’installe depuis un état sans produit et se met à niveau depuis 1.0.64. La vérification de chaîne passe sous LocalSystem. La gestion répond HTTP 200 en boucle locale et confirme l’état neutre avec admission fermée. Secure Boot et TPM actifs. <a class="source" href="#msi65-hvci-1211">Recette HVCI</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Vérifier le rollback sur un serveur provisionné avec droits et révocations, la compatibilité des pilotes et du client sous HVCI, ainsi que l’interruption brutale de l’hôte.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Configurer et démarrer les services nécessaires dès la fin d’une installation réussie, en état neutre. Qualifier installation, mise à niveau, réparation, désinstallation, retour arrière, démarrage avant session après reboot, reprise après arrêt inattendu et dépendances sous Secure Boot et HVCI.</td>
           </tr>
           <tr id="client-msi" data-domain="Livraison" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>MSI client 1.0.20</strong><small>Livraison · Recette interne · 10 déc. 2026</small></th>
@@ -348,10 +351,10 @@
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Rejouer sur le candidat avec bail, DNS, MTU et restitution. Les services de réseau intégrés ont un périmètre distinct.</td>
           </tr>
           <tr id="wss" data-domain="Réseau et transport" data-status="partiel" role="row">
-            <th scope="row" role="rowheader"><strong>WSS de données et proxy HTTP CONNECT</strong><small>Réseau et transport · G6</small></th>
+            <th scope="row" role="rowheader"><strong>WSS de données et proxy HTTP CONNECT</strong><small>Réseau et transport · P1 · G6</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Transport et échanges sur banc local couverts par des essais ciblés. WSS de données et gestion sont distincts. <a class="source" href="PLAN_AVANCEMENT_KERMARIA_VPN.md">Plan d’avancement G0–G8</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier un profil réel avec admission, trafic, révocation et proxy d’entreprise.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier un profil et un proxy réels avec admission, trafic, révocation, performances et stabilité.</td>
           </tr>
           <tr id="quic" data-domain="Réseau et transport" data-status="reporte" role="row">
             <th scope="row" role="rowheader"><strong>QUIC/UDP du transport Kermaria</strong><small>Réseau et transport · Décision du 13–14 nov. 2026</small></th>
@@ -359,17 +362,17 @@
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le code est conservé. TLS 1.3/TCP est le transport prioritaire. <a class="source" href="context/DECISIONS.md">Registre des décisions</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Reprise conditionnée à une décision du propriétaire.</td>
           </tr>
-          <tr id="interop" data-domain="Protocoles VPN" data-status="reporte" role="row">
-            <th scope="row" role="rowheader"><strong>Interopérabilité OpenVPN et SSTP</strong><small>Protocoles VPN · G8 · OPS-02</small></th>
-            <td role="cell"><span class="badge reporte">Reporté</span></td>
+          <tr id="interop" data-domain="Protocoles VPN" data-status="a-faire" role="row">
+            <th scope="row" role="rowheader"><strong>Interopérabilité OpenVPN et SSTP</strong><small>Protocoles VPN · P1 · G8 · OPS-02</small></th>
+            <td role="cell"><span class="badge a-faire">À faire</span></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Suivi et scénarios distincts identifiés dans le plan. La coexistence avec SSTP/SoftEther reste à démontrer. <a class="source" href="PLAN_AVANCEMENT_KERMARIA_VPN.md">Plan d’avancement G0–G8</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Produire une preuve d’admission et de trafic par protocole avec les cibles prévues.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Exercer séparément l’admission, le trafic, la révocation, les performances et la stabilité avec les clients prévus. Préserver les services exploités.</td>
           </tr>
-          <tr id="site" data-domain="Protocoles VPN" data-status="bloque" role="row">
-            <th scope="row" role="rowheader"><strong>Site-à-site IKEv1 · Livebox Rue de Nantes</strong><small>Protocoles VPN · SRV‑25 · 2 déc. 2026</small></th>
-            <td role="cell"><span class="badge bloque">Bloqué</span></td>
+          <tr id="site" data-domain="Protocoles VPN" data-status="reporte" role="row">
+            <th scope="row" role="rowheader"><strong>Site-à-site IKEv1 · Livebox Rue de Nantes</strong><small>Protocoles VPN · P3 · SRV‑25</small></th>
+            <td role="cell"><span class="badge reporte">Suspendu</span></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le MSI serveur 1.0.62 installé sur MSI-FRESH possède le filtrage d’entrée IKE. Sa source 4ddddd28 précède la garde de transit WindowsSiteTransitGuard ajoutée dans b7ef4f24. Le banc reste au prévol avec transfert IPv4 désactivé. Le serveur 1.0.64 passe un essai WFP natif en fixture, hors réseau et sous HVCI actif. La DLL installée crée et relit les deux refus, les retrouve dans un autre processus, remplace la garde et confirme le retrait exact des objets de fixture. Après un redémarrage Windows normal, une seconde fixture retrouve les deux refus du prédécesseur dans BFE avant de remplacer la garde, puis confirme l’absence des objets de fixture. HVCI actif, aucun réseau. Le banc est revenu à l’arrêt. <a class="source" href="context/PROJECT_STATE.md">État du projet</a> Le filtre WAN de recette retient les sondes en clair dans les deux sens sur 15 cas de PCAP synthétiques. Le filtre historique IKE/ESP ne retient aucune des quatre sondes en clair. Cette preuve valide la collecte prévue. Reçu Git <code>92a94d7d</code>.</td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>La cible Livebox sur SRV-25 1.0.65 attend un pair directement joignable sur un lien privé. Sur le WAN privé MSI-FRESH et P0-PEER, les moteurs 1.0.66 ont démarré sous SYSTEM. Le contrôle du transfert IPv4 a bloqué avant IKE. Le MSI signé 1.0.67 lit le transfert sur l’interface exacte et ses 2 394 fichiers extraits concordent. Les SA natives, le trafic des deux LAN et l’absence de clair restent à vérifier avec le candidat installé. <a class="source" href="#ipsec-windows-1067">Reçu du candidat Windows</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Suspendu le 11 décembre. Le MSI signé 1.0.67, les preuves et les points froids des deux passerelles sont conservés. À la reprise, qualifier les SA natives, le trafic des deux LAN et l’absence de clair. La cible Livebox attend toujours un pair directement joignable sur un lien privé. <a class="source" href="#ipsec-windows-1067">Reçu du candidat Windows</a></td>
           </tr>
           <tr id="ikev2" data-domain="Protocoles VPN" data-status="reporte" role="row">
             <th scope="row" role="rowheader"><strong>IKEv2 d’accès distant sous Windows</strong><small>Protocoles VPN · NATIVE-01 · 30 nov. 2026</small></th>
@@ -383,11 +386,11 @@
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Fournisseur natif, PPP, Wintun et protection WFP exercés par composants sur des bancs Windows. <a class="source" href="context/NATIVE_GATEWAY_REPLACEMENT.md">Dossier IPsec Windows</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier IPsec et PPP avec trafic, deux clients derrière le même NAT et refus en clair. Vérifier le retour arrière.</td>
           </tr>
-          <tr id="wireguard" data-domain="Protocoles VPN" data-status="reporte" role="row">
-            <th scope="row" role="rowheader"><strong>WireGuard sous Windows</strong><small>Protocoles VPN · NATIVE-01</small></th>
-            <td role="cell"><span class="badge reporte">Reporté</span></td>
+          <tr id="wireguard" data-domain="Protocoles VPN" data-status="a-faire" role="row">
+            <th scope="row" role="rowheader"><strong>WireGuard sous Windows</strong><small>Protocoles VPN · P1 · NATIVE-01</small></th>
+            <td role="cell"><span class="badge a-faire">À faire</span></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>WireGuardNT est intégré au paquet de passerelle. La preuve d’exécution sans RRAS reste ouverte. <a class="source" href="context/NATIVE_GATEWAY_REPLACEMENT.md">Dossier IPsec Windows</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier depuis le Web un pair autorisé, le trafic, la révocation et le comportement avec RRAS arrêté sur le banc.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier depuis le Web un pair autorisé, le trafic, la révocation, les performances et la stabilité. Exercer l’indépendance vis-à-vis de RRAS uniquement sur un banc isolé.</td>
           </tr>
           <tr id="rras" data-domain="Protocoles VPN" data-status="reporte" role="row">
             <th scope="row" role="rowheader"><strong>Remplacement de RRAS et coexistence IPsec</strong><small>Protocoles VPN · Prévol Windows · NATIVE-01</small></th>
@@ -423,13 +426,13 @@
             <th scope="row" role="rowheader"><strong>HA à deux nœuds, VIP et réplication</strong><small>Exploitation et disponibilité · OPS-02 · 11 déc. 2026</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Deux services de gestion 1.0.65 sous SCM, sur deux invités Windows, répliquent les révisions 1 et 2 avec les mêmes empreintes par mTLS. La cession atteint l’époque 2 et l’ancien titulaire refuse une écriture. Le rejeu de partition passe 18 étapes. Le suiveur et le titulaire redémarré refusent l’acquisition pendant la coupure. Après rétablissement du mTLS, le titulaire reprend les deux permis à la même époque et son relais TCP répond. <a class="source" href="#preuve-ha-scm-1211">Recette HA du 11 décembre</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier l’exclusion indépendante, la promotion forcée, la perte d’hyperviseur et le trafic VPN externe sur deux installations. Les deux invités du scénario ont été restitués.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>P2 après stabilisation des principaux parcours VPN. Qualifier l’exclusion indépendante, la promotion forcée, la perte d’hyperviseur et le trafic VPN sur deux installations. Les deux invités du scénario ont été restitués.</td>
           </tr>
           <tr id="perf" data-domain="Exploitation et disponibilité" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Débit, MTU, charge et stabilité</strong><small>Exploitation et disponibilité · NET-04 · PERF-01</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Comparatif du 5 décembre, 1 Mio par sens avec SHA-256. Retour à 0,47 Mbit/s avec RSC actif et 131 indications Npcap &gt; 1 514 octets. RSC désactivé sur le seul LAN de SRV2 : 8,15–11,06 Mbit/s et zéro indication hors borne. Réactivation : 0,49–0,52 Mbit/s. Le diagnostic du pont est intégré sur main (44011dd4), avec 79 tests de bibliothèque et deux tests de boucle TLS Password réussis. Une capture ouverte journalise son premier rejet hors taille avant lecture du contenu. Aucune mesure de débit supplémentaire. L’API actuelle de Npcap fournit longueur capturée, longueur indiquée et temps. Elle ne fournit pas de métadonnée de segmentation exploitable. Un changement RSC IPv4 sur la carte dédiée reste une variante à mesurer, avec offloads de poste conservés. <a class="source" href="context/PROJECT_STATE.md">État du projet</a> Le fabric TLS en boucle locale livre 1 et 4 Mio intègres et à débit symétrique dans les conditions de la fixture. La 1 001e trame en une seconde est refusée à l’entrée du pont, soit 12,0 Mbit/s de charge Ethernet théorique pour des trames de 1 500 octets. L’effet du quota est distinct des indications Npcap hors taille. Rejeu intégré <code>6c65f1f4</code>. Sur Ethernet 2 de SRV-25, Windows signale le RSC non opérationnel malgré les réglages par carte actifs. Le RSC logiciel du commutateur Hyper-V est actif.</td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Le MSI signé 1.0.66 expose le compteur de captures hors limite. Le pair P0 répond et le trio privé tient à 24 Gio. Sur MSI-FRESH isolée, Npcap 1.90 passe Authenticode mais l’ancre DigiCert attendue est absente et la révocation en ligne reste non vérifiée. Le pont, les retransmissions par sens et les mesures de débit à charge, MTU et révision contrôlés restent à exercer. <a class="source" href="evidence/ssl-p1-performance-20261210/trio-1066-preflight-native.json">Prévol natif du trio</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Mesurer sur plusieurs durées, volumes, MTU et charges le débit utile TCP/UDP par sens, la latence, les pertes, le CPU et la RAM. Comparer au trajet natif sans VPN et, quand les trajets sont comparables, à SoftEther. Distinguer quota, RSC, LSO, tailles de trames et files, puis rejouer les contrôles de sécurité. L’essai MSI-FRESH avec Npcap 1.90 attend encore la chaîne complète et la révocation en ligne sous LocalSystem. Les transferts courts de 1 Mio établissent l’intégrité du trajet.</td>
           </tr>
           <tr id="supervision" data-domain="Exploitation et disponibilité" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Supervision, sauvegarde et restauration</strong><small>Exploitation et disponibilité · OPS-01 · OPS-02 · ADM-01</small></th>

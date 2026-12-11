@@ -1,5 +1,16 @@
 # Registre des décisions
 
+## Arbitrage actif du propriétaire du 11 décembre 2026
+
+- **P0 SSL-VPN TLS 1.3/TCP.** Qualifier sur SRV-25 et les bancs existants les parcours L2 TAP-Windows6 et L3 Wintun, Password, Active Directory et certificats. Exercer hubs, VLAN, ACL et isolation, trafic dans les deux sens, OFF, reconnexion, stabilité et endurance. Préserver SRV-24 et les services VPN exploités.
+- **P0 performances.** Pour chaque protocole actif, mesurer débit utile TCP et UDP selon le transport, dans les deux sens, latence, pertes, CPU et RAM. Comparer un trajet natif sans VPN et, quand le même trajet est disponible, SoftEther. Qualifier les limites sur plusieurs volumes, MTU, niveaux de charge et durées. Un transfert de 1 Mio établit l’intégrité du trajet. La qualification de débit demande des mesures longues et reproductibles. Examiner Npcap, RSC, LSO, files et tailles de trames. Vérifier la sécurité après correction.
+- **P0 installation et démarrage.** Les MSI client et serveur configurent et démarrent les services nécessaires sur installation réussie, en état vierge neutre et fermé à toute admission non autorisée. Qualifier installation, mise à niveau, réparation, désinstallation, rollback, redémarrage, reprise après arrêt inattendu, ordre et dépendances, fonctionnement avant ouverture de session, Secure Boot et HVCI. Le service de mise à jour attend sa propre qualification.
+- **P1 protocoles et client.** Poursuivre les recettes prévues de TLS 1.3/TCP, OpenVPN, SSTP, WireGuard, WSS et HTTP CONNECT, avec admission, trafic, révocation, performances et stabilité. Qualifier le client installé en modes simple, avancé et administré, profils imposés, Always On et interfaces CLI/API. Conserver le code QUIC, exclu de la campagne.
+- **P2 haute disponibilité.** Reprendre la qualification physique après stabilisation des fonctions VPN principales, en conservant les preuves précédentes.
+- **P3 IPsec suspendu.** Garder IKEv1, IKEv2 et L2TP/IPsec en pause jusqu’à stabilisation des autres protocoles. Préserver le candidat 1.0.67, ses correctifs, les bancs, checkpoints et reçus. Réaffecter les agents aux P0. Cet arbitrage remplace les priorités IPsec actives des mandats précédents, dont les preuves restent datées et valides dans leur périmètre.
+
+Le coordinateur, Galileo, Turing et Carver poursuivent les travaux existants sous le mandat de préproduction SRV-25. Le délai de campagne reste le 12 décembre 2026 à 23 h 42, heure de Paris. Le plafond LAB de 24 Gio, les contrôles cryptographiques, les restrictions de plateforme et l’autorisation explicite de production restent en vigueur.
+
 ## Mandat du propriétaire du 10 décembre 2026
 
 Le 10 décembre, le propriétaire désigne SRV‑25 comme banc de préproduction prioritaire dans HOME.BZH. Il autorise les candidats signés, les mises à niveau, les redémarrages, la configuration, les essais fonctionnels et la maintenance réversible sur ce serveur. Vérifier les dépendances avant interruption et préserver SRV‑24, les VPN réellement exploités et le reste de HOME.BZH. Les essais destructifs, les pannes AD et les scénarios multi-forêts indépendantes restent au LAB.
