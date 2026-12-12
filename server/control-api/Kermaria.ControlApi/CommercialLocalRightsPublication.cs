@@ -6,6 +6,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Kermaria.Configuration;
 
 public static partial class CommercialPolicyAuthoringApi
@@ -13,10 +14,16 @@ public static partial class CommercialPolicyAuthoringApi
     sealed record LocalRightsSelection(string OrganizationId, string HubId, string AccountRevision,
         string AuthorityId, string BasePolicySha256, string Custodian, string RevocationScope, NewLocalBinding[]? NewBindings = null,
         bool Renew = false, ulong? AclConfigurationRevision = null, CommercialBridgePolicy.Request? Bridge = null,
-        string? ManagedAttachmentRevision = null, string? RevokeLocalSubjectId = null, GroupRightsSelection? Group = null);
+        string? ManagedAttachmentRevision = null, string? RevokeLocalSubjectId = null, GroupRightsSelection? Group = null,
+        PeerQuotaSelection? PeerQuota = null);
     sealed record LocalRightsCurrentSelection(string OrganizationId, string HubId, string AccountRevision, bool Renew = false,
         ulong? AclConfigurationRevision = null, CommercialBridgePolicy.Request? Bridge = null, string? ExpectedPolicySha256 = null,
-        string? ManagedAttachmentRevision = null, string? RevokeLocalSubjectId = null, GroupRightsSelection? Group = null);
+        string? ManagedAttachmentRevision = null, string? RevokeLocalSubjectId = null, GroupRightsSelection? Group = null,
+        PeerQuotaSelection? PeerQuota = null);
+    internal sealed record PeerQuotaSelection(
+        [property:JsonNumberHandling(JsonNumberHandling.Strict)] uint FromPort,
+        [property:JsonNumberHandling(JsonNumberHandling.Strict)] uint ToPort,
+        [property:JsonNumberHandling(JsonNumberHandling.Strict)] uint? MaxFramesPerSecond, string Authorization);
     sealed record GroupRightsSelection(string GroupId, GroupAccountDelta[] Accounts);
     sealed record GroupAccountDelta(string SubjectId, string[] PreviousModes, string[] NextModes);
     sealed record LocalRightsConfirmation(string ConfirmationSha256, bool ApplyToEngine = false, bool StartWhenStopped = false,
@@ -45,6 +52,54 @@ public static partial class CommercialPolicyAuthoringApi
     static readonly ConcurrentDictionary<string, LocalRightsReview> PendingLocalRights = new();
 
     static bool IsPolicyDigest(string? value) => value is { Length: 64 } && value.All(ch => char.IsAsciiDigit(ch) || ch is >= 'a' and <= 'f');
+
+    // This path changes only accounting annotations on a verified predecessor.
+    internal static Policy PreparePeerQuota(Policy previous, string hub, PeerQuotaSelection request)
+    {
+        Policy OnlyQuota(Policy candidate)
+        {
+            var before = JsonSerializer.SerializeToNode(previous, PolicyJson)!.AsObject();
+            var after = JsonSerializer.SerializeToNode(candidate, PolicyJson)!.AsObject();
+            before.Remove("peer_unicast_quotas"); after.Remove("peer_unicast_quotas");
+            if (!JsonNode.DeepEquals(before, after)) throw new InvalidDataException("peer_quota_contains_other_changes");
+            return candidate;
+        }
+        if (request.FromPort == 0 || request.ToPort == 0 || request.FromPort == request.ToPort ||
+            request.Authorization is not ("rule" or "segment") || request.MaxFramesPerSecond is 0 or > 65536)
+            throw new InvalidDataException("invalid_peer_quota");
+        var old = previous.PeerUnicastQuotas ?? [];
+        var existing = old.SingleOrDefault(item => item.HubId == hub && item.FromPort == request.FromPort && item.ToPort == request.ToPort);
+        if (request.MaxFramesPerSecond is null)
+        {
+            if (existing is null || existing.Authorization != request.Authorization) throw new InvalidDataException("peer_quota_not_found");
+            var retained = old.Where(item => item != existing).ToArray();
+            return OnlyQuota(previous with { PeerUnicastQuotas = retained.Length == 0 ? null : retained });
+        }
+        (ushort Vlan, bool LegacyQuota)? Find(uint port)
+        {
+            var subject = previous.SubjectBindings.SingleOrDefault(item => item.OrganizationId == previous.OrganizationId &&
+                item.HubId == hub && item.PortId == port && item.AllowedModes.Contains("l2", StringComparer.Ordinal));
+            if (subject is not null) return (subject.VlanId, false);
+            var certificate = previous.Bindings.SingleOrDefault(item => item.OrganizationId == previous.OrganizationId && item.HubId == hub && item.PortId == port);
+            if (certificate is null) return null;
+            string hash = Hash(certificate.CertificateDer.Select(value => checked((byte)value)).ToArray());
+            return previous.CertificateModeGrants?.Any(item => item.HubId == hub && item.CertificateSha256 == hash &&
+                item.AllowedModes.Contains("l2", StringComparer.Ordinal)) == true
+                ? (certificate.VlanId, certificate.MaxUnicastFramesPerSecond is not null) : null;
+        }
+        var from = Find(request.FromPort); var to = Find(request.ToPort);
+        if (from is null || to is null || from.Value.Vlan != to.Value.Vlan || from.Value.LegacyQuota)
+            throw new InvalidDataException("peer_quota_requires_l2_clients");
+        bool authorized = request.Authorization == "rule"
+            ? previous.Rules.Any(rule => rule.OrganizationId == previous.OrganizationId && rule.HubId == hub &&
+                rule.FromPort == request.FromPort && rule.ToPort == request.ToPort)
+            : (previous.EthernetSegments ?? []).Any(segment => segment.HubId == hub && segment.VlanId == from.Value.Vlan);
+        if (!authorized) throw new InvalidDataException("peer_quota_requires_existing_authorization");
+        var candidate = new PeerUnicastQuota(hub, request.FromPort, request.ToPort, request.MaxFramesPerSecond.Value, request.Authorization);
+        if (candidate == existing) throw new InvalidDataException("peer_quota_unchanged");
+        if (existing is null && old.Length >= 4096) throw new InvalidDataException("peer_quota_limit");
+        return OnlyQuota(previous with { PeerUnicastQuotas = existing is null ? [.. old, candidate] : old.Select(item => item == existing ? candidate : item).ToArray() });
+    }
 
     // Renewal preserves every policy right and keeps the signer's seven-day limit.
     internal static Policy RenewUnchangedPolicy(Policy previous, ulong now, bool allowExpiredRecovery = false)
@@ -123,6 +178,7 @@ public static partial class CommercialPolicyAuthoringApi
         var revoked = previous.RevokedSubjects.ToHashSet(StringComparer.Ordinal);
         var known = new HashSet<string>(StringComparer.Ordinal);
         var retiredPorts = new HashSet<uint>();
+        var retiredL2Ports = new HashSet<uint>();
         var retiredL3Bindings = new List<SubjectBinding>();
         var bindings = new List<SubjectBinding>();
         var changes = new List<LocalBindingChange>();
@@ -162,6 +218,7 @@ public static partial class CommercialPolicyAuthoringApi
                 throw new LocalBindingRefused("local_binding_trunk_requires_managed_membership");
 
             changes.Add(new(binding.SubjectSid, account?.Username, binding.PortId, binding.AllowedModes, wanted));
+            if (binding.AllowedModes.Contains("l2") && !wanted.Contains("l2")) retiredL2Ports.Add(binding.PortId);
             if (wanted.Length == 0)
             {
                 retiredPorts.Add(binding.PortId);
@@ -195,8 +252,10 @@ public static partial class CommercialPolicyAuthoringApi
                     !previous.Bindings.Any(remaining => remaining.HubId == hub && remaining.VlanId == retired.VlanId && remaining.SourceMac.SequenceEqual(retired.SourceMac))))
                     .ToArray()
             }).ToArray() };
-        return new(previous with { SubjectBindings = [.. bindings], Rules = previous.Rules.Where(rule => !RetiresRule(rule)).ToArray(),
-            Router = RetainPasswordNetworks(router, bindings) },
+        var peerQuotas = previous.PeerUnicastQuotas?.Where(quota => quota.HubId != hub ||
+            !retiredL2Ports.Contains(quota.FromPort) && !retiredL2Ports.Contains(quota.ToPort)).ToArray();
+        return new(previous with { SubjectBindings = [.. bindings], Rules = previous.Rules.Where(rule => !RetiresRule(rule)).ToArray(), Router = RetainPasswordNetworks(router, bindings),
+                PeerUnicastQuotas = peerQuotas is { Length: 0 } ? null : peerQuotas },
             [.. changes], [.. blockers], removedRules, [], []);
     }
 
@@ -234,6 +293,8 @@ public static partial class CommercialPolicyAuthoringApi
         {
             SubjectBindings = remaining,
             Rules = previous.Rules.Where(rule => !MatchesRule(rule)).ToArray(),
+            PeerUnicastQuotas = previous.PeerUnicastQuotas?.Where(quota => quota.HubId != hub ||
+                quota.FromPort != binding.PortId && quota.ToPort != binding.PortId).ToArray() is { Length: > 0 } retainedQuotas ? retainedQuotas : null,
             EthernetSegments = retiredSegment is null ? previous.EthernetSegments :
                 previous.EthernetSegments!.Where(item => item != retiredSegment).ToArray(),
             Router = RetainPasswordNetworks(router, remaining)
@@ -958,6 +1019,10 @@ public static partial class CommercialPolicyAuthoringApi
             if (!Id(selection.OrganizationId) || !Id(selection.HubId) || !Id(selection.AuthorityId) ||
                 !IsPolicyDigest(selection.BasePolicySha256) || !Text(selection.Custodian, 256) || !Text(selection.RevocationScope, 512))
                 return Results.BadRequest(new { error = "invalid_local_rights_selection" });
+            if (selection.PeerQuota is not null && (observedRevision is null || selection.Renew || selection.Bridge is not null ||
+                selection.AclConfigurationRevision is not null || selection.ManagedAttachmentRevision is not null ||
+                selection.RevokeLocalSubjectId is not null || selection.Group is not null || selection.NewBindings is { Length: > 0 }))
+                return Results.BadRequest(new { error = "peer_quota_requires_exact_current_policy" });
             if (selection.Renew && observedRevision is null)
                 return Results.BadRequest(new { error = "policy_renewal_requires_current_engine" });
             if (selection.RevokeLocalSubjectId is { } revokedSubject &&
@@ -1002,7 +1067,7 @@ public static partial class CommercialPolicyAuthoringApi
             var previous = ReadUniqueJson(document).Deserialize<Policy>(PolicyJson) ?? throw new InvalidDataException("policy required");
             if (selection.Renew && !JsonNode.DeepEquals(JsonNode.Parse(document), JsonSerializer.SerializeToNode(previous, PolicyJson)))
                 return Results.Conflict(new { error = "policy_renewal_unrecognized_fields" });
-            if ((selection.RevokeLocalSubjectId is not null || selection.Group is not null) &&
+            if ((selection.RevokeLocalSubjectId is not null || selection.Group is not null || selection.PeerQuota is not null) &&
                 !JsonNode.DeepEquals(JsonNode.Parse(document), JsonSerializer.SerializeToNode(previous, PolicyJson)))
                 return Results.Conflict(new { error = "local_rights_unrecognized_policy_fields" });
             ulong now = (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -1017,7 +1082,12 @@ public static partial class CommercialPolicyAuthoringApi
             LocalBindingPlan plan;
             try
             {
-                if (selection.Renew)
+                if (selection.PeerQuota is { } quota)
+                {
+                    plan = new(PreparePeerQuota(previous, selection.HubId, quota), [], [], [], [], []);
+                    managedChanges = null;
+                }
+                else if (selection.Renew)
                 {
                     var reviewed = await CaptureRenewalInputs(root, selection.HubId, selection.AccountRevision,
                         previous, product, directory, stop);
@@ -1119,7 +1189,7 @@ public static partial class CommercialPolicyAuthoringApi
                 selection = selection with { RevocationScope = selection.RevocationScope + " on existing bridged VLANs " +
                     string.Join(", ", physicalMemberships.Select(row => row.VlanId)) };
             }
-            if (!selection.Renew && selection.Bridge is null && plan.Changes.Length == 0 && managedChanges?.Any != true)
+            if (!selection.Renew && selection.Bridge is null && selection.PeerQuota is null && plan.Changes.Length == 0 && managedChanges?.Any != true)
                 return Results.Ok(new { selection.HubId, selection.AccountRevision, baseRevision = previous.Revision, plan.Changes, plan.Blockers,
                     plan.RemovedRules, plan.AddedBindings, plan.AddedRules, managedChanges, selection.ManagedAttachmentRevision, review = (object?)null });
 
@@ -1163,6 +1233,7 @@ public static partial class CommercialPolicyAuthoringApi
             return Results.Ok(new { selection.HubId, selection.AccountRevision, baseRevision = previous.Revision, plan.Changes, plan.Blockers,
                 plan.RemovedRules, plan.AddedBindings, plan.AddedRules, managedChanges, selection.ManagedAttachmentRevision, plan.CreatedLocalVlan, plan.RetiredLocalVlan,
                 bridgeChanged = selection.Bridge is not null,
+                peerQuotaChanged = selection.PeerQuota is not null, peerQuota = selection.PeerQuota,
                 physicalBridgeVlans = physicalAccessVlans.Length == 0 ? null : physicalAccessVlans,
                 renewalReviewedHubs = renewal?.Hubs.Length,
                 review = new { revision = policy.Revision, policy.ExpiresAt, policySha256, confirmationSha256 = confirmation,
@@ -1177,6 +1248,10 @@ public static partial class CommercialPolicyAuthoringApi
         {
             string who = actor(), session = Session(context, who);
             var input = await Read<LocalRightsCurrentSelection>(context);
+            if (input.PeerQuota is not null && (input.Renew || input.Bridge is not null || input.AclConfigurationRevision is not null ||
+                input.ManagedAttachmentRevision is not null || input.RevokeLocalSubjectId is not null || input.Group is not null ||
+                !IsPolicyDigest(input.ExpectedPolicySha256)))
+                return Results.BadRequest(new { error = "peer_quota_requires_exact_current_policy" });
             if (input.RevokeLocalSubjectId is { } subject &&
                 (!LocalHubAccounts.ValidSubjectId(subject) || input.Renew || input.AclConfigurationRevision is not null ||
                 input.Bridge is not null || input.ManagedAttachmentRevision is not null || input.Group is not null))
@@ -1237,7 +1312,7 @@ public static partial class CommercialPolicyAuthoringApi
                 authorityId, observed.PolicySha256, custodian, scope,
                 Renew: input.Renew, AclConfigurationRevision: input.AclConfigurationRevision, Bridge: input.Bridge,
                 ManagedAttachmentRevision: input.ManagedAttachmentRevision, RevokeLocalSubjectId: input.RevokeLocalSubjectId,
-                Group: input.Group), state, observed.PolicyRevision);
+                Group: input.Group, PeerQuota: input.PeerQuota), state, observed.PolicyRevision);
         });
 
         app.MapPost(route + "/confirm", async (HttpContext context) =>

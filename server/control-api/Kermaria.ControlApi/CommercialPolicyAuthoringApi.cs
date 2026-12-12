@@ -32,6 +32,7 @@ public static partial class CommercialPolicyAuthoringApi
     public sealed record EthernetBridgeTrunk(ushort[] AllowedVlans, ushort? NativeVlan = null);
     public sealed record EthernetSegment(string HubId,ushort VlanId,EthernetBridge? Bridge);
     public sealed record Rule(string OrganizationId,string HubId,uint FromPort,uint ToPort);
+    public sealed record PeerUnicastQuota(string HubId,uint FromPort,uint ToPort,uint MaxFramesPerSecond,string Authorization);
     public sealed record IpAccessRule(string HubId,string Action,string Protocol,string Source,string Destination,
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] int? Port);
     public sealed record Neighbor(string Address,int[] Mac);
@@ -50,7 +51,8 @@ public static partial class CommercialPolicyAuthoringApi
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] EthernetSegment[]? EthernetSegments=null,
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] IpsecTunnelGrant[]? IpsecTunnels=null,
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] LocalAccountFreshness[]? LocalAccountFreshness=null,
-        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] IpAccessRule[]? IpAccessRules=null);
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] IpAccessRule[]? IpAccessRules=null,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] PeerUnicastQuota[]? PeerUnicastQuotas=null);
     public sealed record Checkpoint(ulong Revision,string PublicationSha256);
     public sealed record Approval(ushort Version,string Mode,string Operation,string AuthorityId,string OrganizationId,string Owner,string Custodian,
         ulong ApprovedAt,ulong ExpiresAt,string PolicySha256,string ProfileSha256,string? PublicKeySha256,Checkpoint? BaseCheckpoint,

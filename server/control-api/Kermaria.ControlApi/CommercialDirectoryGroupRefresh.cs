@@ -74,6 +74,9 @@ public static partial class CommercialPolicyAuthoringApi
                 row.SourceMac.SequenceEqual(Convert.FromHexString(member.SourceMac.Replace(":", "", StringComparison.Ordinal)).Select(value => (int)value))));
         }
         if (ports.Count == 0 || !MatchesMembers(previous, oldMembers) || !MatchesMembers(next, newMembers)) return false;
+        bool TouchesPeer(PeerUnicastQuota quota) => quota.HubId == hub && (ports.Contains(quota.FromPort) || ports.Contains(quota.ToPort));
+        var priorPeerQuotas = (previous.PeerUnicastQuotas ?? []).Where(TouchesPeer).ToHashSet();
+        if ((next.PeerUnicastQuotas ?? []).Where(TouchesPeer).Any(quota => !priorPeerQuotas.Contains(quota))) return false;
         Policy OutsideScope(Policy policy) => policy with
         {
             SubjectBindings = policy.SubjectBindings.Where(row => row.HubId != hub || !ports.Contains(row.PortId) ||
@@ -82,6 +85,8 @@ public static partial class CommercialPolicyAuthoringApi
             CertificateModeGrants = (policy.CertificateModeGrants ?? []).OrderBy(row => row.HubId, StringComparer.Ordinal)
                 .ThenBy(row => row.CertificateSha256, StringComparer.Ordinal).ToArray(),
             Rules = policy.Rules.Where(row => row.HubId != hub || !ports.Contains(row.FromPort) && !ports.Contains(row.ToPort))
+                .OrderBy(row => row.HubId, StringComparer.Ordinal).ThenBy(row => row.FromPort).ThenBy(row => row.ToPort).ToArray(),
+            PeerUnicastQuotas = (policy.PeerUnicastQuotas ?? []).Where(row => row.HubId != hub || !ports.Contains(row.FromPort) && !ports.Contains(row.ToPort))
                 .OrderBy(row => row.HubId, StringComparer.Ordinal).ThenBy(row => row.FromPort).ThenBy(row => row.ToPort).ToArray(),
             EthernetSegments = (policy.EthernetSegments ?? []).Where(row => row.HubId != hub || !vlans.Contains(row.VlanId) ||
                 CommercialBridgePolicy.BridgeForVlan(policy.EthernetSegments ?? [], hub, row.VlanId) is not null)
