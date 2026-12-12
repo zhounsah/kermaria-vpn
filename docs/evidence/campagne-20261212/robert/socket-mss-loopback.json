@@ -1,0 +1,23 @@
+{
+  "scope": "Windows PowerShell 5.1 IPv4 loopback",
+  "sender": {
+    "startedUtc": "2026-12-12T13:08:18.6397077Z",
+    "endedUtc": "2026-12-12T13:08:21.6426718Z",
+    "requestedSocketMtu": 1240,
+    "effectiveSocketMtu": 1240,
+    "mssBefore": 65495,
+    "mssDuring": 1200,
+    "mssAfter": 1200,
+    "sentBytes": 646184960,
+    "receivedBytes": 646184960,
+    "receiverSeconds": 2.9973028,
+    "receiverMbps": 1724.7105230742786
+  },
+  "receiver": {
+    "startedUtc": "2026-12-12T13:08:18.6427334Z",
+    "endedUtc": "2026-12-12T13:08:21.6426718Z",
+    "receivedBytes": 646184960,
+    "receiverSeconds": 2.9973028,
+    "receiverMbps": 1724.7105230742786
+  }
+}
