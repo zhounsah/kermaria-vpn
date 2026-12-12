@@ -39,6 +39,8 @@ P1 cible le retour SSL sur le LAN dédié de SRV2 avec les optimisations des pos
 
 **11 décembre, PERF-01.** Le compteur ajouté dans `7740a0dc` isole les rejets hors limite dans l’état du pont. La comparaison A/B exige une lecture de ce compteur et des pertes sur le même trajet, avec la même révision et les mêmes charges. [Contrat et vérifications du compteur](../evidence/ssl-p1-performance-20261210/FRONTIERES-FABRIC-QUOTA.md#compteur-de-rejets-hors-limite).
 
+**12 décembre, PERF-01 · TCP LAN vers TAP.** Comparer le serveur signé 1.0.74 qui incorpore `d1948cf7` au trajet de référence 1.0.73 au MSS et quota ordinaires. Relever les délais et rejets à charge TCP seule. Pour attribuer les rejets, corréler par flux les segments d’origine, les longueurs Npcap et les retransmissions. Le contrôle 1.0.73 au MSS réduit a indiqué un débit inférieur et des hors-taille persistants. [Résultats et limites](../evidence/campagne-20261212/frank/PONT-NPCAP-A1-CAPTURE.md#prolongation-du-12-décembre--mesure-tcp-seule-et-frontière-de-capture)
+
 Établi le 27 novembre 2026 sur `0836d285`. Les identifiants renvoient aux [scénarios de recette](ACCEPTANCE_TESTS.md). L’[état du projet](PROJECT_STATE.md) porte les résultats datés. Chaque lot se termine par des verdicts rattachés aux versions effectivement testées. Le périmètre V1 doit être qualifié avant la décision de mise en production.
 
 Le suivi de la [qualification SSL finale](../evidence/ssl-vpn-final-20261202/SUIVI.md) maintient les verdicts et les preuves propres à ce chantier. La restitution TAP et la qualification L3 native restent ouvertes ; la correction du planificateur L3 dispose de tests sur fixtures seulement.
