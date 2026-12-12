@@ -1,0 +1,103 @@
+{
+  "Operation": 41395,
+  "Start": "2026-12-12T10:22:36.8289925+01:00",
+  "FinalEngineRead": "2026-12-12T10:23:41.3573967+01:00",
+  "BenchRead": "2026-12-12T10:25:30.9197411+01:00",
+  "LocalReceipt": "data-1.0.68-9ca8b7e446ca452eb2c80a1cc6b293f2.json",
+  "HostReceipt": "tls-tap-1068-55702bf340854eb1b3b2d941155d1d95-final.json",
+  "ReceiptSha256": "664809A29C6F0742A1F4569B8097F2EF57FC55ACC6BEF61D73DA59243424AD5F",
+  "Server": "1.0.68",
+  "Client": "1.0.22",
+  "Pass": false,
+  "FailurePhase": "workload",
+  "Error": "Impossible d’extraire la variable « $sampling », car elle n’a pas été définie.",
+  "Traffic": [
+    {
+      "Node": "A",
+      "Verdict": "PASS",
+      "SentBytes": 1048576,
+      "ReceivedBytes": 1048576,
+      "SentSha256": "33A2026C45269CDE934F51F3B44703D6592718186A20C4111D7F086A0986A4F8",
+      "ReceivedSha256": "DEE7A231B001054C7081D4474024B158F75E6433393D6AF01CF3A26B5794E657",
+      "ElapsedMilliseconds": 1444
+    },
+    {
+      "Node": "B",
+      "Verdict": "PASS",
+      "SentBytes": 1048576,
+      "ReceivedBytes": 1048576,
+      "SentSha256": "DEE7A231B001054C7081D4474024B158F75E6433393D6AF01CF3A26B5794E657",
+      "ReceivedSha256": "33A2026C45269CDE934F51F3B44703D6592718186A20C4111D7F086A0986A4F8",
+      "ElapsedMilliseconds": 192
+    }
+  ],
+  "Off": [
+    {
+      "Node": "A",
+      "State": "Idle",
+      "Result": "accepted",
+      "TapStatus": "Disconnected",
+      "Utc": "2026-12-12T09:23:37.561746Z"
+    },
+    {
+      "Node": "B",
+      "State": "Idle",
+      "Result": "accepted",
+      "TapStatus": "Disconnected",
+      "Utc": "2026-12-12T09:23:40.323874Z"
+    }
+  ],
+  "AddressesAbsent": true,
+  "RoutesAbsent": true,
+  "LabMaxGiB": 20,
+  "Guests": [
+    {
+      "Side": "A",
+      "Tap": "Disconnected",
+      "Dhcp": "Enabled",
+      "TrialAddresses": 0,
+      "TrialRoutes": 0,
+      "BenchRules": 0,
+      "Iperf": 0,
+      "BenchTCP": 0,
+      "BenchUDP": 0,
+      "DefaultRoutes": 0
+    },
+    {
+      "Side": "B",
+      "Tap": "Disconnected",
+      "Dhcp": "Enabled",
+      "TrialAddresses": 0,
+      "TrialRoutes": 0,
+      "BenchRules": 0,
+      "Iperf": 0,
+      "BenchTCP": 0,
+      "BenchUDP": 0,
+      "DefaultRoutes": 0
+    }
+  ],
+  "Engine": {
+    "At": "2026-12-12T10:25:30.7033818+01:00",
+    "Pid": 4108,
+    "BinarySha256": "3E87AC2450E5230CEAA73D2EF97F7333FC87BC7DF2994AF41FD8FBA2DCC6E664",
+    "PolicyRevision": "2",
+    "PolicySha256": "21540db37073acd4f3ffcc5b99dade3f6992e96920040675e8521fbf3f70e921",
+    "PolicyTimeValid": true,
+    "ControlHealthy": true,
+    "AdmissionLoop": true,
+    "ListenerBound": true,
+    "Established": 0
+  },
+  "Retry": {
+    "Receipt": "data-1.0.68-11f39b41d77f49f5bee319bda621ac2d.json",
+    "Sha256": "E618BD4C1575EEC400DF8A51981B44EB3FD9DC4C15B82D7E79F82D6C690AB04B",
+    "Pass": false,
+    "FailurePhase": "preflight",
+    "Error": "Aucun objet MSFT_NetAdapterStatisticsSettingData avec la propriété « Name » égale à « Connexion au réseau local » n’a été trouvé. Vérifiez la valeur de la propriété et réessayez.",
+    "OffA": "Idle",
+    "OffB": "Idle",
+    "AddressesAbsent": true,
+    "RoutesAbsent": true,
+    "Established": 0
+  }
+}

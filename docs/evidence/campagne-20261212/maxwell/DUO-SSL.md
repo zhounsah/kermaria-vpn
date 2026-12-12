@@ -20,3 +20,11 @@ Le trajet B vers A et son retour empruntent le commutateur virtuel privé. Le te
 L’échauffement exclut la première seconde de chaque fenêtre. Les 20 échos ont répondu, dont 19 sous la résolution d’une milliseconde. Minimum, médiane et p95 sont donc sous cette résolution. L’écho IPv4 DF a atteint 1 500 octets, plafond essayé. Les débits concernent des VM sur un seul hôte. Les compteurs de retransmission sont ceux de chaque machine. Le portage iperf3 ne donne pas les retransmissions du socket pour ce parcours.
 
 Le premier essai long a été écarté après neuf cellules complètes. Sur le deuxième passage TCP aller à quatre flux, l’émetteur a comptabilisé 15,0017 s environ et le récepteur 11,884592 s. Le seuil de 90 % a refusé cette mesure. Le rejeu complet a conservé les mêmes durées et paramètres. Le premier essai de vérification de 4 s est aussi exclu des résultats.
+
+## Clôture de la session 41395
+
+Le reçu final est daté de 10 h 23 min 43 s à Paris, avec le même SHA-256 sur l’hôte et le poste opérateur. Le flux de sortie du fil précédent était inaccessible. Les deux clients 1.0.22 ont obtenu l’admission L2 auprès du serveur 1.0.68, politique r2. Le test a livré 1 Mio par sens, avec égalité croisée des SHA-256. La série de débit s’est interrompue au prévol de charge. Le bloc de sortie levait une seconde exception sur la variable PowerShell $sampling, masquant la première.
+
+À 10 h 25 min 30 s, une lecture indépendante par hôte Hyper-V et PowerShell Direct confirme les deux TAP déconnectés, DHCP IPv4 Enabled, zéro route ou adresse de test, zéro règle et écoute iperf et zéro session moteur. Le LAB réservait 20 Gio sur 24. Les deux invités restaient allumés sur le commutateur privé pour la suite. [Reçu du transfert et de la restitution](reprise-41395.json)
+
+Le passage suivant, qui initialise la variable avant le prévol, révèle le refus du fournisseur Windows de statistiques sur le TAP. L’arrêt et la restitution passent de nouveau. Ce refus du harnais ne produit aucune mesure de débit.
