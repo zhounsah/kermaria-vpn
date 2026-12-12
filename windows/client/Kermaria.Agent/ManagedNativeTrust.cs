@@ -15,7 +15,11 @@ internal static class ManagedNativeTrust
         if (profile.DeploymentScope != ManagedNativeContract.Mode || profile.WindowsAuthenticationEndpoint is null)
             throw new AuthenticationException("Profil candidat Kerberos requis");
         string path = L3ActiveProfiles.UpdateTrustPath;
-        byte[] bytes = NativeClientProfiles.ReadProtected(path, 65536);
+        return ReadProvisionedMetadata(profile, NativeClientProfiles.ReadProtected(path, 65536));
+    }
+
+    internal static ManagedNativeSettings ReadProvisionedMetadata(L3ActiveProfile profile, ReadOnlyMemory<byte> bytes)
+    {
         using var doc = JsonDocument.Parse(bytes); PilotProfilesLab.ValidateUnique(doc.RootElement);
         string Value(string name) => doc.RootElement.GetProperty(name).GetString() ?? throw new InvalidDataException("Paramètre géré absent");
         if (Value("deploymentScope") != profile.DeploymentScope || !Value("clientCertificateSha256").Equals(profile.ClientSha256, StringComparison.OrdinalIgnoreCase))

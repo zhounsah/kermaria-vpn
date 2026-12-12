@@ -23,7 +23,12 @@ internal sealed record WindowsOpenVpnProviderPlan(
         if (file.Length is <= 0 or > 32768) throw new InvalidDataException("Inscription Community hors limites.");
         byte[] bytes = new byte[checked((int)file.Length)];
         file.ReadExactly(bytes);
-        if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(bytes), Convert.FromHexString(hash)))
+        return ReadPinned(bytes, hash);
+    }
+
+    internal static WindowsOpenVpnProviderPlan ReadPinned(ReadOnlyMemory<byte> bytes, string hash)
+    {
+        if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(bytes.Span), Convert.FromHexString(hash)))
             throw new UnauthorizedAccessException("Inscription Community différente de la révision approuvée.");
         return StrictJson.Read<WindowsOpenVpnProviderPlan>(bytes);
     }
@@ -50,6 +55,11 @@ internal sealed class WindowsNativeOpenVpnTransport : INativeHostTransport, IOpe
         this.plan = plan;
         this.clock = clock ?? TimeProvider.System;
         nat = new(config.BorrowedNatName, config.BorrowedNatPrefix);
+        prefix = ValidateBindings(config, plan);
+    }
+
+    internal static byte ValidateBindings(NativeGatewayRuntimeConfig config, WindowsOpenVpnProviderPlan plan)
+    {
         var pool = NetworkGrantVerifier.Prefix(config.RasPoolPrefix);
         if (!pool.Contains(ManagedNativeContract.Address(config.RasFirstClientIp)) ||
             !pool.Contains(ManagedNativeContract.Address(config.RasGatewayIp)) ||
@@ -58,8 +68,8 @@ internal sealed class WindowsNativeOpenVpnTransport : INativeHostTransport, IOpe
             plan.ListenPort == 0 || !IPEndPoint.TryParse(plan.Listen, out var listen) ||
             listen.Address.ToString() != config.PhysicalAddress || listen.Port != plan.ListenPort)
             throw Refused();
-        prefix = checked((byte)pool.PrefixLength);
         plan.Tap.Validate();
+        return checked((byte)pool.PrefixLength);
     }
 
     public void EnsureRuntimeReady()
