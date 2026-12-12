@@ -1,0 +1,31 @@
+{
+  "server": "1.0.74",
+  "wintunClient": "1.0.26",
+  "tapWitness": "1.0.25",
+  "policyRevision": 5,
+  "proxy": {
+    "httpStatus": 407,
+    "upstreams": 0,
+    "rulesRemaining": 0,
+    "listenersRemaining": 0
+  },
+  "client": {
+    "state": "Faulted",
+    "diagnostic": "engine_failure",
+    "routes": 0,
+    "directSocketsObserved": 0,
+    "adapterObserved": false,
+    "off": "Idle"
+  },
+  "independentTlsL2Witness": {
+    "sameProcess": true,
+    "sameSocket": true,
+    "sameGeneration": true
+  },
+  "privateReceiptSha256": {
+    "proxy": "B982ED28E34F316F739A9ED1FBEC29CA553E2A59EF8B0908A84A580C5671F6C7",
+    "client": "8A868F31B1B830AB2680F3DDCEFD1EC9F7DFCF67BE773646A137609077F7FD3E",
+    "off": "419FCD1DD8E3002D36B47B02EC13664CC6B14C50D68218CAEE664E22E8F9894B",
+    "witness": "659E386609761DEED4332D1044CE881E99B99C80796845636639C05DF7608DA3"
+  }
+}

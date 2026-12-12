@@ -1,0 +1,34 @@
+{
+  "server": "1.0.74",
+  "wintunClient": "1.0.26",
+  "tapWitness": "1.0.25",
+  "policyRevision": 5,
+  "transport": "tls_tcp",
+  "proxy": {
+    "httpStatus": 200,
+    "scope": "Single approved isolated destination",
+    "upstreams": 1,
+    "rulesRemaining": 0,
+    "listenersRemaining": 0
+  },
+  "tcp": [
+    {
+      "direction": "TAP L2 vers Wintun L3",
+      "bytes": 1048576,
+      "sha256": "806E669A7997E1A5DBC36E7B2B0CC5E989D706CB4B297C03C51BC65C62C596A5"
+    },
+    {
+      "direction": "Wintun L3 vers TAP L2",
+      "bytes": 1048576,
+      "sha256": "CC94EB91A4C5A5722D082182459535E3242DD610086AAD2DC416156B353112C1"
+    }
+  ],
+  "outsideGrantRouteCount": 0,
+  "clientOffVerified": true,
+  "privateReceiptSha256": {
+    "proxy": "E856A40D47632E1647D4ABEE8B63C8020BA41D65BE517D673AFD9803B7CDEDF0",
+    "connection": "FC84AF5A68D827F1CFFCC0335C8AE112AFDFB0F49994D3204EA3146963061CA0",
+    "payload": "FEC8CD3A7535626E1C2328E9A7032E16F07953393ABAE931D24A2DC765EDEBE8",
+    "off": "48BE671DBC87F402A9FF99215E50A64CA883EF1CEAF404774743BD4FE49660D3"
+  }
+}
