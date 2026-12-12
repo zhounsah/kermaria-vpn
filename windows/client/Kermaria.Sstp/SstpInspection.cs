@@ -39,7 +39,7 @@ public sealed class WindowsSstpInspector
         if (!OperatingSystem.IsWindows()) return new(InspectionCode.UnsupportedPlatform);
         try
         {
-            using var lease = PhonebookLease.Open(request.PhonebookPath, request.PhonebookSha256);
+            using var lease = PhonebookLease.Open(request.PhonebookPath, request.PhonebookSha256, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             var read = NativeEntryReader.Read(request.PhonebookPath, request.EntryName);
             cancellationToken.ThrowIfCancellationRequested();

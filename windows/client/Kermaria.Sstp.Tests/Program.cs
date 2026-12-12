@@ -6,6 +6,7 @@ using System.Security.Principal;
 using Kermaria.Sstp;
 using Windows.Win32;
 using Windows.Win32.NetworkManagement.Rras;
+using Windows.Win32.Storage.FileSystem;
 
 internal static partial class Program
 {
@@ -255,6 +256,27 @@ internal static partial class Program
                 Check(Path.GetDirectoryName(Path.GetFullPath(pbk + ".moved")) == root);
                 try { File.Move(pbk, pbk + ".moved"); throw new InvalidOperationException(); }
                 catch (IOException) { }
+            });
+            Test("native-phonebook-parent-pinned-until-release", () =>
+            {
+                static bool CanRequestDelete(string path)
+                {
+                    const uint delete = 0x00010000;
+                    using var handle = PInvoke.CreateFile(path, delete, FILE_SHARE_MODE.FILE_SHARE_READ |
+                        FILE_SHARE_MODE.FILE_SHARE_WRITE | FILE_SHARE_MODE.FILE_SHARE_DELETE, null,
+                        FILE_CREATION_DISPOSITION.OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_BACKUP_SEMANTICS |
+                        FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_OPEN_REPARSE_POINT, null!);
+                    if (!handle.IsInvalid) return true;
+                    Check(Marshal.GetLastPInvokeError() == 32); // ERROR_SHARING_VIOLATION
+                    return false;
+                }
+                Check(CanRequestDelete(root));
+                using (var lease = PhonebookLease.Open(pbk, hash))
+                    Check(lease.StillMatches() && !CanRequestDelete(root));
+                Check(CanRequestDelete(root));
+                try { using var denied = PhonebookLease.Open(pbk, new string('0', 64)); }
+                catch (SecurityException) { }
+                Check(CanRequestDelete(root));
             });
             Test("native-hash-mismatch-denied", () =>
             {

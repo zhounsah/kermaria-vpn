@@ -228,7 +228,7 @@ internal static partial class Program
                 .Where(a => a is not null).Cast<DllImportAttribute>().ToArray();
             var allowed = new HashSet<string> { "GetIpForwardTable2", "FreeMibTable", "ConvertInterfaceLuidToIndex",
                 "RasGetEntryPropertiesW", "RasGetConnectStatusW", "RasGetProjectionInfoEx", "RasDialW", "RasHangUpW",
-                "CloseHandle" }; // CsWin32 generated dependency for Windows handle types; never RAS cleanup.
+                "CreateFileW", "CloseHandle" }; // Parent directory handles, never RAS cleanup.
             Check(imports.Length == allowed.Count && imports.All(i => allowed.Contains(i.EntryPoint!)));
             var methods = typeof(PInvoke).GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
                 .Where(m => m.GetCustomAttributes(typeof(DllImportAttribute), false).Length != 0);

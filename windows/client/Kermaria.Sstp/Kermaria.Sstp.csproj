@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Tests/**/*.cs" />
+    <Compile Include="../Kermaria.NativeVpn/Ras/RasPhonebookDirectories.cs" Link="RasPhonebookDirectories.cs" />
     <PackageReference Include="Microsoft.Windows.CsWin32" Version="0.3.367" PrivateAssets="all" />
     <AdditionalFiles Include="NativeMethods.txt" />
   </ItemGroup>
