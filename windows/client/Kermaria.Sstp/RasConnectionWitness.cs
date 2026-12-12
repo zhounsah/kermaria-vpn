@@ -77,17 +77,24 @@ internal static class RasConnectionWitnessReader
         IReadOnlyList<RasConnectionWitness>? before, IReadOnlyList<RasConnectionWitness>? after,
         nint handle, Guid entryId, ulong expectedLogon, string entryName, string phonebook)
     {
-        if (before is null || after is null || handle == 0 || entryId == Guid.Empty || expectedLogon == 0)
+        if (before is null || before.Any(row => row.Handle == handle || row.EntryId == entryId))
             return null;
-        if (before.Any(row => row.Handle == handle || row.EntryId == entryId))
+        var witness = MatchExact(after, handle, entryId, expectedLogon, entryName, phonebook);
+        return witness is not null && !before.Any(row => row.CorrelationId == witness.CorrelationId) ? witness : null;
+    }
+
+    internal static RasConnectionWitness? MatchExact(
+        IReadOnlyList<RasConnectionWitness>? rows, nint handle, Guid entryId, ulong expectedLogon,
+        string entryName, string phonebook)
+    {
+        if (rows is null || handle == 0 || entryId == Guid.Empty || expectedLogon == 0)
             return null;
-        var matches = after.Where(row => row.Handle == handle || row.EntryId == entryId).ToArray();
+        var matches = rows.Where(row => row.Handle == handle || row.EntryId == entryId).ToArray();
         if (matches.Length != 1) return null;
         var witness = matches[0];
         return witness.Handle == handle && witness.EntryId == entryId && witness.LogonLuid == expectedLogon &&
             string.Equals(witness.EntryName, entryName, StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(witness.PhonebookPath, phonebook, StringComparison.OrdinalIgnoreCase) &&
-            !before.Any(row => row.CorrelationId == witness.CorrelationId) ? witness : null;
+            string.Equals(witness.PhonebookPath, phonebook, StringComparison.OrdinalIgnoreCase) ? witness : null;
     }
 
     private static string? Text(ReadOnlySpan<char> field)

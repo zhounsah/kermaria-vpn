@@ -25,9 +25,12 @@ internal sealed class EntryConfiguration
 internal static class EntryPolicy
 {
     internal static bool Matches(EntryConfiguration e, SstpInspectionRequest r) =>
-        e.Id == r.EntryId && e.Type == PInvoke.RASET_Vpn && e.Strategy == PInvoke.VS_SstpOnly &&
+        Matches(e, r.EntryId, r.ApprovedDevHost);
+
+    internal static bool Matches(EntryConfiguration e, Guid entryId, string server) =>
+        e.Id == entryId && e.Type == PInvoke.RASET_Vpn && e.Strategy == PInvoke.VS_SstpOnly &&
         e.DeviceType == PInvoke.RASDT_Vpn &&
-        string.Equals(e.Host, r.ApprovedDevHost, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(e.Host, server, StringComparison.OrdinalIgnoreCase) &&
         WindowsSstpInspector.ValidHost(e.Host) && !e.HasAlternates && !e.HasExternalHooks &&
         e.SubEntries <= 1 && e.RedialCount == 0 && e.Options3 == 0 &&
         (e.Options & (PInvoke.RASEO_RemoteDefaultGateway | PInvoke.RASEO_UseLogonCredentials |
