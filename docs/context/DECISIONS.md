@@ -2,7 +2,7 @@
 
 ## Mandat actif du 12 décembre 2026
 
-Le propriétaire réintègre IPsec et PPP à la campagne. Cette décision remplace la suspension du 11 décembre, son échéance et l’ordre de priorité associé. La campagne se termine le 12 décembre à 21 h 45, heure de Paris. Les preuves datées conservent leur portée.
+Le propriétaire réintègre IPsec et PPP à la campagne. Cette décision remplace la suspension du 11 décembre, son échéance et l’ordre de priorité associé. À 20 h 08, le propriétaire a prolongé la campagne jusqu’à 22 h 45, heure de Paris, en remplacement de la clôture à 21 h 45. La recette du lundi 14 décembre après-midi doit rester ouverte au serveur et aux appareils compatibles sélectionnés par l’administrateur, avec les droits de chacun. Elle ne vaut pas décision de production. Les preuves datées conservent leur portée.
 
 - **P0.** TLS 1.3/TCP en L2 et L3, WSS, traversée HTTP CONNECT, admission, sessions, révocation, reconnexion et performances sur chaque protocole actif. Comparer les trajets équivalents sans VPN, avec SoftEther lorsque disponible et avec les versions Kermaria avant et après correction.
 - **P1.** OpenVPN, WireGuard et SSTP côté serveur et client, ainsi que l’installation, la maintenance et les modes du client Windows.

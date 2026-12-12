@@ -1,0 +1,57 @@
+{
+  "scope": "Three isolated Windows LAB roles with an actual TAP at the second routed hub",
+  "server": {
+    "version": "1.0.74",
+    "source": "aa2273c1cb08bbe77dbb290f31bb5cfd4127061b",
+    "msiSha256": "CD42A3B37E21A25D431E6627CDF3231CBC1672D2F350799A7B24BA78C5E9224C",
+    "installedFiles": 2396
+  },
+  "wintunClient": {
+    "version": "1.0.26",
+    "source": "2841010291848013054747001d7e096b92640bc9",
+    "msiSha256": "FE3414482D59B3F49C016D66944E924EA93E3193D0D9893D62249A998E1A54C5",
+    "installedFiles": 1118
+  },
+  "tapClient": {
+    "version": "1.0.25"
+  },
+  "policy": {
+    "revision": 3,
+    "sha256": "4756a03f68d11e3479876ff57908f691a222b2e67f91810a509b5df69ba39ff7",
+    "dnsDeclared": 0
+  },
+  "observations": {
+    "transport": "tls_tcp",
+    "freshWintunInterfaceUp": true,
+    "ipv4PrefixLength": 30,
+    "signedRoutePrefixLength": 32,
+    "journalPreservedThroughMsi": true,
+    "journalAbsentAfterProductRecovery": true,
+    "outsideGrantRouteCount": 0
+  },
+  "tcp": [
+    {
+      "direction": "TAP L2 vers Wintun L3",
+      "bytes": 1048576,
+      "sha256": "857DC6D6C74B5298297D98ACC84DC12DF6B093B81C6AE5275FE2A9C211B5B13F",
+      "receiverTimeUtc": "2026-12-12T17:04:09.5975755+00:00"
+    },
+    {
+      "direction": "Wintun L3 vers TAP L2",
+      "bytes": 1048576,
+      "sha256": "DF61B08FB7692852FF1779FD943C1B7450D5A9981FDED7797FC0090860BC9D5C",
+      "receiverTimeUtc": "2026-12-12T17:04:13.2921379+00:00"
+    }
+  ],
+  "dataFixtureRestored": true,
+  "labReservedGiB": 24,
+  "privateReceiptSha256": {
+    "serverInstall": "83E03D7986F7B38228E71F29FAFDCC5895269D51092A32FAF62ED66FBB7936D0",
+    "clientInstall": "04AC45C8BAD8E5B18767FE37348D661003564695496820A4DA0B5DDADD20C5AD",
+    "clientTables": "EA1E633F704FCDE2D629B6FCE64CA159CD53BF54C88FC48ABD07D27EB85342DA",
+    "policy": "8CD907D66200B93A4FB8273D4E708D949D8573D99CC3EDFF5E1A323D8C19CB3C",
+    "connect": "DC073C45D3AB151393A509DE16B6966D3E80868EF9D77E47599EABC49EC08FBD",
+    "data": "2C568B3678AD0C810ABF039878A18E50A6303025B874CBA3828289FB54DB8FED",
+    "clientReadback": "F55120D62A1B29823F676F6A58621C731975E9836BD048B7E8C8061859A551D5"
+  }
+}

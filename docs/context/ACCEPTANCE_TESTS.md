@@ -1,5 +1,7 @@
 # Recette fonctionnelle — scénarios à exécuter
 
+**Lecture des verdicts du 14 décembre.** Un GO de recette cite le couple MSI, le banc, le mode et les contrôles réellement observés. Relever les binaires actifs, la politique signée chargée, l’état ON et le trafic reçu dans les deux sens. La cellule L3 vérifie séparément la paire Wintun, la route signée et le DNS dans Windows, les refus d’approbation et d’admission, ainsi que l’état OFF et la restitution. Les prérequis locaux particuliers sont consignés en privé. [Fiche opérateur](../RECETTE_OPERATEUR_20261214.md)
+
 Ce document définit des critères de validation, pas des résultats acquis. Codex doit adapter les commandes/tests au code et à l'environnement constatés. Relever la version, l'environnement, les preuves et le verdict PASS / FAIL / BLOCKED / NOT RUN. Les scénarios impliquant production sont à exécuter en qualification avant autorisation de déploiement.
 
 | ID | Scénario | Résultat attendu |
@@ -14,7 +16,7 @@ Ce document définit des critères de validation, pas des résultats acquis. Cod
 | PERF-COMP | Mesurer sens, flux, charge UDP et endurance à réglages et topologie appariés. | Conserver durée et charge au récepteur, pertes, jitter, MTU, CPU, mémoire et motifs d’échec. Comparer les séries intégrales avec leurs témoins et distinguer le trajet TAP du pont physique. |
 | NET-01 | L2 Ethernet sur pilote officiel | ARP, trafic IPv4/IPv6, broadcast et multicast ; fonctionnement bidirectionnel et isolation. |
 | NET-02 | VLAN access et trunk, dont VLAN 61 en qualification | Captures des deux côtés confirmant les tags attendus ; VLAN non autorisé refusé ; pas de fuite inter-hubs. |
-| NET-03 | L3 Wintun | Échanges IP, routes et ACL conformes ; trafic refusé hors périmètre. |
+| NET-03 | L3 Wintun, paire et transit autorisé | Observer la paire, les routes signées et le trafic initié dans les deux sens. Vérifier la limite hors droit, la fermeture à la révision ou à l’expiration, la réadmission selon les droits et la continuité d’un témoin non concerné. Dans la cellule DNS, vérifier le résolveur signé et la restitution de sa règle seule, y compris face à une modification concurrente et après arrêt du tunnel. |
 | NET-03-GRANT | Tester Password et AD sans certificat client avec le signataire commercial autorisé, puis avec un signataire SSL dédié sur une installation autonome. Faire approuver la clé à l’import. | Vérifier les routes et DNS effectivement installés, le transit bidirectionnel et leur restitution. Refuser un signataire absent, non autorisé ou changé, une clé non approuvée, une autre identité, une autre révision ou session, un droit altéré, expiré ou rejoué. Vérifier le retrait du transit à expiration et le maintien du trafic L2 témoin. |
 | NET-04 | Pont, charge, MTU, reconnexion | Pas de boucle, comportement MTU mesuré, débit/latence/pertes documentés, stabilité ; aucun changement de production implicite. |
 | TRANSPORT-01 | Sur les MSI signés, exercer TLS/TCP et WSS en direct et via HTTP CONNECT, en L2 et L3. | Relever la version du client, le protocole et le transport observés, le droit appliqué et le trafic utile dans les deux sens. Vérifier le refus du proxy sans repli direct, la reconnexion, le retrait du droit et la restitution après OFF. |
