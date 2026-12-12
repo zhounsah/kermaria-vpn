@@ -1,4 +1,10 @@
-# État du projet — 12 décembre 2026
+# État du projet — 13 décembre 2026
+
+## Accès local du client 1.0.29 après installation vierge
+
+Le 13 décembre à 00 h 42, après désinstallation de la 1.0.20 et retrait des données machine, Windows Installer a installé la 1.0.29. Les quatre services automatiques étaient actifs. En session ordinaire, les commandes `status`, `profiles`, `adapters` et `diagnostics` ont renvoyé le code 4 pour accès local refusé. L’interface affichait « Service indisponible ». Le choix effectué dans l’assistant MSI est inconnu.
+
+La création locale d’une autorisation protégée liée au poste et au compte de l’application a rétabli les quatre commandes à 00 h 55, code 0 sans élévation, avec les mêmes PID de services. La fenêtre déjà ouverte affiche « Déconnecté » et signale qu’aucun profil n’est disponible. Aucun tunnel n’a été ouvert. Le MSI distribué reste inchangé. **OPS-MSI-03 est bloquant avant la prochaine diffusion du client.**
 
 ## Recette manuelle · serveur 1.0.79 et client 1.0.29
 

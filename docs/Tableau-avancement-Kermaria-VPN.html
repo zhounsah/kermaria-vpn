@@ -198,6 +198,7 @@
     </section>
     <section class="work" id="campagne-20261212-maxwell" aria-labelledby="campagne-1212-titre">
       <h2 id="campagne-1212-titre">Recette Windows · scénarios et limites</h2>
+      <p id="client-acces-p0"><strong>P0 · Client Windows 1.0.29 · 13 décembre 2026.</strong> Corriger l’accès local avant la prochaine diffusion du MSI client. Après installation vierge, les quatre services fonctionnaient mais le compte Windows ne pouvait pas les interroger. L’interface indiquait « Service indisponible ». L’autorisation ciblée a rétabli l’accès sur le poste testé. Le correctif produit reste ouvert.</p>
       <p id="paire-standard"><strong>Couple à installer manuellement.</strong> Le serveur 1.0.79 écarte le port local réservé au moteur lors de la sélection dynamique du port de gestion. Le test de collision a réussi sur la bibliothèque signée livrée. L’installation de ce serveur et les transferts avec le client 1.0.29 restent à observer.</p>
       <p><strong>Mise à niveau du laboratoire.</strong> Sur le couple précédent 1.0.78/1.0.29, les 2 396 fichiers serveur et les 1 118 fichiers client installés ont été vérifiés. La gestion occupait le port du moteur. Après redémarrage de la gestion, le moteur a appliqué la révision 5 sans modification de la politique. Le lanceur a engagé la restitution avant ON. Les quatre invités ont retrouvé leurs points d’origine.</p>
       <section class="routed" aria-labelledby="titre-udp-l3">
@@ -301,10 +302,10 @@
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Configurer et démarrer les services nécessaires dès la fin d’une installation réussie, en état neutre. Qualifier installation, mise à niveau, réparation, désinstallation, retour arrière, démarrage avant session après reboot, reprise après arrêt inattendu et dépendances sous Secure Boot et HVCI.</td>
           </tr>
           <tr id="client-msi" data-domain="Livraison" data-status="partiel" role="row">
-            <th scope="row" role="rowheader"><strong>MSI client Windows</strong><small>Livraison · Recette interne · 12 déc. 2026</small></th>
+            <th scope="row" role="rowheader"><strong>MSI client Windows</strong><small>Livraison · Recette interne · 13 déc. 2026</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le client 1.0.29 a été mis à niveau avec l’option de conservation des données. Les commandes locales de statut, profils, adaptateurs et diagnostic ont réussi. Les échanges Wintun mesurés concernent le client 1.0.27. <a class="source" href="#campagne-20261212-maxwell">Recette du 12 décembre</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Rejouer les profils administrés, le démarrage avant session et le cycle complet sur le dernier candidat.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Après installation vierge de la 1.0.29, les quatre commandes locales ont renvoyé le code 4. Après autorisation du seul utilisateur concerné, elles passent sans élévation ni redémarrage. L’interface indique « Déconnecté » et signale l’absence de profil. <a class="source" href="#client-acces-p0">Incident du 13 décembre</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span><strong>P0 avant diffusion</strong> Vérifier l’autorisation du compte utilisateur dès l’installation, distinguer accès refusé et service arrêté, puis tester le rétablissement sous contrôle administrateur. Rejouer les profils administrés, le démarrage avant session et le cycle complet.</td>
           </tr>
           <tr id="desinstallation" data-domain="Livraison" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Désinstallation, mise à niveau et retour arrière</strong><small>Livraison · OPS-01 · 10 déc. 2026</small></th>
