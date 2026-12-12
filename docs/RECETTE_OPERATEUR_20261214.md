@@ -13,6 +13,20 @@ Les fichiers sont disponibles sous `Releases/Serveur/1.0.79/Recette-interne` et 
 
 Le serveur 1.0.79 corrige la collision constatée sur 1.0.78 entre la gestion locale et le port de statut du moteur. La correction est vérifiée sur la bibliothèque signée. L’installation et le trafic de ce nouveau couple constituent l’essai à réaliser. Vérifier la gestion puis, si l’administrateur a installé le moteur, sa politique effective. Si le service signale 1067 et le journal 10048, suspendre ON et identifier les propriétaires des écoutes locales. Conserver les ports configurés et les protections. Les résultats des autres versions sont délimités ci-dessous.
 
+### Vérifier le port de gestion avant ON
+
+1. Sur une installation vierge, vérifier le démarrage de la gestion, l’absence d’objets réseau métier et le refus du trafic par défaut. L’installation du moteur est une action distincte de l’administrateur.
+2. Sur un serveur de recette déjà configuré, relever le port de statut du moteur avant la mise à niveau. Si la gestion utilise un port dynamique, vérifier que son écoute locale a pris un autre port. Une URL à port explicite doit conserver le réglage choisi.
+3. Depuis la gestion, démarrer le moteur s’il est installé et arrêté. Vérifier que son processus détient le port de statut attendu, puis comparer la révision et l’empreinte de la politique réellement appliquée à celles de la publication. Différer ON en cas d’écart ou d’observation indisponible.
+
+Les empreintes ci-dessous proviennent du MSI signé 1.0.79. Les comparer aux fichiers du serveur installé avant d’attribuer un résultat à cette version.
+
+| Fichier relatif à la racine d’installation | SHA-256 attendu |
+| --- | --- |
+| `host/Kermaria.ServerProduction.Host.exe` | `173C5E5791072C04B735E9C72B5C9ECE3277D4C1BA87CDAB6C81B29BF7787F60` |
+| `api/Kermaria.ControlApi.dll` | `79319960C6B5B7EAB07557905B861BA3CB69C8FB396DE3B181B0E7004596BCD2` |
+| `engine/kvp-server-production.exe` | `2779F80AF55044DC83A04E4FF8BB8C300FB4E0AC7F727CFF587D4FD4949D5635` |
+
 ## Choix du premier essai
 
 Pour une route privée sans DNS de suffixe, commencer en TLS/TCP direct. Le serveur 1.0.75 et le client Wintun 1.0.27 ont été vérifiés avec un pair TAP 1.0.25 sur un second hub routé. L’ancien profil du pair n’a pas fonctionné après la mise à niveau. Vérifier la révision et, si nécessaire, réexporter et approuver le profil courant. Ne pas recopier le profil ni l’identité d’un autre appareil.
@@ -72,7 +86,7 @@ Le premier couple provient de `e4c2c2096dcc6e23806518a95dd7a9ba45681304`. Le ser
 4. Exercer les refus du scénario sur le banc. Demander un mode hors droits, présenter un profil dont le signataire reste à approuver ou une empreinte erronée, puis vérifier qu’une destination hors de la route accordée reste inaccessible. Pour chaque cas, consigner le motif observé, les routes effectives et la session témoin. Les erreurs locales de syntaxe ou de profil absent ont une sortie standard vide, un diagnostic expurgé sur la sortie d’erreur et un code 2 ou 3 selon le cas. Lire le code de sortie immédiatement après la commande. Un code 0 confirme la demande. L’admission et le retour effectifs s’observent dans l’état du client et du moteur. Si ON ou OFF rend un état incertain, relire l’état avant de répéter la demande. Après une révocation ou une expiration, vérifier le retrait du seul accès concerné, l’absence de réadmission et la continuité du témoin quand la cellule la prévoit.
 5. Exécuter OFF depuis l’application ou via `Kermaria.ServiceHost.exe --client off`. Vérifier le retour au repos avec `--client status`, la disparition des sockets de session et le retrait des routes et du DNS posés par le tunnel. Contrôler le TAP et retirer les seuls objets temporaires du banc. Relever le retour des services et des configurations convenus.
 
-En cas d’échec après installation, conserver le reçu, mettre les clients de recette sur OFF, puis appliquer le retour prévolé à la cible isolée. Vérifier la version, les services, les données et le plancher de révision et de révocation. Confirmer par un essai d’admission que les droits retirés restent refusés. Une annulation MSI `1602` qualifie la transaction interrompue. Le retour après une installation réussie exige son propre essai.
+En cas d’échec après installation, conserver le reçu, mettre les clients de recette sur OFF, puis appliquer la procédure de retour vérifiée pour la cible isolée. Vérifier la version, les services, les données et le plancher de révision et de révocation. Confirmer par un essai d’admission que les droits retirés restent refusés. Une annulation MSI `1602` qualifie la transaction interrompue. Le retour après une installation réussie exige son propre essai.
 
 ## Verdicts
 
@@ -90,7 +104,7 @@ En cas d’échec après installation, conserver le reçu, mettre les clients de
 | TLS/TCP L3 via HTTP CONNECT, route signée sans DNS | **GO de recette LAB** avec les mêmes versions et une revue dédiée du profil TLS/TCP. Un seul amont et 1 Mio vérifié par sens. Le superviseur observe `tls_tcp`, puis OFF retire la route et les sockets. |
 | WSS L2 via HTTP CONNECT | Le couple historique 1.0.71/1.0.23 a transféré 1 Mio par sens. Le refus 407 a préservé le témoin TLS sans amont ni repli direct. Les mêmes contrôles sont à rejouer si la recette retient un autre couple pour ce mode. |
 | OpenVPN, SSTP, WireGuard, IPsec et PPP sur Windows | **À qualifier** sur des instances et des identités de recette dédiées. Consigner le fournisseur réellement admis, le trafic et les refus propres à chaque protocole. |
-| Carte et trunk physiques, HA et retour produit après commit MSI | **À qualifier** sur un banc et avec un retour explicitement prévolés. |
+| Carte et trunk physiques, HA et retour produit après commit MSI | **À qualifier** après vérification du banc et de sa procédure de retour. |
 
 Le **GO de recette** se prononce scénario par scénario sur les versions, le parcours et le banc effectivement observés. Reporter un blocage avec l’étape, le motif et la preuve manquante. Les essais Npcap sur LAN virtuel, le 802.1Q sur le fil, les charges longues et les fournisseurs natifs sont des cellules distinctes. Les résultats d’un environnement de test local sur sources complètent les preuves des MSI installés.
 
