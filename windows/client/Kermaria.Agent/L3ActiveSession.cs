@@ -245,7 +245,7 @@ internal static class L3ActiveSession
             using var certificate = string.IsNullOrEmpty(p.ClientSha256) ? null : LabServiceCertificates.Find(StoreName.My, Hex(p.ClientSha256, 32), true);
             if (certificate is not null && !certificate.HasPrivateKey) throw new AuthenticationException("Clé client absente");
             var revocation = CandidateVpnRevocation.Load(p);
-            await ActiveEthernetSession.RunAsync(p, ethernetAdapter!.Value, directoryCredential, issuer, certificate,
+            await ActiveEthernetSession.RunObservedAsync(p, ethernetAdapter!.Value, directoryCredential, issuer, certificate,
                 revocation, binding, physical, labAuthorization, ready, transportStatus, stop, reconnectAuthorization, observe);
             return;
         }

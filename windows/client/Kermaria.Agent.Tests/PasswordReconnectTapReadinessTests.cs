@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.NetworkInformation;
 using System.Security.Authentication;
 using System.Threading.Channels;
 using Kermaria.Agent;
@@ -109,6 +111,20 @@ internal static class PasswordReconnectTapReadinessTests
         var delivered = await tap.Output.Reader.ReadAsync(stop.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
         if (!delivered.SequenceEqual(inbound)) throw new Exception("Incoming TAP frame changed");
         status.Observe(counted.ObserveDhcp(dhcp, "fixture") ?? throw new Exception("Missing bound DHCP session"));
+        if (counted.ObserveStatic(binding, "fixture", _ => null) is not null)
+            throw new Exception("Unavailable static interface produced evidence");
+        try
+        {
+            _ = counted.ObserveStatic(binding with { InterfaceId = Guid.NewGuid() }, "fixture", _ => null);
+            throw new Exception("Another static adapter was accepted");
+        }
+        catch (AuthenticationException) { }
+        var ipv4 = IPAddress.Parse("192.0.2.10");
+        if (ActiveEthernetSession.StaticTapAddress([(ipv4, PrefixOrigin.Manual), (IPAddress.IPv6Loopback, PrefixOrigin.Other)]) != ipv4.ToString() ||
+            ActiveEthernetSession.StaticTapAddress([(ipv4, PrefixOrigin.Manual), (IPAddress.Parse("192.0.2.11"), PrefixOrigin.Manual)]) is not null ||
+            ActiveEthernetSession.StaticTapAddress([(ipv4, PrefixOrigin.Dhcp)]) is not null ||
+            ActiveEthernetSession.StaticTapAddress([(IPAddress.Parse("169.254.2.2"), PrefixOrigin.Manual)]) is not null)
+            throw new Exception("Static TAP attribution did not require a unique manual IPv4 address");
         var sample = status.Read("Connected");
         if (sample.Observation is not { TxBytes: 60, RxBytes: 128, InterfaceIndex: 7, PolicyRevision: 3 } observed ||
             observed.LocalAddress != lease.Address || observed.InterfaceId != binding.InterfaceId.ToString() ||
