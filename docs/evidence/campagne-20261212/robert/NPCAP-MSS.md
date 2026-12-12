@@ -28,3 +28,22 @@ Les deux séries de la r8 ont maintenant un reçu complet avec moteur et socket 
 La charge TCP est environ dix fois plus lente en LAN → TAP. Le quota du hub évolue dans les deux orientations. Dans le sens LAN → TAP, le delta correspond au compteur du pont. Dans le sens TAP → LAN, le compteur du pont reste à zéro et le hub compte les refus du chemin client. Les pertes de charge utile UDP restent lisibles à partir des octets livrés. À 1 200 octets, les deux fenêtres à 16 Mbit/s offrent environ 1 667 datagrammes/s et livrent 59 995 et 58 947 datagrammes comptabilisés. L’orientation TCP et l’écart de captures renforcent la priorité de l’essai sur la réception Npcap. La cause reste à confirmer avec la cellule MSS et ses deltas propres.
 
 Sources privées Maxwell `npcap-A1-r8.jsonl` et `npcap-A1-summary-r8.jsonl`. Lecture en local, et mandat du banc maintenu chez Maxwell.
+
+## Comparaison TCP seule sur 1.0.73 / 1.0.25, r14
+
+Maxwell a mesuré deux fenêtres de 60 s nominaux en LAN → TAP sur la même topologie et deux sessions admises distinctes. Le contrôle 1 500 initial a été refusé par la garde qui imposait une réduction de MSS. Le contrôle valide a donc été rejoué après le passage à MSS 1 200. La réduction est effective à la socket et la MTU d’interface est 1 500 dans les deux cas. [Reçu Windows de Maxwell](../maxwell/p0-modes/npcap-1073-socket-mss.json)
+
+| MSS effectif | TCP reçu (Mbit/s) | Captures valides | Captures hors taille | Part hors taille parmi ces deux classes | Refus quota pont / hub |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 460 | 2,460 | 12 846 | 1 964 | 13,26 % | 0 / 0 |
+| 1 200 | 0,853 | 5 359 | 974 | 15,38 % | 0 / 0 |
+
+Le compte brut des hors-taille baisse et leur proportion parmi les indications valides et hors-taille augmente. Le débit reçu baisse aussi. Le compteur de pont couvre l’interface et la fenêtre, sans filtrage sur le tuple TCP et sans compter les captures tronquées dans ces deux classes. Les deux fenêtres observent des rejets de capture avant le fabric et zéro refus de quota. Le rôle exact des hors-taille dans la perte de débit reste à corréler par flux. Les observations du 5 décembre sur les offloads concernent un autre trajet. Elles fournissent une hypothèse à vérifier sur cette cellule. Le poller qui évite la pause après chaque rejet a ses propres tests et son effet natif reste à mesurer à version isolée. [Lecture source de Frank](../frank/PONT-NPCAP-A1-CAPTURE.md)
+
+## Rejeu avec comptage TCP à la source
+
+La même sonde accepte un témoin `Send -Unclamped`. Ce mode lit le MSS et le MTU effectifs sans écrire de plafond sur la socket. Pour le passage borné, `Send -SocketMtu 1240` exige toujours une baisse effective et un MSS final stable. Les deux modes relèvent les octets retransmis, les ACK dupliqués et les épisodes de temporisation sur la socket TCP intérieure, avant la charge et après confirmation du récepteur. Les reçus des deux rôles portent les ports du flux. [Définition Windows de TCP_INFO_v0](https://learn.microsoft.com/en-us/windows/win32/api/mstcpip/ns-mstcpip-tcp_info_v0)
+
+En Windows PowerShell 5.1 sur boucle IPv4, le témoin, la borne et le retour donnent des MSS **65 495 / 1 200 / 65 495**, avec respectivement **6 340 739 072 / 730 857 472 / 6 113 984 512** octets appariés et zéro octet retransmis sur chaque fenêtre de 3 s. Les ports coïncident entre émetteur et récepteur. Le MSS de boucle est propre à ce trajet de vérification.
+
+Sur un futur banc isolé, Maxwell peut exercer les trois fenêtres témoin, borne et retour sur la même admission et mettre le témoin dans les deux sens dans la série de contrôle. Conserver même pair, route, moteur, politique, quotas, charge, durée et interface. Relever les décomptes de capture et de file par fenêtre. Avec observation passive autorisée, compter les tailles complètes, les troncatures et les recouvrements de séquence par tuple IPv4 et par sens, puis rapprocher ces compteurs des retransmissions de la socket. Corréler les résultats au temps de fenêtre et au nombre d’octets livrés. Une observation sur un handle adjacent renseigne la forme des indications. Les décisions individuelles du handle moteur restent une mesure distincte.
