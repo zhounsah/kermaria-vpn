@@ -20,6 +20,8 @@ Le contrôle client enregistre des étapes fixes dans l’événement `password_
 
 L’examen du fournisseur natif a identifié une limite distincte. La commande CIM `Remove` identifie une règle par son nom. Elle ne reçoit pas de précondition d’instantané. Le fournisseur refuse donc de supprimer une règle, même quand son dernier état observé correspond, car il peut changer avant la suppression. Le client 1.0.25 contient ce refus.
 
+La lecture locale du schéma par `Get-CimClass -Namespace root/Microsoft/Windows/DNS -ClassName PS_DnsClientNrptRule` confirme les entrées de `Remove` : `Force`, `GpoName`, `Name`, `PassThru` et `Server`. `cmdletOutput` est une sortie. Le contrôle n’a lu que les métadonnées des classes. Le constructeur WMI accepte l’espace de noms utilisé dans la source.
+
 La fixture `--sprint11-2-network` a reproduit une création acceptée par le fournisseur sur double alors que la suppression correspondante était interdite. Après correction, le fournisseur refuse cette création avant tout appel à `Add`. La lecture reste disponible. Quand un grant vérifié contient du DNS, le client refuse la session avant journal, Wintun et routes et renvoie `signed_dns_restitution_unavailable`. Les grants comportant seulement des routes n’entrent pas dans ce prévol DNS. `L3QualificationTests` vérifie le motif de refus. Les contrôles de signature et d’expiration du DNS restent couverts sur fixtures.
 
 Ces tests n’appliquent aucune règle Windows et la qualification DNS native reste bloquée. La cause du premier échec client reste à identifier. Le refus préalable attend l’intégration sur un candidat signé.

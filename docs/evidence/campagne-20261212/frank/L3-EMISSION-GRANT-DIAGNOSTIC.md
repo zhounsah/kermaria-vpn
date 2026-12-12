@@ -14,3 +14,11 @@ Le moteur distingue ouverture refusée ou expirée, échange refusé ou expiré,
 La limite des deux secondes est un écart source démontré. Son rôle exact dans le refus r10 demande la preuve du bench ou le diagnostic détaillé d’un candidat comprenant ce lot. Le TAP a un blocage distinct observé dans le même diagnostic : sa source transport n’était pas dans la liste autorisée de l’écoute. Aucun réglage système ni banc n’a été modifié dans ce worktree.
 
 La mesure de Maxwell à 15 h 16 Paris donne 1 109,89 ms, 992,36 ms et 971,31 ms pour les deux sous-processus de vérification relus séparément. Ces trois sommes sont sous 2 s. Elles ne couvrent pas l’ouverture complète et l’échange de grant sur le tube.
+
+Sur le couple signé 1.0.74/1.0.25, l’instance au même périmètre a franchi l’émission. Le relevé `grant-1074-r14-engine-admission-diagnostics.json` contient `password_network_grant_admitted`, puis `session_open` et la fermeture. Le reçu `grant-1074-native-wintun-r14.json` atteste un échec ultérieur du client sans état Wintun utilisable. Ce résultat sépare le défaut d’émission sur 1.0.73 du blocage client, dont la cause n’est pas identifiée.
+
+## Instance fraîche et vrai TAP au second hub
+
+12 décembre, 17 h 12 Paris. Les reçus privés du banc attestent le provisionnement neuf du moteur 1.0.74 avec les deux pairs attribués, une publication signée observée et l’export des profils de la révision 2 (`fresh-1074-initial-provision.json`, `fresh-1074-policy.json` et `fresh-1074-profiles.json`).
+
+Le premier essai du client TAP 1.0.25 a atteint `Connected` avec une socket TLS établie, puis a échoué au contrôle d’adresse IPv4. Le profil Ethernet statique ne configure pas cette adresse. Après attribution contrôlée par Maxwell sur le vrai TAP, le reçu `fresh-1074-client-Tap.json` confirme `Connected`, une adresse Preferred et une socket établie. Cette étape valide l’admission TLS du pair L2 sur le second hub et son adressage local. Le trafic Wintun dans les deux sens et la restitution du circuit restent à observer.
