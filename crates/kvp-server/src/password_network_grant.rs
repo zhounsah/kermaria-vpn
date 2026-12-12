@@ -38,6 +38,20 @@ pub(crate) struct Request {
 }
 
 impl Request {
+    #[cfg(all(test, windows))]
+    pub(crate) fn wire_fixture() -> Self {
+        Self {
+            organization: "fixture-org".into(), hub: "fixture-hub".into(),
+            subject_hash: STANDARD.encode([1; 32]), generation: STANDARD.encode([2; 16]), nonce: STANDARD.encode([3; 16]),
+            revision: 10, port: 11, vlan: 12,
+            local_ip: std::net::Ipv4Addr::new(10,80,0,2), gateway_ip: std::net::Ipv4Addr::new(10,80,0,1),
+            local_mac: "020001000002".into(), gateway_mac: "020001000001".into(),
+            expires_at_unix_seconds: crate::unix_now().unwrap() + 120,
+            routes: vec!["10.80.1.2/32".into()],
+            dns: vec![kvp_policy::ClientDns { suffix: "fixture.example".into(), servers: vec![std::net::Ipv4Addr::new(10,80,1,2)] }],
+        }
+    }
+
     pub(crate) fn for_session(
         policy: &VerifiedPolicy,
         binding: &SubjectBinding,
