@@ -13,11 +13,21 @@ public sealed record ReportedSstpProjection(Guid SessionId, RrasReportedIdentity
     IPAddress ClientIp, IPAddress ServerIp, uint InterfaceIndex,
     DateTimeOffset StartedAt, uint ClientEapType, uint? ClientInnerEapType)
 {
+    // Identity is the name/domain reported by RRAS, not the authenticated EAP principal.
+    public bool AuthenticatedPrincipalAttested => false;
+    public bool AdmissionEnabled => false;
     public override string ToString() => "ReportedSstpProjection";
 }
 
 public sealed record SstpProjectionSnapshot(SessionReadStatus Status,
-    IReadOnlyList<ReportedSstpProjection> Sessions, uint? ErrorCode);
+    IReadOnlyList<ReportedSstpProjection> Sessions, uint? ErrorCode)
+{
+    // Null means the page was not successfully read, not zero SSTP rows.
+    public int? SstpDeviceRows { get; init; }
+    public int? UnusableSstpDeviceRows { get; init; }
+    public bool AuthenticatedPrincipalAttested => false;
+    public bool AdmissionEnabled => false;
+}
 
 /// <summary>
 /// Explicit read-only compatibility probe. MS-RRASM specifies level 4 for
@@ -51,21 +61,14 @@ public sealed class WindowsRrasSstpProjectionReader
             error = PInvoke.MprAdminConnectionEnum(server, 4, &buffer, PreferredBytes, &count, &total, &resume);
             if (error != 0) return Unavailable(error);
             if (!ProjectionDecoder.ValidPage(error, count, total, buffer != null)) return Unavailable();
-            var sessions = new List<ReportedSstpProjection>();
-            var ids = new HashSet<Guid>();
-            var handles = new HashSet<nint>();
+            var page = new SstpProjectionPage();
             for (int i = 0; i < count; i++)
             {
                 ref var native = ref ((RAS_CONNECTION_4*)buffer)[i];
-                nint handle = native.hConnection;
-                if (native.guid == Guid.Empty || handle == 0 || handle == -1 ||
-                    !ids.Add(native.guid) || !handles.Add(handle))
+                if (!page.TryAdd(native, DateTimeOffset.UtcNow))
                     return Unavailable();
-                if (native.dwDeviceType != SstpProjectionDecoder.SstpDevice) continue;
-                if (SstpProjectionDecoder.Decode(native, DateTimeOffset.UtcNow) is { } observation)
-                    sessions.Add(observation);
             }
-            return new(SessionReadStatus.Available, sessions.AsReadOnly(), null);
+            return page.Snapshot();
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or
                                    OverflowException or MarshalDirectiveException)
@@ -78,6 +81,34 @@ public sealed class WindowsRrasSstpProjectionReader
             if (server != 0) PInvoke.MprAdminServerDisconnect(server);
         }
     }
+}
+
+// Validates identifiers across the entire page, including non-SSTP and unusable rows.
+internal sealed class SstpProjectionPage
+{
+    private readonly HashSet<Guid> ids = [];
+    private readonly HashSet<nint> handles = [];
+    private readonly List<ReportedSstpProjection> sessions = [];
+    private int deviceRows;
+    private int unusableRows;
+
+    internal bool TryAdd(RAS_CONNECTION_4 row, DateTimeOffset now)
+    {
+        nint handle = row.hConnection;
+        if (row.guid == Guid.Empty || handle == 0 || handle == -1 ||
+            !ids.Add(row.guid) || !handles.Add(handle)) return false;
+        if (row.dwDeviceType != SstpProjectionDecoder.SstpDevice) return true;
+        deviceRows++;
+        if (SstpProjectionDecoder.Decode(row, now) is { } observation) sessions.Add(observation);
+        else unusableRows++;
+        return true;
+    }
+
+    internal SstpProjectionSnapshot Snapshot() => new(SessionReadStatus.Available, Array.AsReadOnly(sessions.ToArray()), null)
+    {
+        SstpDeviceRows = deviceRows,
+        UnusableSstpDeviceRows = unusableRows
+    };
 }
 
 internal static class SstpProjectionDecoder
