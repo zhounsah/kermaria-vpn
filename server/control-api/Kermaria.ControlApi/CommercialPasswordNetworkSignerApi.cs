@@ -40,12 +40,13 @@ public static partial class CommercialPolicyAuthoringApi
             _ = Session(context, who);
             if (!ulong.TryParse(context.Request.Headers.IfMatch.ToString(), out ulong revision))
                 return Results.BadRequest(new { error = "expected_revision_required" });
+            string reason = CommercialAuditReason.Read(context);
             try
             {
                 if (!Known(organization)) return Results.NotFound();
                 var change = await Read<PasswordSignerChange>(context);
                 var updated = signer.Configure(organization, revision, change.Source, change.CertificateSha256,
-                    who, CommercialAuditReason.Read(context));
+                    who, reason);
                 return Status(updated);
             }
             catch (InvalidOperationException error) when (error.Message == "password_grant_signer_revision_conflict")

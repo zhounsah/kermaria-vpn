@@ -32,6 +32,7 @@ function Get-ServerBuildSourcePaths {
    'server/control-api/Kermaria.ControlApi/CommercialHubProfileExport.cs',
    'server/control-api/Kermaria.ControlApi/CommercialNativeBrokerHost.cs',
    'server/control-api/Kermaria.ControlApi/NetworkGrantAuthority.cs',
+   'server/control-api/Kermaria.ControlApi/EnginePolicyTransitionApi.cs',
    'server/control-api/Kermaria.ControlApi/CommercialIdentityApi.cs',
    'server/control-api/Kermaria.ControlApi/CommercialLocalRightsPublication.cs',
    'server/control-api/Kermaria.ControlApi/CommercialManagedPolicy.cs',

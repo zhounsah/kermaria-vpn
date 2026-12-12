@@ -74,6 +74,37 @@ internal static class PasswordNetworkGrantFixture
             Issue(token, hub, expiry + 3600, allowed, true).Length != 0 ||
             Issue(token, hub, expiry, ["0.0.0.0/0"], true).Length != 0)
             throw new InvalidOperationException("Password grant broker scope changed");
-        Console.WriteLine("PASS Password grant broker fixture: signer priority without fallback, exact KVP4 coordinates and signed private routes/DNS.");
+
+        using var replacementKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        string firstPin = new string('A', 64), replacementPin = new string('B', 64);
+        var selection = new PasswordNetworkGrantSigner(root, null, false, (pin, _) =>
+        {
+            var chosen = pin == firstPin ? key : pin == replacementPin ? replacementKey :
+                throw new InvalidDataException("Unknown fixture key");
+            ECParameters parameters = chosen.ExportParameters(true);
+            try
+            {
+                var signing = ECDsa.Create(parameters);
+                return new(signing, signing);
+            }
+            finally { if (parameters.D is not null) CryptographicOperations.ZeroMemory(parameters.D); }
+        });
+        var first = selection.Configure(organization, 0, "dedicated_ssl", firstPin, "fixture", "approve first key");
+        var oldAnchor = selection.ReadAnchor(first, DateTimeOffset.UtcNow);
+        _ = PasswordNetworkGrantVerifier.Verify(selection.Sign(observed, DateTimeOffset.UtcNow), oldAnchor.SubjectPublicKeyInfo,
+            binding, DateTimeOffset.UtcNow);
+        var second = selection.Configure(organization, 1, "dedicated_ssl", replacementPin, "fixture", "approve replacement key");
+        var newAnchor = selection.ReadAnchor(second, DateTimeOffset.UtcNow);
+        var rotated = selection.Sign(observed, DateTimeOffset.UtcNow);
+        if (oldAnchor.PublicKeySha256 == newAnchor.PublicKeySha256)
+            throw new InvalidOperationException("Signer fingerprint did not change");
+        try
+        {
+            PasswordNetworkGrantVerifier.Verify(rotated, oldAnchor.SubjectPublicKeyInfo, binding, DateTimeOffset.UtcNow);
+            throw new InvalidOperationException("The previous key still signed after replacement");
+        }
+        catch (CryptographicException) { }
+        _ = PasswordNetworkGrantVerifier.Verify(rotated, newAnchor.SubjectPublicKeyInfo, binding, DateTimeOffset.UtcNow);
+        Console.WriteLine("PASS Password grant broker fixture: exact scope, signed routes/DNS, no fallback and previous key refused after replacement.");
     }
 }

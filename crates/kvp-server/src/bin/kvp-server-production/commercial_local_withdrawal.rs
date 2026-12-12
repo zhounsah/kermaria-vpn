@@ -25,6 +25,8 @@ struct Intent {
     new_marker_sha256: String,
     confirmed_local_rights: bool,
     live_local_withdrawal: bool,
+    #[serde(default)]
+    live_subject_networks: bool,
     was_running: bool,
     policy_revision: u64,
     policy_sha256: String,
@@ -98,7 +100,10 @@ impl CommittedWithdrawal {
         let intent_bytes = read(&intent_path, 8192)?;
         let intent: Intent = serde_json::from_slice(&intent_bytes).map_err(|_| Error::Invalid)?;
         if intent.schema != "kermaria-policy-transition-intent-v1" || intent.review_id != marker.operation_id
-            || !intent.confirmed_local_rights || !intent.live_local_withdrawal || !intent.was_running
+            || !intent.was_running
+            || !matches!((intent.live_local_withdrawal, intent.live_subject_networks),
+                (true, false) if intent.confirmed_local_rights)
+                && !matches!((intent.live_local_withdrawal, intent.live_subject_networks), (false, true))
             || !intent.old_engine_sha256.eq_ignore_ascii_case(&self.configuration_sha256)
             || !intent.new_engine_sha256.eq_ignore_ascii_case(&marker.engine_config_sha256)
             || !intent.new_host_sha256.eq_ignore_ascii_case(&marker.host_config_sha256)
