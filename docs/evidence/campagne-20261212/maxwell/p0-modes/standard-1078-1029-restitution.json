@@ -1,0 +1,39 @@
+{
+  "beforeNativeOn": {
+    "tapProfileExported": true,
+    "policyRevision": 5,
+    "nativeOnStarted": false,
+    "trafficMeasured": false,
+    "reason": "The already running harness reached its initial return window before ON."
+  },
+  "tap": {
+    "offAccepted": true,
+    "stateAfter": "Idle",
+    "temporaryAddressRemoved": true,
+    "dhcpRestored": true,
+    "remainingDataSockets": 0
+  },
+  "wintun": {
+    "offAccepted": true,
+    "stateAfter": "Idle",
+    "remainingDataSockets": 0,
+    "remainingFixtureRoutes": 0
+  },
+  "returned": {
+    "startedAt": "2026-12-12T22:07:20.8621969+00:00",
+    "originalGuestsOff": 4,
+    "diskLineagesVerified": true,
+    "interfacesVerified": true,
+    "coldCandidatesPreserved": true,
+    "monotoneCrlArchiveVerified": true,
+    "reservedGiB": 12,
+    "labLimitGiB": 24,
+    "remainingOriginalLabGuests": 3
+  },
+  "privateReceiptSha256": {
+    "p0-standard-1078-1029-final-restitution.json": "1A0E968E44CA194FE98CF9A0E1F3067DF7CC72354053FF8BFB42572E92F7C8CE",
+    "fresh-1074-tap-return-Std1078Native.json": "4366A2EA539DE20674F3D94B98D50DB5CE541049C3549C705FC0F4BBC1475C64",
+    "p0-1078-1029-wintun-off-Std1078Native.json": "339F9EE5D952C4B5957636164E8954F447DCA0DDA6D7AC4ABD9DCE47BDB005E1",
+    "p0-1078-l2-direct-profile.json": "2ABC5CED6479C82E156A79238018F43128962B16E6A42622AEDBDDD47A791FAE"
+  }
+}

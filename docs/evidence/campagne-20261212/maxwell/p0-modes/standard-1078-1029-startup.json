@@ -1,0 +1,148 @@
+{
+  "source": "93eb69d7928130637576729e8263d1fa27cd111a",
+  "serverInstallation": {
+    "Release": "1.0.78",
+    "Before": "1.0.74",
+    "Msi": "C4A525CAA4D3FDC6F2FC9056171F16D76127C31E4C68EAF3F3B9D43FAED3B000",
+    "Exit": 0,
+    "Verified": 2396,
+    "Chain": "Valid / Online / ExcludeRoot / NoFlag",
+    "Relevant": [
+      {
+        "Path": "host/Kermaria.ServerProduction.Host.exe",
+        "SHA256": "63B7CB8BC85C18ECB86E5A2BA2F312D1EA54FB037F7DB6CB4779CA511F4AF88B",
+        "Signature": "Valid",
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+      },
+      {
+        "Path": "api/Kermaria.ControlApi.dll",
+        "SHA256": "3A3B9F4F88D802095563B5F5AF804490DE698D8C7EAE22F3715E204E792CE33F",
+        "Signature": "Valid",
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+      },
+      {
+        "Path": "engine/kvp-server-production.exe",
+        "SHA256": "A773DC88597D949ADE0F9318D167E4A89DC2FDB592C64F34F56FB8FA208FF659",
+        "Signature": "Valid",
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+      },
+      {
+        "Path": "crl/CrlService.exe",
+        "SHA256": "D8AC6C25A2AE54F6E9D1F13D69C782D36448EAFB039EADB9C2A9CDC2C6E6A3AB",
+        "Signature": "Valid",
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+      },
+      {
+        "Path": "api/Kermaria.ControlApi.exe",
+        "SHA256": "6E4E05EFA53A217A426C40090A4C261D14CA60F89EB8AC2A04AEECB65B0B8605",
+        "Signature": "Valid",
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+      }
+    ]
+  },
+  "clientInstallation": {
+    "Release": "1.0.29",
+    "Before": "1.0.26",
+    "Msi": "70BC9BF9684A2479BDD2A03B5CCA1FE5BE66700C3B10C1CCF844287D1CF55BF7",
+    "Exit": 0,
+    "Verified": 1118,
+    "Chain": "Valid / Online / ExcludeRoot / NoFlag",
+    "Relevant": [
+      {
+        "Path": "host/Kermaria.ServiceHost.exe",
+        "SHA256": "E534330D65361F68BA57CF6CBFA7BBEB16F589C89BF9090F7D3D3AC776547018",
+        "Signature": "Valid",
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+      },
+      {
+        "Path": "service/Kermaria.Agent.dll",
+        "SHA256": "09C11DB8DE0D6B622897BD2A94DC3FB90B889EE6B95FA2296D70FD338C174DF3",
+        "Signature": "Valid",
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+      },
+      {
+        "Path": "service/wintun.dll",
+        "SHA256": "E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE",
+        "Signature": "Valid",
+        "Signer": "DF98E075A012ED8C86FBCF14854B8F9555CB3D45"
+      },
+      {
+        "Path": "host/Kermaria.ServiceHost.dll",
+        "SHA256": "CEFB7362BF03F87B1547F7EE81AC3D4A4BF365AD1D731104269733D30B8C0A46",
+        "Signature": "Valid",
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+      },
+      {
+        "Path": "Kermaria.L3Active.Client.exe",
+        "SHA256": "F7ED15403FCFB689C868CF56F6068F73550A333465EE88344AC064E99BB968EE",
+        "Signature": "Valid",
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+      }
+    ]
+  },
+  "initialStartup": {
+    "scmExit": 1067,
+    "nativeSocketError": 10048,
+    "signedPublicationIntact": true,
+    "statusEndpointOccupiedBySameVmManagement": true,
+    "observedTimeWait": 0
+  },
+  "managedRestart": {
+    "dynamicLoopback": true,
+    "pidChanged": true,
+    "portChanged": true,
+    "bindingsUnchanged": true,
+    "manifestUnchanged": true,
+    "policyUnchanged": true,
+    "statusEndpointFreed": true
+  },
+  "normalEngineRestart": {
+    "transportPolicyRevision": 5,
+    "applied": true,
+    "engineSHA256": "A773DC88597D949ADE0F9318D167E4A89DC2FDB592C64F34F56FB8FA208FF659"
+  },
+  "crl": {
+    "fixtureHttpStatusOnBothClients": 200,
+    "number": 1,
+    "nextUpdate": "2026-12-15T15:55:46+00:00",
+    "localClientCertificatePkiConfigured": false
+  },
+  "clientCli": {
+    "checks": [
+      {
+        "command": "status",
+        "exit": 0
+      },
+      {
+        "command": "profiles",
+        "exit": 0
+      },
+      {
+        "command": "adapters",
+        "exit": 0
+      },
+      {
+        "command": "diagnostics",
+        "exit": 0
+      }
+    ],
+    "localRefusalCodes": [
+      2,
+      3
+    ],
+    "offExit": 0,
+    "stateAfter": "Idle"
+  },
+  "privateReceiptSha256": {
+    "p0-1078-1029-installed-Server.json": "3377F62C5D2C26F41E29330B812457C969FF90CD8E24A37EA08162B6FB0050BB",
+    "p0-1078-1029-installed-Client.json": "80F209E7BCCCFB6D9EC12D844714F2EFB498E68F5900BD53F6745CB31FA7EDCA",
+    "p0-1078-policy-R5-diagnostic-2246.json": "43E6C1153CD754F9AFBE28D766880BD18164102E2F02EE5FA6F853580275D768",
+    "p0-1078-start-1067-expurge-2249.json": "F2859C736BA2BD170A4CC5EDDD86C32E512D5849F0A7366E093A4803AEB7226C",
+    "p0-1078-start-rust-reason-2252.json": "35F9836449A937BAD3C93721BCDBC50FA2AB5D2E184FDD7A8CC25C7E7A17D034",
+    "p0-1078-admin-port-2257.json": "61E9DFE466EA6A5D60622C8D1487459BE313E8BC398050E6467E6AB6D8DF74C0",
+    "p0-1078-freshness-before-readmission.json": "CC3412BE57AE705408F7EEDB50C0B405DEEAF80FDEF7809908797ADCE3A8A2D7",
+    "p0-1078-management-dynamic-restart-2300.json": "4205985D5206F1E6D743D6C5253DF8ECDFE1A62794B6728619E2225ABE8DEAC9",
+    "p0-1078-policy-R5.json": "4A1D84151BA5A95645032EEF9C9C1DABFB8892D8DC05C0BE39255311D738E137",
+    "p0-1029-cli-native-2250.json": "977144F70BFB07D1F705E38137064040D88BCCB5687463FC19D75F4081E5EE90"
+  }
+}
