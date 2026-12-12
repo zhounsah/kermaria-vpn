@@ -12,12 +12,12 @@ internal sealed class WintunIpConfigActive : IAsyncDisposable
 {
     private readonly uint index;
     private readonly IPAddress local;
-    private readonly string interfaceId;
+    private readonly Guid interfaceId;
     private readonly IPAddress[] dnsServers;
     private WintunMtuLease? mtu;
     private bool disposed;
 
-    private WintunIpConfigActive(uint index, IPAddress local, string interfaceId, IPAddress[] dnsServers)
+    private WintunIpConfigActive(uint index, IPAddress local, Guid interfaceId, IPAddress[] dnsServers)
     { this.index = index; this.local = local; this.interfaceId = interfaceId; this.dnsServers = dnsServers; }
 
     internal static void ValidatePair(IPAddress local, IPAddress peer)
@@ -42,14 +42,15 @@ internal sealed class WintunIpConfigActive : IAsyncDisposable
         if (dns.Length > 8 || dns.Any(a => a is null || a.AddressFamily != AddressFamily.InterNetwork) ||
             dns.Distinct().Count() != dns.Length)
             throw new InvalidDataException("DNS Wintun : huit adresses IPv4 distinctes au maximum");
+        Guid interfaceId = device.GetInterfaceGuid();
         uint index = device.GetInterfaceIndex();
-        var iface = await WaitForInterface(index, stop).ConfigureAwait(false);
+        var lease = new WintunIpConfigActive(index, local, interfaceId, dns);
+        var iface = await lease.GetOwnedInterface(stop).ConfigureAwait(false);
         if (iface.GetIPProperties().UnicastAddresses.Any(a => a.Address.AddressFamily == AddressFamily.InterNetwork &&
                 !IPAddress.IsLoopback(a.Address) && !a.Address.ToString().StartsWith("169.254.", StringComparison.Ordinal)) ||
             iface.GetIPProperties().GatewayAddresses.Any() ||
             iface.GetIPProperties().DnsAddresses.Any(a => a.AddressFamily == AddressFamily.InterNetwork))
             throw new InvalidDataException("Interface Wintun non vierge ou dotée d'une passerelle/DNS");
-        var lease = new WintunIpConfigActive(index, local, iface.Id, dns);
         int dnsAttempted = 0;
         bool ipAttempted = false;
         try
@@ -63,26 +64,37 @@ internal sealed class WintunIpConfigActive : IAsyncDisposable
                 _ = await lease.GetOwnedInterface(token).ConfigureAwait(false);
                 await RunMtuNetsh(index, value, token).ConfigureAwait(false);
             }, stop).ConfigureAwait(false);
+            _ = await lease.GetOwnedInterface(stop).ConfigureAwait(false);
             ipAttempted = true;
             await RunNetsh(index, "add", local, stop).ConfigureAwait(false);
-            bool preferred = false;
+            bool pairReady = false;
+            uint source = ManagedNativeNetwork.Number(local);
+            uint destination = ManagedNativeNetwork.Number(peer);
             var deadline = Stopwatch.StartNew();
             while (deadline.Elapsed < TimeSpan.FromSeconds(10))
             {
                 iface = await lease.GetOwnedInterface(stop).ConfigureAwait(false);
                 var address = iface.GetIPProperties().UnicastAddresses.FirstOrDefault(a => a.Address.Equals(local) && a.PrefixLength == 30);
-                if (address?.DuplicateAddressDetectionState == DuplicateAddressDetectionState.Preferred) { preferred = true; break; }
                 if (address?.DuplicateAddressDetectionState == DuplicateAddressDetectionState.Duplicate)
                     throw new InvalidDataException("Adresse Wintun dupliquée");
+                if (address?.DuplicateAddressDetectionState == DuplicateAddressDetectionState.Preferred &&
+                    ManagedNativeNetwork.GetBestRoute(destination, source, out var route) == 0 &&
+                    IsOwnedPairRoute(route, index, source))
+                {
+                    pairReady = true;
+                    break;
+                }
                 await Task.Delay(100, stop).ConfigureAwait(false);
             }
-            if (!preferred ||
-                iface.GetIPProperties().GatewayAddresses.Any() ||
+            if (!pairReady)
+                throw new InvalidDataException("Adresse IPv4 Preferred ou route /30 vers le pair Wintun non confirmée");
+            if (iface.GetIPProperties().GatewayAddresses.Any() ||
                 iface.GetIPProperties().DnsAddresses.Any(a => a.AddressFamily == AddressFamily.InterNetwork) ||
                 new WindowsRouteApi().List().Any(r => r.InterfaceIndex == index && r.Destination == 0 && r.Mask == 0))
-                throw new InvalidDataException("Adresse Wintun Preferred ou absence de route/DNS non confirmée");
+                throw new InvalidDataException("Passerelle, DNS ou route par défaut inattendus sur Wintun");
             for (int i = 0; i < dns.Length; i++)
             {
+                _ = await lease.GetOwnedInterface(stop).ConfigureAwait(false);
                 dnsAttempted = i + 1;
                 await RunDnsNetsh(index, i == 0 ? "set" : "add", dns[i], i + 1, stop).ConfigureAwait(false);
             }
@@ -104,9 +116,22 @@ internal sealed class WintunIpConfigActive : IAsyncDisposable
     private async Task<NetworkInterface> GetOwnedInterface(CancellationToken stop)
     {
         var iface = await WaitForInterface(index, stop).ConfigureAwait(false);
-        if (!StringComparer.OrdinalIgnoreCase.Equals(iface.Id, interfaceId))
-            throw new InvalidDataException("Identité de l'interface Wintun modifiée ; nettoyage refusé");
+        RequireInterfaceId(interfaceId, iface.Id);
         return iface;
+    }
+
+    internal static void RequireInterfaceId(Guid expected, string actual)
+    {
+        if (expected == Guid.Empty || !Guid.TryParse(actual, out Guid observed) || observed != expected)
+            throw new InvalidDataException("L’index IPv4 ne correspond plus au GUID de l’interface Wintun");
+    }
+
+    internal static bool IsOwnedPairRoute(NativeIpv4Route route, uint index, uint source)
+    {
+        const uint direct = 3;
+        uint mask = ManagedNativeNetwork.Number(IPAddress.Parse("255.255.255.252"));
+        return route.InterfaceIndex == index && route.Type == direct && route.Mask == mask &&
+            route.Destination == (source & mask);
     }
 
     private static IPAddress[] CurrentDns(NetworkInterface iface) => iface.GetIPProperties().DnsAddresses
@@ -129,7 +154,9 @@ internal sealed class WintunIpConfigActive : IAsyncDisposable
         {
             if (ipAttempted)
             {
-                var current = CurrentDns(await GetOwnedInterface(CancellationToken.None).ConfigureAwait(false));
+                var iface = await GetOwnedInterface(CancellationToken.None).ConfigureAwait(false);
+                var current = CurrentDns(iface);
+                RequireOwnedAddressPrefix(iface);
                 bool owned = partial
                     ? current.Length <= attempted && current.SequenceEqual(dnsServers.Take(current.Length))
                     : current.SequenceEqual(dnsServers);
@@ -139,13 +166,30 @@ internal sealed class WintunIpConfigActive : IAsyncDisposable
                     await RunDnsNetsh(index, "clear", null, 0, CancellationToken.None).ConfigureAwait(false);
                     await WaitForDns([], CancellationToken.None).ConfigureAwait(false);
                 }
-                await RunNetsh(index, "delete", local, CancellationToken.None).ConfigureAwait(false);
+                iface = await GetOwnedInterface(CancellationToken.None).ConfigureAwait(false);
+                if (RequireOwnedAddressPrefix(iface))
+                    await RunNetsh(index, "delete", local, CancellationToken.None).ConfigureAwait(false);
+                for (int i = 0; ; i++)
+                {
+                    iface = await GetOwnedInterface(CancellationToken.None).ConfigureAwait(false);
+                    if (!RequireOwnedAddressPrefix(iface)) break;
+                    if (i == 29) throw new IOException("Retrait de l’adresse /30 Wintun non confirmé");
+                    await Task.Delay(100).ConfigureAwait(false);
+                }
             }
         }
         catch (Exception error) { cleanupError = error; }
         try { if (mtu is not null) await mtu.RestoreAsync().ConfigureAwait(false); }
         catch (Exception error) { cleanupError = cleanupError is null ? error : new AggregateException(cleanupError, error); }
         if (cleanupError is not null) throw new InvalidOperationException("Nettoyage Wintun non confirmé", cleanupError);
+    }
+
+    private bool RequireOwnedAddressPrefix(NetworkInterface iface)
+    {
+        var address = iface.GetIPProperties().UnicastAddresses.SingleOrDefault(a => a.Address.Equals(local));
+        if (address is { PrefixLength: not 30 })
+            throw new InvalidDataException("Préfixe de l’adresse Wintun modifié ; retrait refusé");
+        return address is not null;
     }
 
     private static async Task RunMtuNetsh(uint index, int value, CancellationToken stop)
@@ -247,6 +291,7 @@ internal sealed class WintunIpConfigActive : IAsyncDisposable
         catch
         {
             if (!process.HasExited) process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
             throw;
         }
     }

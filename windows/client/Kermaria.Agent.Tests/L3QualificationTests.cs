@@ -25,6 +25,7 @@ internal static class L3QualificationTests
 
     private static async Task Main()
     {
+        VerifyPairRouteAndInterface();
         foreach (bool cancelDuringDecode in new[] { false, true })
         {
             using var stop = new CancellationTokenSource();
@@ -91,5 +92,43 @@ internal static class L3QualificationTests
         }
         Console.WriteLine("PASS L3 frames: profile pair, ungranted IPv4 source/destination, cancellation and authorization before injection");
         await L3QualificationIdentityTests.Run();
+    }
+
+    private static void VerifyPairRouteAndInterface()
+    {
+        Guid interfaceId = Guid.NewGuid();
+        WintunIpConfigActive.RequireInterfaceId(interfaceId, interfaceId.ToString("B"));
+        foreach (string observed in new[] { Guid.NewGuid().ToString(), "unrelated-adapter" })
+        {
+            try
+            {
+                WintunIpConfigActive.RequireInterfaceId(interfaceId, observed);
+                throw new InvalidOperationException("Wintun accepted an index belonging to another adapter");
+            }
+            catch (InvalidDataException) { }
+        }
+
+        const uint index = 17;
+        uint source = ManagedNativeNetwork.Number(IPAddress.Parse("10.253.0.1"));
+        var route = new NativeIpv4Route
+        {
+            InterfaceIndex = index,
+            Type = 3,
+            Destination = ManagedNativeNetwork.Number(IPAddress.Parse("10.253.0.0")),
+            Mask = ManagedNativeNetwork.Number(IPAddress.Parse("255.255.255.252"))
+        };
+        if (!WintunIpConfigActive.IsOwnedPairRoute(route, index, source) ||
+            WintunIpConfigActive.IsOwnedPairRoute(route, index + 1, source))
+            throw new InvalidOperationException("Wintun selected the wrong IPv4 interface");
+        var invalid = route;
+        invalid.Type = 4;
+        if (WintunIpConfigActive.IsOwnedPairRoute(invalid, index, source))
+            throw new InvalidOperationException("Wintun accepted an indirect route");
+        invalid = route;
+        invalid.Mask = uint.MaxValue;
+        if (WintunIpConfigActive.IsOwnedPairRoute(invalid, index, source) ||
+            WintunIpConfigActive.IsOwnedPairRoute(route, index, ManagedNativeNetwork.Number(IPAddress.Parse("10.253.0.5"))))
+            throw new InvalidOperationException("Wintun accepted a route outside the configured /30");
+        Console.WriteLine("PASS Wintun pair selection: GUID ownership, exact connected /30 and refusal of indirect or foreign routes");
     }
 }
