@@ -1,0 +1,152 @@
+{
+  "Packages": [
+    {
+      "Candidate": "1.0.74",
+      "Source": "aa2273c1cb08bbe77dbb290f31bb5cfd4127061b",
+      "Msi": "CD42A3B37E21A25D431E6627CDF3231CBC1672D2F350799A7B24BA78C5E9224C",
+      "Fresh": false,
+      "Exit": 0,
+      "Verified": 2396,
+      "LogSha256": "A37131E070198FC7149830131C85DDB15716EE63661429FA47370AD4C788ACFB",
+      "Relevant": [
+        {
+          "Path": "host/Kermaria.ServerProduction.Host.exe",
+          "Sha256": "7AB92F2B82872A56A3E9792CBEC197F7AC801D4E7C25EEF4B4BD1EB9F4BE0AC8",
+          "Signature": "Valid",
+          "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+        },
+        {
+          "Path": "api/Kermaria.ControlApi.dll",
+          "Sha256": "52CA11618A32FB58FA13A0F4167E18FEED6D874D48C2E253918A9AB55CCAD348",
+          "Signature": "Valid",
+          "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+        },
+        {
+          "Path": "engine/kvp-server-production.exe",
+          "Sha256": "B8A893B55389B2E9CB575386E97F2E7BF1312DA0D0CCB4B8E65F09B2F0482550",
+          "Signature": "Valid",
+          "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+        },
+        {
+          "Path": "crl/CrlService.exe",
+          "Sha256": "D8AC6C25A2AE54F6E9D1F13D69C782D36448EAFB039EADB9C2A9CDC2C6E6A3AB",
+          "Signature": "Valid",
+          "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+        },
+        {
+          "Path": "api/Kermaria.ControlApi.exe",
+          "Sha256": "2534856827E645A416B2A2FA1208A2DCC95BBD5BDB6982707292AA8790593A79",
+          "Signature": "Valid",
+          "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+        }
+      ],
+      "Pass": true
+    },
+    {
+      "Candidate": "1.0.74",
+      "Source": "aa2273c1cb08bbe77dbb290f31bb5cfd4127061b",
+      "Msi": "CD42A3B37E21A25D431E6627CDF3231CBC1672D2F350799A7B24BA78C5E9224C",
+      "Fresh": true,
+      "Exit": 0,
+      "Verified": 2396,
+      "LogSha256": "EF9E07E4E19FD3ADD87444D4DE02DC680C8E84FB80E6F9D43AC8C3AB9341DB48",
+      "Relevant": [
+        {
+          "Path": "host/Kermaria.ServerProduction.Host.exe",
+          "Sha256": "7AB92F2B82872A56A3E9792CBEC197F7AC801D4E7C25EEF4B4BD1EB9F4BE0AC8",
+          "Signature": "Valid",
+          "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+        },
+        {
+          "Path": "api/Kermaria.ControlApi.dll",
+          "Sha256": "52CA11618A32FB58FA13A0F4167E18FEED6D874D48C2E253918A9AB55CCAD348",
+          "Signature": "Valid",
+          "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+        },
+        {
+          "Path": "engine/kvp-server-production.exe",
+          "Sha256": "B8A893B55389B2E9CB575386E97F2E7BF1312DA0D0CCB4B8E65F09B2F0482550",
+          "Signature": "Valid",
+          "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+        },
+        {
+          "Path": "crl/CrlService.exe",
+          "Sha256": "D8AC6C25A2AE54F6E9D1F13D69C782D36448EAFB039EADB9C2A9CDC2C6E6A3AB",
+          "Signature": "Valid",
+          "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+        },
+        {
+          "Path": "api/Kermaria.ControlApi.exe",
+          "Sha256": "2534856827E645A416B2A2FA1208A2DCC95BBD5BDB6982707292AA8790593A79",
+          "Signature": "Valid",
+          "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+        }
+      ],
+      "Pass": true
+    }
+  ],
+  "InstalledUpgradePolicyRevision": 14,
+  "ServerGrantEvents": [
+    {
+      "event": "password_network_grant_admitted",
+      "mode": "COMMERCIAL"
+    },
+    {
+      "event": "session_open",
+      "mode": "COMMERCIAL"
+    },
+    {
+      "event": "session_closed",
+      "mode": "COMMERCIAL"
+    }
+  ],
+  "ClientOutcome": {
+    "Role": "Wintun",
+    "ProfileSha256": "31C1321624AF59C781EAD5DE515180D645569B28D60DC5921C276ECD43027640",
+    "Import": {
+      "Result": "profile_imported",
+      "State": "Idle",
+      "ImportError": null
+    },
+    "Request": {
+      "Result": "accepted",
+      "State": "Connecting"
+    },
+    "State": {
+      "State": "Faulted",
+      "Result": "accepted",
+      "Observation": {}
+    },
+    "Pass": false
+  },
+  "ClientFailure": {
+    "At": "2026-12-12T15:30:04.95089Z",
+    "Event": "l3_control",
+    "Decision": "session_error:InvalidOperationException:hresult=0x80131509"
+  },
+  "ClientOff": {
+    "Role": "Wintun",
+    "Before": {
+      "State": "Idle",
+      "ConnectedAt": null,
+      "FixtureIPv4": [],
+      "FixtureRoutes": [],
+      "FixtureDns": [],
+      "RemainingOuterSockets": 0
+    },
+    "Off": {
+      "Result": "accepted",
+      "State": "Idle"
+    },
+    "After": {
+      "State": "Idle",
+      "ConnectedAt": null,
+      "FixtureIPv4": [],
+      "FixtureRoutes": [],
+      "FixtureDns": [],
+      "RemainingOuterSockets": 0
+    },
+    "Pass": true
+  },
+  "NeutralBranchBoot": true
+}

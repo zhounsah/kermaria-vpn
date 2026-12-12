@@ -49,3 +49,38 @@ Serveur 1.0.73 et client 1.0.25 constants. Le quota du pont en r11 et celui du s
 | TAP → LAN, ordinaire rétabli r14 | 10,502 Mbit/s | 9,548 Mbit/s | 39,671 % |
 
 À 4 Mbit/s offerts, l’UDP passe sans perte sur les six fenêtres. Dans le sens LAN vers TAP, le quota pont supprime les pertes UDP à 16 Mbit/s et les refus de quota de la série. Le TCP et les captures hors taille, 980 à 992 par série, demeurent du même ordre. La preuve situe l’autre limitation au voisinage de la capture. L’attribution à des trames TCP particulières et le résultat d’une cellule à MSS borné restent à qualifier. Les preuves concernent le LAN virtuel isolé et un vrai pont Npcap. La cellule physique 802.1Q et un témoin SoftEther de trajet équivalent restent ouverts.
+
+## Serveur 1.0.74, témoin L2 et diagnostic Windows
+
+Le serveur 1.0.74 rend le code 0 en mise à niveau et en installation neuve. Les 2 396 fichiers concordent après chaque installation. Sur l’instance existante, la séparation des délais laisse le moteur émettre le grant et ouvrir la session. Le premier client 1.0.25 échoue ensuite sur une exception de configuration, puis son OFF retire la session. [Diagnostic serveur et client](grant-1074-diagnostic.json)
+
+Une instance de fixture fraîche autorise explicitement deux pairs au provisionnement. Le vrai TAP du second hub est admis. Son adresse statique est configurée par l’opérateur sur la carte attribuée. Sur l’autre client, Wintun monte et reçoit brièvement l’IPv4, puis le service revient en défaut. Le retrait du seul DNS du grant est publié et appliqué à chaud en r3. Le TAP témoin garde son PID, sa génération et son socket. [Témoin et application r3](fresh-1074-l2-witness-and-nrpt.json)
+
+Le rejeu du profil sans DNS est arrêté avant création d’interface. Le journal DNS protégé subsiste, tandis que les lectures locales et effectives rendent zéro règle de la fixture. La méthode CIM directe appelée par le client rend un résultat nul pour les deux inventaires. Le diagnostic reste borné à ces observations. La reprise du journal exige une preuve d’absence par les interfaces officielles. [État du journal et du client](fresh-1074-l2-witness-and-nrpt.json)
+
+L’IPC installé relève OpenVPN indisponible avec enregistrement Community absent et SSTP désactivé avec fournisseur en attente d’intégration. Les charges utiles WireGuard, IKEv2 et L2TP/IPsec sont présentes, avec configuration et autorisation à établir. La passerelle native n’est pas provisionnée dans cette fixture. [Catalogue natif installé](fresh-1074-l2-witness-and-nrpt.json)
+
+### Transit natif L3 sur 1.0.74 / 1.0.26, route signée seule
+
+Le MSI client a préservé à l’octet près le journal DNS protégé créé sous 1.0.25 et les 1 118 fichiers du candidat correspondent au manifeste. Après ON à partir du même profil explicitement approuvé, le client 1.0.26 a réconcilié son journal via son propre contrôle d’absence locale et effective. Wintun est monté avec l’IPv4 de la paire signée. Windows a sélectionné la route /32 sur Wintun vers le vrai TAP au second hub. Le client TAP 1.0.25 et le serveur signés étaient ceux du prévol de la fixture à deux hubs.
+
+Les deux extrémités ont chacune initié un envoi d’1 Mio. Les empreintes SHA-256 sont égales à l’envoi et à la réception dans les deux sens. La destination testée hors du grant est sans route. Les règles et la route retour propres à la mesure sont retirées. La révision testée contient la route seule. [Preuve normalisée et empreintes des reçus privés](wintun-tap-1074-1026.json)
+
+La r4 réintroduit uniquement le DNS du sujet L3 et son application à chaud est relue au moteur. L’ancienne session Wintun se ferme et ses adresse, route et socket disparaissent. Le témoin TAP garde le même PID moteur, la même génération et le même socket. Le nouveau profil, approuvé avec la clé attendue, donne `signed_dns_restitution_unavailable`. Aucun adaptateur, route, règle NRPT ni nouveau journal n’apparaît pendant ce refus. OFF renvoie Idle. **GO de recette LAB avec la route seule. NO-GO pour le DNS signé sur le fournisseur Windows testé.** [Retrait, continuité et refus natifs](wintun-dns-refusal-1074-1026.json)
+
+En r5, la suppression de cette seule règle est de nouveau observée au moteur. Le profil de la nouvelle révision est approuvé et réadmis sur un nouvel adaptateur Wintun. La paire et la route redeviennent effectives. La même session TAP est conservée pendant l’application.
+
+Sur la route r5, chaque extrémité initie trois charges de 60 s. La MTU des deux interfaces est 1 500 et les huit échos par sens sont reçus à une médiane de 1 ms et un p95 de 3 ms TAP→Wintun et 2 ms Wintun→TAP. La charge UDP de 1 200 octets et les envois TCP à un flux sont identiques dans les deux sens. [Mesures et métrologie](wintun-long-r5.json)
+
+| Sens | TCP reçu | UDP 4 Mbit/s reçu et pertes | UDP 16 Mbit/s reçu et pertes |
+| --- | ---: | ---: | ---: |
+| TAP → Wintun | 10,860 Mbit/s | 3,999 Mbit/s · 0,012 % | 9,534 Mbit/s · 40,394 % |
+| Wintun → TAP | 10,470 Mbit/s | 3,996 Mbit/s · 0,092 % | 9,512 Mbit/s · 40,000 % |
+
+Les mesures portent sur le trajet routé isolé au quota ordinaire. Les deux opt-ins signés ont été exercés dans le scénario de pont L2. Les processus et règles de mesure et la route retour temporaire sont retirés. Après OFF, Wintun ne conserve aucune adresse ni route de fixture, aucun socket et aucune règle DNS.
+
+### WSS direct sur la même route signée
+
+L’écoute WSS est ajoutée par la gestion officielle sur le transport privé et le témoin TLS/TCP conserve son socket. Le premier ON échoue avant admission. Le TCP vers la nouvelle écoute expire alors que le listener du moteur est lié et que le TCP vers l’écoute historique répond. La règle Windows de fixture est étendue par un objet distinct, limité au moteur signé, à l’interface privée et aux deux pairs attribués. La réimportation du même document donne `profile_exists`. Le rejeu utilise donc le profil déjà approuvé, avec contrôle de ses octets et de sa disponibilité au superviseur.
+
+Le superviseur installé observe `wss_data`. La paire Wintun et sa route /32 atteignent le même TAP, avec un envoi indépendant d’1 Mio contrôlé par SHA-256 dans chaque sens et aucune route hors droit. OFF retire les adresses, la route et les sockets. [WSS direct et dépendance du pare-feu](wintun-wss-direct.json)

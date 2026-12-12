@@ -165,7 +165,7 @@
     <section class="snapshot" aria-labelledby="titre">
       <div class="intro">
         <div><h1 id="titre">Tableau d’avancement</h1><p>Campagne du 12 décembre sur le couple signé intégré. Les preuves Windows, les références de performance et les limites sont relevées par scénario.</p></div>
-        <div class="release"><strong>Serveur 1.0.71 et client 1.0.23</strong><p>Installés sur le LAB privé. Préproduction SRV-25 en 1.0.69/r6. <strong>NO-GO production.</strong></p></div>
+        <div class="release"><strong>TLS/TCP L2 et transit L3 /32</strong><p>GO de recette LAB sur les couples signés et trajets observés ci-dessous. <strong>NO-GO production.</strong></p></div>
       </div>
       <dl class="metrics">
         <div class="metric"><dt>Validé dans le périmètre</dt><dd>4</dd></div>
@@ -188,13 +188,15 @@
     <section class="work" id="campagne-20261212-maxwell" aria-labelledby="campagne-1212-titre">
       <h2 id="campagne-1212-titre">Qualification du couple intégré</h2>
       <ul>
-        <li>Les MSI serveur 1.0.71 et client 1.0.23 de la source <code>3fd1b1a7</code> sont signés, vérifiés au cabinet et installés sur le duo Windows privé.</li>
-        <li>Le L2 direct, le WSS et le WSS via HTTP CONNECT livrent 1 Mio vérifié dans chaque sens. Le refus 407 laisse la session TLS témoin en service, sans amont ni repli direct du client refusé.</li>
-        <li>La reconnexion L2 après coupure privée reprend en 8,294 s. Le retrait du droit est appliqué en r3. Le moteur redémarre et ferme aussi la session témoin.</li>
-        <li>La reprise sur le MSI 1.0.72 confirme le retrait à chaud du seul port Password L2. Le témoin garde sa génération et son socket. Le moteur refuse la réadmission du compte retiré.</li>
-        <li>Les deux mesures TCP initiées depuis leurs émetteurs respectifs aboutissent autour de 9,98 Mbit/s. À 16 Mbit/s offerts en UDP, le débit utile converge vers le quota TAP ordinaire. Le redémarrage de contrôle conserve la r5. Le LAB est restitué à 12 Gio sur 24.</li>
-        <li>La référence TCP 1.0.68 donne 10,24 et 10,84 Mbit/s au récepteur. Les passages 1.0.69 et 1.0.70 sont incomplets. La mesure sur pont physique et la comparaison SoftEther restent ouvertes.</li>
-        <li>IPv4 L3 sur Wintun installé, la HA et les parcours P1/P2 commerciaux restent à qualifier. Les services de préproduction conservent leur état.</li>
+        <li>Le serveur 1.0.73 et les deux clients 1.0.25 sont signés et installés sur le LAB privé. Vérification des SHA-256 et de 2 396 fichiers serveur et 1 118 fichiers par client. Les versions et empreintes exactes figurent dans la fiche opérateur du dépôt.</li>
+        <li>Sur le vrai TAP, TLS/TCP L2 Password, bail DHCP et transferts initiés dans les deux sens sont observés sur le LAN virtuel isolé avec Npcap. La CLI met fin à la session et les sockets sont libérées. GO de recette LAB pour cette cellule.</li>
+        <li>À 16 Mbit/s offerts en UDP sur 60 s, le quota pont signé fait passer LAN vers TAP de 9,519 à 16,000 Mbit/s, avec 40,123 % puis 0 % de pertes. Le quota sujet fait passer TAP vers LAN de 9,385 à 15,997 Mbit/s, avec 40,702 % puis 0 % de pertes. Les deux quotas ordinaires sont observés en retour. La carte et le trunk physiques restent à qualifier.</li>
+        <li>La session témoin est préservée lors du retrait ciblé du droit Password L2 sur 1.0.72. Le moteur refuse la réadmission du compte retiré. Le TCP d’entrée sur Npcap garde un écart distinct du quota UDP.</li>
+        <li>Le serveur signé 1.0.74, Wintun 1.0.26 et le vrai TAP 1.0.25 au second hub routé transfèrent 1 Mio dans chaque sens avec SHA-256 concordant. La route /32 et le refus hors route sont observés. Une révision retire la session L3 et sa route. Le témoin L2 garde son socket et sa génération. OFF confirmé.</li>
+        <li>Après réadmission sur le trajet routé, les fenêtres de 60 s donnent 10,860 et 10,470 Mbit/s en TCP. Pour 16 Mbit/s offerts en UDP, le débit reçu est de 9,534 et 9,512 Mbit/s, avec environ 40 % de pertes. Les opt-ins de quota ont leur propre scénario de pont L2.</li>
+        <li>Le profil avec DNS signé est refusé avec <code>signed_dns_restitution_unavailable</code> avant toute écriture locale DNS. NO-GO pour le DNS signé tant que la restitution conditionnelle Windows reste indisponible.</li>
+        <li>Le couple historique 1.0.71/1.0.23 a transféré 1 Mio par sens en WSS direct et via CONNECT. Le refus 407 a préservé le témoin TLS sans ouvrir de connexion amont. Le couple retenu et les fournisseurs natifs P1/P2 ont leur propre recette. Le 802.1Q physique, la référence SoftEther sur trajet équivalent et le retour produit après commit MSI restent à démontrer.</li>
+        <li>La recette du lundi suit la fiche générique <code>docs/RECETTE_OPERATEUR_20261214.md</code> sur le serveur et les clients validés par l’administrateur. La confiance, les droits et les profils sont relus avant ON. Les prérequis locaux particuliers figurent dans la remise privée.</li>
       </ul>
       <p><a href="context/PROJECT_STATE.md">État du projet</a> · <a href="context/CONFORMANCE_PLAN.md">Plan de conformité</a> · <a href="context/ACCEPTANCE_TESTS.md">Critères de recette</a></p>
     </section>

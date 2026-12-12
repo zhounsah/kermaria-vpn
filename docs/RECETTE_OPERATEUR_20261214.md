@@ -1,0 +1,59 @@
+# Recette opérateur Kermaria VPN · lundi 14 décembre 2026 après-midi
+
+Cette fiche s’applique à un serveur choisi par l’administrateur et à un ou plusieurs clients Windows compatibles. Un autre client compatible peut être utilisé avec son propre profil, ses droits explicites et son adaptateur vérifié. Les paramètres du site et les reçus de validation des machines restent dans la remise privée de l’opérateur.
+
+## Candidats installés et vérifiés
+
+| Paquet | SHA-256 du MSI | Contrôle d’installation |
+| --- | --- | --- |
+| Kermaria VPN Server 1.0.73 x64 | B789D26CE2E13BB00986E957C3955B7F243C6B43A75B1363EE8484B57012A96D | Code MSI 0 et 2 396 fichiers concordants |
+| Kermaria VPN Client 1.0.25 x64 | 5F5FA7E07E68D4B4185E2001A2CDE424D81C3E46162F82A21DB92E40A50EC89E | Code MSI 0 et 1 118 fichiers concordants sur chacun des deux clients |
+| Kermaria VPN Server 1.0.74 x64 | CD42A3B37E21A25D431E6627CDF3231CBC1672D2F350799A7B24BA78C5E9224C | Code MSI 0 et 2 396 fichiers concordants en mise à niveau et en installation neuve |
+| Kermaria VPN Client 1.0.26 x64 | FE3414482D59B3F49C016D66944E924EA93E3193D0D9893D62249A998E1A54C5 | Code MSI 0, 1 118 fichiers concordants et journal protégé vérifié après mise à niveau KEEP |
+
+Le premier couple provient de `e4c2c2096dcc6e23806518a95dd7a9ba45681304`. Le serveur 1.0.74 provient de `aa2273c1cb08bbe77dbb290f31bb5cfd4127061b` et le client 1.0.26 de `2841010291848013054747001d7e096b92640bc9`. Paquets et preuves sous Releases, rubrique Recette-interne. L’empreinte du MSI, la signature Authenticode, la chaîne de révocation vérifiée en ligne et la correspondance des fichiers installés constituent quatre contrôles distincts. La lecture directe des tables Windows Installer est consignée à part des avertissements de décompilation.
+
+| Binaire observé | SHA-256 du fichier installé |
+| --- | --- |
+| `engine/kvp-server-production.exe` 1.0.73 | 7B143CB96F1E74A7147715CED81F6107D6171016A6ABCEE52C2AAD330CD28DE6 |
+| `host/Kermaria.ServiceHost.exe` 1.0.25 | 66A1C3B67F11B0168C0AF35FEE4A82CA8A2AA4D742F066CC790809ACA069FE7C |
+| `service/Kermaria.Agent.dll` 1.0.25 | 8CA5D07397ABCEE0B33F36DCFCE3868C61B54AEF48A49B0D91017D56025AF601 |
+| `service/wintun.dll` 1.0.25 | E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE |
+| `engine/kvp-server-production.exe` 1.0.74 | B8A893B55389B2E9CB575386E97F2E7BF1312DA0D0CCB4B8E65F09B2F0482550 |
+| `host/Kermaria.ServiceHost.exe` 1.0.26 | F82352670A6B80107214DB4744F2A24E1BDF679E5CB4473D9E0D05D2069CF16B |
+| `service/Kermaria.Agent.dll` 1.0.26 | 0CC6C463AAF15F033F485C68B748966E7CCD20BBF2FDBB0F46D7937842C9128F |
+| `service/wintun.dll` 1.0.26 | E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE |
+
+## Prévol
+
+1. Choisir le banc isolé, le serveur, le ou les clients compatibles et les pairs de trafic. Relever les identités effectives, les services, les interfaces et les limites de capacité. Vérifier les dépendances, les ressources libres et un retour éprouvé avant tout changement. Pour une instance partagée ou exploitée, exiger un retour limité au produit qui préserve les données et le retrait des droits. En l’absence de cette preuve, utiliser le banc isolé.
+2. Relire le SHA-256 de chaque MSI avec Get-FileHash, la signature avec Get-AuthenticodeSignature et la chaîne avec révocation en ligne et vérifications normales. Installer uniquement les paquets approuvés. Relever ensuite les versions, empreintes et états SCM des binaires réellement utilisés.
+3. Vérifier la période de validité et la révocation des certificats servant aux signatures, à TLS et, si utilisé, au signataire des droits réseau. Vérifier la CRL depuis le client, avec sa signature, son numéro, son empreinte et son échéance. Contrôler que la politique signée demeure valide pendant la fenêtre et que sa révision et son hash sont observés par le moteur. En cas d’échéance, faire renouveler par l’autorité habilitée via les procédures du produit et de la PKI, puis vérifier l’état publié. La durée des droits courts et les contrôles d’expiration gardent leurs paramètres.
+4. Via la gestion officielle, l’administrateur attribue organisation, hubs, comptes ou identités, droit de mode, adaptateurs, routes, DNS, règles et signataire, selon le scénario. Avant l’installation de l’instance, prévoler la liste de sources si elle est restrictive. Avant ON, contrôler l’écoute du produit et son accessibilité depuis le client sur l’interface et le trajet retenus, selon la politique du pare-feu de l’hôte. L’export du profil suit l’application attestée des objets. En cas de réponse en attente, relire la révision active et le reçu avant une autre confirmation. Pour le transit Password, approuver explicitement à l’import l’empreinte publique du signataire reçue par un canal indépendant. Une révision ou une clé différente exige un nouveau contrôle.
+
+## ON, trafic et refus
+
+1. Sur le client, vérifier l’état initial avec `Kermaria.ServiceHost.exe --client status`, `--client profiles`, `--client adapters` et `--client diagnostics`. Importer le profil avec le parcours de revue de l’application. En Ethernet statique, attribuer sur le TAP l’adresse et le préfixe prévus par le scénario. En Ethernet DHCP, vérifier le service d’attribution et observer le bail après ON. Démarrer depuis l’application, ou avec `--client on <profil> --layer 2 --adapter <GUID-TAP>` ou `--client on <profil> --layer 3`. Pour Password ou AD, utiliser la saisie interactive protégée. Les arguments de commande se limitent à l’identité de profil, au mode et à la carte autorisée.
+2. Après ON, rapprocher la session réellement admise par le serveur, le transport négocié et la révision du moteur. En L2, vérifier le TAP et l’adresse obtenue ou attribuée dans le scénario. En L3, relever le GUID Wintun, les adresses, la route signée et les règles DNS effectives. Vérifier que le trafic atteint le vrai pair autorisé par le trajet attendu.
+3. Effectuer un transfert à partir de chaque extrémité. Contrôler les octets reçus et, pour une charge de référence, l’égalité des empreintes. Pour DNS, interroger le nom de fixture via le chemin du système, vérifier le résolveur signé et corréler sa réponse côté pair. Une simple écoute ou un état Connected reste un contrôle préalable au transfert.
+4. Exercer les refus du scénario sur le banc. Demander un mode hors droits, présenter un profil dont le signataire reste à approuver ou une empreinte erronée, puis vérifier qu’une destination hors de la route accordée reste inaccessible. Pour chaque cas, consigner le motif observé, les routes effectives et la session témoin. Les erreurs locales de syntaxe ou de profil absent ont une sortie standard vide, un diagnostic expurgé sur la sortie d’erreur et un code 2 ou 3 selon le cas. Après une révocation ou une expiration, vérifier le retrait du seul accès concerné, l’absence de réadmission et la continuité du témoin quand la cellule la prévoit.
+5. Exécuter OFF depuis l’application ou via `Kermaria.ServiceHost.exe --client off`. Vérifier le retour au repos avec `--client status`, la disparition des sockets de session et le retrait des routes et du DNS posés par le tunnel. Contrôler le TAP et retirer les seuls objets temporaires du banc. Relever le retour des services et des configurations convenus.
+
+En cas d’échec après installation, conserver le reçu, mettre les clients de recette sur OFF, puis appliquer le retour prévolé à la cible isolée. Vérifier la version, les services, les données et le plancher de révision et de révocation. Confirmer par un essai d’admission que les droits retirés restent refusés. Une annulation MSI `1602` qualifie la transaction interrompue. Le retour après une installation réussie exige son propre essai.
+
+## Verdicts
+
+| Scénario | Verdict de la campagne |
+| --- | --- |
+| TLS/TCP L2, profil Password, TAP et DHCP sur pont Npcap en LAN virtuel isolé | **GO de recette LAB** avec le couple 1.0.73/1.0.25, sous réserve du prévol du site choisi. Admission, bail, transferts initiés successivement des deux côtés et OFF observés. |
+| CLI de contrôle | **GO de recette LAB** pour les commandes d’inspection et OFF éprouvées, avec les codes de refus vérifiés sur le client installé. |
+| TLS/TCP L3 Wintun, transit /32 signé sans DNS | **GO de recette LAB** avec le serveur 1.0.74, le client Wintun 1.0.26 et le pair TAP 1.0.25 au second hub routé. Deux transferts de 1 Mio vérifiés par empreinte. La destination hors du /32 reste sans route. Une nouvelle révision retire l’ancienne session L3 et sa route. Le témoin L2 garde son socket et sa génération. OFF ramène le client Wintun au repos. |
+| L3 Wintun avec DNS signé | **NO-GO pour ce scénario.** Le client installé rend `signed_dns_restitution_unavailable` avant création de l’adaptateur et avant toute écriture DNS. Le fournisseur Windows du parcours Wintun doit permettre de retirer uniquement la règle de la session, y compris face à une modification concurrente. Le client 1.0.26 réconcilie un ancien journal après preuve positive d’absence locale et effective. |
+| WSS direct L3 Wintun, route signée sans DNS | **GO de recette LAB** avec le serveur 1.0.74, Wintun 1.0.26 et le pair TAP 1.0.25. L’ajout de l’écoute conserve le témoin TLS. Après contrôle de l’accessibilité de l’écoute, 1 Mio est reçu dans chaque sens avec empreinte concordante. OFF est vérifié. |
+| HTTP CONNECT | Le couple historique 1.0.71/1.0.23 a transféré 1 Mio par sens en WSS L2 via CONNECT. Le refus 407 a préservé le témoin TLS sans amont ni repli direct. Sept cas .NET/Rust couvrent le grant et le refus d’approbation sur la révision intégrée. |
+| OpenVPN, SSTP, WireGuard, IPsec et PPP sur Windows | **À qualifier** sur des instances et des identités de recette dédiées. Consigner le fournisseur réellement admis, le trafic et les refus propres à chaque protocole. |
+| Carte et trunk physiques, HA et retour produit après commit MSI | **À qualifier** sur un banc et avec un retour explicitement prévolés. |
+
+Le **GO de recette** se prononce scénario par scénario sur les versions, le parcours et le banc effectivement observés. Reporter un blocage avec l’étape, le motif et la preuve manquante. Les essais Npcap sur LAN virtuel, le 802.1Q sur le fil, les charges longues et les fournisseurs natifs sont des cellules distinctes. Les résultats d’un environnement de test local sur sources complètent les preuves des MSI installés.
+
+**NO-GO production.** Le choix du serveur de recette, les prérequis locaux particuliers et les opérations éventuelles de mise en service relèvent des décisions et reçus privés. Cette fiche fournit le parcours à exécuter manuellement après le prévol.

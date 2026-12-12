@@ -1,5 +1,7 @@
 # Recette fonctionnelle — scénarios à exécuter
 
+**Lecture des verdicts du 14 décembre.** Un GO de recette cite le couple MSI, le banc, le mode et les contrôles réellement observés. Relever les binaires actifs, la politique signée chargée, l’état ON et le trafic reçu dans les deux sens. La cellule L3 vérifie séparément la paire Wintun, la route signée et le DNS dans Windows, les refus d’approbation et d’admission, ainsi que l’état OFF et la restitution. Les prérequis locaux particuliers sont consignés en privé. [Fiche opérateur](../RECETTE_OPERATEUR_20261214.md)
+
 Ce document définit des critères de validation, pas des résultats acquis. Codex doit adapter les commandes/tests au code et à l'environnement constatés. Relever la version, l'environnement, les preuves et le verdict PASS / FAIL / BLOCKED / NOT RUN. Les scénarios impliquant production sont à exécuter en qualification avant autorisation de déploiement.
 
 | ID | Scénario | Résultat attendu |
