@@ -312,7 +312,6 @@ impl RouterEngine {
             .interfaces
             .values()
             .find(|i| i.hub_id == hub && i.port_id == port)
-            .cloned()
         else {
             return vec![];
         };
@@ -345,7 +344,7 @@ impl RouterEngine {
                 if frame[..6] != [255; 6] && frame[..6] != i.mac {
                     return vec![];
                 }
-                return vec![inject(&i, arp(&i, source, sender, true), origin)];
+                return vec![inject(i, arp(i, source, sender, true), origin)];
             }
             if frame[..6] != i.mac || frame[32..38] != i.mac {
                 return vec![];
@@ -359,7 +358,7 @@ impl RouterEngine {
             return pending
                 .packets
                 .into_iter()
-                .filter_map(|(p, origin)| p.ethernet_frame(source).ok().map(|frame| inject(&i, frame, origin)))
+                .filter_map(|(p, origin)| p.ethernet_frame(source).ok().map(|frame| inject(i, frame, origin)))
                 .collect();
         }
         if kind != 0x0800 || frame.len() < 34 || frame[..6] != i.mac {
@@ -391,23 +390,23 @@ impl RouterEngine {
                     .forward_ethernet(&self.organization, hub, &i.id, &check)
                     .is_ok()
                 {
-                    icmp_error(&i, frame, 11, 0, 0)
-                        .map(|f| vec![inject(&i, f, origin)])
+                    icmp_error(i, frame, 11, 0, 0)
+                        .map(|f| vec![inject(i, f, origin)])
                         .unwrap_or_default()
                 } else {
                     vec![]
                 }
             }
             Err(RouteError::MtuExceeded { mtu, .. }) if frame[20] & 0x40 != 0 => {
-                icmp_error(&i, frame, 3, 4, mtu)
-                    .map(|f| vec![inject(&i, f, origin)])
+                icmp_error(i, frame, 3, 4, mtu)
+                    .map(|f| vec![inject(i, f, origin)])
                     .unwrap_or_default()
             }
             Err(_) => vec![],
         }
     }
     fn emit_packet(&mut self, packet: RoutedPacket, now: u64, origin: FrameOrigin) -> Vec<Injection> {
-        let Some(i) = self.interfaces.get(&packet.interface_id).cloned() else {
+        let Some(i) = self.interfaces.get(&packet.interface_id) else {
             return vec![];
         };
         if !i.neighbors.iter().any(|n| n.address == packet.next_hop) {
@@ -417,7 +416,7 @@ impl RouterEngine {
             return packet
                 .ethernet_frame(mac)
                 .ok()
-                .map(|f| vec![inject(&i, f, origin)])
+                .map(|f| vec![inject(i, f, origin)])
                 .unwrap_or_default();
         }
         let key = (i.id.clone(), packet.next_hop);
@@ -438,7 +437,7 @@ impl RouterEngine {
                 packets: vec![(packet, origin.clone())],
             },
         );
-        vec![inject(&i, arp(&i, [0; 6], target, false), origin)]
+        vec![inject(i, arp(i, [0; 6], target, false), origin)]
     }
 }
 
@@ -643,6 +642,98 @@ mod tests {
         let c = checksum(&f[14..34]);
         f[24..26].copy_from_slice(&c.to_be_bytes());
         f
+    }
+
+    // Local, opt-in measurement: the ARP exchange is outside timed windows,
+    // and the synthetic clock keeps traffic within both ordinary quotas.
+    #[test]
+    #[ignore = "local performance measurement"]
+    fn measure_l3_copy_and_reinjection() {
+        use super::super::{dispatch_frame, ActiveSession, AuditMode, Server, SessionIdentity};
+        use kvp_policy::{Rule, VerifiedPolicy};
+        use ring::signature::{Ed25519KeyPair, KeyPair};
+        use std::{hint::black_box, time::Instant};
+        use tokio::sync::mpsc;
+
+        const N: usize = 10_000;
+        const ROUNDS: usize = 7;
+        let (mut policy, a, b) = sample(true, 1500);
+        policy.lab_only = false;
+        for (hub, from, to) in [("a", 1, 100), ("a", 100, 1), ("b", 2, 200), ("b", 200, 2)] {
+            policy.rules.push(Rule { organization_id: "org".into(), hub_id: hub.into(), from_port: from, to_port: to });
+        }
+        let signing = Ed25519KeyPair::from_seed_unchecked(&[38; 32]).unwrap();
+        let document = serde_json::to_vec(&policy).unwrap();
+        let verified = VerifiedPolicy::verify_active_candidate_readonly(&document, signing.sign(&document).as_ref(),
+            signing.public_key().as_ref(), "org", 20, |_| Ok(())).unwrap();
+        let server = Server::new_commercial(verified).unwrap();
+        let mut state = server.state.lock().unwrap();
+        let (sender_a, _receiver_a) = mpsc::channel(8);
+        let (sender_b, mut receiver_b) = mpsc::channel(8);
+        for (hub, port, sender) in [("a", 1, sender_a), ("b", 2, sender_b)] {
+            state.sessions.insert(("org".into(), hub.into(), port), ActiveSession {
+                sender, generation: [port as u8; 16], certificate_sha256: None,
+                identity: SessionIdentity::CommercialCertificate { layer: 3, local_account_id: None },
+                admitted: true, admission_expires_at: None, closer: None, transport: "tls_tcp", listener_id: "fixture".into(),
+            });
+        }
+        // 1,200 payload bytes + UDP and IPv4 headers, 1,242 bytes Ethernet.
+        let frame = packet(a, 1228, 64);
+        dispatch_frame(&mut state, AuditMode::Commercial, "org", "a", 1, [1; 16], frame.clone(), 1, "tls_tcp");
+        assert_eq!(&receiver_b.try_recv().unwrap().bytes[12..14], &[8, 6]);
+        let iface = state.router.as_ref().unwrap().interfaces["b"].clone();
+        let mut reply = arp(&iface, b, Ipv4Addr::new(192, 0, 3, 2), true);
+        reply[..6].copy_from_slice(&iface.mac); reply[6..12].copy_from_slice(&b);
+        reply[22..28].copy_from_slice(&b); reply[28..32].copy_from_slice(&[192, 0, 3, 2]);
+        reply[32..38].copy_from_slice(&iface.mac); reply[38..42].copy_from_slice(&iface.address.octets());
+        dispatch_frame(&mut state, AuditMode::Commercial, "org", "b", 2, [2; 16], reply, 2, "tls_tcp");
+        assert_eq!(receiver_b.try_recv().unwrap().bytes[22], 63);
+
+        let mut direct = RouterEngine::new(&policy).unwrap().unwrap();
+        let neighbor = Ipv4Addr::new(192, 0, 3, 2);
+        direct.cache.learn("b", neighbor, b, 0).unwrap();
+        let origin = FrameOrigin::Session { key: ("org".into(), "a".into(), 1), generation: [1; 16], epoch: state.epoch };
+        let input = state.router.as_ref().unwrap().interfaces["a"].clone();
+        let output = state.router.as_ref().unwrap().interfaces["b"].clone();
+        let routed = direct.router.forward_ethernet("org", "a", "a", &frame).unwrap();
+        let mut samples: [Vec<f64>; 5] = std::array::from_fn(|_| Vec::new());
+        for round in 0..ROUNDS {
+            // Rotate the stage order to reduce systematic warm-up/order effects.
+            for offset in 0..5 {
+                let stage = (round + offset) % 5;
+                let start_time = 1001 + (round as u64) * 20_000;
+                if stage == 4 {
+                    state.router.as_mut().unwrap().cache.learn("b", neighbor, b, start_time).unwrap();
+                }
+                let start = Instant::now();
+                for n in 0..N {
+                    match stage {
+                        0 => { black_box((black_box(&input).clone(), black_box(&output).clone())); }
+                        1 => { black_box(black_box(&frame[14..]).to_vec()); }
+                        2 => { black_box(black_box(&routed).ethernet_frame(b).unwrap()); }
+                        3 => {
+                            let delivered = direct.process_with_origin("a", 100, black_box(&frame), 1, origin.clone());
+                            assert_eq!(delivered.len(), 1);
+                            black_box(delivered);
+                        }
+                        _ => {
+                            dispatch_frame(&mut state, AuditMode::Commercial, "org", "a", 1, [1; 16],
+                                black_box(frame.clone()), start_time + n as u64, "tls_tcp");
+                            let delivered = receiver_b.try_recv().expect("each frame must pass quotas and reach the drained queue");
+                            assert_eq!(delivered.bytes.len(), frame.len());
+                            assert_eq!(delivered.bytes[22], 63);
+                            assert_eq!(delivered.origin, origin);
+                            black_box(delivered);
+                        }
+                    }
+                }
+                samples[stage].push(start.elapsed().as_nanos() as f64 / N as f64);
+            }
+        }
+        for (name, values) in ["clone_interfaces", "copy_ipv4", "ethernet_frame", "router_known_neighbor", "dispatch_reinjection_drained"].into_iter().zip(samples.iter_mut()) {
+            values.sort_by(f64::total_cmp);
+            println!("{name}: ns/frame median={:.1} min={:.1} max={:.1} n={N} rounds={ROUNDS}", values[ROUNDS / 2], values[0], values[ROUNDS - 1]);
+        }
     }
     #[test]
     fn signed_password_network_limits_both_directions() {
