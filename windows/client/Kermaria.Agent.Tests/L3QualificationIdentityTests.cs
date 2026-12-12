@@ -8,7 +8,10 @@ using Kermaria.NetworkAccess;
 
 internal static class L3QualificationIdentityTests
 {
-    private sealed class GrantStream(ECDsa signer, string defect) : Stream
+    private const int GrantExpiryMarginSeconds = 5;
+
+    private sealed class GrantStream(ECDsa signer, string defect,
+        Func<PasswordNetworkGrant, DateTimeOffset, SignedNetworkGrant>? issueGrant = null) : Stream
     {
         private MemoryStream? input;
         public override bool CanRead => true;
@@ -41,10 +44,12 @@ internal static class L3QualificationIdentityTests
             var grantNonce = nonce.ToArray(); if (defect == "binding") grantNonce[0] ^= 1;
             var grant = new PasswordNetworkGrant(PasswordNetworkGrantVerifier.Schema, "org1", "hub1", subject, generation,
                 grantNonce, 2, 1, 1, "10.253.0.1", "10.253.0.2", "020000000001", "020000000002",
-                now.AddSeconds(-1), DateTimeOffset.FromUnixTimeSeconds(expires - 5), ["10.254.0.0/16"],
+                now.AddSeconds(-1), DateTimeOffset.FromUnixTimeSeconds(expires - GrantExpiryMarginSeconds), ["10.254.0.0/16"],
                 [new("fixture.example", ["10.254.0.53"])]);
             using var wrong = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-            var envelope = PasswordNetworkGrantVerifier.Sign(grant, defect == "signature" ? wrong : signer, now);
+            var envelope = issueGrant is null
+                ? PasswordNetworkGrantVerifier.Sign(grant, defect == "signature" ? wrong : signer, now)
+                : issueGrant(grant, now);
             byte[] json = JsonSerializer.SerializeToUtf8Bytes(envelope, new JsonSerializerOptions(JsonSerializerDefaults.Web));
             if (defect == "json") json = "{"u8.ToArray();
             if (defect == "duplicate") json = "{\"payload\":\"a\",\"payload\":\"b\",\"signature\":\"a\"}"u8.ToArray();
@@ -63,13 +68,77 @@ internal static class L3QualificationIdentityTests
         protected override void Dispose(bool disposing) { if (disposing) input?.Dispose(); base.Dispose(disposing); }
     }
 
+    private static L3ActiveProfile GrantProfile(string spki) =>
+        new("fixture", "Fixture", "020000000001", "020000000002", "10.253.0.1", "10.253.0.2",
+            1, 1, 2, "Fixture Wintun", "192.168.10.2", "192.168.10.1", 443, "fixture.invalid", "org1", "hub1", "", "",
+            DeploymentScope: "fixture", Authentication: "DirectoryPassword", PasswordNetworkGrantSigningSpki: spki);
+
+    internal static async Task RunPasswordGrantAntiReplay()
+    {
+        using var previousKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var replacementKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var previousProfile = GrantProfile(Convert.ToBase64String(previousKey.ExportSubjectPublicKeyInfo()));
+        var replacementProfile = GrantProfile(Convert.ToBase64String(replacementKey.ExportSubjectPublicKeyInfo()));
+
+        static async Task<QuicAdmissionV3Lab> Admit(L3ActiveProfile profile, ECDsa key,
+            Func<PasswordNetworkGrant, DateTimeOffset, SignedNetworkGrant>? issue = null)
+        {
+            using var stream = new GrantStream(key, "none", issue);
+            using var credential = new DirectoryCredential("fixture-user"u8.ToArray(), "fixture-password"u8.ToArray());
+            return await TlsTransportActive.AdmitDataAsync(stream, profile.Organization, profile.Hub, 3,
+                null, credential, false, CancellationToken.None, profile);
+        }
+
+        static async Task RequireRefusal(Task<QuicAdmissionV3Lab> pending, string test, Func<Exception?, bool> expected)
+        {
+            try { await pending; }
+            catch (AuthenticationException error) when (expected(error.InnerException))
+            {
+                Console.WriteLine("PASS KVP4 grant refused: " + test);
+                return;
+            }
+            throw new InvalidOperationException("KVP4 admission accepted: " + test);
+        }
+
+        SignedNetworkGrant? earlierEnvelope = null;
+        var earlier = await Admit(previousProfile, previousKey,
+            (grant, now) => earlierEnvelope = PasswordNetworkGrantVerifier.Sign(grant, previousKey, now));
+        var current = await Admit(replacementProfile, replacementKey);
+        if (earlier.PasswordGrant is null || current.PasswordGrant is null || earlierEnvelope is null)
+            throw new InvalidOperationException("Both explicitly approved fixture keys must admit their matching grant");
+        Console.WriteLine("PASS KVP4 matching grants accepted with each explicitly approved key");
+
+        static bool BindingRefusal(Exception? error) =>
+            error is InvalidDataException { Message: "Droit réseau Password lié à une autre admission" };
+
+        var replay = earlierEnvelope;
+        await RequireRefusal(Admit(previousProfile, previousKey, (_, _) => replay), "previous nonce", BindingRefusal);
+        await RequireRefusal(Admit(replacementProfile, previousKey), "previous key after approval of the replacement",
+            error => error is CryptographicException);
+
+        (string Case, Func<PasswordNetworkGrant, PasswordNetworkGrant> Change)[] mismatches =
+        [
+            ("other generation", grant => grant with { Generation = [2, .. grant.Generation[1..]] }),
+            ("older revision", grant => grant with { Revision = grant.Revision - 1 }),
+            ("other subject", grant => grant with { SubjectHash = [2, .. grant.SubjectHash[1..]] }),
+            ("expiry beyond KVA4", grant => grant with { ExpiresAt = grant.ExpiresAt.AddSeconds(GrantExpiryMarginSeconds + 1) })
+        ];
+        foreach (var (test, change) in mismatches)
+            await RequireRefusal(Admit(replacementProfile, replacementKey,
+                (grant, now) => PasswordNetworkGrantVerifier.Sign(change(grant), replacementKey, now)), test, BindingRefusal);
+
+        await RequireRefusal(Admit(replacementProfile, replacementKey, (grant, now) =>
+        {
+            var expired = grant with { NotBefore = now.AddMinutes(-2), ExpiresAt = now.AddMinutes(-1) };
+            return PasswordNetworkGrantVerifier.Sign(expired, replacementKey, expired.NotBefore);
+        }), "expired grant", error => error is InvalidDataException { Message: "Droit réseau Password expiré ou durée incohérente" });
+    }
+
     private static async Task CheckPasswordGrantWire()
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         string spki = Convert.ToBase64String(key.ExportSubjectPublicKeyInfo());
-        var profile = new L3ActiveProfile("fixture", "Fixture", "020000000001", "020000000002", "10.253.0.1", "10.253.0.2",
-            1, 1, 2, "Fixture Wintun", "192.168.10.2", "192.168.10.1", 443, "fixture.invalid", "org1", "hub1", "", "",
-            DeploymentScope: "fixture", Authentication: "DirectoryPassword", PasswordNetworkGrantSigningSpki: spki);
+        var profile = GrantProfile(spki);
         if (InstalledPolicy.Hash(profile) == InstalledPolicy.Hash(profile with { PasswordNetworkGrantSigningSpki = null }))
             throw new InvalidOperationException("profile hash omitted grant anchor");
         foreach (string defect in new[] { "none", "binding", "signature", "json", "duplicate", "mixed-case", "zero", "oversize", "eof", "short", "timeout" })
@@ -170,6 +239,7 @@ internal static class L3QualificationIdentityTests
     internal static async Task Run()
     {
         await CheckPasswordGrantWire();
+        await RunPasswordGrantAntiReplay();
         foreach (string defect in new[] { "none", "layer", "nonce", "organization", "hub", "subject", "session", "expired" })
         {
             using var stream = new AdmissionStream(defect);
