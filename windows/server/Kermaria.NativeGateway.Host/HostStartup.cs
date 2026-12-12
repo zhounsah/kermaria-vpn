@@ -44,7 +44,7 @@ internal sealed class HostRoot : IDisposable
         {
             verifyNoPpp = daemon.EnsureReady;
         }
-        else if (HostConfiguration.WireGuardOnly(root.Config))
+        else if (!HostConfiguration.UsesRras(root.Config))
         {
             verifyNoPpp = new SystemHostAuthorization().Check;
         }

@@ -8,11 +8,15 @@ public static class VpnProtocols
 {
     public const string Kermaria = "kermaria", Ikev2 = "ikev2", L2tpIpsec = "l2tp_ipsec", WireGuard = "wireguard";
     public const string OpenVpn = "openvpn";
-    public static bool Known(string? protocol) => protocol is Kermaria or Ikev2 or L2tpIpsec or WireGuard;
+    public static bool Known(string? protocol) => protocol is Kermaria or Ikev2 or L2tpIpsec or WireGuard
+#if KVP_OPENVPN_CANDIDATE
+        || protocol == OpenVpn
+#endif
+        ;
     public static bool ImplementedInActiveClient(string protocol) => Known(protocol);
     public static string Label(string protocol) => protocol switch
     {
-        Kermaria => "Kermaria (QUIC / TLS)", Ikev2 => "IKEv2", L2tpIpsec => "L2TP/IPsec", WireGuard => "WireGuard",
+        Kermaria => "Kermaria (QUIC / TLS)", Ikev2 => "IKEv2", L2tpIpsec => "L2TP/IPsec", WireGuard => "WireGuard", OpenVpn => "OpenVPN",
         _ => throw new ArgumentException("Protocole VPN inconnu", nameof(protocol))
     };
     public static VpnProtocolInfo[] Catalog() =>

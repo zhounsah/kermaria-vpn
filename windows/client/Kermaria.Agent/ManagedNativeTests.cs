@@ -145,7 +145,8 @@ foreach (string protocol in new[] { "ikev2", "l2tp_ipsec", "wireguard" })
     authorization.Close();
 }
 {
-    Check(!ManagedNativeContract.Protocol("openvpn") && !ManagedNativeTemplates.From([p]).Any(t => t.Protocol == "openvpn"));
+    Check(ManagedNativeContract.Protocol("openvpn") == ManagedNativeContract.OpenVpnCandidateBuild &&
+        !ManagedNativeTemplates.From([p]).Any(t => t.Protocol == "openvpn"));
     var template = new ManagedNativeTemplate("openvpn-fixture", "openvpn", p);
     var request = new ManagedNativeStageRequest("client", template.Id, "openvpn", machine, ["10.20.0.53"], Guid.NewGuid());
     var user = new ManagedNativeUserAuthorization(ManagedNativeContract.UserAuthorizationSchema, ManagedNativeContract.Mode,

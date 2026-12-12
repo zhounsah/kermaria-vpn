@@ -35,7 +35,7 @@ internal static class NativeWindowsAuthorization
         ArgumentNullException.ThrowIfNull(computerGroupAuthorization);
         if (!IsKerberos(authenticated, system, package) || userSid is null ||
             !ManagedNativeContract.Id(organization) || !ManagedNativeContract.Id(clientId) ||
-            protocol is not ("ikev2" or "l2tp_ipsec" or "wireguard") ||
+            !ManagedNativeContract.Protocol(protocol) ||
             certificateSha256 is not { Length: 64 } || !certificateSha256.All(Uri.IsHexDigit) ||
             bindings.Schema != "kermaria-network-bindings-v1" || bindings.Organization != organization ||
             bindings.Peers is not { Length: > 0 and <= 256 } || bindings.Peers.Any(x => x is null) ||

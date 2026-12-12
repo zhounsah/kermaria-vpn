@@ -72,6 +72,42 @@ struct Open {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ServerProfileInput {
+    listen: SocketAddrV4,
+    gateway: Ipv4Addr,
+    prefix_length: u8,
+    tap_guid: String,
+    local_certificate_thumbprint: String,
+    client_ca: PublicFile,
+    client_crl: PublicFile,
+}
+
+/// Produce reviewed configuration bytes for a selected owner. This command
+/// neither opens a socket nor launches Community or handles a private key.
+pub fn render_server_profile_stdio() -> io::Result<()> {
+    let open: ServerProfileInput = read_frame(&mut io::stdin().lock())?.ok_or_else(refused)?;
+    let profile = WindowsCommunityServerProfile {
+        listen: open.listen,
+        gateway: open.gateway,
+        prefix_length: open.prefix_length,
+        tap_guid: open.tap_guid,
+        local_certificate_thumbprint: unhex(&open.local_certificate_thumbprint)?,
+        client_ca: OpenVpnPublicFile {
+            path: open.client_ca.path,
+            sha256: unhex(&open.client_ca.sha256)?,
+        },
+        client_crl: OpenVpnPublicFile {
+            path: open.client_crl.path,
+            sha256: unhex(&open.client_crl.sha256)?,
+        },
+    };
+    io::stdout()
+        .lock()
+        .write_all(profile.configuration()?.as_bytes())
+}
+
+#[derive(Deserialize)]
 #[serde(tag = "operation", rename_all = "kebab-case", deny_unknown_fields)]
 enum Command {
     Admit,

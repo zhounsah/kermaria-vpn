@@ -5,12 +5,29 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Kermaria.Agent;
 using Kermaria.NetworkAccess;
+using Kermaria.NativeGateway.WireGuard;
 
 namespace Kermaria.NativeGateway.Host;
 
 internal sealed record WindowsOpenVpnProviderPlan(
     string WorkerExecutable, string WorkerSha256, CommunityWorkerPackage Package, string ProfileFile,
-    string Listen, ushort ListenPort, TapWindows6Binding Tap, CommunityWorkerPublicFile ClientCa, CommunityWorkerPublicFile ClientCrl);
+    string Listen, ushort ListenPort, TapWindows6Binding Tap, CommunityWorkerPublicFile ClientCa, CommunityWorkerPublicFile ClientCrl)
+{
+    internal static WindowsOpenVpnProviderPlan Read(NativeGatewayRuntimeConfig config)
+    {
+        if (!HostConfiguration.OpenVpnOnly(config) || config.OpenVpnRegistrationSha256 is not { } hash)
+            throw new UnauthorizedAccessException("Fournisseur Community candidat absent.");
+        string path = Path.Combine(config.StateRoot, "openvpn-provider.json");
+        HostStateSecurity.PrivatePath(path, false);
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (file.Length is <= 0 or > 32768) throw new InvalidDataException("Inscription Community hors limites.");
+        byte[] bytes = new byte[checked((int)file.Length)];
+        file.ReadExactly(bytes);
+        if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(bytes), Convert.FromHexString(hash)))
+            throw new UnauthorizedAccessException("Inscription Community différente de la révision approuvée.");
+        return StrictJson.Read<WindowsOpenVpnProviderPlan>(bytes);
+    }
+}
 
 /// <summary>
 /// Stage and WFP bootstrap composition for the managed Community transport.
@@ -22,6 +39,7 @@ internal sealed class WindowsNativeOpenVpnTransport : INativeHostTransport, IOpe
     private readonly WindowsOpenVpnProviderPlan plan;
     private readonly TimeProvider clock;
     private readonly byte prefix;
+    private readonly WindowsBorrowedNativeNat nat;
     private Holder? active;
     private bool disposed;
 
@@ -31,6 +49,7 @@ internal sealed class WindowsNativeOpenVpnTransport : INativeHostTransport, IOpe
         this.config = config;
         this.plan = plan;
         this.clock = clock ?? TimeProvider.System;
+        nat = new(config.BorrowedNatName, config.BorrowedNatPrefix);
         var pool = NetworkGrantVerifier.Prefix(config.RasPoolPrefix);
         if (!pool.Contains(ManagedNativeContract.Address(config.RasFirstClientIp)) ||
             !pool.Contains(ManagedNativeContract.Address(config.RasGatewayIp)) ||
@@ -47,6 +66,7 @@ internal sealed class WindowsNativeOpenVpnTransport : INativeHostTransport, IOpe
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         new SystemHostAuthorization().Check();
+        nat.EnsurePresent();
         HostStateSecurity.PrivatePath(plan.WorkerExecutable, false);
         HostStateSecurity.PrivatePath(plan.ProfileFile, false);
     }

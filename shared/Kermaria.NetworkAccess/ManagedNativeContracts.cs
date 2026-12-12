@@ -74,7 +74,8 @@ public sealed record NativeGatewayRuntimeConfig(string Schema, string Mode, Guid
     string WireGuardToolPath, string WireGuardToolSha256, string BorrowedNatName, string BorrowedNatPrefix,
     string[] ExistingReservations,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? EnabledProtocols = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WindowsIpsecRegistrationSha256 = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WindowsIpsecRegistrationSha256 = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OpenVpnRegistrationSha256 = null);
 
 public static class ManagedNativeContract
 {
@@ -85,7 +86,13 @@ public static class ManagedNativeContract
     public const string UserAuthorizationSchema = "kermaria-managed-native-user-authorization-v1";
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true, MaxDepth = 12 };
-    public static bool Protocol(string? value) => value is "ikev2" or "l2tp_ipsec" or "wireguard";
+#if KVP_OPENVPN_CANDIDATE
+    public static bool OpenVpnCandidateBuild => true;
+#else
+    public static bool OpenVpnCandidateBuild => false;
+#endif
+    public static bool Protocol(string? value) => value is "ikev2" or "l2tp_ipsec" or "wireguard" ||
+        OpenVpnCandidateBuild && value == "openvpn";
     public static bool Id(string? value) => value is { Length: > 0 and <= 64 } && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
     public static bool Hash(string? value) => value is { Length: 64 } && value.All(Uri.IsHexDigit);
     public static bool Sid(string? value) => value is { Length: > 12 and <= 184 } && value.StartsWith("S-1-5-21-", StringComparison.Ordinal) && value.Skip(9).All(c => char.IsAsciiDigit(c) || c == '-');

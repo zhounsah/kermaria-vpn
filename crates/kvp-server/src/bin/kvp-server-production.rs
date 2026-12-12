@@ -200,6 +200,10 @@ foreach($p in @($env:KVP_CHECK_CONFIG,$env:KVP_CHECK_GUARD,$env:KVP_POLICY,$env:
         if args.len() == 2 && args[1] == "--community-peer-worker" {
             return Ok(kvp_openvpn::windows_peer_worker::run_stdio()?);
         }
+        #[cfg(feature = "community-worker")]
+        if args.len() == 2 && args[1] == "--community-server-profile" {
+            return Ok(kvp_openvpn::windows_peer_worker::render_server_profile_stdio()?);
+        }
 
         if args.len() != 3 || (args[1] != "--check-config" && args[1] != "--check-package-rebind" &&
             args[1] != "--check-package-rebind-target" && args[1] != "--check-local-rights-preflight" && args[1] != "--check-local-rights-journal" && args[1] != "--check-listener-config" && args[1] != "--check-authority-migration-source" && args[1] != "--verify-administration-journal"
