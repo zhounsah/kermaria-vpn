@@ -1,3 +1,4 @@
+using System.Net;
 using Windows.Win32.Foundation;
 using Windows.Win32.NetworkManagement.Rras;
 using Kermaria.Rras;
@@ -87,6 +88,90 @@ internal static class SstpProjectionTests
             unavailable.RootElement.GetProperty("reportedSessions").ValueKind == JsonValueKind.Null,
             "unavailable is not an empty observation");
         Console.WriteLine("PASS SSTP RRAS level-4 projection and operator output fixtures; no principal attestation or admission");
+    }
+
+    internal static void RunCorrelationReceipt()
+    {
+        var serverId = Guid.Parse("36c04f52-7c3d-4c65-886d-0f7a43a82727");
+        var clientId = Guid.Parse("22960c1b-caa9-43fa-97c8-749b69cb3b4c");
+        var entryId = Guid.Parse("4a1f96a9-01cc-4437-89b2-f5fe258b1da7");
+        var row = new ReportedSstpProjection(serverId, new("fixture-user", "fixture-domain"),
+            IPAddress.Parse("192.168.3.4"), IPAddress.Parse("192.168.3.1"), 99,
+            new DateTimeOffset(2026, 12, 12, 12, 0, 0, TimeSpan.Zero), 25, 26);
+        var snapshot = new SstpProjectionSnapshot(SessionReadStatus.Available, [row], null)
+        {
+            SstpDeviceRows = 2,
+            UnusableSstpDeviceRows = 1
+        };
+        string details = SstpOperatorOutput.Format(snapshot, true);
+        string summary = SstpOperatorOutput.Format(snapshot, false);
+        string unavailable = SstpOperatorOutput.Format(new(SessionReadStatus.Unavailable, [], 124), true);
+
+        string Receipt(string rras, Guid? selectedId = null, Guid? correlationId = null, long handle = 33,
+            string status = "Observed", string clientIp = "192.168.3.4", string? serverIp = "192.168.3.1", uint eapType = 25)
+        {
+            using var document = JsonDocument.Parse(rras);
+            return JsonSerializer.Serialize(new
+            {
+                client = new
+                {
+                    status, rasHandle = handle, entryId, correlationId = correlationId ?? clientId,
+                    clientIp, serverIp, clientEapType = eapType
+                },
+                rrasSessionId = selectedId ?? serverId,
+                rras = document.RootElement
+            });
+        }
+
+        int passed = 0;
+        void Expect(SstpReceiptStatus expected, string input, string scenario, uint? rrasError = null)
+        {
+            using var reader = new StringReader(input);
+            var observed = SstpOperatorOutput.CheckReceipt(reader);
+            Check(observed == new SstpReceiptCheck(expected, rrasError), $"{scenario}: {observed}");
+            string output = SstpOperatorOutput.FormatReceiptCheck(observed);
+            using var document = JsonDocument.Parse(output);
+            var result = document.RootElement;
+            Check(result.GetProperty("state").GetString() == expected.ToString() &&
+                !result.GetProperty("sessionLinkAttested").GetBoolean() &&
+                !result.GetProperty("authenticatedPrincipalAttested").GetBoolean() &&
+                !result.GetProperty("admissionEnabled").GetBoolean() &&
+                !output.Contains("fixture-user") && !output.Contains("192.168.3"),
+                $"{scenario}: diagnostic only");
+            passed++;
+        }
+
+        string valid = Receipt(details);
+        Expect(SstpReceiptStatus.ConsistentProjection, valid, "distinct GUIDs and matching projections");
+        Expect(SstpReceiptStatus.ConsistentProjection, Receipt(details, correlationId: serverId),
+            "equal GUIDs give the same projection-only result");
+        Expect(SstpReceiptStatus.ConsistentProjection, Receipt(details.Replace("fixture-user", "renamed-user")),
+            "reported user has no effect");
+        Expect(SstpReceiptStatus.ClientWitnessUnavailable, Receipt(details, status: "SessionDiverged"),
+            "refused client witness");
+        Expect(SstpReceiptStatus.InvalidReceipt, Receipt(details, handle: -1), "invalid RAS handle");
+        Expect(SstpReceiptStatus.InvalidReceipt, Receipt(details, correlationId: Guid.Empty), "missing correlation GUID");
+        Expect(SstpReceiptStatus.ClientProjectionIncomplete, Receipt(details, serverIp: null), "missing server IPv4 on client");
+        Expect(SstpReceiptStatus.RrasUnavailable, Receipt(unavailable), "RRAS level 4 unavailable", 124);
+        Expect(SstpReceiptStatus.RrasDetailsMissing, Receipt(summary), "RRAS counts without detail");
+        Expect(SstpReceiptStatus.RrasSessionMissing, Receipt(details, selectedId: clientId),
+            "no fallback to matching addresses or to client correlation GUID");
+        Expect(SstpReceiptStatus.ClientIpMismatch, Receipt(details, clientIp: "192.168.3.5"), "client IP discrepancy");
+        Expect(SstpReceiptStatus.ServerIpMismatch, Receipt(details, serverIp: "192.168.3.2"), "server IP discrepancy");
+        Expect(SstpReceiptStatus.ClientEapTypeMismatch, Receipt(details, eapType: 26), "outer EAP type discrepancy");
+        Expect(SstpReceiptStatus.InvalidReceipt,
+            Receipt(SstpOperatorOutput.Format(snapshot with { Sessions = [row, row], SstpDeviceRows = 3 }, true)),
+            "duplicate RRAS session ID in detailed page");
+        Expect(SstpReceiptStatus.InvalidReceipt, Receipt(details.Replace("\"completeSstpEapIpv4\":1", "\"completeSstpEapIpv4\":2")),
+            "contradictory RRAS counts");
+        Expect(SstpReceiptStatus.InvalidReceipt, Receipt(details.Replace("\"authenticatedPrincipalAttested\":false",
+            "\"authenticatedPrincipalAttested\":true")), "claimed principal is refused");
+        Expect(SstpReceiptStatus.InvalidReceipt,
+            Receipt(details.Replace("\"admissionEnabled\":false", "\"admissionEnabled\":true")), "claimed admission is refused");
+        Expect(SstpReceiptStatus.InvalidReceipt, valid.Insert(1, $"\"rrasSessionId\":\"{clientId}\","),
+            "duplicate JSON key cannot override a GUID");
+        Expect(SstpReceiptStatus.InvalidReceipt, valid[..^1], "truncated JSON");
+        Console.WriteLine($"PASS SSTP correlation receipt: {passed} cases, projection comparison only");
     }
 
     private static void Check(bool success, string scenario)

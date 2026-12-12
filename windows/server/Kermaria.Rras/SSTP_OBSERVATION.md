@@ -48,3 +48,50 @@ handle client. Une proximité temporelle, un nom ou une adresse partagée ne
 suffisent pas à établir cette liaison. Aucune lecture NPS n'est effectuée par
 cette sonde. Une source et une corrélation de bout en bout restent à établir
 avant toute qualification ou décision d'admission.
+
+## Vérification hors ligne d'un reçu de corrélation
+
+Le projet de recette accepte un reçu JSON sur son entrée standard. Assembler le
+reçu à partir de captures existantes, dans un emplacement privé. Le reçu contient
+trois champs racine.
+
+| Champ | Donnée à reprendre |
+| --- | --- |
+| `client` | `status` et `correlationId` du résultat `WindowsSstpEapObservation`, `rasHandle` (entier signé) et `entryId` de la requête correspondante, puis `clientIp`, `serverIp` et `clientEapType` de la projection PPP négociée sur ce même handle. Utiliser les IPv4 en décimal pointé canonique et le type EAP externe côté client. Transcrire `null` pour une IPv4 serveur absente de la projection. |
+| `rrasSessionId` | GUID de la ligne serveur proposée pour le rapprochement. Le choisir dans la capture RRAS indépendamment du GUID client. |
+| `rras` | Objet JSON produit par `--read-native-sstp-details`, avec état, erreur, compteurs et lignes. |
+
+Le résultat client public restitue l'état et le GUID de corrélation. Les champs
+de projection doivent provenir du relevé de recette correspondant. Une capture
+limitée au statut et au GUID laisse le reçu incomplet.
+
+```powershell
+Get-Content -Raw -LiteralPath 'recu-sstp-prive.json' -Encoding UTF8 |
+    dotnet run --project windows/server/Kermaria.Rras/Tests/Kermaria.Rras.SnapshotTests.csproj -c Debug --no-build --no-restore -- --check-sstp-correlation-receipt
+```
+
+Le code 0 et l'état `ConsistentProjection` indiquent la concordance des deux
+IPv4 PPP et du type EAP client externe sur la ligne RRAS désignée. Le code 1
+distingue notamment l'observation client refusée, les détails serveur absents,
+la ligne introuvable, l'erreur native RRAS reprise du reçu et les champs
+divergents. Le lecteur refuse les clés JSON dupliquées et borne le reçu à
+1 048 576 caractères.
+
+Le verdict garde `sessionLinkAttested`, `authenticatedPrincipalAttested` et
+`admissionEnabled` à `false`. Le nom et le domaine rapportés, le type EAP
+interne et l'éventuelle égalité des GUID n'entrent pas dans la comparaison.
+Le résultat restitue seulement l'état et l'erreur RRAS éventuelle avec ces
+trois indicateurs. Le mode hors ligne lit le reçu local sur l'entrée standard.
+
+La fixture ciblée construit le JSON serveur avec le formateur détaillé existant.
+
+```powershell
+dotnet run --project windows/server/Kermaria.Rras/Tests/Kermaria.Rras.SnapshotTests.csproj -c Debug --no-restore -- --sstp-correlation-receipt-fixtures
+```
+
+Le 12 décembre 2026, sous .NET 10.0.405, les 19 cas de la fixture passent.
+Le mode sur entrée standard retourne le code 0 sur une concordance synthétique
+et le code 1 après modification du type EAP client. Les trois indicateurs
+restent à `false` dans les deux sorties. La validation porte sur le lecteur
+du reçu et les champs comparés. La première preuve native attendue reste une
+capture RRAS niveau 4 et une observation RAS/PPP sur le couple Windows visé.
