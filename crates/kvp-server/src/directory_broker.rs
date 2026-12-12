@@ -206,6 +206,7 @@ type FixtureGrantSigner = std::sync::Arc<dyn Fn(&crate::password_network_grant::
 
 #[cfg(test)]
 pub(crate) struct FixtureAccess {
+    pub scope: (&'static str, &'static str, u8),
     pub epoch: String,
     pub allowed_checks: usize,
     pub denied_checks: usize,
@@ -418,7 +419,7 @@ impl Broker {
             return Some(Err(()));
         }
         let result = checks.iter().map(|check| {
-            let allowed = organization == "org-a" && check.hub_id == "hub" && check.subject_id == *subject && check.layer == 2
+            let allowed = (organization, check.hub_id.as_str(), check.layer) == access.scope && check.subject_id == *subject
                 && if username.starts_with("local\\") {
                     check.session_epoch.as_deref() == Some(access.epoch.as_str())
                 } else {
