@@ -10,6 +10,17 @@ Le propriétaire réintègre IPsec et PPP à la campagne. Cette décision rempla
 
 QUIC reste suspendu et son code est conservé. Maxwell coordonne seul les bancs et SRV-25. Le plafond du LAB reste fixé à 24 Gio. Préserver SRV-24, AD de production et les services exploités. La décision de mise en production appartient au propriétaire.
 
+## Ancrage L3 Password et AD du 12 décembre 2026
+
+**Option 2 validée par le propriétaire à 13 h 17, heure de Paris.** Cette décision précise l’option B du 3 décembre. Elle concerne les droits réseau signés des sessions L3 Password et Active Directory. Le contrat certificat existant est conservé.
+
+1. Utiliser en priorité le signataire commercial configuré et autorisé pour cet usage. Une installation autonome sans courtier natif peut utiliser un signataire SSL dédié que l’administrateur configure explicitement. Réutiliser les mécanismes cryptographiques et services existants.
+2. À l’import du profil, l’administrateur approuve explicitement la clé publique. Tout changement de clé requiert une nouvelle approbation. Aucun basculement silencieux, y compris vers une autre clé valide. En l’absence de signataire approuvé, refuser le transit L3.
+3. La signature doit lier les routes et DNS à l’identité authentifiée, aux droits applicables et à la session active. Vérifier la période de validité et empêcher le rejeu. Aucun certificat client obligatoire pour Password ou AD.
+4. Les connexions L2 existantes doivent rester utilisables. Contrôler leur continuité pendant les admissions, refus, expirations et retraits L3.
+
+La décision autorise le mécanisme. Les preuves attendues sont définies dans [NET-03 et NET-03-GRANT](ACCEPTANCE_TESTS.md).
+
 ## Arbitrage du propriétaire du 11 décembre 2026
 
 - **P0 SSL-VPN TLS 1.3/TCP.** Qualifier sur SRV-25 et les bancs existants les parcours L2 TAP-Windows6 et L3 Wintun, Password, Active Directory et certificats. Exercer hubs, VLAN, ACL et isolation, trafic dans les deux sens, OFF, reconnexion, stabilité et endurance. Préserver SRV-24 et les services VPN exploités.
