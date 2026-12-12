@@ -310,8 +310,20 @@ mod windows {
             let mut v=config(); v["bind_ip"]="0.0.0.0".into(); assert!(parse(&v).is_err());
             let mut v=config(); v["administration"]=serde_json::json!({"port":443,"read_token_file":"C:\\private\\r","control_token_file":"C:\\private\\w","journal_file":"C:\\private\\j"}); assert!(parse(&v).is_err());
             let mut v=config(); v["allowed_peers"]=serde_json::json!(["10.1.2.4"]); assert!(parse(&v).is_err());
-            let mut v=config(); v["mode"]="ACTIVE_CANDIDATE".into(); assert!(parse(&v).is_err());
-            let mut v=config(); v["mode"]="ACTIVE_CANDIDATE".into(); v["bind_ip"]="10.1.2.3".into(); v["allowed_peers"]=serde_json::json!(["10.1.2.4"]); assert!(parse(&v).is_ok());
+            let mut active = config();
+            active["mode"] = "ACTIVE_CANDIDATE".into();
+            // The common candidate endpoint contract admits operator-selected unicast IPv4,
+            // including the benchmark range. This validates syntax only.
+            assert!(parse(&active).is_ok());
+            let mut link_local_bind = active.clone();
+            link_local_bind["bind_ip"] = "169.254.1.3".into();
+            assert!(parse(&link_local_bind).is_err());
+            let mut link_local_peer = active.clone();
+            link_local_peer["allowed_peers"] = serde_json::json!(["169.254.1.4"]);
+            assert!(parse(&link_local_peer).is_err());
+            active["bind_ip"] = "10.1.2.3".into();
+            active["allowed_peers"] = serde_json::json!(["10.1.2.4"]);
+            assert!(parse(&active).is_ok());
         }
         #[test]
         fn community_requires_explicit_lab_control_and_exact_port() {
