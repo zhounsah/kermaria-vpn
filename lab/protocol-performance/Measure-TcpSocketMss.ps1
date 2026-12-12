@@ -1,5 +1,5 @@
 # Single IPv4 TCP socket diagnostic on a dedicated, already authorized lab tuple.
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName='Clamped')]
 param(
     [Parameter(Mandatory)][ValidateSet('Send','Receive')][string]$Role,
     [Parameter(Mandatory)][string]$BindAddress,
@@ -7,7 +7,8 @@ param(
     [Parameter(Mandatory)][ValidateRange(1,2147483647)][int]$InterfaceIndex,
     [Parameter(Mandatory)][ValidateRange(1024,65535)][int]$Port,
     [ValidateRange(3,120)][int]$Seconds = 60,
-    [ValidateRange(576,1500)][int]$SocketMtu = 1240
+    [Parameter(ParameterSetName='Clamped')][ValidateRange(576,1500)][int]$SocketMtu = 1240,
+    [Parameter(ParameterSetName='Unclamped', Mandatory)][switch]$Unclamped
 )
 $ErrorActionPreference = 'Stop'
 function Read-DiagnosticRoute {
@@ -55,22 +56,46 @@ public static class VpnSocketMssDiagnostic
     private const SocketOptionName IpMtu = (SocketOptionName)73;
     private const uint SioTcpInfo = 0xd8000027;
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TcpInfoV0
+    {
+        public uint State;
+        public uint Mss;
+        public ulong ConnectionTimeMs;
+        public byte TimestampsEnabled;
+        public uint RttUs;
+        public uint MinRttUs;
+        public uint BytesInFlight;
+        public uint Cwnd;
+        public uint SndWnd;
+        public uint RcvWnd;
+        public uint RcvBuf;
+        public ulong BytesOut;
+        public ulong BytesIn;
+        public uint BytesReordered;
+        public uint BytesRetrans;
+        public uint FastRetrans;
+        public uint DupAcksIn;
+        public uint TimeoutEpisodes;
+        public byte SynRetrans;
+    }
+
     [DllImport("Ws2_32.dll", ExactSpelling = true)]
     private static extern int WSAIoctl(IntPtr socket, uint code, ref uint version, uint versionSize,
-        [Out] byte[] info, uint infoLength, out uint received, IntPtr overlapped, IntPtr completion);
+        out TcpInfoV0 info, uint infoLength, out uint received, IntPtr overlapped, IntPtr completion);
     [DllImport("Ws2_32.dll", ExactSpelling = true)]
     private static extern int WSAGetLastError();
 
-    private static uint ReadMss(Socket socket)
+    private static TcpInfoV0 ReadTcpInfo(Socket socket)
     {
         uint version = 0, received;
-        byte[] info = new byte[128];
-        if (WSAIoctl(socket.Handle, SioTcpInfo, ref version, 4, info, (uint)info.Length,
+        TcpInfoV0 info;
+        uint infoLength = (uint)Marshal.SizeOf(typeof(TcpInfoV0));
+        if (WSAIoctl(socket.Handle, SioTcpInfo, ref version, 4, out info, infoLength,
             out received, IntPtr.Zero, IntPtr.Zero) != 0)
             throw new SocketException(WSAGetLastError());
-        // TCP_INFO_v0 starts with State and Mss, both 32 bits.
-        if (received < 8) throw new InvalidDataException("TCP_INFO_v0 is incomplete.");
-        return BitConverter.ToUInt32(info, 4);
+        if (received != infoLength) throw new InvalidDataException("TCP_INFO_v0 is incomplete.");
+        return info;
     }
 
     private static void Configure(Socket socket)
@@ -101,7 +126,7 @@ public static class VpnSocketMssDiagnostic
         return bytes;
     }
 
-    public static object Send(IPAddress local, IPAddress peer, int port, int seconds, int mtu)
+    public static object Send(IPAddress local, IPAddress peer, int port, int seconds, int? mtu)
     {
         using (var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp))
         {
@@ -113,13 +138,19 @@ public static class VpnSocketMssDiagnostic
                 if (!signal.WaitOne(TimeSpan.FromSeconds(5))) throw new TimeoutException("TCP connect timed out.");
                 socket.EndConnect(connecting);
             }
-            uint before = ReadMss(socket);
-            socket.SetSocketOption(SocketOptionLevel.IP, IpUserMtu, mtu);
-            int configured = (int)socket.GetSocketOption(SocketOptionLevel.IP, IpUserMtu);
+            uint before = ReadTcpInfo(socket).Mss;
+            if (mtu.HasValue) socket.SetSocketOption(SocketOptionLevel.IP, IpUserMtu, mtu.Value);
             int effective = (int)socket.GetSocketOption(SocketOptionLevel.IP, IpMtu);
-            uint during = ReadMss(socket);
-            if (configured != mtu || effective != mtu || during != mtu - 40 || during >= before)
-                throw new InvalidDataException("A reduced, effective TCP MSS was not observed.");
+            var startInfo = ReadTcpInfo(socket);
+            if (mtu.HasValue)
+            {
+                int configured = (int)socket.GetSocketOption(SocketOptionLevel.IP, IpUserMtu);
+                if (configured != mtu.Value || effective != mtu.Value ||
+                    startInfo.Mss != mtu.Value - 40 || startInfo.Mss >= before)
+                    throw new InvalidDataException("A reduced, effective TCP MSS was not observed.");
+            }
+            else if (startInfo.Mss != before)
+                throw new InvalidDataException("The effective TCP MSS changed before the control transfer.");
             byte[] data = new byte[131072];
             using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(data);
             DateTime started = DateTime.UtcNow;
@@ -130,16 +161,26 @@ public static class VpnSocketMssDiagnostic
                 SendAll(socket, data);
                 sent += data.Length;
             } while (timer.Elapsed.TotalSeconds < seconds);
-            uint after = ReadMss(socket);
-            if (after != during) throw new InvalidDataException("The effective TCP MSS changed during the transfer.");
             socket.Shutdown(SocketShutdown.Send);
             byte[] result = ReceiveAll(socket, 16);
+            // Read after the peer confirms delivery so the final data and retransmissions are included.
+            var endInfo = ReadTcpInfo(socket);
+            if (endInfo.Mss != startInfo.Mss)
+                throw new InvalidDataException("The effective TCP MSS changed during the transfer.");
+            if (endInfo.BytesRetrans < startInfo.BytesRetrans ||
+                endInfo.DupAcksIn < startInfo.DupAcksIn ||
+                endInfo.TimeoutEpisodes < startInfo.TimeoutEpisodes)
+                throw new InvalidDataException("A TCP counter decreased during the transfer.");
             long received = BitConverter.ToInt64(result, 0);
             double duration = BitConverter.ToDouble(result, 8);
             if (sent != received || duration < seconds * 0.9)
                 throw new InvalidDataException("The peer receipt does not match the data window.");
             return new { startedUtc = started.ToString("O"), endedUtc = DateTime.UtcNow.ToString("O"), requestedSocketMtu = mtu,
-                effectiveSocketMtu = effective, mssBefore = before, mssDuring = during, mssAfter = after,
+                effectiveSocketMtu = effective, mssBefore = before, mssDuring = startInfo.Mss, mssAfter = endInfo.Mss,
+                senderPort = ((IPEndPoint)socket.LocalEndPoint).Port, receiverPort = port,
+                retransmittedBytes = endInfo.BytesRetrans - startInfo.BytesRetrans,
+                duplicateAcks = endInfo.DupAcksIn - startInfo.DupAcksIn,
+                retransmissionTimeoutEpisodes = endInfo.TimeoutEpisodes - startInfo.TimeoutEpisodes,
                 sentBytes = sent, receivedBytes = received, receiverSeconds = duration,
                 receiverMbps = received * 8.0 / duration / 1000000.0 };
         }
@@ -156,7 +197,8 @@ public static class VpnSocketMssDiagnostic
             using (Socket socket = listener.AcceptSocket())
             {
                 Configure(socket);
-                if (!((IPEndPoint)socket.RemoteEndPoint).Address.Equals(peer))
+                var remote = (IPEndPoint)socket.RemoteEndPoint;
+                if (!remote.Address.Equals(peer))
                     throw new InvalidDataException("Unexpected lab TCP peer.");
                 var data = new byte[131072];
                 int n = socket.Receive(data);
@@ -176,6 +218,7 @@ public static class VpnSocketMssDiagnostic
                 Buffer.BlockCopy(BitConverter.GetBytes(duration), 0, result, 8, 8);
                 SendAll(socket, result);
                 return new { startedUtc = started.ToString("O"), endedUtc = DateTime.UtcNow.ToString("O"), receivedBytes = bytes,
+                    senderPort = remote.Port, receiverPort = port,
                     receiverSeconds = duration, receiverMbps = bytes * 8.0 / duration / 1000000.0 };
             }
         }
@@ -188,7 +231,8 @@ public static class VpnSocketMssDiagnostic
 '@
 Add-Type -TypeDefinition $source
 $measurement = if ($Role -eq 'Send') {
-    [VpnSocketMssDiagnostic]::Send($local, $remote, $Port, $Seconds, $SocketMtu)
+    $requestedMtu = if (-not $Unclamped) { $SocketMtu }
+    [VpnSocketMssDiagnostic]::Send($local, $remote, $Port, $Seconds, $requestedMtu)
 } else {
     [VpnSocketMssDiagnostic]::Receive($local, $remote, $Port, $Seconds)
 }
