@@ -54,8 +54,9 @@ impl Drop for SocketGuard {
 
 /// Écoute exclusivement sur IPv4 loopback et un port éphémère, avec réservation
 /// exclusive avant bind. Ne prouve ni identité ni sécurité du canal management.
-pub struct ExclusiveLabListener(TcpListener);
-impl ExclusiveLabListener {
+pub struct ExclusiveLoopbackListener(TcpListener);
+pub type ExclusiveLabListener = ExclusiveLoopbackListener;
+impl ExclusiveLoopbackListener {
     pub fn bind() -> io::Result<Self> {
         // L'initialisation Winsock de std est acquise avant les appels natifs.
         drop(TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?);
@@ -109,7 +110,7 @@ impl ExclusiveLabListener {
         Ok(self.0.local_addr()?.port())
     }
 
-    #[cfg(feature = "lab-probe")]
+    #[cfg(feature = "community-runtime")]
     pub(crate) fn accept(&self) -> io::Result<TcpStream> {
         self.0.accept().map(|(stream, _)| stream)
     }

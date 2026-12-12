@@ -75,7 +75,7 @@ def exchange(root, ns_a, ns_b, image, verifier, expected, role):
     server_config = root / "server.conf"
     server_config.write_text(shared + f"cert {root}/server.pem\nkey {root}/server.key\n"
                              "dev kvpsrv\ndev-type tun\ntopology subnet\n"
-                             "local 192.0.2.1\nport 21194\nserver 10.253.0.0 255.255.255.0\n"
+                             "local 192.0.2.1\nport 21194\nserver 10.253.0.0 255.255.255.0 nopool\n"
                              "remote-cert-tls client\nverify-client-cert require\ndh none\nmax-clients 1\n")
     client_config = root / "client.conf"
     client_config.write_text(shared + f"cert {root}/{subject}.pem\nkey {root}/{subject}.key\nlog {client_log}\nauth-user-pass {credential_file}\nauth-nocache\n"
@@ -115,8 +115,8 @@ def exchange(root, ns_a, ns_b, image, verifier, expected, role):
                     time.sleep(.025)
                 lab.require(until in result, "expected-community-state-missing")
                 if accepted:
-                    for side, source, dest in ((ns_a, "10.253.0.1", "10.253.0.2"),
-                                                (ns_b, "10.253.0.2", "10.253.0.1")):
+                    for side, source, dest in ((ns_a, "10.253.0.1", "10.253.0.17"),
+                                                (ns_b, "10.253.0.17", "10.253.0.1")):
                         ping = side.run("/usr/bin/ping", "-n", "-c", "2", "-W", "2", "-I", source, dest, timeout=6)
                         lab.require(b"2 packets transmitted, 2 received" in ping, "traffic-not-observed")
                     print("peer_certificate_admitted=true authorized_traffic_each_way=true")

@@ -40,6 +40,18 @@ mod windows_job;
 #[cfg(windows)]
 mod windows_image;
 
+#[cfg(all(windows, feature = "community-runtime"))]
+mod windows_community_management;
+
+#[cfg(all(windows, feature = "community-runtime"))]
+mod windows_community_password;
+
+#[cfg(all(windows, feature = "community-runtime"))]
+mod windows_community_process;
+
+#[cfg(all(windows, feature = "community-runtime"))]
+pub mod windows_community_server;
+
 #[cfg(all(windows, feature = "lab-probe"))]
 pub mod windows_community_held;
 

@@ -2,7 +2,7 @@
 #![cfg(target_os = "linux")]
 use kvp_openvpn::{
     client_auth::{PendingPeer, StageCredentialField},
-    single_peer_admission::SinglePeerAdmission,
+    single_peer_admission::{EstablishedPeer, SinglePeerAdmission},
 };
 use std::{
     io::{BufRead, BufReader, Read, Write},
@@ -108,11 +108,11 @@ fn inspect_owned_community_fixture_socket() {
             .unwrap();
             let cert_matches = request.peer_certificate_sha256() == &certificate;
             let issued =
-                SinglePeerAdmission::new(certificate, "10.253.0.2".parse().unwrap(), 24, deadline)
+                SinglePeerAdmission::new(certificate, "10.253.0.17".parse().unwrap(), 24, deadline)
                     .unwrap()
                     .respond(request, &mut writer, |pending, assigned| {
                         assert_eq!(pending.peer_certificate_sha256(), &certificate);
-                        assert_eq!(assigned.to_string(), "10.253.0.2");
+                        assert_eq!(assigned.to_string(), "10.253.0.17");
                         if std::env::var("KVP_PEER_FIXTURE_DENY_STAGE").as_deref() == Ok("1") {
                             return Err(std::io::ErrorKind::PermissionDenied.into());
                         }
@@ -125,6 +125,23 @@ fn inspect_owned_community_fixture_socket() {
                         && request.stage_credentials_match()
                         && std::env::var("KVP_PEER_FIXTURE_DENY_STAGE").as_deref() != Ok("1"))
             );
+            if issued {
+                let observed =
+                    EstablishedPeer::observe(&mut reader, request, "10.253.0.17".parse().unwrap())
+                        .expect("Community did not confirm the same peer and address");
+                assert_eq!(observed.peer_certificate_sha256(), &certificate);
+                assert_eq!(observed.assigned_ip().to_string(), "10.253.0.17");
+                #[cfg(feature = "community-runtime")]
+                {
+                    let live = kvp_openvpn::single_peer_admission::read_live_peer(
+                        &mut reader,
+                        &mut writer,
+                        &observed,
+                    )
+                    .expect("Community status did not confirm the same peer and address");
+                    assert_eq!(live.client_id, u64::from(observed.client_id()));
+                }
+            }
             println!(
                 "leaf_matches_expected={cert_matches} stage_credentials_match={}",
                 request.stage_credentials_match()

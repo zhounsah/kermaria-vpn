@@ -406,6 +406,7 @@ name = "kvp-openvpn"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "kvp-openvpn-readonly",
  "kvp-policy",
  "ring",
  "serde",

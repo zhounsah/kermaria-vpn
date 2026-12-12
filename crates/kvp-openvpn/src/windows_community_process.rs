@@ -1,4 +1,4 @@
-//! Primitives privées du banc Community : création atomique, arrêt et identité.
+//! Primitives privées Community : création atomique, arrêt et identité.
 pub(super) use crate::windows_image::system_directory;
 use crate::windows_job::KillJob;
 use std::ffi::c_void;
@@ -131,6 +131,7 @@ unsafe extern "system" {
         returned: *mut u32,
     ) -> i32;
     fn TerminateJobObject(job: *mut c_void, code: u32) -> i32;
+    #[cfg(feature = "lab-probe")]
     fn GetComputerNameW(buffer: *mut u16, size: *mut u32) -> i32;
 }
 
@@ -138,6 +139,7 @@ pub(super) fn wide(path: &Path) -> Vec<u16> {
     path.as_os_str().encode_wide().chain(Some(0)).collect()
 }
 
+#[cfg(feature = "lab-probe")]
 pub(super) fn require_dev() -> io::Result<()> {
     let mut buffer = [0u16; 256];
     let mut length = buffer.len() as u32;
@@ -258,6 +260,12 @@ impl Process {
     pub(super) fn pid(&self) -> u32 {
         self.pid
     }
+    pub(super) fn observed_creation_time(&self, image: &Path) -> io::Result<u64> {
+        self.identity(image)?;
+        Ok(self.creation)
+    }
+
+    #[cfg(feature = "lab-probe")]
     pub(super) fn binding_identity(
         &self,
         image: &Path,
@@ -269,10 +277,10 @@ impl Process {
         })
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, feature = "lab-probe"))]
     pub(super) fn binding_test_child() -> io::Result<Self> {
         let image = std::env::current_exe()?;
-        let command = format!("\"{}\" --exact windows_community_held::native::binding_tests::binding_child_waits --ignored --nocapture", image.display());
+        let command = format!("\"{}\" --exact windows_community_process::binding_tests::binding_child_waits --ignored --nocapture", image.display());
         Self::spawn(KillJob::new()?, &image, &command, &system_directory()?)
     }
     fn creation_time(&self) -> io::Result<u64> {
@@ -472,7 +480,7 @@ impl Process {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "lab-probe"))]
 mod binding_tests {
     use super::*;
     use crate::engine_binding::{

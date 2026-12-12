@@ -1,6 +1,6 @@
 //! Mot de passe éphémère management dans une nouvelle ressource à DACL protégée.
 //! Aucun chemin ni contenu n'est journalisé. Nettoyage seulement des deux noms détenus.
-use super::native::wide;
+use crate::windows_community_process::wide;
 use ring::rand::{SecureRandom, SystemRandom};
 use std::ffi::c_void;
 use std::fs::{File, OpenOptions};
