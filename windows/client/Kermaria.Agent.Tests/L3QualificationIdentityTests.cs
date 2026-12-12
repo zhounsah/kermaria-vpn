@@ -1,10 +1,108 @@
 using System.Buffers.Binary;
 using System.Security.Authentication;
 using System.Text;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Kermaria.Agent;
+using Kermaria.NetworkAccess;
 
 internal static class L3QualificationIdentityTests
 {
+    private sealed class GrantStream(ECDsa signer, string defect) : Stream
+    {
+        private MemoryStream? input;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken stop = default)
+        {
+            byte[] request = buffer.ToArray();
+            if (request[6] != 0x83) throw new InvalidDataException("KVP4 grant flag absent");
+            var nonce = request.AsSpan(13, 16).ToArray();
+            var generation = new byte[16]; generation[0] = 1;
+            var subject = new byte[32]; subject[0] = 1;
+            byte[] names = "org1hub1"u8.ToArray();
+            byte[] header = new byte[101 + names.Length];
+            "KVA4"u8.CopyTo(header); BinaryPrimitives.WriteUInt16BigEndian(header.AsSpan(4), 4);
+            header[6] = 3; header[7] = 4; header[8] = 4; nonce.CopyTo(header, 9); generation.CopyTo(header, 25);
+            BinaryPrimitives.WriteUInt64BigEndian(header.AsSpan(41), 2);
+            var now = DateTimeOffset.UtcNow;
+            long expires = now.ToUnixTimeSeconds() + 120;
+            BinaryPrimitives.WriteUInt64BigEndian(header.AsSpan(49), (ulong)expires);
+            BinaryPrimitives.WriteUInt32BigEndian(header.AsSpan(57), 1); BinaryPrimitives.WriteUInt16BigEndian(header.AsSpan(61), 1);
+            new byte[] { 2, 0, 0, 0, 0, 1 }.CopyTo(header, 63); subject.CopyTo(header, 69); names.CopyTo(header, 101);
+            var grantNonce = nonce.ToArray(); if (defect == "binding") grantNonce[0] ^= 1;
+            var grant = new PasswordNetworkGrant(PasswordNetworkGrantVerifier.Schema, "org1", "hub1", subject, generation,
+                grantNonce, 2, 1, 1, "10.253.0.1", "10.253.0.2", "020000000001", "020000000002",
+                now.AddSeconds(-1), DateTimeOffset.FromUnixTimeSeconds(expires - 5), ["10.254.0.0/16"]);
+            using var wrong = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var envelope = PasswordNetworkGrantVerifier.Sign(grant, defect == "signature" ? wrong : signer, now);
+            byte[] json = JsonSerializer.SerializeToUtf8Bytes(envelope, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            if (defect == "json") json = "{"u8.ToArray();
+            if (defect == "duplicate") json = "{\"payload\":\"a\",\"payload\":\"b\",\"signature\":\"a\"}"u8.ToArray();
+            if (defect == "mixed-case") json = "{\"payload\":\"a\",\"Payload\":\"b\",\"signature\":\"a\"}"u8.ToArray();
+            byte[] length = new byte[4]; BinaryPrimitives.WriteUInt32BigEndian(length,
+                defect == "zero" ? 0u : defect == "oversize" ? 8193u : (uint)json.Length);
+            input = new MemoryStream(defect == "eof" ? header : defect == "short" ? [.. header, .. length, .. json[..^1]] : [.. header, .. length, .. json]);
+            Array.Clear(request);
+            return ValueTask.CompletedTask;
+        }
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken stop = default)
+        {
+            if (defect == "timeout" && input!.Position >= 109) await Task.Delay(Timeout.Infinite, stop);
+            return await (input ?? throw new InvalidOperationException()).ReadAsync(buffer, stop);
+        }
+        protected override void Dispose(bool disposing) { if (disposing) input?.Dispose(); base.Dispose(disposing); }
+    }
+
+    private static async Task CheckPasswordGrantWire()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        string spki = Convert.ToBase64String(key.ExportSubjectPublicKeyInfo());
+        var profile = new L3ActiveProfile("fixture", "Fixture", "020000000001", "020000000002", "10.253.0.1", "10.253.0.2",
+            1, 1, 2, "Fixture Wintun", "192.168.10.2", "192.168.10.1", 443, "fixture.invalid", "org1", "hub1", "", "",
+            DeploymentScope: "fixture", Authentication: "DirectoryPassword", PasswordNetworkGrantSigningSpki: spki);
+        if (InstalledPolicy.Hash(profile) == InstalledPolicy.Hash(profile with { PasswordNetworkGrantSigningSpki = null }))
+            throw new InvalidOperationException("profile hash omitted grant anchor");
+        foreach (string defect in new[] { "none", "binding", "signature", "json", "duplicate", "mixed-case", "zero", "oversize", "eof", "short", "timeout" })
+        {
+            using var stream = new GrantStream(key, defect);
+            using var credentials = new DirectoryCredential("fixture-user"u8.ToArray(), "fixture-password"u8.ToArray());
+            using var cancellation = new CancellationTokenSource();
+            if (defect == "timeout") cancellation.CancelAfter(TimeSpan.FromMilliseconds(50));
+            bool accepted = false;
+            try
+            {
+                var admission = await TlsTransportActive.AdmitDataAsync(stream, "org1", "hub1", 3, null, credentials, false, cancellation.Token, profile);
+                L3ActiveSession.RequirePasswordL3Admission(profile, Convert.FromHexString(profile.LocalMac), admission, admission);
+                accepted = admission.PasswordGrant?.Routes.SequenceEqual(["10.254.0.0/16"]) == true;
+            }
+            catch (Exception error) when (defect != "none" && error is AuthenticationException or InvalidDataException or EndOfStreamException or CryptographicException or JsonException or OperationCanceledException) { }
+            if (accepted != (defect == "none")) throw new InvalidOperationException("grant wire refusal failed: " + defect);
+        }
+        int attempts = 0;
+        try
+        {
+            await ActiveTlsSelection.ConnectAsync([new("192.0.2.1", 443), new("192.0.2.2", 443)], async (_, stop) =>
+            {
+                attempts++;
+                using var stream = new GrantStream(key, "signature");
+                using var credentials = new DirectoryCredential("fixture-user"u8.ToArray(), "fixture-password"u8.ToArray());
+                return await TlsTransportActive.AdmitDataAsync(stream, "org1", "hub1", 3, null, credentials, false, stop, profile);
+            }, CancellationToken.None);
+            throw new InvalidOperationException("invalid signature accepted");
+        }
+        catch (AuthenticationException) { }
+        if (attempts != 1) throw new InvalidOperationException("signature refusal triggered endpoint downgrade");
+        Console.WriteLine("PASS KVP4 opt-in grant framing, binding, signature, EOF, length and timeout refusals");
+    }
     private sealed class AdmissionStream(string defect) : Stream
     {
         private MemoryStream? response;
@@ -53,6 +151,7 @@ internal static class L3QualificationIdentityTests
 
     internal static async Task Run()
     {
+        await CheckPasswordGrantWire();
         foreach (string defect in new[] { "none", "layer", "nonce", "organization", "hub", "subject", "session", "expired" })
         {
             using var stream = new AdmissionStream(defect);

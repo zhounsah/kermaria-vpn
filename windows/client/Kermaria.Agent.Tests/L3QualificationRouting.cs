@@ -130,6 +130,6 @@ internal static class L3QualificationRouting
         _ = CommercialProfileImport.Validate(Document(profile));
         Refuses(() => CommercialProfileImport.Validate(Document(profile with { DnsServers = ["10.254.0.53"] })), "Password DNS");
         Refuses(() => CommercialProfileImport.Validate(Document(profile with { NetworkAccessEndpoint = "https://example.test/" })), "Password signed route grant endpoint");
-        Console.WriteLine("PASS fixture: bound router ARP reply and refusals; routed IPv4, Password DNS and grant import remain blocked (not L3 qualification)");
+        Console.WriteLine("PASS fixture: bound router ARP, grant-prefix IPv4 framing and refusals; Password DNS and grant import remain blocked (not L3 qualification)");
     }
 }

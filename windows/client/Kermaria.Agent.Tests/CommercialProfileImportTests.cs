@@ -202,6 +202,15 @@ internal static class CommercialProfileImportTests
             Reject(() => CommercialProfileImport.Validate(Document(profile with { HttpProxy = invalid })));
         var l3 = profile with { EthernetDhcp = false, LocalIp = "10.0.0.1", PeerIp = "10.0.0.2", PeerMac = "020000000002" };
         Check(CommercialProfileImport.Validate(Document(l3 with { HttpProxy = configuredProxy })).HttpProxy == configuredProxy);
+        using var grantKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var grantProfile = l3 with { PasswordNetworkGrantSigningSpki = Convert.ToBase64String(grantKey.ExportSubjectPublicKeyInfo()) };
+        Check(CommercialProfileImport.Validate(Document(grantProfile)).PasswordNetworkGrantSigningSpki == grantProfile.PasswordNetworkGrantSigningSpki);
+        Reject(() => CommercialProfileImport.Validate(Document(grantProfile with { PasswordNetworkGrantSigningSpki = "invalid" })));
+        Reject(() => CommercialProfileImport.Validate(Document(grantProfile with { Authentication = "CommercialCertificate" })));
+        Reject(() => CommercialProfileImport.Validate(Document(grantProfile with { EthernetDhcp = true })));
+        var grantStore = new Store();
+        Reject(() => new CommercialProfileImport(grantStore).Review(Document(grantProfile), fixtureCrl, "admin-a"), "password_grant_review_required");
+        Check(grantStore.Writes == 0 && grantStore.Bytes is null);
         Reject(() => CommercialProfileImport.Validate(Document(l3 with { HttpProxy = new(l3.PeerIp, 8080) })));
         var store = new Store(); var now = DateTimeOffset.UtcNow;
         var importer = new CommercialProfileImport(store, () => now);

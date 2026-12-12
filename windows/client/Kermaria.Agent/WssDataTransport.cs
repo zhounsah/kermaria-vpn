@@ -199,7 +199,8 @@ internal sealed class WssDataTransport : IActiveTransport, IPeriodicRevocationTr
         {
             await fresh.CheckAsync(client, opened.Server, root, stop).ConfigureAwait(false);
             var admission = await TlsTransportActive.AdmitDataAsync(opened.Stream, profile.Organization, profile.Hub, layer,
-                client, credentials, profile.Authentication == "CommercialCertificate", stop).ConfigureAwait(false);
+                client, credentials, profile.Authentication == "CommercialCertificate", stop,
+                layer == 3 && profile.PasswordNetworkGrantSigningSpki is not null ? profile : null).ConfigureAwait(false);
             // Ownership transfers only after all the admission checks succeed.
             return new WssDataTransport(opened.Stream, opened.Http, opened.Server, root, client, fresh, admission);
         }

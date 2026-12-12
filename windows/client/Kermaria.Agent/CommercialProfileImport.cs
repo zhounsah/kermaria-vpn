@@ -52,6 +52,7 @@ internal sealed class CommercialProfileImport(ICommercialProfileImportStore stor
         var document = ParseDocument(bytes);
         if (document.Profiles.Length != 1) throw new InvalidDataException("Un seul profil commercial requis.");
         var p = document.Profiles[0];
+        L3ActiveSession.ValidatePasswordGrantProfile(p);
         if (!L3ActiveProfiles.ValidId(p.Organization) || !L3ActiveProfiles.ValidId(p.Hub) ||
             !CandidateVpnRevocation.ValidScope(p.DeploymentScope) || p.Authentication is not ("DirectoryPassword" or "CommercialCertificate") ||
             p.Protocol != VpnProtocols.Kermaria || p.LabAuthorization is not null ||
@@ -98,6 +99,11 @@ internal sealed class CommercialProfileImport(ICommercialProfileImportStore stor
             foreach (var expired in pending.Where(pair => pair.Value.Review.ExpiresAt <= Now).Select(pair => pair.Key).ToArray()) pending.Remove(expired);
             if (pending.Count >= 32) throw new CommercialProfileImportException("import_unavailable");
             var profile = Validate(source);
+            // Existing review clients cannot display or explicitly approve this
+            // separate trust anchor. Keep import closed until the review IPC
+            // advertises support for it and presents its fingerprint.
+            if (profile.PasswordNetworkGrantSigningSpki is not null)
+                throw new CommercialProfileImportException("password_grant_review_required");
             if (profile.WssEndpoint is not null && !supportsWssReview)
                 throw new CommercialProfileImportException("wss_review_required");
             if ((profile.HttpProxy is not null || httpProxy is not null) && !supportsHttpProxyReview)
