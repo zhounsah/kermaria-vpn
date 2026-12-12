@@ -54,6 +54,20 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
             Deny.OrganizationId == organization && Deny.TunnelId == tunnel && Deny.ConfigurationSha256 == hash &&
             Deny.LocalSelector == local && Deny.RemoteSelector == remote;
 
+        [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+        internal WindowsSiteRoute.IntentionWithReceipt RequireActiveRoute(SiteJournal? journal, string generation)
+        {
+            if (Replacement is not null || NativeProvider is not Guid provider || provider == Guid.Empty ||
+                journal is not { Phase: "active" } || journal.TunnelId != Deny.TunnelId ||
+                journal.ConfigurationSha256 != Deny.ConfigurationSha256 || journal.Generation != generation ||
+                journal.WfpProvider != provider)
+                throw new IOException("Site tunnel SA has no verified generation receipt.");
+            if (Route is not { } route || RouteProof is not { } proof ||
+                route.Generation != provider || route.Selector != Deny.RemoteSelector)
+                throw new IOException("Site route generation receipt is missing.");
+            return new(route, proof);
+        }
+
         internal SiteTransit StageReplacement(WindowsSiteTransitGuard.Intent next)
         {
             if (Replacement is not null) throw new InvalidDataException("A site transit guard replacement is already pending.");
@@ -118,8 +132,22 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
             {
                 if (intent is null) return new { available = true, ownerNode = settings.OwnerNode, engineState = "running", tunnels = Array.Empty<object>() };
                 var activeProfile = Parse(intent, settings.InitiateOnNatPort, allowIkev2: true);
+                string packagedState = Observe(sas, activeProfile, intent.Enabled);
+                if (packagedState == "established")
+                {
+                    if (negotiationBlock is not null) packagedState = "negotiating";
+                    else
+                    {
+                        try
+                        {
+                            if (!OperatingSystem.IsWindows()) throw new IOException("Windows transit unavailable.");
+                            VerifyPackagedTransit(intent);
+                        }
+                        catch (Exception error) when (Known(error)) { packagedState = "unavailable"; }
+                    }
+                }
                 return new { available = true, ownerNode = settings.OwnerNode, engineState = "running", tunnels = new[] { new {
-                    tunnelId = intent.TunnelId, configurationSha256 = intent.ConfigurationSha256, state = Observe(sas, activeProfile, intent.Enabled) } } };
+                    tunnelId = intent.TunnelId, configurationSha256 = intent.ConfigurationSha256, state = packagedState } } };
             }
             if (intent is null) return new { available = true, ownerNode = settings.OwnerNode, tunnels = Array.Empty<object>() };
             var profile = Parse(intent);
@@ -257,38 +285,35 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
         }
         RequireInterface(profile);
         if (intent.Secret is null) throw new InvalidDataException("Pre-shared key missing");
-        bool guarded = packaged && profile.IkeVersion == "ikev1";
         if (packaged)
         {
-            await RequireRouteAsync(profile, stop);
-            var lifecycle = guarded ? RequireTransit(settings, intent, profile) : null;
+            var peer = await RequireRouteAsync(profile, stop);
+            var lifecycle = RequireTransit(settings, intent, profile);
             if (daemon?.Running != true)
             {
-                Guid? provider = null;
-                if (lifecycle is not null)
-                {
-                    negotiationBlock ??= WindowsSiteTransitGuard.BlockDuringNegotiation(lifecycle.Deny);
-                    RetireTransit(lifecycle);
-                    provider = Guid.NewGuid();
-                    var route = WindowsSiteRoute.Plan(profile.RemoteSelector, profile.RemoteEndpoint,
-                        profile.InterfaceName, profile.ServiceAddress, provider.Value);
-                    WindowsSiteRoute.RequireAbsent(route);
-                    transit = new(lifecycle.Deny, provider, route);
-                    SaveTransit(transit);
-                    transit = transit with { RouteProof = WindowsSiteRoute.Add(route) };
-                    SaveTransit(transit);
-                }
-                await daemon!.StartAsync(profile.ServiceAddress, profile.RemoteEndpoint, profile.LocalIkePort, profile.LocalNatTPort, stop,
+                negotiationBlock ??= WindowsSiteTransitGuard.BlockDuringNegotiation(lifecycle.Deny);
+                RetireTransit(lifecycle);
+                var provider = Guid.NewGuid();
+                var route = WindowsSiteRoute.Plan(profile.RemoteSelector, peer,
+                    profile.InterfaceName, profile.ServiceAddress, provider);
+                WindowsSiteRoute.RequireAbsent(route);
+                transit = new(lifecycle.Deny, provider, route);
+                SaveTransit(transit);
+                transit = transit with { RouteProof = WindowsSiteRoute.Add(route) };
+                SaveTransit(transit);
+                await daemon!.StartAsync(profile.ServiceAddress, peer.ToString(), profile.LocalIkePort, profile.LocalNatTPort, stop,
                     ownedTunnelProvider: provider);
                 if (!daemon.Running) throw new IOException("Local IPsec daemon not running");
-                if (provider is Guid owned) WindowsSiteTransitGuard.RequireProviderPresent(owned);
+                WindowsSiteTransitGuard.RequireProviderPresent(provider);
                 loadedHash = null;
             }
-            else if (lifecycle is not null)
+            else
             {
-                if (lifecycle.NativeProvider is not Guid provider)
-                    throw new IOException("The running site tunnel provider has no ownership record.");
-                WindowsSiteTransitGuard.RequireProviderPresent(provider);
+                var current = VerifyPackagedTransit(intent);
+                var expected = WindowsSiteRoute.Plan(profile.RemoteSelector, peer,
+                    profile.InterfaceName, profile.ServiceAddress, current.Generation);
+                if (!daemon!.OwnsPeer(peer) || expected != current)
+                    throw new IOException("The site WAN peer or route changed during an active generation.");
             }
         }
         var connections = await Checked(settings, stop, "--list-conns", "--ike", profile.Name);
@@ -304,7 +329,7 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
                     if (!MayStartSiteJournal(previous, generation))
                         throw new IOException("Site IPsec recovery state requires daemon shutdown.");
                     var journal = new SiteJournal(intent.TunnelId, intent.ConfigurationSha256, "kvp-s2s-" + Guid.NewGuid().ToString("N"),
-                        generation, "prepared", WfpProvider: guarded ? transit?.NativeProvider : null);
+                        generation, "prepared", WfpProvider: transit!.NativeProvider);
                     await StageSiteJournal(journal, SaveJournal,
                         (entry, operation) => SiteHelper(settings, intent, entry, operation, operation == "load_secret" ? key : null, stop),
                         StopPackaged);
@@ -319,26 +344,30 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
         if (retryAfter <= DateTimeOffset.UtcNow &&
             MayInitiateForObservation(Observe(await Checked(settings, stop, "--list-sas"), profile, false)))
         {
-            if (guarded) negotiationBlock ??= WindowsSiteTransitGuard.BlockDuringNegotiation(transit!.Deny);
+            if (packaged) negotiationBlock ??= WindowsSiteTransitGuard.BlockDuringNegotiation(transit!.Deny);
             retryAfter = DateTimeOffset.UtcNow.AddSeconds(30);
             var result = await Swan(settings, stop, InitiationArguments(profile));
             if (packaged && result.Code != 0) throw new IOException("Local IPsec initiation failed");
         }
-        if (guarded && negotiationBlock is not null &&
+        if (packaged && negotiationBlock is not null &&
             Observe(await Checked(settings, stop, "--list-sas"), profile, false) == "established")
         {
-            var active = Read<SiteJournal>(JournalPath, 4096);
-            if (active is not { Phase: "active" } || active.ConfigurationSha256 != intent.ConfigurationSha256 ||
-                active.Generation != daemon!.Generation || active.WfpProvider != transit!.NativeProvider)
-                throw new IOException("Site tunnel SA has no verified generation receipt.");
-            WindowsSiteTransitGuard.Require(transit!.Deny);
-            WindowsSiteTransitGuard.RequireProviderPresent(transit.NativeProvider!.Value);
-            if (transit.Route is not { } route || transit.RouteProof is not { } proof ||
-                route.Generation != transit.NativeProvider || route.Selector != transit.Deny.RemoteSelector)
-                throw new IOException("Site route generation receipt is missing.");
-            WindowsSiteRoute.Require(new(route, proof));
+            VerifyPackagedTransit(intent);
             Interlocked.Exchange(ref negotiationBlock, null)?.Dispose();
         }
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private WindowsSiteRoute.Intent VerifyPackagedTransit(Intent intent)
+    {
+        if (daemon?.Running != true || transit is not { } current || current.Deny.TunnelId != intent.TunnelId ||
+            current.Deny.ConfigurationSha256 != intent.ConfigurationSha256)
+            throw new IOException("Site tunnel transit scope changed.");
+        var route = current.RequireActiveRoute(Read<SiteJournal>(JournalPath, 4096), daemon.Generation);
+        WindowsSiteTransitGuard.Inspect(current.Deny);
+        WindowsSiteTransitGuard.RequireProviderPresent(route.Intention.Generation);
+        WindowsSiteRoute.Require(route);
+        return route.Intention;
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
@@ -858,20 +887,19 @@ internal sealed class WindowsLocalIpsecRuntime(string root, Func<byte[], Cancell
         return new(name, child, rendered, localId, remoteId, localNetwork.ToString(), remoteNetwork.ToString(), bind, addr, forwarding, remote, version, reqid, ikePort, nattPort);
     }
 
-    private static async Task RequireRouteAsync(Profile profile, CancellationToken stop)
+    private static async Task<IPAddress> RequireRouteAsync(Profile profile, CancellationToken stop)
     {
         var addresses = IPAddress.TryParse(profile.RemoteEndpoint, out var address) ? [address] :
-            await Dns.GetHostAddressesAsync(profile.RemoteEndpoint, AddressFamily.InterNetwork, stop);
-        foreach (var remote in addresses.Where(a => a.AddressFamily == AddressFamily.InterNetwork))
+            (await Dns.GetHostAddressesAsync(profile.RemoteEndpoint, AddressFamily.InterNetwork, stop)).Distinct().ToArray();
+        if (addresses is not [var remote] || remote.AddressFamily != AddressFamily.InterNetwork)
+            throw new Refusal("windows_ipsec_route_unavailable");
+        using var probe = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        try
         {
-            using var probe = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-            try
-            {
-                probe.Connect(new IPEndPoint(remote, 500));
-                if (probe.LocalEndPoint is IPEndPoint local && local.Address.Equals(profile.ServiceAddress)) return;
-            }
-            catch (SocketException) { }
+            probe.Connect(new IPEndPoint(remote, 500));
+            if (probe.LocalEndPoint is IPEndPoint local && local.Address.Equals(profile.ServiceAddress)) return remote;
         }
+        catch (SocketException) { }
         throw new Refusal("windows_ipsec_route_unavailable");
     }
 
