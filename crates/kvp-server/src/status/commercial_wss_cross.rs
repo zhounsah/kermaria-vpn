@@ -1,6 +1,6 @@
 // Launched only by lab/ssl-tls/wss-interop/run_cross.py. Loopback and an
 // ephemeral policy authority, with no operating system adapters or stores.
-use crate::{directory_broker::Broker, listeners::ListenerConfig, PolicySource, Server};
+use crate::{directory_broker::Broker, listeners::ListenerConfig, PolicySource, Server, State};
 use kvp_policy::production::{self, ApprovedAction, Operation, ProductionPolicyFiles};
 use kvp_transport_quic::{certificate_tls, directory_tls};
 use ring::{
@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use std::{
     io::{Read, Write},
     net::SocketAddr,
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::Duration,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -23,6 +23,7 @@ type Mac = [u8; 6];
 type RawPeer = tokio_rustls::client::TlsStream<tokio::net::TcpStream>;
 const CLIENT: Mac = [2, 0, 0, 0, 0, 2];
 const PEER: Mac = [2, 0, 0, 0, 0, 1];
+const WITNESS_PARTNER: Mac = [2, 0, 0, 0, 0, 3];
 const CLIENT_ROUTER: Mac = [2, 0, 0, 0, 1, 2];
 const PEER_ROUTER: Mac = [2, 0, 0, 0, 1, 1];
 const CLIENT_IP: [u8; 4] = [10, 77, 1, 2];
@@ -55,9 +56,11 @@ fn receipt(stage: &str, data: Value) {
 
 async fn exercise() {
     let scenario = String::from_utf8(take()).unwrap();
+    let readmission = scenario == "commercial-password-l2-readmission";
     let certificate = scenario.contains("-certificate-");
     let legacy_l3 = scenario == "commercial-password-l3-unapproved";
-    let refusal = scenario.ends_with("-wrong-pin") || scenario.ends_with("-wrong-password") || legacy_l3;
+    let refusal =
+        scenario.ends_with("-wrong-pin") || scenario.ends_with("-wrong-password") || legacy_l3;
     let routed = scenario.ends_with("-l3") || legacy_l3;
     let layer = if routed { 3u8 } else { 2u8 };
     let hub = if routed { "client" } else { "shared" };
@@ -69,6 +72,12 @@ async fn exercise() {
     let client_cert = CertificateDer::from(take());
     let peer_cert = CertificateDer::from(take());
     let peer_key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(take()));
+    let witness_partner = readmission.then(|| {
+        (
+            CertificateDer::from(take()),
+            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(take())),
+        )
+    });
     let identity =
         kvp_transport_quic::server_identity::from_pkcs8(vec![server_cert.clone()], server_key)
             .unwrap();
@@ -141,6 +150,20 @@ async fn exercise() {
         }
     } else {
         policy["rules"] = json!([rule(hub, 2, 1), rule(hub, 1, 2)]);
+    }
+    if let Some((cert, _)) = &witness_partner {
+        policy["bindings"]
+            .as_array_mut()
+            .unwrap()
+            .push(binding(hub, 3, WITNESS_PARTNER, cert));
+        policy["certificate_mode_grants"]
+            .as_array_mut()
+            .unwrap()
+            .push(grant(hub, cert, "l2"));
+        policy["rules"]
+            .as_array_mut()
+            .unwrap()
+            .extend([rule(hub, 1, 3), rule(hub, 3, 1)]);
     }
 
     let fixture = tempfile::tempdir().unwrap();
@@ -219,7 +242,33 @@ async fn exercise() {
         )
     };
 
-    let mut peer = open_peer(raw, root, peer_cert, peer_key, peer_hub).await;
+    let peer_pin = kvp_policy::fingerprint(peer_cert.as_ref());
+    let mut peer = open_peer(raw, root.clone(), peer_cert, peer_key, peer_hub, 1).await;
+    let mut partner = if let Some((cert, key)) = witness_partner {
+        let partner = open_peer(raw, root, cert, key, peer_hub, 3).await;
+        tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                let ready = {
+                    let state = state.lock().unwrap();
+                    [1, 3].into_iter().all(|port| {
+                        state
+                            .sessions
+                            .get(&("org-cross".into(), peer_hub.into(), port))
+                            .is_some_and(|session| session.is_admitted_now())
+                    })
+                };
+                if ready {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("witness pair was not admitted");
+        Some(partner)
+    } else {
+        None
+    };
     let (outbound, at_peer, reverse, inbound) = if routed {
         (
             packet(CLIENT, CLIENT_ROUTER, CLIENT_IP, PEER_IP, 64, false),
@@ -232,14 +281,20 @@ async fn exercise() {
         let inbound = ethernet(PEER, CLIENT);
         (outbound.clone(), outbound, inbound.clone(), inbound)
     };
-    receipt(
-        "READY",
-        json!({
-            "port":wss.port(), "layer":layer, "hub":hub,
-            "serverSha256":kvp_policy::fingerprint(server_cert.as_ref()),
-            "outbound":hex(&outbound), "inbound":hex(&inbound),
-        }),
-    );
+    let mut ready = json!({
+        "port":wss.port(), "layer":layer, "hub":hub,
+        "serverSha256":kvp_policy::fingerprint(server_cert.as_ref()),
+        "outbound":hex(&outbound), "inbound":hex(&inbound),
+    });
+    let mut outbound_after = outbound.clone();
+    let mut inbound_after = inbound.clone();
+    if readmission {
+        outbound_after[59] = 0xa1;
+        inbound_after[59] = 0xa2;
+        ready["outboundAfter"] = json!(hex(&outbound_after));
+        ready["inboundAfter"] = json!(hex(&inbound_after));
+    }
+    receipt("READY", ready);
 
     let active = || {
         let state = state.lock().unwrap();
@@ -257,7 +312,59 @@ async fn exercise() {
                         }
             })
     };
-    if !refusal {
+    if let Some(partner) = partner.as_mut() {
+        let client_key = ("org-cross".into(), hub.into(), 2);
+        let witness_key = ("org-cross".into(), hub.into(), 1);
+        let witness_before = witness_snapshot(&state, &witness_key, &peer, &peer_pin);
+        witness_round_trip(&mut peer, partner, 0x11).await;
+        let before = wss_round_trip(&state, &client_key, &mut peer, &outbound, &inbound).await;
+        receipt(
+            "BEFORE_CUT",
+            json!({
+                "pid":std::process::id(), "generation":hex(&before), "witness":witness_before,
+                "clientBytesEachDirection":60, "witnessBytesEachDirection":60,
+            }),
+        );
+
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while state.lock().unwrap().sessions.contains_key(&client_key) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("proxy cut did not remove the first WSS session");
+        witness_round_trip(&mut peer, partner, 0x21).await;
+        let witness_during = witness_snapshot(&state, &witness_key, &peer, &peer_pin);
+        assert_eq!(witness_before, witness_during);
+        assert!(!state.lock().unwrap().sessions.contains_key(&client_key));
+        receipt(
+            "OUTAGE",
+            json!({
+                "pid":std::process::id(), "removedGeneration":hex(&before),
+                "witness":witness_during, "witnessBytesEachDirection":60,
+            }),
+        );
+
+        let after = wss_round_trip(
+            &state,
+            &client_key,
+            &mut peer,
+            &outbound_after,
+            &inbound_after,
+        )
+        .await;
+        assert_ne!(before, after);
+        witness_round_trip(&mut peer, partner, 0x31).await;
+        let witness_after = witness_snapshot(&state, &witness_key, &peer, &peer_pin);
+        assert_eq!(witness_before, witness_after);
+        receipt(
+            "READMITTED",
+            json!({
+                "pid":std::process::id(), "generation":hex(&after), "witness":witness_after,
+                "clientBytesEachDirection":60, "witnessBytesEachDirection":60,
+            }),
+        );
+    } else if !refusal {
         let mut frame = read_frame(&mut peer).await;
         if routed && frame[12..14] == [8, 6] {
             let router_ip = [10, 77, 2, 1];
@@ -302,6 +409,60 @@ async fn exercise() {
             "routed":routed, "tls13Required":true, "signedPolicyRevision":1,
         }),
     );
+}
+
+async fn wss_round_trip(
+    state: &Mutex<State>,
+    key: &crate::Key,
+    peer: &mut RawPeer,
+    outbound: &[u8],
+    inbound: &[u8],
+) -> [u8; 16] {
+    assert_eq!(read_frame(peer).await, outbound);
+    let generation = {
+        let state = state.lock().unwrap();
+        let session = state.sessions.get(key).expect("missing WSS session");
+        assert!(session.is_admitted_now());
+        assert_eq!(session.transport, "wss_data");
+        assert_eq!(session.listener_id, "ssl-tls-2");
+        session.generation
+    };
+    send_frame(peer, inbound).await;
+    generation
+}
+
+fn witness_snapshot(
+    state: &Mutex<State>,
+    key: &crate::Key,
+    peer: &RawPeer,
+    expected_pin: &str,
+) -> Value {
+    let state = state.lock().unwrap();
+    let session = state.sessions.get(key).expect("missing witness session");
+    assert!(session.is_admitted_now());
+    assert_eq!(session.transport, "tls_tcp");
+    assert_eq!(session.listener_id, "ssl-tls-1");
+    let pin = hex(&session
+        .certificate_sha256
+        .expect("witness without certificate identity"));
+    assert_eq!(pin, expected_pin);
+    let socket = peer.get_ref().0;
+    json!({
+        "port":key.2, "certificateSha256":pin, "generation":hex(&session.generation),
+        "localSocket":socket.local_addr().unwrap().to_string(),
+        "remoteSocket":socket.peer_addr().unwrap().to_string(),
+    })
+}
+
+async fn witness_round_trip(witness: &mut RawPeer, partner: &mut RawPeer, marker: u8) {
+    let mut outbound = ethernet(PEER, WITNESS_PARTNER);
+    outbound[59] = marker;
+    send_frame(witness, &outbound).await;
+    assert_eq!(read_frame(partner).await, outbound);
+    let mut inbound = ethernet(WITNESS_PARTNER, PEER);
+    inbound[59] = marker + 1;
+    send_frame(partner, &inbound).await;
+    assert_eq!(read_frame(witness).await, inbound);
 }
 
 fn signed_server(fixture: &tempfile::TempDir, value: &Value, now: u64) -> Server {
@@ -358,6 +519,7 @@ async fn open_peer(
     cert: CertificateDer<'static>,
     key: PrivateKeyDer<'static>,
     hub: &str,
+    expected_port: u32,
 ) -> RawPeer {
     let mut roots = rustls::RootCertStore::empty();
     roots.add(root).unwrap();
@@ -376,14 +538,15 @@ async fn open_peer(
         .unwrap();
     let mut request = b"KVP5\0\x05\x02\x09".to_vec();
     request.push(hub.len() as u8);
-    request.extend_from_slice(&[42; 16]);
+    // Both certificate peers share the same engine replay window.
+    request.extend_from_slice(&[40 + expected_port as u8; 16]);
     request.extend_from_slice(b"org-cross");
     request.extend_from_slice(hub.as_bytes());
     peer.write_all(&request).await.unwrap();
     let mut response = vec![0; 101 + 9 + hub.len()];
     peer.read_exact(&mut response).await.unwrap();
     assert_eq!(&response[..4], b"KVA5");
-    assert_eq!(&response[57..61], &1u32.to_be_bytes());
+    assert_eq!(&response[57..61], &expected_port.to_be_bytes());
     peer
 }
 

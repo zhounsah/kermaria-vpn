@@ -34,6 +34,9 @@ COMMERCIAL_CASES = (
     "commercial-password-wrong-password", "commercial-certificate-wrong-pin",
 )
 COMMERCIAL_TEST = "status::commercial_wss_cross::commercial_wss_cross"
+READMISSION_CASE = "commercial-password-l2-readmission"
+COMMERCIAL_CHOICES = COMMERCIAL_CASES + (READMISSION_CASE,)
+READMISSION_PROXY = "proxy-readmission"
 
 
 
@@ -48,6 +51,9 @@ class FixedTargetProxy:
         self.port = self.listener.getsockname()[1]
         self.stop = threading.Event()
         self.pause = threading.Event()
+        self.cut_requested = threading.Event()
+        self.cut_completed = threading.Event()
+        self.tunnels = []
         self.forward_lock = threading.Lock()
         self.observed = {"connections": 0, "targetExact": False, "headersExact": False,
                          "upstreamConnections": 0, "clientEof": False, "clientReset": False, "clientBytesAfterConnect": 0, "pauseAcknowledged": False, "forwardedAfterPause": 0, "receiveBufferRequested": 4096}
@@ -90,35 +96,25 @@ class FixedTargetProxy:
                         with socket.create_connection(("127.0.0.1", self.target_port), timeout=3) as upstream:
                             self.observed["upstreamConnections"] += 1
                             client.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
-                            client.setblocking(False)
-                            upstream.setblocking(False)
-                            while not self.stop.is_set():
-                                sources = [upstream] if self.pause.is_set() else [client, upstream]
-                                readable, _, _ = select.select(sources, [], [], 0.1)
-                                for source in readable:
-                                    # Pause acknowledgement takes this same lock; no forwarding can
-                                    # race past acknowledgement, including a completed select.
-                                    with self.forward_lock:
-                                        if source is client and self.pause.is_set():
-                                            continue
-                                        try:
-                                            data = source.recv(65536)
-                                        except ConnectionResetError:
-                                            if source is client:
-                                                self.observed["clientReset"] = True
-                                            return
-                                        except BlockingIOError:
-                                            continue
-                                        if not data:
-                                            if source is client:
-                                                self.observed["clientEof"] = True
-                                            return
-                                        if source is client:
-                                            self.observed["clientBytesAfterConnect"] += len(data)
-                                            if self.observed["pauseAcknowledged"]:
-                                                self.observed["forwardedAfterPause"] += len(data)
-                                        (upstream if source is client else client).sendall(data)
+                            tunnel = {
+                                "clientSourcePort": address[1],
+                                "upstreamSourcePort": upstream.getsockname()[1],
+                                "targetPort": upstream.getpeername()[1],
+                                "clientBytes": 0, "serverBytes": 0,
+                                "headersExact": self.observed["headersExact"],
+                            }
+                            self.tunnels.append(tunnel)
+                            reason = self.relay(client, upstream, tunnel)
+                        if self.scenario != READMISSION_PROXY:
                             return
+                        client.close()
+                        tunnel["closeReason"] = reason
+                        if len(self.tunnels) == 1:
+                            if reason != "proxy-cut":
+                                raise RuntimeError("first tunnel closed before the requested cut")
+                            self.cut_completed.set()
+                            continue
+                        return
                     # Observe closure and ensure no second request/credential bytes.
                     try:
                         data = client.recv(8192)
@@ -129,6 +125,50 @@ class FixedTargetProxy:
                     self.observed["clientBytesAfterConnect"] += len(data)
         except Exception as error:
             self.failure = type(error).__name__ + ": " + str(error)
+
+    def relay(self, client, upstream, tunnel):
+        client.setblocking(False)
+        upstream.setblocking(False)
+        while not self.stop.is_set():
+            if len(self.tunnels) == 1 and self.cut_requested.is_set():
+                # Break only this CONNECT tunnel, with no WebSocket close frame.
+                client.shutdown(socket.SHUT_RDWR)
+                upstream.shutdown(socket.SHUT_RDWR)
+                return "proxy-cut"
+            sources = [upstream] if self.pause.is_set() else [client, upstream]
+            readable, _, _ = select.select(sources, [], [], 0.1)
+            for source in readable:
+                # Pause and forwarding share this lock, including after select.
+                with self.forward_lock:
+                    if source is client and self.pause.is_set():
+                        continue
+                    try:
+                        data = source.recv(65536)
+                    except ConnectionResetError:
+                        if source is client:
+                            self.observed["clientReset"] = True
+                        return "client-reset" if source is client else "upstream-reset"
+                    except BlockingIOError:
+                        continue
+                    if not data:
+                        if source is client:
+                            self.observed["clientEof"] = True
+                        return "client-eof" if source is client else "upstream-eof"
+                    if source is client:
+                        self.observed["clientBytesAfterConnect"] += len(data)
+                        tunnel["clientBytes"] += len(data)
+                        if self.observed["pauseAcknowledged"]:
+                            self.observed["forwardedAfterPause"] += len(data)
+                    else:
+                        tunnel["serverBytes"] += len(data)
+                    (upstream if source is client else client).sendall(data)
+        return "proxy-stopped"
+
+    def cut_first_tunnel(self):
+        assert self.scenario == READMISSION_PROXY and len(self.tunnels) == 1
+        self.cut_requested.set()
+        if not self.cut_completed.wait(timeout=3):
+            raise RuntimeError(f"proxy did not close the first tunnel: {self.failure}")
 
     def pause_client(self):
         with self.forward_lock:
@@ -161,11 +201,11 @@ def main():
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--client", type=Path, required=True)
     parser.add_argument("--evidence", type=Path, required=True)
-    parser.add_argument("--case", choices=("valid-no-grant", "fragmented-kvp3", "wrong-name", "wrong-root-pin", "revoked-client", "expired-server", "expired-crl", "missing-client", "bad-alpn", "bad-tls12", "bad-path", "bad-subprotocol", "origin", "text") + PROXY_CASES + LIVE_CASES + CONCURRENT_CASES + COMMERCIAL_CASES)
+    parser.add_argument("--case", choices=("valid-no-grant", "fragmented-kvp3", "wrong-name", "wrong-root-pin", "revoked-client", "expired-server", "expired-crl", "missing-client", "bad-alpn", "bad-tls12", "bad-path", "bad-subprotocol", "origin", "text") + PROXY_CASES + LIVE_CASES + CONCURRENT_CASES + COMMERCIAL_CHOICES)
     parser.add_argument("--commercial", action="store_true", help="use the Rust commercial fixture test executable")
     args = parser.parse_args()
-    commercial = args.commercial or args.case in COMMERCIAL_CASES
-    if commercial and args.case and args.case not in COMMERCIAL_CASES:
+    commercial = args.commercial or args.case in COMMERCIAL_CHOICES
+    if commercial and args.case and args.case not in COMMERCIAL_CHOICES:
         parser.error("--commercial requires a commercial case")
     results = []
     cases = ("valid-no-grant", "fragmented-kvp3", "wrong-name", "wrong-root-pin", "revoked-client",
@@ -186,7 +226,8 @@ def main():
 
 
 def run_case(scenario, server_exe, client_dll):
-    commercial = scenario in COMMERCIAL_CASES
+    commercial = scenario in COMMERCIAL_CHOICES
+    readmission = scenario == READMISSION_CASE
     fetched = []
     document = b""
     publications = {}
@@ -322,6 +363,9 @@ def run_case(scenario, server_exe, client_dll):
             command.extend(["--ignored", "--exact", COMMERCIAL_TEST, "--nocapture", "--test-threads=1"])
             peer_cert, peer_key = issue("cross-peer", 44, ExtendedKeyUsageOID.CLIENT_AUTH)
             fixture = [scenario.encode("ascii"), *fixture, der(client_cert), der(peer_cert), private(peer_key)]
+            if readmission:
+                partner_cert, partner_key = issue("cross-witness-partner", 45, ExtendedKeyUsageOID.CLIENT_AUTH)
+                fixture.extend((der(partner_cert), private(partner_key)))
         elif scenario in CONCURRENT_CASES:
             command.append("--concurrent")
         server = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -348,7 +392,7 @@ def run_case(scenario, server_exe, client_dll):
         if scenario in LIVE_CASES:
             values.extend([url.encode("ascii"), str(Path.cwd() / ".codex" / "g4-wss-live-crl-20261114").encode("utf-8")])
         if commercial:
-            proxy = FixedTargetProxy(ready["port"], "proxy-200")
+            proxy = FixedTargetProxy(ready["port"], READMISSION_PROXY if readmission else "proxy-200")
             if scenario == "commercial-password-l3":
                 grant_issuer = subprocess.Popen(
                     ["dotnet", str(client_dll), "--issue-cross-grant"],
@@ -366,6 +410,8 @@ def run_case(scenario, server_exe, client_dll):
             values.append(str(proxy.port).encode("ascii"))
             if scenario == "proxy-backpressure":
                 values.append((url + "/pause").encode("ascii"))
+        if readmission:
+            return finish_readmission(server, client_process, proxy, values, fetched)
         if grant_issuer is not None:
             client_process.stdin.write(packet(*values))
             client_process.stdin.close()
@@ -450,6 +496,14 @@ def run_case(scenario, server_exe, client_dll):
             "crlHttpFetches": len(fetched), "crlPublicationsServed": fetched, "transitions": transitions, "rootSha256": hashlib.sha256(der(root)).hexdigest(),
             "serverSha256": hashlib.sha256(der(server_cert)).hexdigest(),
             "clientSha256": hashlib.sha256(der(client_cert)).hexdigest()}
+    except Exception as error:
+        if readmission:
+            for name, process in (("Rust", server), (".NET", client_process)):
+                if process is not None and process.poll() is not None and process.stderr and not process.stderr.closed:
+                    diagnostic = process.stderr.read().decode("utf-8", errors="replace").strip()
+                    if diagnostic:
+                        error.add_note(f"{name} fixture: {diagnostic}")
+        raise
     finally:
         if grant_issuer is not None and grant_issuer.poll() is None:
             grant_issuer.kill()
@@ -489,6 +543,87 @@ def finish_commercial(scenario, server, proxy, client, fetched):
         assert not peer["admitted"] and not peer["observedWss"] and peer["peerPayloadBytes"] == 0, peer
     return {"scenario": scenario, "passed": True, "client": client, "server": peer,
             "fixtureCngKeyDeleted": True, "proxy": seen, "crlHttpFetches": len(fetched)}
+
+
+def await_stage(read, name):
+    messages = queue.Queue()
+
+    def receive():
+        try:
+            messages.put(read())
+        except (OSError, ValueError) as error:
+            messages.put(error)
+
+    threading.Thread(target=receive, daemon=True).start()
+    try:
+        message = messages.get(timeout=6)
+    except queue.Empty as error:
+        raise RuntimeError(f"timeout waiting for {name}") from error
+    if isinstance(message, Exception):
+        raise RuntimeError(f"invalid fixture data for {name}") from message
+    if not message:
+        raise RuntimeError(f"fixture closed before {name}")
+    return message
+
+
+def finish_readmission(server, client, proxy, values, fetched):
+    def engine(stage):
+        prefix = f"KVP_CROSS_{stage} ".encode("ascii")
+        result = await_stage(lambda: read_commercial_ready(server.stdout, prefix), stage)
+        assert result["pid"] == server.pid, result
+        return result
+
+    def windows(stage):
+        result = json.loads(await_stage(client.stdout.readline, stage))
+        assert result["stage"] == stage, result
+        return result
+
+    client.stdin.write(packet(*values))
+    client.stdin.flush()
+    before = engine("BEFORE_CUT")
+    client_before = windows("before-cut")
+    assert before["generation"] == client_before["generation"] and server.poll() is None
+    proxy.cut_first_tunnel()
+    closed = windows("closed")
+    assert closed["closure"] in ("eof", "websocket-closed-prematurely"), closed
+    outage = engine("OUTAGE")
+    assert outage["removedGeneration"] == before["generation"], outage
+    assert len(proxy.tunnels) == 1 and server.poll() is None
+    client.stdin.write(packet(b"reconnect"))
+    client.stdin.flush()
+    after = engine("READMITTED")
+    client_after = windows("readmitted")
+    assert before["generation"] != after["generation"] == client_after["generation"]
+    assert client_before["subjectHash"] == client_after["subjectHash"]
+    assert before["witness"] == outage["witness"] == after["witness"]
+    assert all(phase["witnessBytesEachDirection"] == 60 for phase in (before, outage, after))
+    for engine_phase, windows_phase in ((before, client_before), (after, client_after)):
+        assert windows_phase["revalidated"]
+        assert engine_phase["clientBytesEachDirection"] == windows_phase["bytesSent"] == windows_phase["bytesReceived"] == 60
+
+    client_stdout, client_stderr = client.communicate(timeout=6)
+    assert client.returncode == 0, client_stderr.decode("utf-8", errors="replace")
+    checkpoint, key = map(json.loads, client_stdout.splitlines())
+    assert checkpoint["checkpointDeleted"] and key["fixtureKeyDeleted"]
+    proxy.close()
+    first, second = proxy.tunnels
+    assert proxy.observed["connections"] == proxy.observed["upstreamConnections"] == 2, proxy.observed
+    assert first["closeReason"] == "proxy-cut" and second["closeReason"] in ("client-eof", "client-reset"), proxy.tunnels
+    assert first["targetPort"] == second["targetPort"] == proxy.target_port
+    assert first["clientSourcePort"] != second["clientSourcePort"], proxy.tunnels
+    assert first["upstreamSourcePort"] != second["upstreamSourcePort"], proxy.tunnels
+    assert all(tunnel["headersExact"] and tunnel["clientBytes"] > 0 and tunnel["serverBytes"] > 0
+               for tunnel in proxy.tunnels), proxy.tunnels
+    stdout, stderr = server.communicate(input=packet(b"complete"), timeout=6)
+    assert server.returncode == 0, (stdout + stderr).decode("utf-8", errors="replace")
+    assert fetched, "CRL must be fetched"
+    return {
+        "scenario": READMISSION_CASE, "passed": True,
+        "client": {"pid": client.pid, "before": client_before, "closed": closed, "after": client_after},
+        "engine": {"before": before, "during": outage, "after": after},
+        "proxy": {"port": proxy.port, **proxy.observed, "tunnels": proxy.tunnels},
+        "fixtureCngKeyDeleted": True, "crlHttpFetches": len(fetched),
+    }
 
 
 if __name__ == "__main__":
