@@ -121,6 +121,10 @@ foreach (string protocol in new[] { "ikev2", "l2tp_ipsec", "wireguard" })
     Reject(() => Verify(stage, user with { Protocol = "ikev2" }, request));
     Reject(() => Verify(stage with { SstpEap = null }, user, request));
     Reject(() => Verify(stage with { SstpEap = stage.SstpEap! with { TypeId = 0 } }, user, request));
+    Verify(stage with { SstpEap = stage.SstpEap! with { TypeId = 1 } }, user, request); count++;
+    Verify(stage with { SstpEap = stage.SstpEap! with { TypeId = 255 } }, user, request); count++;
+    Reject(() => Verify(stage with { SstpEap = stage.SstpEap! with { TypeId = 256 } }, user, request));
+    Reject(() => Verify(stage with { SstpEap = stage.SstpEap! with { TypeId = uint.MaxValue } }, user, request));
     Reject(() => Verify(stage with { SstpEap = stage.SstpEap! with { Identity = "" } }, user, request));
     Reject(() => Verify(stage with { SstpEap = stage.SstpEap! with { ConfigurationSha256 = "invalid" } }, user, request));
     Reject(() => Verify(stage with { UserName = "another" }, user, request));

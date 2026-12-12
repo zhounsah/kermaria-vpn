@@ -159,7 +159,7 @@ public static class ManagedNativeContract
         if (sstpCandidate)
         {
             var eap = stage.SstpEap;
-            if (eap is null || eap.TypeId == 0 || !Hash(eap.ConfigurationSha256) ||
+            if (eap is null || eap.TypeId is 0 or > byte.MaxValue || !Hash(eap.ConfigurationSha256) ||
                 eap.Identity is not { Length: > 0 and <= 256 } || eap.Identity.Any(c => char.IsControl(c) || char.IsSurrogate(c)) ||
                 stage.UserName is not null || stage.Domain is not null || stage.WireGuardPeerPublicKey is not null)
                 throw new InvalidDataException("Attentes EAP SSTP invalides");
