@@ -1,5 +1,7 @@
 # État du projet — 27 novembre 2026
 
+**12 décembre 2026 · P1/P2.** Interopérabilité de référence et preuves locales archivées. Les correctifs du transit site à site IKEv2/PSK, de la restitution WireGuardNT et du provisionnement dédié passent les tests Windows locaux. Les MSI 1.0.70 et 1.0.22 portent la base de campagne et une recette native du couple intégrant les correctifs reste requise. OpenVPN et SSTP attendent leur raccordement commercial. Le plafond d’un bail natif demeure. NO-GO production. [Matrice et mesures](../evidence/campagne-20261212/guilhem/MATRICE.md) · [Raccordement Windows](../evidence/campagne-20261212/guilhem/RACCORDEMENT-WINDOWS.md)
+
 **11 décembre 2026, 00 h 33 Paris.** Neuf décisions LDAPS vérifiées sous LocalSystem sur SRV-25 avec le composant du MSI serveur 1.0.65. Sur les trois domaines, le membre actif est autorisé, le compte désactivé ou retiré est refusé et l’énumération du groupe correspond. L’application des droits VPN, l’admission et le trafic restent à qualifier. [Reçus](../evidence/campagne-20261210/SRV25-RECETTE.md#recherche-home-sous-localsystem).
 
 ## Campagne du 10 décembre 2026
