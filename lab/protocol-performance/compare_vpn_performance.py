@@ -1,5 +1,6 @@
 """Aggregate completed campaign receipts. Output contains measurements and short receipt IDs."""
 import argparse
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 import csv
 from datetime import datetime, timedelta
@@ -176,6 +177,46 @@ def cell_resources(resources, row):
     return result
 
 
+def read_engine_events(root):
+    """Count only the existing events on the attested hub and destination ports."""
+    log = root / "engine-events.jsonl"
+    scope_file = root / "engine-scope.json"
+    if not log.exists() and not scope_file.exists():
+        return None
+    scope = read(scope_file)
+    if scope["mode"] not in ("LAB_ONLY", "ACTIVE_CANDIDATE", "COMMERCIAL"):
+        raise ValueError("Invalid engine audit mode")
+    if not scope["organizationId"] or not scope["hubId"]:
+        raise ValueError("Missing engine audit scope")
+    selected = {
+        "delivery_queue_full": scope["sessionPort"],
+        "bridge_delivery_queue_full": scope.get("bridgePort"),
+        "bridge_capture_oversized_rejected": scope.get("bridgePort"),
+    }
+    if selected["delivery_queue_full"] is None or any(
+            type(p) is not int or p <= 0 for p in selected.values() if p is not None):
+        raise ValueError("Invalid engine port")
+    events = {name: [] for name, port in selected.items() if port is not None}
+    if log.stat().st_size > MAX_BYTES:
+        raise ValueError("Select the bounded event window for one engine")
+    with log.open(encoding="utf-8-sig") as file:
+        for line in file:
+            item = json.loads(line)
+            name = item.get("event")
+            if (name in events and item.get("port_id") == selected[name]
+                    and item.get("organization_id") == scope["organizationId"]
+                    and item.get("hub_id") == scope["hubId"] and item.get("mode") == scope["mode"]):
+                events[name].append(number(item["timestamp_unix_ms"]))
+    return {name: sorted(values) for name, values in events.items()}
+
+
+def event_counts(events, row):
+    start = utc(row["startedUtc"]).timestamp() * 1000
+    end = utc(row["endedUtc"]).timestamp() * 1000
+    return {name: bisect_right(values, end) - bisect_left(values, start)
+            for name, values in events.items()}
+
+
 def queue_deltas(root, rows):
     path = root / "queues.json"
     if not path.exists():
@@ -229,6 +270,7 @@ def load(root):
                 for key, members in groups.items())):
         raise ValueError(f"{root.name}: missing, extra, or duplicate cells")
     resources = read_resources(root)
+    observed_events = read_engine_events(root)
     icmp_path = root / "icmp.json"
     icmp = read(icmp_path) if icmp_path.exists() else None
     summary = {
@@ -251,6 +293,8 @@ def load(root):
             if name == "lossPercent":
                 row["lossPercentMax"] = max(values, default=None)
         row["resourceWindows"] = [cell_resources(resources, member) for member in members]
+        if observed_events is not None:
+            row["engineEventWindows"] = [event_counts(observed_events, member) for member in members]
         if row["load"] == "endurance":
             row["sustained"] = members[0]["sustained"]
         measurements.append((tool, key, row))
@@ -274,7 +318,7 @@ def aggregate(roots):
             candidate_key = (summary["engine"], endpoint)
             if endpoint_pairs.setdefault(scenario, candidate_key) != candidate_key:
                 raise ValueError(f"{scenario}: Kermaria protocol, endpoint, port or MTU changed")
-        identity = summary["scenario"], summary["stage"]
+        identity = scenario, stage
         if identity in seen:
             raise ValueError(f"{identity}: duplicate run")
         seen.add(identity)
@@ -283,7 +327,7 @@ def aggregate(roots):
             groups[summary["scenario"], tool, key, row["passes"]][summary["stage"]] = row
     matrix = []
     for (scenario, tool, key, passes), stages in groups.items():
-        group = {"scenario": scenario, "iperfVersion": tool[0], "iperfSha256": tool[1],
+        group = {"scenario": scenario, "iperfVersion": tool[0], "iperfSha256": tool[1], "cygwinSha256": tool[2],
                  **dict(zip(KEYS, key)), "passes": passes, "stages": stages}
         group["missingStages"] = [] if "Loopback" in stages else [stage for stage in STAGES if stage not in stages]
         candidate = stages.get("After")
@@ -319,7 +363,9 @@ def main():
             json.dump(result, target, indent=2, allow_nan=False)
             target.write("\n")
         if args.csv:
-            columns = ("scenario", "stage", "iperfVersion", "passes", *KEYS, "receiverMbpsMedian",
+            summaries = {(run["scenario"], run["stage"]): run for run in result["runs"]}
+            columns = ("scenario", "stage", "engine", "receipt", "adapterIpv4Mtu", "minMs", "medianMs", "p95Ms",
+                       "belowResolution", "dfIpv4PacketBytesEchoed", "iperfVersion", "passes", *KEYS, "receiverMbpsMedian",
                        "receiverMbpsMin", "receiverMbpsMax", "jitterMsMedian", "lossPercentMedian",
                        "lossPercentMax", "retransmissionsMedian", "iperfClientCpuPercentMedian",
                        "iperfPeerCpuPercentMedian", "ratioNative", "ratioSoftEther", "ratioBefore", "missingStages")
@@ -329,7 +375,8 @@ def main():
                 for cell in result["matrix"]:
                     for stage, row in cell["stages"].items():
                         ratios = cell.get("candidateThroughputRatios", {}) if stage == "After" else {}
-                        writer.writerow({**row, "scenario": cell["scenario"], "stage": stage,
+                        summary = summaries[cell["scenario"], stage]
+                        writer.writerow({**row, **summary, **(summary["icmp"] or {}),
                                          "ratioNative": ratios.get("Native"), "ratioSoftEther": ratios.get("SoftEther"),
                                          "ratioBefore": ratios.get("Before"), "missingStages": ",".join(cell["missingStages"])})
     except (OSError, ValueError, KeyError, TypeError, IndexError) as error:

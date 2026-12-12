@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from compare_vpn_performance import aggregate, cell_resources, queue_deltas
+from compare_vpn_performance import aggregate, cell_resources, queue_deltas, validate_cell
 
 
 def put(path, data):
@@ -108,6 +108,36 @@ class ComparisonTests(unittest.TestCase):
         put(file, data)
         with self.assertRaisesRegex(ValueError, "incomplete"):
             aggregate([root])
+
+    def test_engine_events_are_filtered_by_window_hub_mode_and_destination_port(self):
+        root = self.fixture("After", 75)
+        put(root / "engine-scope.json", {"organizationId": "fixture", "hubId": "h",
+                                        "sessionPort": 8, "bridgePort": 1, "mode": "LAB_ONLY"})
+        event = {"event": "delivery_queue_full", "organization_id": "fixture", "hub_id": "h", "mode": "LAB_ONLY",
+                 "port_id": 8, "timestamp_unix_ms": int(self.base.timestamp() * 1000) + 2000}
+        lines = [event, dict(event, port_id=9), dict(event, mode="COMMERCIAL"), dict(event, hub_id="other"),
+                 dict(event, organization_id="other"), dict(event, timestamp_unix_ms=42),
+                 dict(event, event="bridge_delivery_queue_full", port_id=1)]
+        (root / "engine-events.jsonl").write_text("".join(json.dumps(item) + "\n" for item in lines), encoding="utf-8")
+        counts = aggregate([root])["matrix"][0]["stages"]["After"]["engineEventWindows"][0]
+        self.assertEqual(counts, {"delivery_queue_full": 1, "bridge_delivery_queue_full": 1,
+                                  "bridge_capture_oversized_rejected": 0})
+
+    def test_endurance_reads_receiver_intervals_and_excludes_warmup(self):
+        root = self.fixture("After", 75)
+        manifest = json.loads((root / "run.json").read_text(encoding="utf-8"))
+        for row in json.loads((root / "cells.json").read_text(encoding="utf-8"))["rows"]:
+            row["load"] = "endurance"
+            path = root / row["resultFile"]
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            receiver = raw if row["direction"] == "reverse" else raw.setdefault("server_output_json", {})
+            receiver["intervals"] = [{"sum": {"sender": False, "omitted": i == 0,
+                                               "seconds": 1, "bits_per_second": rate * 1_000_000}}
+                                     for i, rate in enumerate([8, 0, 60, 75])]
+            put(path, raw)
+            validate_cell(root, manifest, row)
+            self.assertEqual(row["sustained"], {"receiverIntervals": 3, "receiverMbpsMin": 0,
+                                                "receiverMbpsMedian": 60, "zeroRateIntervals": 1})
 
     def test_incomplete_passes_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "missing, extra, or duplicate"):
