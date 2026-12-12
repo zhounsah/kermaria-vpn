@@ -503,6 +503,8 @@ pub fn propose_port_change(
                 return Err(Error::Invalid);
             }
             next.revoked_subjects.push(certificate_sha256.to_owned());
+            next.peer_unicast_quotas.retain(|quota| quota.hub_id != hub_id ||
+                (quota.from_port != port_id && quota.to_port != port_id));
             if let Some(router) = &mut next.router {
                 router
                     .client_networks
@@ -568,6 +570,10 @@ pub fn propose_port_change(
                     from_port,
                     to_port,
                 }));
+            let current_rules: BTreeSet<_> = next.rules.iter().map(|rule|
+                (rule.hub_id.as_str(), rule.from_port, rule.to_port)).collect();
+            next.peer_unicast_quotas.retain(|quota| quota.authorization != PeerQuotaAuthorization::Rule ||
+                current_rules.contains(&(quota.hub_id.as_str(), quota.from_port, quota.to_port)));
             if let Some(router) = &next.router {
                 validate_client_networks(&next, router)?;
             }
@@ -780,6 +786,31 @@ mod enrollment_proposal_tests {
         assert_eq!(verify(&next).local_l2_withdrawal_of(&old, 20).unwrap().port_id, 2);
         next["peer_unicast_quotas"][0]["max_frames_per_second"] = json!(1201);
         assert!(verify(&next).local_l2_withdrawal_of(&old, 20).is_none());
+    }
+
+    #[test]
+    fn removing_an_acl_prunes_its_peer_annotation_without_touching_witnesses() {
+        use ring::{rand::SystemRandom, signature::{Ed25519KeyPair, KeyPair}};
+        use serde_json::json;
+        let key = Ed25519KeyPair::from_pkcs8(Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap().as_ref()).unwrap();
+        let mut p = policy().0; p.lab_only = false;
+        let mut doc = serde_json::to_value(&p).unwrap();
+        doc["bindings"] = json!((1..=3).map(|id: u8| json!({"certificate_der":[id],"organization_id":"org-a", "hub_id":"hub",
+            "port_id":id,"vlan_id":10,"source_mac":[2,0,0,0,0,id]})).collect::<Vec<_>>());
+        doc["certificate_mode_grants"] = json!((1..=3).map(|id: u8| json!({"hub_id":"hub", "certificate_sha256":fingerprint(&[id]),
+            "allowed_modes":["l2"]})).collect::<Vec<_>>());
+        let rule = |from, to| json!({"organization_id":"org-a","hub_id":"hub","from_port":from,"to_port":to});
+        let quota = |from, to| json!({"hub_id":"hub","from_port":from,"to_port":to,"max_frames_per_second":1200,"authorization":"rule"});
+        doc["rules"] = json!([rule(1,2),rule(1,3),rule(2,3)]);
+        doc["peer_unicast_quotas"] = json!([quota(1,2),quota(1,3),quota(2,3)]);
+        let bytes = serde_json::to_vec(&doc).unwrap();
+        let verified = VerifiedPolicy::verify_active_candidate_readonly(&bytes, key.sign(&bytes).as_ref(), key.public_key().as_ref(), "org-a", 20, |_| Ok(())).unwrap();
+        let proposed = propose_port_change(&verified, "org-a", "hub", 1, &fingerprint(&[1]), 2, &fingerprint(&bytes),
+            PortChange::Edit { mac:[2,0,0,0,0,1], acl:&[(1,3)] }, 20, 90).unwrap();
+        assert_eq!(proposed.peer_unicast_quotas.iter().map(|q| (q.from_port,q.to_port)).collect::<Vec<_>>(), [(1,3),(2,3)]);
+        let revoked = propose_port_change(&verified, "org-a", "hub", 1, &fingerprint(&[1]), 2, &fingerprint(&bytes),
+            PortChange::RevokeCertificate, 20, 90).unwrap();
+        assert_eq!(revoked.peer_unicast_quotas.iter().map(|q| (q.from_port,q.to_port)).collect::<Vec<_>>(), [(2,3)]);
     }
 
     #[test]

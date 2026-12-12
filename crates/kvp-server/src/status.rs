@@ -783,7 +783,7 @@ async fn provider_planning_evidence(
 
 // The caller holds the engine lock and has already authorized organization/time.
 // Policy bytes and signature are installed together from VerifiedPolicy.
-fn applied_policy_digest(engine: &State, organization: &str) -> Result<String, StatusCode> {
+pub(super) fn applied_policy_digest(engine: &State, organization: &str) -> Result<String, StatusCode> {
     applied_policy_digest_with_limit(engine, organization, 131_072)
 }
 

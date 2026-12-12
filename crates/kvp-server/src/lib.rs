@@ -2766,6 +2766,11 @@ mod generation_tests {
                     signer.public_key().as_ref(), "org", 20, |policy| prepare_policy_with_subjects(policy, &[], None)).unwrap();
                 let server = Server::new_commercial(verified).unwrap();
                 let mut state = server.state.lock().unwrap();
+                assert_eq!(state.policy.revision, 1);
+                assert_eq!(status::applied_policy_digest(&state, "org").unwrap(), kvp_policy::fingerprint(&bytes));
+                state.policy.revision = 2;
+                assert!(status::applied_policy_digest(&state, "org").is_err());
+                state.policy.revision = 1;
                 let mut receivers: BTreeMap<_, _> = (1..=2).map(|port| {
                     let (sender, receiver) = mpsc::channel(8);
                     state.sessions.insert(("org".into(),"hub".into(),port), ActiveSession {
