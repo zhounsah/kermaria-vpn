@@ -1,0 +1,47 @@
+UTC 2026-12-12T09:09:16+00:00
+SHA256 stdout 03aef66c91bf1842d7ea14cfccb7e4e7eb07b6d86e9ab9d4a457281013a572d8
+LAB_ONLY stage=backend rollback_verified=true material_removed=true
+LAB_ONLY fault=tampered-signature refusal_verified=true
+LAB_ONLY stage=backend rollback_verified=true material_removed=true
+LAB_ONLY fault=wrong-signer refusal_verified=true
+LAB_ONLY stage=backend rollback_verified=true material_removed=true
+LAB_ONLY fault=expired refusal_verified=true
+LAB_ONLY stage=backend rollback_verified=true material_removed=true
+LAB_ONLY fault=route-grant refusal_verified=true
+LAB_ONLY stage=backend rollback_verified=true material_removed=true
+LAB_ONLY fault=dns-grant refusal_verified=true
+LAB_ONLY stage=backend rollback_verified=true material_removed=true
+LAB_ONLY fault=namespace-grant refusal_verified=true
+LAB_ONLY stage=backend rollback_verified=true material_removed=true
+LAB_ONLY fault=cert-grant refusal_verified=true
+LAB_ONLY stage=backend rollback_verified=true material_removed=true
+LAB_ONLY fault=config-injection refusal_verified=true
+LAB_ONLY replay_first_release_stopped=true
+LAB_ONLY stage=backend rollback_verified=true material_removed=true
+LAB_ONLY fault=replay refusal_verified=true
+LAB_ONLY stage=backend rollback_verified=true material_removed=true
+LAB_ONLY fault=after-server refusal_verified=true
+LAB_ONLY stage=routes rollback_verified=true material_removed=true
+LAB_ONLY fault=after-routes refusal_verified=true
+LAB_ONLY stage=handshake rollback_verified=true material_removed=true
+LAB_ONLY fault=wrong-peer refusal_verified=true
+LAB_ONLY stage=handshake rollback_verified=true material_removed=true
+LAB_ONLY fault=backend-exit refusal_verified=true
+LAB_ONLY stage=handshake rollback_verified=true material_removed=true
+LAB_ONLY fault=expiry refusal_verified=true
+LAB_ONLY stage=handshake rollback_verified=true material_removed=true
+LAB_ONLY fault=no-client refusal_verified=true
+LAB_ONLY stage=backend rollback_verified=true material_removed=true
+LAB_ONLY fault=key-mismatch refusal_verified=true
+LAB_ONLY stage=backend rollback_verified=true material_removed=true
+LAB_ONLY fault=tampered-config refusal_verified=true
+LAB_ONLY stage=handshake rollback_verified=true material_removed=true
+LAB_ONLY fault=controller-eof refusal_verified=true
+LAB_ONLY active_traffic_before_expiry=true tls13=true icmp_each_direction=2/2
+LAB_ONLY stage=traffic rollback_verified=true material_removed=true
+LAB_ONLY fault=active-expiry refusal_verified=true
+LAB_ONLY stage=backend rollback_verified=true material_removed=true
+LAB_ONLY fault=unqualified-binary refusal_verified=true
+LAB_ONLY stage=complete rollback_verified=true material_removed=true
+LAB_ONLY tls=1.3 handshakes=2 tun_owned=2 icmp_each_direction=2/2 product_admission=false
+LAB_ONLY rust_active=true management_python=false
