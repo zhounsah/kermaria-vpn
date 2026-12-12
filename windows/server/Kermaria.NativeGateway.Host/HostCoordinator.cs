@@ -301,6 +301,10 @@ internal sealed class HostCoordinator : IAsyncDisposable
         string gateway = context.Protocol == "wireguard" ? config.WireGuardGatewayIp : config.RasGatewayIp;
         string pool = context.Protocol == "wireguard" ? config.WireGuardPoolPrefix : config.RasPoolPrefix;
         if (stage.PeerIp != gateway || stage.ClientPool != pool || stage.EndpointPort == 0 || !stage.ServerCertificateThumbprint.Equals(config.ServerCertificateThumbprint, StringComparison.OrdinalIgnoreCase) || stage.SecretMaterial.Length > 8192 || context.Protocol is ("wireguard" or "openvpn") && stage.AssignedClientIp is null || context.Protocol == "l2tp_ipsec" && string.IsNullOrWhiteSpace(stage.UserName)) throw new InvalidDataException("Stage fournisseur incohérent.");
+        if (context.Protocol == "openvpn" ?
+            stage.OpenVpnServerCertificateSha256 is not { } pin || !ManagedNativeContract.Hash(pin) :
+            stage.OpenVpnServerCertificateSha256 is not null)
+            throw new InvalidDataException("Empreinte serveur Community incohérente.");
     }
     private void ValidateProof(Entry entry, NativeHostCryptoBinding proof, bool authenticated)
     {

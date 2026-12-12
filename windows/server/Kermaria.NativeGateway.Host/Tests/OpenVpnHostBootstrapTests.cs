@@ -63,7 +63,8 @@ internal static class OpenVpnHostBootstrapTests
                 "openvpn", "community:" + instance.ToString("D"), true, true, clock.GetUtcNow())
                 { OpenVpnPeer = evidence };
             return Task.FromResult(new NativeHostTransportOpen(this, new(config.RasGatewayIp, config.RasPoolPrefix,
-                config.RasFirstClientIp, 11940, config.ServerCertificateThumbprint, null, null, null, stageSecret)));
+                config.RasFirstClientIp, 11940, config.ServerCertificateThumbprint, null, null, null, stageSecret)
+                { OpenVpnServerCertificateSha256 = new string('A', 64) }));
         }
 
         public Task<NativeHostCryptoBinding?> ObserveAsync(object holder, string? nativeClientIp, CancellationToken token) =>

@@ -2,6 +2,7 @@ using System.Buffers.Text;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Kermaria.Agent;
 using Kermaria.NetworkAccess;
 
@@ -64,6 +65,7 @@ internal sealed class WindowsNativeOpenVpnTransport : INativeHostTransport, IOpe
         if (active is not null) throw Refused();
         ReadAdapter(expectGateway: false);
         var duration = context.ExpiresAt - clock.GetUtcNow();
+        string serverPin = ReadServerLeaf();
         if (duration <= TimeSpan.Zero || duration > TimeSpan.FromSeconds(115)) throw Refused();
         var driver = TapWindows6NativeDevice.PinApprovedDriver();
         byte[] random = RandomNumberGenerator.GetBytes(32);
@@ -82,7 +84,8 @@ internal sealed class WindowsNativeOpenVpnTransport : INativeHostTransport, IOpe
             var holder = new Holder(context, expected.StageSecretSha256, controller, driver);
             active = holder;
             return new(holder, new(config.RasGatewayIp, config.RasPoolPrefix, config.RasFirstClientIp,
-                plan.ListenPort, config.ServerCertificateThumbprint, null, null, null, secret));
+                plan.ListenPort, config.ServerCertificateThumbprint, null, null, null, secret)
+                { OpenVpnServerCertificateSha256 = serverPin });
         }
         catch
         {
@@ -184,6 +187,24 @@ internal sealed class WindowsNativeOpenVpnTransport : INativeHostTransport, IOpe
         if (errors.Count != 0) throw new AggregateException("Restitution OpenVPN incertaine.", errors);
         holder.Driver.Dispose();
         active = null;
+    }
+
+    private string ReadServerLeaf()
+    {
+        string sha256 = WindowsHostTransport.ReadServerCertificateSha256(config.ServerCertificateThumbprint);
+        // Community examines the current account store first. A distinct
+        // certificate matching the selector must never shadow the approved one.
+        using var store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
+        store.Open(OpenFlags.ReadOnly);
+        var found = store.Certificates.Find(X509FindType.FindByThumbprint, config.ServerCertificateThumbprint, false);
+        try
+        {
+            if (found.Count > 1 || found.Count == 1 &&
+                !string.Equals(found[0].GetCertHashString(HashAlgorithmName.SHA256), sha256, StringComparison.Ordinal))
+                throw Refused();
+        }
+        finally { foreach (var certificate in found) certificate.Dispose(); }
+        return sha256;
     }
 
     private ulong ReadAdapter(bool expectGateway)

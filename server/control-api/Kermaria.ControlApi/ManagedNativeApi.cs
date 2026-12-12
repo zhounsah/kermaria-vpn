@@ -164,7 +164,8 @@ internal sealed class ManagedNativeApi : IDisposable
                         rights.PolicyRevision, user.Sequence, Origin, settings.ServerName, config.PhysicalAddress, material.EndpointPort,
                         material.PeerIp, material.ClientPool, material.AssignedClientIp, material.ServerCertificateThumbprint,
                         rights.AllowedPrefixes, request.DnsServers, material.UserName, material.Domain, material.WireGuardPeerPublicKey,
-                        Convert.ToHexString(SHA256.HashData(material.SecretMaterial)), exists ? prior!.Stage.NotBefore : now.AddSeconds(-5), expiry);
+                        Convert.ToHexString(SHA256.HashData(material.SecretMaterial)), exists ? prior!.Stage.NotBefore : now.AddSeconds(-5), expiry)
+                        { OpenVpnServerCertificateSha256 = material.OpenVpnServerCertificateSha256 };
                     ManagedNativeContract.Validate(stage, now);
                     var envelope = exists ? prior!.Envelope : authority.SignNative(stage, now);
                     if (exists) stage = prior!.Stage;

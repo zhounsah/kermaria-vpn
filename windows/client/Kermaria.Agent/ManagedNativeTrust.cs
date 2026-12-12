@@ -48,6 +48,7 @@ internal static class ManagedNativeTrust
         ManagedNativeSettings settings, Guid machine, string sid)
     {
         if (template.Protocol == "sstp") ManagedNativeContract.ValidateSstpUserCandidate(value, DateTimeOffset.UtcNow);
+        else if (template.Protocol == "openvpn") ManagedNativeContract.ValidateOpenVpnUserCandidate(value, DateTimeOffset.UtcNow);
         else ManagedNativeContract.Validate(value, DateTimeOffset.UtcNow);
         Identity(value.Organization, value.ClientId, value.MachineId, value.SubjectSid, value.ClientCertificateSha256, value.Hub, template, settings, machine, sid);
         if (value.ProfileId != template.Id || value.Protocol != template.Protocol || value.LeaseId != request.LeaseId || value.RequestSha256 != ManagedNativeContract.RequestDigest(request))
