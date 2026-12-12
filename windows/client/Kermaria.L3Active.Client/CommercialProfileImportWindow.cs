@@ -24,6 +24,8 @@ internal sealed class CommercialProfileImportWindow : Window
     private readonly StackPanel reviewPanel = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 16, 0, 0) };
     private readonly TextBlock summary = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock fingerprints = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly StackPanel grantConfirmation = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 10, 0, 0) };
+    private readonly TextBox expectedGrantFingerprint = new() { MaxLength = 64 };
     private readonly CheckBox approve = new() { Content = "J’approuve l’origine du fichier, le serveur et l’autorité indiqués ci-dessus.", Margin = new Thickness(0, 12, 0, 0) };
     private readonly DispatcherTimer expiryTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private CommercialProfileImportReview? review;
@@ -53,6 +55,12 @@ internal sealed class CommercialProfileImportWindow : Window
         reviewPanel.Children.Add(summary);
         reviewPanel.Children.Add(new TextBlock { Text = "L’origine de ce fichier n’est pas authentifiée par l’import. Vérifiez le serveur et l’autorité auprès de votre administrateur. La chaîne TLS et la révocation restent contrôlées lors de la connexion.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) });
         reviewPanel.Children.Add(new Expander { Header = "Empreintes SHA-256", Content = fingerprints, IsExpanded = true, Margin = new Thickness(0, 10, 0, 0) });
+        var grantLabel = ClientLanguage.Text("Empreinte SHA-256 de la clé de signature L3 obtenue auprès de l’administrateur",
+            "SHA-256 of the L3 signing key obtained from the administrator");
+        grantConfirmation.Children.Add(new TextBlock { Text = grantLabel, TextWrapping = TextWrapping.Wrap });
+        System.Windows.Automation.AutomationProperties.SetName(expectedGrantFingerprint, grantLabel);
+        grantConfirmation.Children.Add(expectedGrantFingerprint);
+        reviewPanel.Children.Add(grantConfirmation);
         reviewPanel.Children.Add(approve);
         reviewPanel.Children.Add(new TextBlock { Text = "L’import ne lance aucune connexion VPN.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) });
 
@@ -61,6 +69,7 @@ internal sealed class CommercialProfileImportWindow : Window
         modify.Click += (_, _) => ResetReview();
         import.Click += async (_, _) => await ImportAsync();
         approve.Checked += (_, _) => UpdateControls(); approve.Unchecked += (_, _) => UpdateControls();
+        expectedGrantFingerprint.TextChanged += (_, _) => UpdateControls();
         expiryTimer.Tick += (_, _) => CheckExpiry();
         Closing += OnClosing;
         Closed += (_, _) => expiryTimer.Stop();
@@ -96,6 +105,10 @@ internal sealed class CommercialProfileImportWindow : Window
             if (response is { Result: "import_refused", ImportError: "http_proxy_review_required" or "wss_review_required" })
                 response = await send("ReviewCommercialProfile", input with
                     { SupportsEndpointPins = true, SupportsEndpointPinSets = true, SupportsHttpProxyReview = true, SupportsWssReview = true });
+            if (response is { Result: "import_refused", ImportError: "password_grant_review_required" })
+                response = await send("ReviewCommercialProfile", input with
+                    { SupportsEndpointPins = true, SupportsEndpointPinSets = true, SupportsHttpProxyReview = true,
+                        SupportsWssReview = true, SupportsPasswordGrantReview = true });
             if (response.Result != "import_reviewed" || response.ImportReview is null)
             { status.Text = ErrorMessage(response.ImportError); return; }
             if (!ActiveProtocol.ValidEndpointReview(response.ImportReview) ||
@@ -115,6 +128,9 @@ internal sealed class CommercialProfileImportWindow : Window
                     (endpoint.AdditionalServerCertificateSha256 is { } pins ? "\n" + string.Join("\n", pins) : "")))
                 : $"Certificat du serveur : {review.ServerCertificateSha256}";
             fingerprints.Text = $"Autorité racine : {review.RootSha256}\n\n{serverPins}\n\nProfil : {review.ProfileHash}";
+            expectedGrantFingerprint.Clear();
+            if (review.PasswordGrantKeySha256 is { } grantFingerprint)
+                fingerprints.Text += "\n\n" + ClientLanguage.Text("Clé de signature des droits L3", "L3 rights signing key") + $" : {grantFingerprint}";
             if (review.ClientCertificateAuthority is { } clientAuthority)
             {
                 summary.Text += $"\nAutorité du certificat client : {clientAuthority.Subject}\nURL CRL du certificat client : {clientAuthority.CrlUrl}";
@@ -129,12 +145,13 @@ internal sealed class CommercialProfileImportWindow : Window
 
     private async Task ImportAsync()
     {
-        if (busy || review is null || approve.IsChecked != true) return;
+        if (busy || review is null || approve.IsChecked != true || !GrantFingerprintConfirmed()) return;
         if (DateTimeOffset.UtcNow >= review.ExpiresAt) { CheckExpiry(); return; }
         busy = true; status.Text = "Import du profil…"; UpdateControls();
         try
         {
-            Response response = await send("ImportCommercialProfile", new CommercialProfileImportInput(ReviewToken: review.Token));
+            Response response = await send("ImportCommercialProfile", new CommercialProfileImportInput(ReviewToken: review.Token,
+                ConfirmPasswordGrantKeySha256: review.PasswordGrantKeySha256 is null ? null : expectedGrantFingerprint.Text));
             if (response.Result == "profile_imported") { expiryTimer.Stop(); busy = false; DialogResult = true; return; }
             status.Text = ErrorMessage(response.ImportError);
             approve.IsChecked = false; expiryTimer.Stop(); review = null; reviewPanel.Visibility = Visibility.Collapsed;
@@ -164,12 +181,19 @@ internal sealed class CommercialProfileImportWindow : Window
         file.IsEnabled = !busy && !reviewed; browse.IsEnabled = !busy && !reviewed; crl.IsEnabled = !busy && !reviewed; httpProxy.IsEnabled = !busy && !reviewed;
         verify.Visibility = reviewed ? Visibility.Collapsed : Visibility.Visible; verify.IsEnabled = !busy; verify.IsDefault = !reviewed && !busy;
         modify.Visibility = reviewed ? Visibility.Visible : Visibility.Collapsed; modify.IsEnabled = !busy;
-        import.Visibility = reviewed ? Visibility.Visible : Visibility.Collapsed; import.IsEnabled = !busy && valid && approve.IsChecked == true; import.IsDefault = import.IsEnabled;
+        grantConfirmation.Visibility = review?.PasswordGrantKeySha256 is null ? Visibility.Collapsed : Visibility.Visible;
+        expectedGrantFingerprint.IsEnabled = !busy && valid;
+        import.Visibility = reviewed ? Visibility.Visible : Visibility.Collapsed;
+        import.IsEnabled = !busy && valid && approve.IsChecked == true && GrantFingerprintConfirmed(); import.IsDefault = import.IsEnabled;
         approve.IsEnabled = !busy && valid; cancel.IsEnabled = !busy;
         reviewPanel.Visibility = reviewed ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnClosing(object? sender, CancelEventArgs e) { if (busy) e.Cancel = true; }
+
+    private bool GrantFingerprintConfirmed() => review?.PasswordGrantKeySha256 is not { } expected ||
+        (CommercialProfileImportInput.ValidFingerprint(expectedGrantFingerprint.Text) &&
+            string.Equals(expectedGrantFingerprint.Text, expected, StringComparison.OrdinalIgnoreCase));
 
     private static string ErrorMessage(string? code) => code switch
     {
@@ -184,6 +208,8 @@ internal sealed class CommercialProfileImportWindow : Window
         "wss_review_required" => ClientLanguage.Text("La revue doit afficher la cible WSS.", "Review must show the WSS target."),
         "http_proxy_review_required" => ClientLanguage.Text("La revue doit afficher le proxy HTTP CONNECT.", "Review must show the HTTP CONNECT proxy."),
         "http_proxy_conflict" => ClientLanguage.Text("Le proxy saisi diffère de celui indiqué dans le fichier de profil.", "The proxy entered differs from the proxy in the profile file."),
+        "password_grant_review_required" => ClientLanguage.Text("La revue doit afficher la clé de signature des droits L3.", "Review must show the L3 rights signing key."),
+        "password_grant_key_not_confirmed" => ClientLanguage.Text("L’empreinte de la clé de signature L3 diffère. Demandez à l’administrateur de vérifier le profil.", "The L3 signing key fingerprint differs. Ask your administrator to check the profile."),
         _ => "L’opération a été refusée ou sa réponse est invalide. Contactez votre administrateur."
     };
 }

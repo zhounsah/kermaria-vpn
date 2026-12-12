@@ -114,6 +114,17 @@ internal static class ActiveProtocol
             !pins.Contains(endpoint.ServerCertificateSha256, StringComparer.OrdinalIgnoreCase) &&
             pins.Distinct(StringComparer.OrdinalIgnoreCase).Count() == pins.Length;
     }
+    private static bool ValidImportRefusal(string operation, string? error) => error switch
+    {
+        "invalid_profile" or "revocation_required" or "configuration_changed" or
+        "import_unavailable" or "review_expired" or "profile_exists" => true,
+        "endpoint_review_required" or "endpoint_pin_set_review_required" or "http_proxy_review_required" or
+        "http_proxy_conflict" or "wss_review_required" or "password_grant_review_required" =>
+            operation == "ReviewCommercialProfile",
+        "password_grant_key_not_confirmed" => operation == "ImportCommercialProfile",
+        _ => false
+    };
+
     internal static Response Parse(string json, string operation)
     {
         var result = JsonSerializer.Deserialize<Response>(json);
@@ -158,6 +169,7 @@ internal static class ActiveProtocol
                 var review = result.ImportReview;
                 if (operation != "ReviewCommercialProfile" || result.ImportError is not null || review is null ||
                     !ValidHash(review.Token) || !ValidHash(review.RootSha256) || !ValidHash(review.ServerCertificateSha256) || !ValidHash(review.ProfileHash) || !ValidEndpointReview(review) ||
+                    review.PasswordGrantKeySha256 is { } grantKey && (!ValidHash(grantKey) || review.EthernetDhcp || review.Authentication != "DirectoryPassword") ||
                     !ValidId(review.ProfileId) || !ValidId(review.Organization) || !ValidId(review.Hub) || !ValidText(review.Name, 100) ||
                     !ValidText(review.Server, 253) || !ValidText(review.RootSubject, 2048) || !CommercialProfileImportInput.ValidCrlUrl(review.CrlUrl) ||
                     review.ClientCertificateAuthority is { } clientAuthority &&
@@ -169,8 +181,7 @@ internal static class ActiveProtocol
                     throw new InvalidDataException("Revue d’import invalide.");
             }
             else if (result.ImportReview is not null || result.Result == "profile_imported" && (operation != "ImportCommercialProfile" || result.ImportError is not null) ||
-                result.Result == "import_refused" && (result.ImportError is not ("invalid_profile" or "revocation_required" or "configuration_changed" or "import_unavailable" or "review_expired" or "profile_exists" or "endpoint_review_required" or "endpoint_pin_set_review_required" or "http_proxy_review_required" or "http_proxy_conflict" or "wss_review_required") ||
-                    (result.ImportError is "endpoint_review_required" or "endpoint_pin_set_review_required" or "http_proxy_review_required" or "http_proxy_conflict" or "wss_review_required") && operation != "ReviewCommercialProfile") ||
+                result.Result == "import_refused" && !ValidImportRefusal(operation, result.ImportError) ||
                 result.Result is not ("profile_imported" or "import_refused")) throw new InvalidDataException("Résultat d’import invalide.");
         }
         else if (result.ImportReview is not null || result.ImportError is not null || result.Result is "import_reviewed" or "profile_imported" or "import_refused")

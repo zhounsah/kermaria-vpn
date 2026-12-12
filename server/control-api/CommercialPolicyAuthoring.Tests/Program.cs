@@ -1,6 +1,26 @@
 using System.Text;
 using System.Text.Json;
 
+if (args is ["--subject-network-dto"])
+{
+    foreach (var options in new[] { new JsonSerializerOptions(JsonSerializerDefaults.Web), new JsonSerializerOptions { PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower } })
+    {
+        string field=options.PropertyNamingPolicy==JsonNamingPolicy.SnakeCaseLower?"subject_networks":"subjectNetworks";
+        var oldRouter=new CommercialPolicyAuthoringApi.Router([],[]);
+        using var legacy=JsonDocument.Parse(JsonSerializer.Serialize(oldRouter,options));
+        if (legacy.RootElement.TryGetProperty(field,out _)) throw new Exception("Unexpected legacy subject networks");
+        var router=oldRouter with { SubjectNetworks=[new("fixture-hub",1,"local:0123456789abcdef0123456789abcdef",[new("10.2.0.0/24","10.1.0.1")])] };
+        string json=JsonSerializer.Serialize(router,options);
+        using var doc=JsonDocument.Parse(json);
+        if (doc.RootElement.GetProperty(field).GetArrayLength()!=1) throw new Exception("Subject network missing");
+        var decoded=JsonSerializer.Deserialize<CommercialPolicyAuthoringApi.Router>(json,options)!;
+        if (decoded.SubjectNetworks is not [{ HubId:"fixture-hub", PortId:1, Routes:[{ Prefix:"10.2.0.0/24", NextHop:"10.1.0.1" }] }])
+            throw new Exception("Subject network DTO roundtrip failed");
+    }
+    Console.WriteLine("PASS subject network DTO, web and signed JSON; legacy field absent.");
+    return;
+}
+
 if (args is ["--site-interface-forwarding", var indexText, var expectedText])
 {
     if (!OperatingSystem.IsWindowsVersionAtLeast(6, 0, 6000)) throw new PlatformNotSupportedException();

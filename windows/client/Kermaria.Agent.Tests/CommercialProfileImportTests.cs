@@ -202,6 +202,28 @@ internal static class CommercialProfileImportTests
             Reject(() => CommercialProfileImport.Validate(Document(profile with { HttpProxy = invalid })));
         var l3 = profile with { EthernetDhcp = false, LocalIp = "10.0.0.1", PeerIp = "10.0.0.2", PeerMac = "020000000002" };
         Check(CommercialProfileImport.Validate(Document(l3 with { HttpProxy = configuredProxy })).HttpProxy == configuredProxy);
+        using var grantKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var grantProfile = l3 with { PasswordNetworkGrantSigningSpki = Convert.ToBase64String(grantKey.ExportSubjectPublicKeyInfo()) };
+        Check(CommercialProfileImport.Validate(Document(grantProfile)).PasswordNetworkGrantSigningSpki == grantProfile.PasswordNetworkGrantSigningSpki);
+        Reject(() => CommercialProfileImport.Validate(Document(grantProfile with { PasswordNetworkGrantSigningSpki = "invalid" })));
+        Reject(() => CommercialProfileImport.Validate(Document(grantProfile with { Authentication = "CommercialCertificate" })));
+        Reject(() => CommercialProfileImport.Validate(Document(grantProfile with { EthernetDhcp = true })));
+        var grantStore = new Store();
+        Reject(() => new CommercialProfileImport(grantStore).Review(Document(grantProfile), fixtureCrl, "admin-a"), "password_grant_review_required");
+        Check(grantStore.Writes == 0 && grantStore.Bytes is null);
+        var grantImporter = new CommercialProfileImport(grantStore);
+        string expectedGrantHash = Convert.ToHexString(SHA256.HashData(grantKey.ExportSubjectPublicKeyInfo()));
+        foreach (string? wrong in new string?[] { null, new string('A', 64) })
+        {
+            var grantReview = grantImporter.Review(Document(grantProfile), fixtureCrl, "admin-a", supportsPasswordGrantReview: true);
+            Check(grantReview.PasswordGrantKeySha256 == expectedGrantHash);
+            Reject(() => grantImporter.Confirm(grantReview.Token, "admin-a", wrong), "password_grant_key_not_confirmed");
+            Reject(() => grantImporter.Confirm(grantReview.Token, "admin-a", expectedGrantHash), "review_expired");
+        }
+        var reviewedGrant = grantImporter.Review(Document(grantProfile), fixtureCrl, "admin-a", supportsPasswordGrantReview: true);
+        grantImporter.Confirm(reviewedGrant.Token, "admin-a", expectedGrantHash.ToLowerInvariant());
+        Check(grantStore.Writes == 1 && CommercialProfileImport.ParseDocument(grantStore.Bytes!).Profiles.Single().PasswordNetworkGrantSigningSpki ==
+            grantProfile.PasswordNetworkGrantSigningSpki);
         Reject(() => CommercialProfileImport.Validate(Document(l3 with { HttpProxy = new(l3.PeerIp, 8080) })));
         var store = new Store(); var now = DateTimeOffset.UtcNow;
         var importer = new CommercialProfileImport(store, () => now);

@@ -5,6 +5,7 @@ import HubPasswordNetwork from "./HubPasswordNetwork";
 import HubTrafficRulesStatus, { readHubTrafficRulesStatus } from "./HubTrafficRulesStatus";
 import BridgeStatus from "./BridgeStatus";
 import ADDirectorySettings from "./ADDirectorySettings";
+import PasswordNetworkSignerSettings from "./PasswordNetworkSignerSettings";
 import RadiusSettings from "./RadiusSettings";
 import { createConfigurationId } from "./configurationIds";
 import { useLanguage } from "./i18n";
@@ -223,6 +224,9 @@ export default function ServerManager({ value, onChange, baseline, disabled, tok
     </div>
     <div className="sm-hub-content">
     {hubSection === "authentication" && <>
+      {administrator && <PasswordNetworkSignerSettings key={`l3-signer:${accessHub.organizationId}`}
+        organizationId={text(accessHub.organizationId)} token={token}
+        disabled={disabled || dirty || adEditing || radiusEditing || !!localReview} onEditingChange={setPasswordNetworkEditing} />}
       <ADDirectorySettings key={`ad:${accessHub.organizationId}`} organizationId={text(accessHub.organizationId)} token={token}
         disabled={disabled || dirty || radiusEditing || !!localReview} onEditingChange={setAdEditing} />
       <RadiusSettings key={`radius:${accessHub.organizationId}:${accessHub.id}`} organizationId={text(accessHub.organizationId)}

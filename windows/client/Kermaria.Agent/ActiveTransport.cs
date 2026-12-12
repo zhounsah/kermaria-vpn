@@ -130,7 +130,7 @@ internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocation
         X509Certificate2 root, X509Certificate2? client, string org, string hub, CandidateVpnRevocation? fresh, CancellationToken stop,
         VerifiedLabL3Authorization? labAuthorization = null, HttpConnectProxy? proxy = null, string? serverCertificateSha256 = null,
         DirectoryCredential? directoryCredential = null, byte layer = 3, bool commercialCertificate = false,
-        string[]? additionalServerCertificateSha256 = null)
+        string[]? additionalServerCertificateSha256 = null, L3ActiveProfile? passwordGrantProfile = null)
     {
         ValidateEndpoint(local, remote, name, labAuthorization);
         if (proxy is not null) ValidateEndpoint(local, proxy.Endpoint, name, labAuthorization);
@@ -171,7 +171,7 @@ internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocation
             if (tls.SslProtocol != SslProtocols.Tls13 || tls.NegotiatedApplicationProtocol != alpn || server is null)
                 throw new AuthenticationException("TLS ou ALPN invalide");
             if (fresh is not null) await fresh.CheckAsync(client, server, root, stop).ConfigureAwait(false);
-            var admission = await AdmitDataAsync(tls, org, hub, layer, client, directoryCredential, commercialCertificate, stop).ConfigureAwait(false);
+            var admission = await AdmitDataAsync(tls, org, hub, layer, client, directoryCredential, commercialCertificate, stop, passwordGrantProfile).ConfigureAwait(false);
             return new(socket, tls, server, root, client, admission, fresh);
         }
         catch (Exception original)
@@ -187,7 +187,8 @@ internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocation
     internal static readonly TimeSpan PasswordAdmissionTimeout = TimeSpan.FromSeconds(25);
 
     internal static async Task<QuicAdmissionV3Lab> AdmitDataAsync(Stream stream, string org, string hub, byte layer,
-        X509Certificate2? client, DirectoryCredential? credentials, bool commercialCertificate, CancellationToken stop)
+        X509Certificate2? client, DirectoryCredential? credentials, bool commercialCertificate, CancellationToken stop,
+        L3ActiveProfile? passwordGrantProfile = null)
     {
         if (client is null && credentials is null || commercialCertificate && (client is null || credentials is not null))
             throw new AuthenticationException("Identité client absente ou incompatible");
@@ -196,7 +197,8 @@ internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocation
         try
         {
             if (credentials is not null)
-                return await DirectoryAdmissionV4.AdmitAsync(stream, org, hub, layer, credentials, deadline.Token).ConfigureAwait(false);
+                return await DirectoryAdmissionV4.AdmitAsync(stream, org, hub, layer, credentials, deadline.Token, passwordGrantProfile).ConfigureAwait(false);
+            if (passwordGrantProfile is not null) throw new AuthenticationException("Droit Password sans identifiants");
             if (commercialCertificate)
                 return await CertificateAdmissionV5.AdmitAsync(stream, org, hub, layer, client!.RawData, deadline.Token).ConfigureAwait(false);
             return await QuicAdmissionV3Lab.AdmitAsync(stream, org, hub, client!.RawData, deadline.Token).ConfigureAwait(false);

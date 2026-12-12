@@ -122,6 +122,7 @@ public static class CommercialControl
         try { nativeBroker = CommercialNativeBrokerHost.Load(directory, store, uri, standaloneIpsec); }
         catch (Exception error) when (CommercialPolicyAuthoringApi.ProtectionStorageFailure(error))
         { nativeBrokerFailure = error.GetType().Name; }
+        var passwordGrantSigner = new PasswordNetworkGrantSigner(directory, nativeBroker, nativeBroker is not null || nativeBrokerFailure is not null);
         if (nativeBroker is null) builder.WebHost.UseUrls(url);
         else nativeBroker.Configure(builder);
         var registry=new ModuleRegistry();
@@ -136,7 +137,9 @@ public static class CommercialControl
         if (windowsHa is not null)
         {
             registry.RestoreConfiguredPackages(store.Read());
-            builder.Services.AddHostedService(services=>new CommercialDirectoryPipeService(directory,store, logger: services.GetRequiredService<ILoggerFactory>().CreateLogger<CommercialDirectoryPipeService>()));
+            builder.Services.AddHostedService(services=>new CommercialDirectoryPipeService(directory,store,
+                logger: services.GetRequiredService<ILoggerFactory>().CreateLogger<CommercialDirectoryPipeService>(),
+                signPasswordGrant: passwordGrantSigner.Sign));
             builder.Services.AddHostedService(_ => windowsHa);
             if (OperatingSystem.IsWindows())
             {
@@ -296,7 +299,8 @@ public static class CommercialControl
         CommercialSiteToSiteApi.Map(app,store,directory,()=>administratorId!,EngineProvisionApi.RunPolicyAuthority);
         CommercialPolicyAuthoringApi.Map(app,store,Path.Combine(directory,"policy-authority"),()=>administratorId!,EngineProvisionApi.RunPolicyAuthority);
         CommercialPolicyAuthoringApi.MapLocalRights(app,store,directory,()=>administratorId!,EngineProvisionApi.RunPolicyAuthority);
-        CommercialPolicyAuthoringApi.MapHubProfileExport(app,store,directory,()=>administratorId!,EngineProvisionApi.RunPolicyAuthority);
+        CommercialPolicyAuthoringApi.MapPasswordNetworkSigner(app,store,passwordGrantSigner,()=>administratorId!);
+        CommercialPolicyAuthoringApi.MapHubProfileExport(app,store,directory,()=>administratorId!,EngineProvisionApi.RunPolicyAuthority,passwordGrantSigner);
         app.MapPost("/api/v1/configuration/export-legacy",(HttpContext context)=>{
             if(!ulong.TryParse(context.Request.Headers.IfMatch.ToString(),out var expected))return Results.BadRequest(new{error="expected_revision_required"});
             return Results.Json(store.ExportLegacyHistory(expected,administratorId!,CommercialAuditReason.Read(context)));

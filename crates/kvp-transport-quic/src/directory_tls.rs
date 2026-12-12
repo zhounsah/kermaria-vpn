@@ -30,11 +30,15 @@ pub struct DirectoryRequest {
     pub username: String,
     pub password: Password,
     pub layer: u8,
+    /// Opt-in to a signed L3 grant immediately after the KVA4 response.
+    pub request_network_grant: bool,
     pub nonce: [u8; 16],
     pub client_certificate: Option<CertificateDer<'static>>,
     pub listener_port: u16,
     session: TlsSession,
 }
+
+pub const MAX_NETWORK_GRANT_ENVELOPE: usize = 8192;
 
 pub struct Admission<'a> {
     pub session_id: [u8; 16],
@@ -58,10 +62,18 @@ impl DirectoryRequest {
     }
     /// Call only after the broker and verified signed policy have both allowed
     /// the exact subject, hub and requested layer. An error closes the session.
-    pub async fn admit(mut self, binding: &Admission<'_>) -> Result<transport::Session, Error> {
+    pub async fn admit(self, binding: &Admission<'_>) -> Result<transport::Session, Error> {
+        self.admit_with_network_grant(binding, None).await
+    }
+
+    /// The caller obtains the envelope from the configured grant authority
+    /// after establishing the same generation and active policy as `binding`.
+    pub async fn admit_with_network_grant(mut self, binding: &Admission<'_>, grant: Option<&[u8]>) -> Result<transport::Session, Error> {
         if self.organization_id != binding.organization_id
             || self.hub_id != binding.hub_id
             || self.layer != binding.layer
+            || self.request_network_grant != grant.is_some()
+            || grant.is_some_and(|body| body.is_empty() || body.len() > MAX_NETWORK_GRANT_ENVELOPE)
             || binding.session_id == [0; 16]
             || binding.subject_hash == [0; 32]
             || binding.policy_revision == 0
@@ -89,6 +101,10 @@ impl DirectoryRequest {
         bytes.extend_from_slice(&binding.subject_hash);
         bytes.extend_from_slice(self.organization_id.as_bytes());
         bytes.extend_from_slice(self.hub_id.as_bytes());
+        if let Some(grant) = grant {
+            bytes.extend_from_slice(&(grant.len() as u32).to_be_bytes());
+            bytes.extend_from_slice(grant);
+        }
         self.session.write_all(&bytes).await?;
         Ok(transport::Session::tls(self.session))
     }
@@ -201,7 +217,8 @@ impl Endpoint {
         let hub_len = header[8] as usize;
         let username_len = u16::from_be_bytes([header[9], header[10]]) as usize;
         let password_len = u16::from_be_bytes([header[11], header[12]]) as usize;
-        let layer = header[6];
+        let request_network_grant = header[6] == 0x83;
+        let layer = if request_network_grant { 3 } else { header[6] };
         if &header[..4] != b"KVP4"
             || u16::from_be_bytes([header[4], header[5]]) != 4
             || !matches!(layer, 2 | 3)
@@ -248,6 +265,7 @@ impl Endpoint {
             username,
             password,
             layer,
+            request_network_grant,
             nonce,
             client_certificate,
             listener_port,
@@ -296,15 +314,22 @@ mod tests {
         let mut config = rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
         config.alpn_protocols = vec![ALPN.to_vec()];
         let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
-        for (index, (org, layer, scope, nonce, accepted, proxy)) in [
-            ("", 2, Some("org-a"), [7; 16], true, false),
-            ("", 2, None, [7; 16], false, false),
-            ("", 3, Some("org-a"), [7; 16], false, false),
-            ("", 2, Some("bad org"), [7; 16], false, false),
-            ("", 2, Some("org-a"), [0; 16], false, false),
-            ("org-b", 3, Some("org-a"), [7; 16], true, false),
-            ("org-b", 3, Some("org-a"), [7; 16], true, true),
+        for (index, (org, wire_layer, scope, nonce, accepted, proxy, supply_grant)) in [
+            ("", 2, Some("org-a"), [7; 16], true, false, false),
+            ("", 2, None, [7; 16], false, false, false),
+            ("", 3, Some("org-a"), [7; 16], false, false, false),
+            ("", 2, Some("bad org"), [7; 16], false, false, false),
+            ("", 2, Some("org-a"), [0; 16], false, false, false),
+            ("org-b", 3, Some("org-a"), [7; 16], true, false, false),
+            ("org-b", 3, Some("org-a"), [7; 16], true, true, false),
+            ("org-b", 0x83, Some("org-a"), [7; 16], true, false, true),
+            ("org-b", 0x83, Some("org-a"), [7; 16], true, false, false),
+            ("org-b", 0x82, Some("org-a"), [7; 16], false, false, false),
+            ("", 0x83, Some("org-a"), [7; 16], false, false, false),
         ].into_iter().enumerate() {
+            let request_grant = wire_layer == 0x83;
+            let layer = if request_grant { 3 } else { wire_layer };
+            const ENVELOPE: &[u8] = b"{\"payload\":\"fixture\",\"signature\":\"fixture\"}";
             let endpoint = endpoint.clone().with_proxy_protocol_v2(proxy);
             let scope = scope.map(str::to_owned);
             let task = tokio::spawn(async move {
@@ -319,21 +344,27 @@ mod tests {
                 assert_eq!(request.username, "user");
                 assert_eq!(request.password.as_bytes(), b"password");
                 assert_eq!(request.nonce, nonce);
+                assert_eq!(request.request_network_grant, request_grant);
                 let admission = Admission { session_id: [8;16], policy_revision: 1, expires_at: 1, port: 1, vlan: 1,
                     source_mac: [2,0,0,0,0,1], subject_hash: [9;32], organization_id: expected, hub_id: "hub", layer };
-                request.admit(&admission).await.unwrap();
+                let result = request.admit_with_network_grant(&admission, supply_grant.then_some(ENVELOPE)).await;
+                if request_grant && !supply_grant {
+                    assert!(matches!(result, Err(Error::Unauthorized)));
+                } else {
+                    assert!(result.is_ok());
+                }
             });
             let address = if index % 2 == 0 { additional_addr } else { addr };
             let mut tcp = tokio::net::TcpStream::connect(address).await.unwrap();
             if proxy { tcp.write_all(b"\r\n\r\n\0\r\nQUIT\n\x21\x11\0\x0c\x7f\0\0\x02\x7f\0\0\x01\x04\xd2\x01\xbb").await.unwrap(); }
             let mut stream = connector.connect(ServerName::try_from("localhost").unwrap(), tcp).await.unwrap();
             let mut wire = b"KVP4\0\x04".to_vec();
-            wire.extend_from_slice(&[layer, org.len() as u8, 3, 0, 4, 0, 8]);
+            wire.extend_from_slice(&[wire_layer, org.len() as u8, 3, 0, 4, 0, 8]);
             wire.extend_from_slice(&nonce);
             wire.extend_from_slice(org.as_bytes());
             wire.extend_from_slice(b"hubuserpassword");
             let _ = stream.write_all(&wire).await;
-            if accepted {
+            if accepted && (!request_grant || supply_grant) {
                 let mut header = [0u8; 101];
                 stream.read_exact(&mut header).await.unwrap();
                 assert_eq!(&header[..4], b"KVA4");
@@ -342,6 +373,16 @@ mod tests {
                 let mut names = vec![0; header[7] as usize + header[8] as usize];
                 stream.read_exact(&mut names).await.unwrap();
                 assert_eq!(names, format!("{}hub", if org.is_empty() { "org-a" } else { org }).as_bytes());
+                if request_grant {
+                    let size = stream.read_u32().await.unwrap() as usize;
+                    assert_eq!(size, ENVELOPE.len());
+                    let mut envelope = vec![0; size];
+                    stream.read_exact(&mut envelope).await.unwrap();
+                    assert_eq!(envelope, ENVELOPE);
+                }
+            } else if accepted {
+                let mut first = [0];
+                assert!(matches!(stream.read(&mut first).await, Ok(0) | Err(_)));
             }
             task.await.unwrap();
         }

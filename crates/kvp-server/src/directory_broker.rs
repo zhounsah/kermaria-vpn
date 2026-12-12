@@ -239,6 +239,41 @@ fn request_body(token_text: &str, organization: &str, hub: &str, layer: u8, user
 
 impl Broker {
     #[cfg(not(windows))]
+    pub(crate) async fn issue_password_grant(&self, _: &crate::password_network_grant::Request) -> Result<Vec<u8>, ()> {
+        Err(())
+    }
+
+    #[cfg(windows)]
+    pub(crate) async fn issue_password_grant(&self, request: &crate::password_network_grant::Request) -> Result<Vec<u8>, ()> {
+        use kvp_transport_quic::directory_tls::MAX_NETWORK_GRANT_ENVELOPE;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        const FLAG: u32 = 0x4000_0000;
+        #[derive(serde::Serialize)]
+        struct Payload<'a> {
+            token: &'a str,
+            #[serde(flatten)]
+            session: &'a crate::password_network_grant::Request,
+        }
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            let mut channel = self.open_access_channel().await?;
+            let mut body = Secret(Vec::new());
+            serde_json::to_writer(&mut body.0, &Payload {
+                token: std::str::from_utf8(&channel.token.0).map_err(|_| ())?,
+                session: request,
+            }).map_err(|_| ())?;
+            if body.0.is_empty() || body.0.len() > MAX_NETWORK_GRANT_ENVELOPE { return Err(()); }
+            channel.pipe.write_all(&(FLAG | body.0.len() as u32).to_be_bytes()).await.map_err(|_| ())?;
+            channel.pipe.write_all(&body.0).await.map_err(|_| ())?;
+            channel.pipe.flush().await.map_err(|_| ())?;
+            let size = channel.pipe.read_u32().await.map_err(|_| ())? as usize;
+            if size == 0 || size > MAX_NETWORK_GRANT_ENVELOPE { return Err(()); }
+            let mut envelope = vec![0; size];
+            channel.pipe.read_exact(&mut envelope).await.map_err(|_| ())?;
+            Ok(envelope)
+        }).await.map_err(|_| ())?
+    }
+
+    #[cfg(not(windows))]
     pub(crate) async fn open_access_channel(&self) -> Result<AccessChannel, ()> {
         Err(())
     }

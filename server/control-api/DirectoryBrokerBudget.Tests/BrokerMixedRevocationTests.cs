@@ -125,6 +125,56 @@ internal static class BrokerMixedRevocationTests
         finally { CryptographicOperations.ZeroMemory(body); }
     }
 
+    // All directory decisions in one engine batch must use the same organization source revision.
+    internal static async Task RunDirectorySourceBatch(string fixtureParent)
+    {
+        BrokerScopeIntegration.RequireFixtureParent(fixtureParent);
+        string root = Path.Combine(fixtureParent, "ad-batch-" + Guid.NewGuid().ToString("N"));
+        const string org = "fixture-org", hub = "fixture-hub", other = "other-org";
+        var product = new ConfigurationStore(root);
+        product.Commit(ProductConfiguration.Empty with { Organizations = [new(org, "Fixture"), new(other, "Other")],
+            Hubs = [new(hub, org)] }, 0, "fixture", "test");
+        var directory = new DirectoryAuthenticationStore(root);
+        var config = directory.Commit(new(0, org, true, "dc.example.test", 636, "example.test", "DC=example,DC=test"), 0, "fixture", "test");
+        var otherConfig = directory.Commit(new(0, other, true, "dc.other.test", 636, "other.test", "DC=other,DC=test"), 0, "fixture", "test");
+        using (var file = DirectoryAuthenticationStore.PrivateFile(Path.Combine(root, "engine-authentication.token")))
+        { file.Write(Encoding.ASCII.GetBytes(new string('F', 64))); file.Flush(true); }
+        byte[] body = JsonSerializer.SerializeToUtf8Bytes(new { token = new string('F', 64), organizationId = org, checks = new object[] {
+            new { hubId = hub, subjectId = "S-1-5-21-1-2-3-1001", layer = 2, requiredGroupSid = "S-1-5-21-1-2-3-1201" },
+            new { hubId = hub, subjectId = "S-1-5-21-1-2-3-1002", layer = 2, requiredGroupSid = "S-1-5-21-1-2-3-1201" }
+        }});
+        async Task<JsonDocument> Check(Func<int, CommercialAdPolicyMembershipCore.Decision> resolve)
+        {
+            int calls = 0;
+            return JsonDocument.Parse(await CommercialDirectoryAuthenticationApi.VerifyAuthorizationRequestCoreAsync(body, product, root, null,
+                CancellationToken.None, (_, _, _, _) => Task.FromResult(resolve(++calls))));
+        }
+        using (var stable = await Check(call => call == 1 ? CommercialAdPolicyMembershipCore.Decision.Allowed : CommercialAdPolicyMembershipCore.Decision.Denied))
+            if (!stable.RootElement.GetProperty("available").GetBoolean() ||
+                !stable.RootElement.GetProperty("allowed").EnumerateArray().Select(x => x.GetBoolean()).SequenceEqual([true, false]))
+                throw new Exception("stable directory batch did not preserve allow and deny");
+        using (var unrelated = await Check(call => {
+            if (call == 2) otherConfig = directory.Commit(otherConfig with { Host = "dc2.other.test" }, otherConfig.Revision, "fixture", "change unrelated source");
+            return CommercialAdPolicyMembershipCore.Decision.Allowed;
+        }))
+            if (!unrelated.RootElement.GetProperty("available").GetBoolean()) throw new Exception("another organization blocked this source");
+        using (var changed = await Check(call => {
+            // Change the source before the second simulated resolver reads it:
+            // both individual decisions can be valid but come from different sources.
+            if (call == 2) config = directory.Commit(config with { Host = "dc2.example.test" }, config.Revision, "fixture", "replace source between lookups");
+            return CommercialAdPolicyMembershipCore.Decision.Allowed;
+        }))
+            if (changed.RootElement.GetProperty("available").GetBoolean())
+                throw new Exception("stale AD batch accepted after organization source changed");
+        using (var disabled = await Check(call => {
+            if (call == 2) config = directory.Commit(config with { Enabled = false }, config.Revision, "fixture", "disable source between lookups");
+            return call == 1 ? CommercialAdPolicyMembershipCore.Decision.Allowed : CommercialAdPolicyMembershipCore.Decision.Denied;
+        }))
+            if (disabled.RootElement.GetProperty("available").GetBoolean())
+                throw new Exception("stale first AD decision accepted after source disable");
+        Console.WriteLine("PASS AD batch: stable allow/deny, unrelated organization, changed or disabled source refused");
+    }
+
     private static string textForDiagnostics(JsonElement value) =>
         $"available={value.GetProperty("available").GetBoolean()}, count={value.GetProperty("allowed").GetArrayLength()}";
 }
