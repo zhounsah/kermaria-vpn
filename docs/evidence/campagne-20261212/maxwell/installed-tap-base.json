@@ -1,0 +1,218 @@
+[
+  {
+    "Role": "A",
+    "Version": "1.0.68",
+    "Sha256": "1E55DCD8FB7C2FE4F30DBE9353A1B16D2EBB58AE8400D7BBFBE1A04F2407F873",
+    "At": "2026-12-12T09:53:33.9060884+01:00",
+    "End": "2026-12-12T09:58:13.2464561+01:00",
+    "Exit": 0,
+    "Signature": "Valid / Online / ExcludeRoot / NoFlag",
+    "Before": [
+      {
+        "DisplayVersion": "1.0.66",
+        "PSChildName": "{10F43415-CC1C-446B-A980-DBD4CE54216D}"
+      }
+    ],
+    "After": [
+      {
+        "DisplayVersion": "1.0.68",
+        "PSChildName": "{5C723498-FA9B-49EF-9476-1D93E1C0D649}"
+      }
+    ],
+    "Files": [
+      {
+        "Path": "host/Kermaria.ServerProduction.Host.exe",
+        "Sha256": "6900554FF1987292FC0A08FCCCE786D61C82DE559FAD900DA158DB914D1B2D57",
+        "Match": true,
+        "Auth": "Valid"
+      },
+      {
+        "Path": "engine/kvp-server-production.exe",
+        "Sha256": "3E87AC2450E5230CEAA73D2EF97F7333FC87BC7DF2994AF41FD8FBA2DCC6E664",
+        "Match": true,
+        "Auth": "Valid"
+      },
+      {
+        "Path": "api/Kermaria.ControlApi.exe",
+        "Sha256": "B73E438568E8904CD84F112601EBE038CCFDD1F1198272D18012F81AFEE7306E",
+        "Match": true,
+        "Auth": "Valid"
+      }
+    ],
+    "Services": [
+      {
+        "Name": "KermariaVpnServerManagement",
+        "State": "Running",
+        "ProcessId": 2472,
+        "StartMode": "Auto"
+      }
+    ],
+    "LegacyServiceCount": 0,
+    "LegacyMatches": true,
+    "LogSha256": "586206290481D5E5A2FF02B587D78B31A81A5412BAACCD5EE7D0067C413A2B49"
+  },
+  {
+    "Role": "A",
+    "Version": "1.0.22",
+    "Sha256": "A72706461C288C2488DDF0877DFB11605851A4AD3DD84FDDCBD17B8DBDF4EA09",
+    "At": "2026-12-12T09:59:34.1845798+01:00",
+    "End": "2026-12-12T10:00:33.7344859+01:00",
+    "Exit": 0,
+    "Signature": "Valid / Online / ExcludeRoot / NoFlag",
+    "Before": [
+      {
+        "DisplayVersion": "1.0.20",
+        "PSChildName": "{6ED33BAA-5E32-40E8-A3EB-ECAE7D9ED411}"
+      }
+    ],
+    "After": [
+      {
+        "DisplayVersion": "1.0.22",
+        "PSChildName": "{03C59473-B143-470B-B45F-FD8A39579212}"
+      }
+    ],
+    "Files": [
+      {
+        "Path": "host/Kermaria.ServiceHost.exe",
+        "Sha256": "C4AE4301597C0CF74438C6645C9831D51AA2C79EEECA67F3C6B3294CFE744DD6",
+        "Match": true,
+        "Auth": "Valid"
+      },
+      {
+        "Path": "Kermaria.L3Active.Client.exe",
+        "Sha256": "12D10B2282D8BEA2FE40BF5B72D9B72515F6DB4C6A348666B42179905CAAD24B",
+        "Match": true,
+        "Auth": "Valid"
+      },
+      {
+        "Path": "service/Kermaria.Agent.exe",
+        "Sha256": "61302049DC4415C8C8F004393EC5FD5EA0D53E991DF347E32A687E20D6AEAB45",
+        "Match": true,
+        "Auth": "Valid"
+      },
+      {
+        "Path": "updater/Kermaria.Update.Service.exe",
+        "Sha256": "272D1A9AD1222A06EFAA62A2FF20676F24E08B963BEB5A694640CB1F4792F62D",
+        "Match": true,
+        "Auth": "Valid"
+      }
+    ],
+    "Services": [
+      {
+        "Name": "KermariaVpnClientService",
+        "State": "Running",
+        "ProcessId": 2760,
+        "StartMode": "Auto"
+      },
+      {
+        "Name": "KermariaVpnClientPolicy",
+        "State": "Running",
+        "ProcessId": 1768,
+        "StartMode": "Auto"
+      },
+      {
+        "Name": "KermariaVpnClientTrayManager",
+        "State": "Running",
+        "ProcessId": 2492,
+        "StartMode": "Auto"
+      },
+      {
+        "Name": "KermariaVpnClientTunnel",
+        "State": "Running",
+        "ProcessId": 956,
+        "StartMode": "Auto"
+      },
+      {
+        "Name": "KermariaVpnClientUpdater",
+        "State": "Stopped",
+        "ProcessId": 0,
+        "StartMode": "Disabled"
+      }
+    ],
+    "LegacyServiceCount": 0,
+    "LegacyMatches": true,
+    "LogSha256": "20EC59CC58ADA2C0E81FE266F83801D2FA2B0E91C89EA34E5A253C83F5260403"
+  },
+  {
+    "Role": "B",
+    "Version": "1.0.22",
+    "Sha256": "A72706461C288C2488DDF0877DFB11605851A4AD3DD84FDDCBD17B8DBDF4EA09",
+    "At": "2026-12-12T09:53:07.9554755+01:00",
+    "End": "2026-12-12T09:54:07.8750522+01:00",
+    "Exit": 0,
+    "Signature": "Valid / Online / ExcludeRoot / NoFlag",
+    "Before": [
+      {
+        "DisplayVersion": "1.0.20",
+        "PSChildName": "{6ED33BAA-5E32-40E8-A3EB-ECAE7D9ED411}"
+      }
+    ],
+    "After": [
+      {
+        "DisplayVersion": "1.0.22",
+        "PSChildName": "{03C59473-B143-470B-B45F-FD8A39579212}"
+      }
+    ],
+    "Files": [
+      {
+        "Path": "host/Kermaria.ServiceHost.exe",
+        "Sha256": "C4AE4301597C0CF74438C6645C9831D51AA2C79EEECA67F3C6B3294CFE744DD6",
+        "Match": true,
+        "Auth": "Valid"
+      },
+      {
+        "Path": "Kermaria.L3Active.Client.exe",
+        "Sha256": "12D10B2282D8BEA2FE40BF5B72D9B72515F6DB4C6A348666B42179905CAAD24B",
+        "Match": true,
+        "Auth": "Valid"
+      },
+      {
+        "Path": "service/Kermaria.Agent.exe",
+        "Sha256": "61302049DC4415C8C8F004393EC5FD5EA0D53E991DF347E32A687E20D6AEAB45",
+        "Match": true,
+        "Auth": "Valid"
+      },
+      {
+        "Path": "updater/Kermaria.Update.Service.exe",
+        "Sha256": "272D1A9AD1222A06EFAA62A2FF20676F24E08B963BEB5A694640CB1F4792F62D",
+        "Match": true,
+        "Auth": "Valid"
+      }
+    ],
+    "Services": [
+      {
+        "Name": "KermariaVpnClientService",
+        "State": "Running",
+        "ProcessId": 2056,
+        "StartMode": "Auto"
+      },
+      {
+        "Name": "KermariaVpnClientPolicy",
+        "State": "Running",
+        "ProcessId": 6028,
+        "StartMode": "Auto"
+      },
+      {
+        "Name": "KermariaVpnClientTrayManager",
+        "State": "Running",
+        "ProcessId": 5108,
+        "StartMode": "Auto"
+      },
+      {
+        "Name": "KermariaVpnClientTunnel",
+        "State": "Running",
+        "ProcessId": 2012,
+        "StartMode": "Auto"
+      },
+      {
+        "Name": "KermariaVpnClientUpdater",
+        "State": "Stopped",
+        "ProcessId": 0,
+        "StartMode": "Disabled"
+      }
+    ],
+    "LegacyServiceCount": 5,
+    "LegacyMatches": true,
+    "LogSha256": "070D21E8EEF0B2AE13992404DFD14FD7A4FE5D14E2AE1168DB3B48792F298173"
+  }
+]
