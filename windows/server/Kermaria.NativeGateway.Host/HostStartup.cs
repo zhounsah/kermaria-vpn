@@ -44,6 +44,10 @@ internal sealed class HostRoot : IDisposable
         {
             verifyNoPpp = daemon.EnsureReady;
         }
+        else if (HostConfiguration.WireGuardOnly(root.Config))
+        {
+            verifyNoPpp = new SystemHostAuthorization().Check;
+        }
         else
         {
             using var service = new System.ServiceProcess.ServiceController("RemoteAccess");

@@ -19,7 +19,7 @@ internal sealed class NativeGatewayWorker(RuntimeOptions options):BackgroundServ
         using var root=new HostRoot(options.ConfigPath);var config=root.Config;var ledger=root.Ledger;
         var registration = config.WindowsIpsecRegistrationSha256 is null ? null : WindowsIpsecRegistration.Read(config);
         var admission = new PersistentHostAdmission(config, root.Store, root.Digest,
-            registration is null ? WindowsHostTransport.EnsureNoExistingPpp : new SystemHostAuthorization().Check,
+            HostConfiguration.UsesRras(config) ? WindowsHostTransport.EnsureNoExistingPpp : new SystemHostAuthorization().Check,
             requirePrepared: true);
         HostCoordinator? coordinator = null;
         INativeHostTransport? transport = null;

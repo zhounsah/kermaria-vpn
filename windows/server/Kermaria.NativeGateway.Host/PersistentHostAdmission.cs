@@ -15,8 +15,7 @@ internal sealed class PersistentHostAdmission : IHostAdmission
     {
         this.config = config;
         var plan = HostConfiguration.Plan(config);
-        bool blockPppIpv6 = config.WindowsIpsecRegistrationSha256 is null;
-        int filterCount = plan.Baseline.Count + (blockPppIpv6 ? 2 : 0);
+        bool blockPppIpv6 = HostConfiguration.UsesRras(config);
         bool hasIntent = store.Exists("host-wfp-intent.json"), hasReceipt = store.Exists("host-wfp-receipt.json");
         if (hasIntent != hasReceipt) throw new InvalidDataException("Intention/reçu WFP partiels : baseline conservée, récupération explicite requise.");
         if (!hasReceipt && requirePrepared)
@@ -26,7 +25,7 @@ internal sealed class PersistentHostAdmission : IHostAdmission
         {
             var intent = Read<HostWfpIntent>(store.Read("host-wfp-intent.json"));
             var receipt = Read<HostWfpReceipt>(store.Read("host-wfp-receipt.json"));
-            if (intent.Schema != "kermaria-native-host-wfp-intent-v1" || receipt.Schema != "kermaria-native-host-wfp-receipt-v1" || intent.ConfigDigest != configDigest || receipt.ConfigDigest != configDigest || intent.Provider != receipt.Receipt.Provider || intent.Sublayer != receipt.Receipt.Sublayer || receipt.Receipt.Filters.Length != filterCount)
+            if (intent.Schema != "kermaria-native-host-wfp-intent-v1" || receipt.Schema != "kermaria-native-host-wfp-receipt-v1" || intent.ConfigDigest != configDigest || receipt.ConfigDigest != configDigest || intent.Provider != receipt.Receipt.Provider || intent.Sublayer != receipt.Receipt.Sublayer || !AcceptFilterCount(config, plan.Baseline.Count, receipt.Receipt.Filters.Length))
                 throw new InvalidDataException("Propriété WFP/version de baseline refusée.");
             backend = RetainedWfpBackend.AttachExisting(plan, receipt.Receipt, authorization);
         }
@@ -41,6 +40,14 @@ internal sealed class PersistentHostAdmission : IHostAdmission
         }
         EnsureIntact();
     }
+    internal static bool AcceptFilterCount(NativeGatewayRuntimeConfig config, int baseline, int count)
+    {
+        // An older WireGuard-only installation may still own the two PPP denies.
+        // Reattach the complete receipt and verify all filters, never purge them on upgrade.
+        if (HostConfiguration.WireGuardOnly(config) && count == baseline + 2) return true;
+        return count == baseline + (HostConfiguration.UsesRras(config) ? 2 : 0);
+    }
+
     private static T Read<T>(byte[] bytes)
     {
         if (bytes.Length > 131072) throw new InvalidDataException("Reçu hors limites.");
