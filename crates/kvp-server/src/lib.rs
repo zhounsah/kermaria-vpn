@@ -2549,7 +2549,8 @@ fn dispatch_frame(
             _ => None,
         };
         let peer_generation = match &origin {
-            FrameOrigin::Session { key, generation, .. } if key.1 == hub && key.2 == port && !from_l3 => Some(*generation),
+            FrameOrigin::Session { key, generation, .. } if !shared.policy.peer_unicast_quotas.is_empty()
+                && key.1 == hub && key.2 == port && !from_l3 => Some(*generation),
             _ => None,
         };
         let sessions = &shared.sessions;
@@ -2752,15 +2753,17 @@ mod generation_tests {
             "port_id":port, "vlan_id":7, "source_mac":[2,0,0,0,0,port]});
         let rule = |from: u8, to: u8| json!({"organization_id":"org", "hub_id":"hub", "from_port":from, "to_port":to});
         for segment in [false, true] {
-            for enabled in [false, true] {
+            for mode in 0..=2 {
                 let mut document = json!({"version":2,"lab_only":false,"organization_id":"org","revision":1,
                     "issued_at":10,"expires_at":100,"max_sessions":2,"queue_capacity":8,"revoked_subjects":[],
                     "bindings":[binding(1),binding(2)],"rules":if segment { json!([]) } else { json!([rule(1,2),rule(2,1)]) },
                     "certificate_mode_grants":[{"hub_id":"hub","certificate_sha256":kvp_policy::fingerprint(&[1]),"allowed_modes":["l2"]},
                         {"hub_id":"hub","certificate_sha256":kvp_policy::fingerprint(&[2]),"allowed_modes":["l2"]}]});
                 if segment { document["ethernet_segments"] = json!([{"hub_id":"hub","vlan_id":7,"bridge":null}]); }
-                if enabled { document["peer_unicast_quotas"] = json!([{"hub_id":"hub","from_port":1,"to_port":2,
+                if mode >= 1 { document["peer_unicast_quotas"] = json!([{"hub_id":"hub","from_port":1,"to_port":2,
                     "max_frames_per_second":1200,"authorization":if segment { "segment" } else { "rule" }}]); }
+                if mode == 2 { document["peer_unicast_quotas"].as_array_mut().unwrap().push(json!({"hub_id":"hub","from_port":2,"to_port":1,
+                    "max_frames_per_second":1200,"authorization":if segment { "segment" } else { "rule" }})); }
                 let bytes = serde_json::to_vec(&document).unwrap();
                 let verified = VerifiedPolicy::verify_active_candidate_readonly(&bytes, signer.sign(&bytes).as_ref(),
                     signer.public_key().as_ref(), "org", 20, |policy| prepare_policy_with_subjects(policy, &[], None)).unwrap();
@@ -2784,13 +2787,23 @@ mod generation_tests {
                 let learn = bridge_quota_frame([2,0,0,0,0,2], [2,0,0,0,0,1]);
                 dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 2, [2;16], learn, 1, "tls_tcp");
                 while receivers.get_mut(&1).unwrap().try_recv().is_ok() {}
-                let expected = if enabled { 1200 } else { 1000 };
+                let expected = if mode >= 1 { 1200 } else { 1000 };
                 for _ in 0..expected {
                     dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 1, [1;16], frame.clone(), 2, "tls_tcp");
                     assert_eq!(receivers.get_mut(&2).unwrap().try_recv().unwrap(), frame);
                 }
                 dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 1, [1;16], frame.clone(), 2, "tls_tcp");
                 assert!(receivers.get_mut(&2).unwrap().try_recv().is_err());
+                let reverse = bridge_quota_frame([2,0,0,0,0,2], [2,0,0,0,0,1]);
+                // A reserved segment can use its pair quota on the initial frame;
+                // a rule-based destination is unknown until it is learned.
+                let reverse_expected = if mode == 2 && segment { 1199 } else if mode == 2 { 1200 } else { 999 };
+                for _ in 0..reverse_expected {
+                    dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 2, [2;16], reverse.clone(), 2, "tls_tcp");
+                    assert_eq!(receivers.get_mut(&1).unwrap().try_recv().unwrap(), reverse);
+                }
+                dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 2, [2;16], reverse, 2, "tls_tcp");
+                assert!(receivers.get_mut(&1).unwrap().try_recv().is_err());
                 let target = ("org".into(),"hub".into(),2);
                 state.sessions.get_mut(&target).unwrap().admitted = false;
                 dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 1, [1;16], frame.clone(), 1002, "tls_tcp");
