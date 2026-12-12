@@ -30,6 +30,48 @@ fn parse(value: &Value) -> Result<Tunnel, Error> {
 }
 
 #[test]
+fn windows_wan_names_accept_internal_spaces_without_changing_other_labels() {
+    let mut value = document();
+    value["wan_interface"] = json!("Ethernet 2");
+    value["local_subnets"] = json!(["10.0.1.0/24"]);
+    value["remote_subnets"] = json!(["10.10.0.0/24"]);
+    value["mtu"] = Value::Null;
+    value["mss"] = Value::Null;
+    let bytes = serde_json::to_vec(&value).unwrap();
+    let tunnel = Tunnel::parse(&bytes).expect("Windows interface name");
+    assert!(matches!(tunnel.prepare(), Err(Error::Field("WAN binding"))));
+    let windows =
+        kvp_ipsec::strongswan::prepare_windows_site(&bytes, false).expect("Windows VICI profile");
+    assert_eq!(windows.connection(), "kvp-example");
+    assert!(kvp_ipsec::strongswan::validate_windows_site_documents(&[&bytes]).is_ok());
+
+    for rejected in [
+        " Ethernet",
+        "Ethernet ",
+        "Ethernet\t2",
+        "Ethernet\n2",
+        "Ethernet;2",
+        "Ethernet\"2",
+        "Ethernet/2",
+        "Ethernet 1234567",
+        "éthernet 2",
+    ] {
+        value["wan_interface"] = json!(rejected);
+        assert!(
+            matches!(parse(&value), Err(Error::Field("WAN binding"))),
+            "{rejected:?}"
+        );
+    }
+    value["wan_interface"] = json!("Ethernet 123456");
+    assert!(parse(&value).is_ok(), "15-byte interface name is allowed");
+    value["tunnel_id"] = json!("bad tunnel");
+    assert!(matches!(parse(&value), Err(Error::Field("tunnel_id"))));
+    value["tunnel_id"] = json!("example");
+    value["authentication"]["credential"] = json!("bad credential");
+    assert!(matches!(parse(&value), Err(Error::Field("authentication"))));
+}
+
+#[test]
 fn local_ports_validate_and_linux_plan_refuses_explicit_settings() {
     let mut value = document();
     value["local_ike_port"] = json!(55424);

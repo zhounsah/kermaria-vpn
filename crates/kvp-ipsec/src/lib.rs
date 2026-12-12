@@ -269,7 +269,7 @@ impl Tunnel {
         if !safe_label(&self.tunnel_id, 48) {
             return Err(Error::Field("tunnel_id"));
         }
-        if !safe_label(&self.wan_interface, 15) || !unicast(self.local_address) {
+        if !safe_wan_interface(&self.wan_interface) || !unicast(self.local_address) {
             return Err(Error::Field("WAN binding"));
         }
         if self.request_id_base == 0 || self.request_id_base > u32::MAX - MAX_SELECTOR_PAIRS as u32
@@ -381,6 +381,10 @@ impl Tunnel {
     }
 
     pub fn prepare(&self) -> Result<ProvisioningPlan, Error> {
+        // Linux interface names retain the existing appliance contract.
+        if !safe_label(&self.wan_interface, 15) {
+            return Err(Error::Field("WAN binding"));
+        }
         if self.local_ike_port.is_some() || self.local_natt_port.is_some() {
             return Err(Error::UnsupportedLocalPorts);
         }
@@ -639,6 +643,16 @@ fn safe_label(value: &str, max: usize) -> bool {
         && value
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"-_".contains(&byte))
+}
+
+fn safe_wan_interface(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 15
+        && value.as_bytes()[0].is_ascii_alphanumeric()
+        && !value.ends_with(' ')
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-_ ".contains(&byte))
 }
 
 fn certificate_filename(value: &str) -> bool {
