@@ -9,6 +9,8 @@ using Kermaria.NativeGateway.Host;
 using Kermaria.NativeGateway.Policy;
 using Kermaria.NetworkAccess;
 
+OpenVpnPeerEvidenceTests.Run();
+
 if (args is ["--prove-wintun-owned-route", var driver])
 {
     await WintunOwnedRouteProof.RunAsync(driver);

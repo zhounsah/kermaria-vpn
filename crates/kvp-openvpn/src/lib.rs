@@ -5,6 +5,7 @@ use std::io::{self, BufRead, Read, Write};
 
 pub mod client_auth;
 pub mod provenance;
+pub mod single_peer_admission;
 pub mod state_probe;
 pub mod udp_receive_buffer;
 pub mod version_probe;
