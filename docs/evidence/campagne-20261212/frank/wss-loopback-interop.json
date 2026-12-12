@@ -1,0 +1,58 @@
+[
+  {
+    "scenario": "proxy-200",
+    "passed": true,
+    "wssOpened": true,
+    "admitted": false,
+    "stage": "admission",
+    "serverOutcome": "Unauthorized",
+    "crlHttpFetches": 1,
+    "keyDeleted": true,
+    "connectTargetExact": true,
+    "clientSocketClosed": false,
+    "blockedWriteCancelled": null,
+    "blockedWriteCancelMs": null
+  },
+  {
+    "scenario": "proxy-cancel",
+    "passed": true,
+    "wssOpened": false,
+    "admitted": false,
+    "stage": "connect",
+    "serverOutcome": "ProbeTimeout",
+    "crlHttpFetches": 1,
+    "keyDeleted": true,
+    "connectTargetExact": true,
+    "clientSocketClosed": true,
+    "blockedWriteCancelled": null,
+    "blockedWriteCancelMs": null
+  },
+  {
+    "scenario": "proxy-backpressure",
+    "passed": true,
+    "wssOpened": true,
+    "admitted": false,
+    "stage": null,
+    "serverOutcome": "Transport",
+    "crlHttpFetches": 1,
+    "keyDeleted": true,
+    "connectTargetExact": true,
+    "clientSocketClosed": false,
+    "blockedWriteCancelled": true,
+    "blockedWriteCancelMs": 4
+  },
+  {
+    "scenario": "live-revoke-server",
+    "passed": true,
+    "wssOpened": true,
+    "admitted": false,
+    "stage": "rejected",
+    "serverOutcome": "Transport",
+    "crlHttpFetches": 6,
+    "keyDeleted": true,
+    "connectTargetExact": null,
+    "clientSocketClosed": true,
+    "blockedWriteCancelled": null,
+    "blockedWriteCancelMs": null
+  }
+]
