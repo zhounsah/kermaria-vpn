@@ -360,6 +360,11 @@ internal static class L3ActiveSession
         var passwordGrant = a.PasswordGrant;
         if ((p.PasswordNetworkGrantSigningSpki is not null) != (passwordGrant is not null))
             throw new AuthenticationException("Droit réseau Password requis ou inattendu");
+        if (passwordGrant is { Dns.Length: > 0 })
+        {
+            ReportGrantStage("signed_dns_requires_reversible_policy");
+            WindowsCimNrptApi.RequireReversibleWrites();
+        }
         ReportGrantStage("dns_journal_preflight");
         using var dnsJournal = passwordGrant is null ? null
             : new ProtectedNetworkJournal(L3ActiveProfiles.DirectoryPath, "password-network-dns");

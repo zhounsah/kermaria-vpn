@@ -26,6 +26,7 @@ internal static class L3QualificationTests
     private static async Task Main()
     {
         VerifyPairRouteAndInterface();
+        VerifySignedDnsProviderRefusal();
         foreach (bool cancelDuringDecode in new[] { false, true })
         {
             using var stop = new CancellationTokenSource();
@@ -92,6 +93,24 @@ internal static class L3QualificationTests
         }
         Console.WriteLine("PASS L3 frames: profile pair, ungranted IPv4 source/destination, cancellation and authorization before injection");
         await L3QualificationIdentityTests.Run();
+    }
+
+    private static void VerifySignedDnsProviderRefusal()
+    {
+        var status = new ActiveSessionStatus("test-profile", "Kermaria", "test-org", "test-hub", null);
+        try
+        {
+            WindowsCimNrptApi.RequireReversibleWrites();
+            throw new InvalidOperationException("NRPT provider accepted signed DNS without reversible writes");
+        }
+        catch (NrptReversibleWritesUnavailableException error)
+        {
+            status.End(error, cancelled: false);
+        }
+        var failed = status.Read("Faulted");
+        if (failed.DisconnectReason != "signed_dns_restitution_unavailable" || failed.Observation is not null)
+            throw new InvalidOperationException("Signed DNS refusal was not reported by the session");
+        Console.WriteLine("PASS signed DNS: native provider refuses before mutation and reports unavailable restitution");
     }
 
     private static void VerifyPairRouteAndInterface()

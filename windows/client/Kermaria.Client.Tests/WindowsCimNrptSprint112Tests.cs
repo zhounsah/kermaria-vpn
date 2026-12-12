@@ -126,30 +126,13 @@ internal static class WindowsCimNrptSprint112Tests
 
         adapter.Result(0, Local());
         adapter.Result(0, Local());
-        var created = api.Create(".lab.invalid", ["192.0.2.53"], "marker");
-        Check(created.Id == "{rule-1}", "ID exact issu de Add");
-        var call = adapter.Calls[^2];
-        Check(call.Class == "PS_DnsClientNrptRule" && call.Method == "Add" &&
-            !call.Args.ContainsKey("GpoName") && !call.Args.ContainsKey("Server") &&
-            (bool)call.Args["PassThru"]!, "création locale sans GPO");
         var count = adapter.Calls.Count;
-        try { api.DeleteIfUnchanged(created); throw new Exception("suppression acceptée"); }
+        try { api.Create(".lab.invalid", ["192.0.2.53"], "marker"); throw new Exception("création acceptée"); }
+        catch (PlatformNotSupportedException) { }
+        Check(adapter.Calls.Count == count, "création refusée avant Add sans restitution conditionnelle");
+        try { api.DeleteIfUnchanged(rule); throw new Exception("suppression acceptée"); }
         catch (NrptDeleteNotAttemptedException) { }
-        Check(adapter.Calls.Count == count, "suppression jamais invoquée");
-
-        adapter.NullOutput();
-        Reject(() => api.Create(".lab.invalid", ["192.0.2.53"], "marker"), "Add sans sortie");
-        adapter.Result(9, Local());
-        Reject(() => api.Create(".lab.invalid", ["192.0.2.53"], "marker"), "Add en échec même avec objet");
-        adapter.Result(0, Local());
-        var replacement = Local(); replacement["Version"] = (uint)2;
-        adapter.Result(0, replacement);
-        Reject(() => api.Create(".lab.invalid", ["192.0.2.53"], "marker"), "objet modifié après Add");
-        adapter.Result(0, Local());
-        adapter.Result(0, Local("{other-id}"));
-        Reject(() => api.Create(".lab.invalid", ["192.0.2.53"], "marker"), "ID différent après Add");
-        adapter.Results.Enqueue(() => throw new IOException("erreur après effet possible"));
-        Reject(() => api.Create(".lab.invalid", ["192.0.2.53"], "marker"), "exception après effet possible");
+        Check(adapter.Calls.Count == count, "suppression refusée avant Remove sans précondition atomique");
         Console.WriteLine("NRPT CIM Sprint 11.2 : tests sur doubles OK");
     }
 }

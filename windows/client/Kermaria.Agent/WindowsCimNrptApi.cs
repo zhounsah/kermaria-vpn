@@ -7,6 +7,9 @@ namespace Kermaria.Agent;
 // The adapter exposes the provider result without interpreting a null output as
 // an empty table. It is injectable so tests never open a Windows CIM session.
 internal sealed record NrptCimResult(uint? ReturnValue, IReadOnlyDictionary<string, object?>[]? Output);
+internal sealed class NrptReversibleWritesUnavailableException() :
+    PlatformNotSupportedException("DNS signé indisponible : restitution conditionnelle NRPT non prise en charge");
+
 internal interface INrptCimAdapter
 {
     NrptCimResult Invoke(string className, string method, IReadOnlyDictionary<string, object?> arguments);
@@ -184,27 +187,10 @@ internal sealed class WindowsCimNrptApi(INrptCimAdapter adapter) : INrptApi
         }).ToArray();
     }
 
-    public NrptRule Create(string nameSpace, string[] servers, string marker)
-    {
-        if (string.IsNullOrWhiteSpace(nameSpace) || servers is null || servers.Length == 0 ||
-            servers.Any(string.IsNullOrWhiteSpace) || string.IsNullOrWhiteSpace(marker))
-            throw new InvalidDataException("Paramètres NRPT invalides");
-        var result = Call(RuleClass, "Add", new()
-        {
-            ["Namespace"] = new[] { nameSpace }, ["NameServers"] = servers.ToArray(),
-            ["Comment"] = marker, ["PassThru"] = true
-        });
-        var output = Rows(result);
-        if (output.Length != 1) throw new IOException("Création NRPT : résultat ambigu");
-        var created = ReadRule(output[0]);
-        if (created.Marker != marker || !created.Namespaces.SequenceEqual(new[] { nameSpace }) ||
-            !created.Servers.SequenceEqual(servers))
-            throw new IOException("Création NRPT : objet retourné incohérent");
-        var observed = ListLocal().Where(x => x.Id == created.Id).ToArray();
-        if (observed.Length != 1 || observed[0].Snapshot != created.Snapshot)
-            throw new IOException("Création NRPT : observation locale incohérente");
-        return observed[0];
-    }
+    // This provider can read the policy, but cannot undo an Add with the required ownership check.
+    internal static void RequireReversibleWrites() => throw new NrptReversibleWritesUnavailableException();
+
+    public NrptRule Create(string nameSpace, string[] servers, string marker) => throw new NrptReversibleWritesUnavailableException();
 
     public void DeleteIfUnchanged(NrptRule snapshot)
     {
