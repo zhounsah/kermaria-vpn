@@ -325,6 +325,26 @@ fn event(mode: AuditMode, name: &str, org: &str, hub: &str, port: u32) {
     eprintln!("{}", event_record(mode, name, org, hub, port));
 }
 
+fn rate_limited_frame_record(
+    mode: AuditMode,
+    org: &str,
+    hub: &str,
+    port: u32,
+    hub_count: u64,
+    revision: u64,
+) -> Option<serde_json::Value> {
+    if matches!(mode, AuditMode::Commercial) && !hub_count.is_power_of_two() {
+        return None;
+    }
+    let mut record = event_record(mode, "frame_refused", org, hub, port);
+    if matches!(mode, AuditMode::Commercial) {
+        record["reason"] = "rate_limited".into();
+        record["hub_rate_limited_count"] = hub_count.to_string().into();
+        record["policy_revision"] = revision.to_string().into();
+    }
+    Some(record)
+}
+
 // Opt-in only: digests can still identify repeated traffic. The bound applies to
 // the whole process, and a queue event never asserts delivery to the peer.
 fn frame_trace_enabled() -> bool {
@@ -2641,7 +2661,7 @@ fn dispatch_frame(
             None
         };
         let result = shared.fabric.hub_mut(org, org, &hub).map(|h| {
-            if bridge_key.is_some() {
+            let result = if bridge_key.is_some() {
                 h.forward_bridge(port, &frame, now, |target| {
                     sessions.get(&(org.to_owned(), hub.clone(), target)).is_some_and(|session|
                         session.is_admitted_now() && !matches!(&session.identity,
@@ -2661,16 +2681,27 @@ fn dispatch_frame(
                 })
             } else {
                 h.forward(port, &frame, now)
-            }
+            };
+            let quota_refusals = matches!(&result, Err(kvp_switch::Error::RateLimited))
+                .then(|| h.stats().rate_limited);
+            (result, quota_refusals)
         });
         let deliveries = match result {
-            Ok(Ok(v)) => v,
-            failure => {
-                if matches!(failure, Ok(Err(kvp_switch::Error::RateLimited))) {
-                    if let Some(counters) = bridge_key.and_then(|key| shared.bridge_counters.get_mut(key)) {
-                        counters.ingress_rate_limit_rejections = counters.ingress_rate_limit_rejections.saturating_add(1);
-                    }
+            Ok((Ok(v), _)) => v,
+            Ok((Err(_), Some(hub_count))) => {
+                if let Some(counters) = bridge_key.and_then(|key| shared.bridge_counters.get_mut(key)) {
+                    counters.ingress_rate_limit_rejections = counters.ingress_rate_limit_rejections.saturating_add(1);
                 }
+                // The exact counter remains visible on the hub. Bound repeated
+                // stderr work while dispatch holds the lock shared by all sessions.
+                if let Some(record) = rate_limited_frame_record(
+                    audit_mode, org, &hub, port, hub_count, shared.policy.revision,
+                ) {
+                    eprintln!("{record}");
+                }
+                continue;
+            }
+            _ => {
                 event(audit_mode, "frame_refused", org, &hub, port);
                 continue;
             }
@@ -2837,6 +2868,24 @@ async fn serve_session(
 #[cfg(test)]
 mod generation_tests {
     use super::*;
+
+    #[test]
+    fn commercial_quota_audit_samples_cumulative_hub_refusals() {
+        let samples: Vec<_> = (1..=40_394)
+            .filter_map(|count| rate_limited_frame_record(AuditMode::Commercial, "org", "hub", 7, count, 5))
+            .collect();
+        assert_eq!(samples.len(), 16);
+        assert_eq!(samples[0]["hub_rate_limited_count"], "1");
+        let last = samples.last().unwrap();
+        assert_eq!(last["hub_rate_limited_count"], "32768");
+        assert_eq!(last["policy_revision"], "5");
+        assert_eq!(last["port_id"], 7);
+        assert_eq!(last["event"], "frame_refused");
+        assert_eq!(last["reason"], "rate_limited");
+        let lab = rate_limited_frame_record(AuditMode::Lab, "org", "hub", 7, 3, 5).unwrap();
+        assert_eq!(lab["event"], "frame_refused");
+        assert!(lab.get("hub_rate_limited_count").is_none());
+    }
 
     #[test]
     fn signed_peer_quota_compares_dispatch_and_session_generations() {
