@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLanguage } from "./i18n";
-import { changeTunnelRuntime, readTunnelRuntime, deleteTunnelDraft, downloadTunnelDraft, readTunnelDrafts, saveTunnelDraft, SiteToSiteError, type Cipher, type Group, type IkeVersion, type Integrity, type ManualProfile, type TunnelConfiguration, type TunnelDraft, type TunnelSnapshot, type RuntimeSnapshot, type RuntimeTunnel } from "./siteToSiteApi";
+import { canDeactivateTunnel, changeTunnelRuntime, readTunnelRuntime, deleteTunnelDraft, downloadTunnelDraft, readTunnelDrafts, saveTunnelDraft, SiteToSiteError, type Cipher, type Group, type IkeVersion, type Integrity, type ManualProfile, type TunnelConfiguration, type TunnelDraft, type TunnelSnapshot, type RuntimeSnapshot, type RuntimeTunnel } from "./siteToSiteApi";
 import "./SiteToSiteSection.css";
 
 type Organization = { id: string; name: string };
@@ -212,7 +212,7 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
             const observed = runtimeTunnels.find(tunnel => tunnel.tunnelId === draft.configuration.tunnel_id);
             const sameRevision = observed?.configurationSha256 === draft.configurationSha256;
             const canActivate = runtime?.available && (!observed || observed.state === "inactive");
-            const canDeactivate = !!observed?.configurationSha256 && ["negotiating", "established", "partial"].includes(observed.state);
+            const canDeactivate = canDeactivateTunnel(runtime, observed);
             return <tr key={draft.configuration.tunnel_id}>
             <td><strong>{draft.label}</strong><div className="s2s-hint">{draft.configuration.tunnel_id}</div></td>
             <td>{draft.configuration.ike_version === "ikev1" ? "IKEv1" : "IKEv2"}<div className="s2s-hint">{draft.configuration.network.mode === "policy_based" ? t("Politiques", "Policy-based") : t("Routes", "Route-based")}</div></td>
@@ -228,7 +228,7 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
             </div></td>
             <td><div className="s2s-actions">
               {canActivate && <button type="button" className="secondary" disabled={busy || disabled} onClick={() => void changeRuntime(draft.configuration.tunnel_id, draft.label, draft.configurationSha256, "activate")}>{t("Activer", "Activate")}</button>}
-              {canDeactivate && <button type="button" className="secondary" disabled={busy || disabled} onClick={() => void changeRuntime(observed.tunnelId, draft.label, observed.configurationSha256!, "deactivate")}>{t("Désactiver", "Deactivate")}</button>}
+              {canDeactivate && observed && <button type="button" className="secondary" disabled={busy || disabled} onClick={() => void changeRuntime(observed.tunnelId, draft.label, observed.configurationSha256!, "deactivate")}>{t("Désactiver", "Deactivate")}</button>}
               <button type="button" className="secondary" disabled={busy || disabled} onClick={() => open(draft)}>{t("Modifier", "Edit")}</button>
               {onReview && <button type="button" className="secondary" disabled={busy || disabled} onClick={() => onReview(activeOrganization, draft.configuration.tunnel_id)}>{t("Revoir l’autorisation", "Review authorization")}</button>}
               <button type="button" className="secondary" disabled={busy || disabled} onClick={() => void downloadTunnelDraft(token, activeOrganization, draft).catch(error => setNotice(fail(error)))}>{t("Exporter", "Export")}</button>
@@ -238,7 +238,7 @@ export default function SiteToSiteSection({ token, organizations, networks, disa
         </table></div> : <p>{t("Aucun tunnel enregistré.", "No saved tunnels.")}</p>}
         {runtimeTunnels.filter(observed => !current.tunnels.some(draft => draft.configuration.tunnel_id === observed.tunnelId)).map(observed => <div className="s2s-actions" key={observed.tunnelId}>
           <p className="s2s-hint">{t("Tunnel observé sans brouillon", "Observed tunnel without a draft")} · {observed.tunnelId} · {runtimeStatus(observed)}</p>
-          {observed.configurationSha256 && ["negotiating", "established", "partial"].includes(observed.state) && <button type="button" className="secondary" disabled={busy || disabled}
+          {canDeactivateTunnel(runtime, observed) && <button type="button" className="secondary" disabled={busy || disabled}
             onClick={() => void changeRuntime(observed.tunnelId, observed.tunnelId, observed.configurationSha256!, "deactivate")}>{t("Désactiver", "Deactivate")}</button>}
         </div>)}
         {onReview && <button type="button" className="secondary" disabled={busy || disabled} onClick={() => onReview(activeOrganization)}>{t("Gérer les autorisations IPsec", "Manage IPsec authorizations")}</button>}

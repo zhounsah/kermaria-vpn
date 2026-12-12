@@ -1,4 +1,4 @@
-import { auditHeaders } from "./auditReason";
+import { auditHeaders } from "./auditReason.ts";
 
 export type IkeVersion = "ikev1" | "ikev2";
 export type Cipher = "aes128" | "aes256";
@@ -63,6 +63,12 @@ export type RuntimeTunnel = {
   uptimeSeconds?: number | null; bytesIn?: string | null; bytesOut?: string | null;
 };
 export type RuntimeSnapshot = { available: boolean; error?: string; ownerNode?: string | null; engineState?: "stopped" | "running"; tunnels: RuntimeTunnel[] };
+
+export function canDeactivateTunnel(runtime: RuntimeSnapshot | null | undefined, tunnel: RuntimeTunnel | undefined): boolean {
+  return !!runtime?.available && !!tunnel?.configurationSha256 &&
+    (["negotiating", "established", "partial"].includes(tunnel.state) ||
+      (runtime.engineState === "stopped" && tunnel.state === "unavailable"));
+}
 
 export async function readTunnelRuntime(token: string, organizationId: string, signal?: AbortSignal): Promise<RuntimeSnapshot> {
   const query = new URLSearchParams({ organizationId });
