@@ -32,13 +32,21 @@ internal sealed class WindowsHostTransport : INativeHostTransport, IRrasLifecycl
         this.ensureBaseline=ensureBaseline;
         nat=new(config.BorrowedNatName,config.BorrowedNatPrefix);
         var plan=new RrasTransportPlan(Environment.MachineName,config.ServerMachineId,config.Hub,config.RasPoolPrefix,config.RasGatewayIp,500,1701,config.ServerCertificateThumbprint,config.BorrowedNatName,config.BorrowedNatPrefix);
-        var role=ReadOwnedRole();gateOptions=new(plan,role.OwnershipId,1,role.IkeDeviceName,role.L2tpDeviceName);protocolGate=new(gateOptions,this);
+        gateOptions = CreateGateOptions(config, plan, ReadOwnedRole());
+        protocolGate = new(gateOptions, this);
         var ikePrincipals = new PrivateIkePrincipalResolver(config);
         ras = HostConfiguration.AllowsProtocol(config, "l2tp_ipsec")
             ? RrasTransportFacade.CreateWindows(plan, this, ikePrincipals, PrivateIkePrincipalResolver.ReadPortPolicy(config))
             : RrasTransportFacade.CreateWindows(plan, this, ikePrincipals);
         wg=new(new(config.WireGuardLibraryPath,Convert.FromHexString(config.WireGuardLibrarySha256),config.WireGuardGatewayIp,config.WireGuardPoolPrefix,config.WireGuardListenPort,config.ServerCertificateThumbprint),admission,nat);
     }
+    internal static ExclusiveProtocolGateOptions CreateGateOptions(NativeGatewayRuntimeConfig config,
+        RrasTransportPlan plan, HostRoleOwnershipFile role) =>
+        new(plan, role.OwnershipId, NativeHostLimits.CandidateGlobalLeases, role.IkeDeviceName, role.L2tpDeviceName)
+        {
+            PrivateStateRoot = config.StateRoot
+        };
+
     internal async Task InitializeAsync(CancellationToken token)
     {
         CheckRuntimeFacts();

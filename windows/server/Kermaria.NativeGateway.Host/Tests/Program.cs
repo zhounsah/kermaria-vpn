@@ -42,6 +42,13 @@ Reject(() => NativeGatewayMsiCleanup.Validate(cleanupIntent, cleanupReceipt with
 Check(NativeGatewayMsiCleanup.AllAbsent(new WfpPolicyStatus(false, false, [new WfpObjectStatus(cleanupFilter, false, false)])), "nettoyage MSI accepte les objets enregistrés tous absents");
 Check(!NativeGatewayMsiCleanup.AllAbsent(new WfpPolicyStatus(false, false, [new WfpObjectStatus(cleanupFilter, true, false)])), "nettoyage MSI refuse une absence partielle");
 var cfg=Fixture.Config();HostConfiguration.Validate(cfg);Check(true,"configuration des sous-blocs et réservations");
+var gatePlan = new Kermaria.NativeGateway.Transport.RrasTransportPlan(Environment.MachineName, cfg.ServerMachineId,
+    cfg.Hub, cfg.RasPoolPrefix, cfg.RasGatewayIp, 500, 1701, cfg.ServerCertificateThumbprint, cfg.BorrowedNatName, cfg.BorrowedNatPrefix);
+var gateRole = new HostRoleOwnershipFile("kermaria-native-host-role-owner-v1", cfg.Mode, cfg.ServerMachineId,
+    cfg.Organization, cfg.Hub, "fixture-owner", 1, "fixture-ike", "fixture-l2tp");
+var gateOptions = WindowsHostTransport.CreateGateOptions(cfg, gatePlan, gateRole);
+Check(gateOptions.PrivateStateRoot == cfg.StateRoot && gateOptions.OwnershipId == gateRole.OwnershipId &&
+    gateOptions.MaxNativeLeases == 1, "reçu du rôle exclusif lié au répertoire privé de la passerelle");
 var ikeOnly = cfg with { EnabledProtocols = ["ikev2"] };
 HostConfiguration.Validate(ikeOnly);
 var parsedIkeOnly = StrictJson.Read<NativeGatewayRuntimeConfig>(JsonSerializer.SerializeToUtf8Bytes(ikeOnly, ManagedNativeContract.Json));
