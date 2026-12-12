@@ -188,13 +188,13 @@ class Backend:
         for _ in range(32):
             line = self.line()
             if line == b"END":
-                return state == b"CONNECTED"
+                return state == [b"CONNECTED", b"SUCCESS"]
             require(not line.startswith((b"ERROR:", b">FATAL:")), "management-state-refused")
             if not line.startswith(b">"):
                 fields = line.split(b",")
                 require(len(fields) >= 3 and fields[0].isdigit() and state is None,
                         "management-state-ambiguous")
-                state = fields[1]
+                state = fields[1:3]
         raise Refused("management-state-too-long")
 
     def tls13(self):

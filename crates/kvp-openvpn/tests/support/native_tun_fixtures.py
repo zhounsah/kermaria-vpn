@@ -77,6 +77,9 @@ class NativeTunContracts(unittest.TestCase):
     def test_management_state_is_not_admission(self):
         import io
         for raw, expected in ((b"1,CONNECTED,SUCCESS\nEND\n", True),
+                              (b"1,CONNECTED,ERROR\nEND\n", False),
+                              (b"1,CONNECTED,ROUTE_ERROR\nEND\n", False),
+                              (b"1,CONNECTED,\nEND\n", False),
                               (b"1,WAIT,\nEND\n", False), (b"END\n", False)):
             backend = object.__new__(lab.Backend)
             backend.reader = io.BytesIO(raw)
