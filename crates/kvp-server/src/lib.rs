@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use kvp_switch::{Fabric, Limits, Port, PortKind};
+use kvp_switch::{Fabric, Limits, PeerQuotaBasis, Port, PortKind};
 use kvp_transport_quic::transport::Session;
 use kvp_transport_quic::{is_isolated_lab_ip, AdmissionBindingV3, AdmissionRequest, Grant};
 use quinn::Endpoint;
@@ -392,7 +392,22 @@ fn build_commercial_fabric(verified: &VerifiedPolicy) -> Result<(Fabric, Vec<Gra
     let subjects = verified.subject_bindings();
     let (mut fabric, grants) = build_fabric_with_subjects(policy, subjects)?;
     configure_ethernet_segments(&mut fabric, policy, subjects)?;
+    configure_peer_quotas(&mut fabric, policy)?;
     Ok((fabric, grants))
+}
+
+fn configure_peer_quotas(fabric: &mut Fabric, policy: &Policy) -> Result<(), ServerError> {
+    for quota in &policy.peer_unicast_quotas {
+        let basis = match quota.authorization {
+            kvp_policy::PeerQuotaAuthorization::Rule => PeerQuotaBasis::Learned,
+            kvp_policy::PeerQuotaAuthorization::Segment => PeerQuotaBasis::Reserved,
+        };
+        fabric.hub_mut(&policy.organization_id, &policy.organization_id, &quota.hub_id)
+            .map_err(|_| ServerError::InvalidPolicy)?
+            .set_peer_unicast_quota(quota.from_port, quota.to_port, quota.max_frames_per_second, basis)
+            .map_err(|_| ServerError::InvalidPolicy)?;
+    }
+    Ok(())
 }
 
 fn configure_ethernet_segments(
@@ -545,6 +560,7 @@ fn prepare_policy_with_control_hubs(
 fn prepare_policy_with_subjects(policy: &Policy, subjects: &[kvp_policy::SubjectBinding], control_hubs: Option<&BTreeSet<String>>) -> Result<(), kvp_policy::Error> {
     let (mut fabric, _) = build_fabric_with_subjects(policy, subjects).map_err(|_| kvp_policy::Error::Invalid)?;
     configure_ethernet_segments(&mut fabric, policy, subjects).map_err(|_| kvp_policy::Error::Invalid)?;
+    configure_peer_quotas(&mut fabric, policy).map_err(|_| kvp_policy::Error::Invalid)?;
     router::RouterEngine::new_with_subjects(policy, subjects).map_err(|_| kvp_policy::Error::Invalid)?;
     if let Some(control_hubs) = control_hubs {
         merge_control_hubs(&mut fabric, &policy.organization_id, control_hubs)
@@ -2608,6 +2624,11 @@ fn dispatch_frame(
             FrameOrigin::Bridge { key, .. } if key.1 == hub && key.2 == port => Some(key),
             _ => None,
         };
+        let peer_generation = match &origin {
+            FrameOrigin::Session { key, generation, .. } if !shared.policy.peer_unicast_quotas.is_empty()
+                && key.1 == hub && key.2 == port && !from_l3 => Some(*generation),
+            _ => None,
+        };
         let sessions = &shared.sessions;
         let result = shared.fabric.hub_mut(org, org, &hub).map(|h| {
             if bridge_key.is_some() {
@@ -2619,6 +2640,13 @@ fn dispatch_frame(
                 })
             } else if from_l3 {
                 h.forward_routed(port, &frame, now)
+            } else if let Some(generation) = peer_generation {
+                h.forward_peer(port, &frame, now, generation, |target| {
+                    sessions.get(&(org.to_owned(), hub.clone(), target)).and_then(|session|
+                        (session.is_admitted_now() && matches!(&session.identity,
+                            SessionIdentity::Directory { layer: 2, .. } |
+                            SessionIdentity::CommercialCertificate { layer: 2, .. })).then_some(session.generation))
+                })
             } else {
                 h.forward(port, &frame, now)
             }
@@ -2797,6 +2825,85 @@ async fn serve_session(
 #[cfg(test)]
 mod generation_tests {
     use super::*;
+
+    #[test]
+    fn signed_peer_quota_compares_dispatch_and_session_generations() {
+        use ring::{rand::SystemRandom, signature::{Ed25519KeyPair, KeyPair}};
+        use serde_json::json;
+        let signer = Ed25519KeyPair::from_pkcs8(Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap().as_ref()).unwrap();
+        let binding = |port: u8| json!({"certificate_der":[port], "organization_id":"org", "hub_id":"hub",
+            "port_id":port, "vlan_id":7, "source_mac":[2,0,0,0,0,port]});
+        let rule = |from: u8, to: u8| json!({"organization_id":"org", "hub_id":"hub", "from_port":from, "to_port":to});
+        for segment in [false, true] {
+            for mode in 0..=2 {
+                let mut document = json!({"version":2,"lab_only":false,"organization_id":"org","revision":1,
+                    "issued_at":10,"expires_at":100,"max_sessions":2,"queue_capacity":8,"revoked_subjects":[],
+                    "bindings":[binding(1),binding(2)],"rules":if segment { json!([]) } else { json!([rule(1,2),rule(2,1)]) },
+                    "certificate_mode_grants":[{"hub_id":"hub","certificate_sha256":kvp_policy::fingerprint(&[1]),"allowed_modes":["l2"]},
+                        {"hub_id":"hub","certificate_sha256":kvp_policy::fingerprint(&[2]),"allowed_modes":["l2"]}]});
+                if segment { document["ethernet_segments"] = json!([{"hub_id":"hub","vlan_id":7,"bridge":null}]); }
+                if mode >= 1 { document["peer_unicast_quotas"] = json!([{"hub_id":"hub","from_port":1,"to_port":2,
+                    "max_frames_per_second":1200,"authorization":if segment { "segment" } else { "rule" }}]); }
+                if mode == 2 { document["peer_unicast_quotas"].as_array_mut().unwrap().push(json!({"hub_id":"hub","from_port":2,"to_port":1,
+                    "max_frames_per_second":1200,"authorization":if segment { "segment" } else { "rule" }})); }
+                let bytes = serde_json::to_vec(&document).unwrap();
+                let verified = VerifiedPolicy::verify_active_candidate_readonly(&bytes, signer.sign(&bytes).as_ref(),
+                    signer.public_key().as_ref(), "org", 20, |policy| prepare_policy_with_subjects(policy, &[], None)).unwrap();
+                let server = Server::new_commercial(verified).unwrap();
+                let mut state = server.state.lock().unwrap();
+                assert_eq!(state.policy.revision, 1);
+                assert_eq!(status::applied_policy_digest(&state, "org").unwrap(), kvp_policy::fingerprint(&bytes));
+                state.policy.revision = 2;
+                assert!(status::applied_policy_digest(&state, "org").is_err());
+                state.policy.revision = 1;
+                let mut receivers: BTreeMap<_, _> = (1..=2).map(|port| {
+                    let (sender, receiver) = mpsc::channel(8);
+                    state.sessions.insert(("org".into(),"hub".into(),port), ActiveSession {
+                        sender, generation:[port as u8;16], certificate_sha256:None,
+                        identity:SessionIdentity::CommercialCertificate { layer:2, local_account_id:None },
+                        admitted:true, admission_expires_at:None, closer:None, transport:"tls_tcp", listener_id:"fixture".into(),
+                    });
+                    (port, receiver)
+                }).collect();
+                let frame = bridge_quota_frame([2,0,0,0,0,1], [2,0,0,0,0,2]);
+                let learn = bridge_quota_frame([2,0,0,0,0,2], [2,0,0,0,0,1]);
+                dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 2, [2;16], learn, 1, "tls_tcp");
+                while receivers.get_mut(&1).unwrap().try_recv().is_ok() {}
+                let expected = if mode >= 1 { 1200 } else { 1000 };
+                for _ in 0..expected {
+                    dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 1, [1;16], frame.clone(), 2, "tls_tcp");
+                    assert_eq!(receivers.get_mut(&2).unwrap().try_recv().unwrap(), frame);
+                }
+                dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 1, [1;16], frame.clone(), 2, "tls_tcp");
+                assert!(receivers.get_mut(&2).unwrap().try_recv().is_err());
+                let reverse = bridge_quota_frame([2,0,0,0,0,2], [2,0,0,0,0,1]);
+                // A reserved segment can use its pair quota on the initial frame;
+                // a rule-based destination is unknown until it is learned.
+                let reverse_expected = if mode == 2 && segment { 1199 } else if mode == 2 { 1200 } else { 999 };
+                for _ in 0..reverse_expected {
+                    dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 2, [2;16], reverse.clone(), 2, "tls_tcp");
+                    assert_eq!(receivers.get_mut(&1).unwrap().try_recv().unwrap(), reverse);
+                }
+                dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 2, [2;16], reverse, 2, "tls_tcp");
+                assert!(receivers.get_mut(&1).unwrap().try_recv().is_err());
+                let target = ("org".into(),"hub".into(),2);
+                state.sessions.get_mut(&target).unwrap().admitted = false;
+                dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 1, [1;16], frame.clone(), 1002, "tls_tcp");
+                assert!(receivers.get_mut(&2).unwrap().try_recv().is_err());
+                state.sessions.get_mut(&target).unwrap().admitted = true;
+                state.sessions.get_mut(&target).unwrap().generation = [9;16];
+                // A stale source generation cannot submit to the dispatcher.
+                dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 2, [2;16],
+                    bridge_quota_frame([2,0,0,0,0,2], [2,0,0,0,0,1]), 1002, "tls_tcp");
+                assert!(receivers.get_mut(&1).unwrap().try_recv().is_err());
+                dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 1, [1;16], frame.clone(), 2002, "tls_tcp");
+                let queued = receivers.get_mut(&2).unwrap().try_recv().unwrap();
+                state.sessions.get_mut(&("org".into(),"hub".into(),1)).unwrap().generation = [8;16];
+                assert!(matches!(queued.source_send_decision(&state, "org", false), Ok(false)));
+                assert!(queued.source_send_decision(&state, "org", true).is_err());
+            }
+        }
+    }
 
     fn signed_bridge_quota_policy(quota: Option<serde_json::Value>) -> Result<VerifiedPolicy, kvp_policy::Error> {
         use ring::signature::{Ed25519KeyPair, KeyPair};

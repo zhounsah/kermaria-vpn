@@ -724,6 +724,7 @@ public static partial class CommercialPolicyAuthoringApi
         var scopedAcl = applyIpAcl ? CompileHubIpAcl(previous, hub, config) : [];
         bool aclChanged = applyIpAcl && !oldAcl.Where(rule => rule.HubId == hub).SequenceEqual(scopedAcl);
         var acl = applyIpAcl ? oldAcl.Where(rule => rule.HubId != hub).Concat(scopedAcl).ToArray() : oldAcl;
+        var peerQuotas = RetainPeerQuotas(previous, hub, subjects, certificates, modes, rules, segments);
         return new(previous with
         {
             SubjectBindings = subjects.ToArray(), Bindings = certificates.ToArray(), Rules = rules.ToArray(),
@@ -731,8 +732,36 @@ public static partial class CommercialPolicyAuthoringApi
             EthernetSegments = segments.Count == 0 && previous.EthernetSegments is null ? null : segments.ToArray(),
             Router = RetainPasswordNetworks(previous.Router is null ? null : previous.Router with { Interfaces = routes }, subjects),
             IpAccessRules = acl.Length == 0 ? previous.IpAccessRules : acl,
+            PeerUnicastQuotas = peerQuotas,
         }, new(changed, removed, vlanChanged, aclChanged, physicalMemberships.Count == 0 ? null :
             physicalMemberships.Values.OrderBy(row => row.VlanId).ToArray()));
+    }
+
+    internal static PeerUnicastQuota[]? RetainPeerQuotas(Policy previous, string hub, IReadOnlyList<SubjectBinding> subjects,
+        IReadOnlyList<Binding> certificates, IReadOnlyList<CertificateModeGrant> modes, IReadOnlyList<Rule> rules,
+        IReadOnlyList<EthernetSegment> segments)
+    {
+        (ushort Vlan, bool LegacyQuota)? L2Port(uint port)
+        {
+            var subject = subjects.SingleOrDefault(item => item.HubId == hub && item.PortId == port && item.AllowedModes.Contains("l2", StringComparer.Ordinal));
+            if (subject is not null) return (subject.VlanId, false);
+            var cert = certificates.SingleOrDefault(item => item.HubId == hub && item.PortId == port);
+            if (cert is null) return null;
+            string hash = Hash(cert.CertificateDer.Select(value => checked((byte)value)).ToArray());
+            return modes.Any(item => item.HubId == hub && item.CertificateSha256 == hash && item.AllowedModes.Contains("l2", StringComparer.Ordinal))
+                ? (cert.VlanId, cert.MaxUnicastFramesPerSecond is not null) : null;
+        }
+        bool RetainPeerQuota(PeerUnicastQuota quota)
+        {
+            if (quota.HubId != hub) return true;
+            var from = L2Port(quota.FromPort); var to = L2Port(quota.ToPort);
+            if (from is null || to is null || from.Value.Vlan != to.Value.Vlan || from.Value.LegacyQuota) return false;
+            return quota.Authorization == "rule"
+                ? rules.Any(rule => rule.OrganizationId == previous.OrganizationId && rule.HubId == hub && rule.FromPort == quota.FromPort && rule.ToPort == quota.ToPort)
+                : quota.Authorization == "segment" && segments.Any(segment => segment.HubId == hub && segment.VlanId == from.Value.Vlan);
+        }
+        var peerQuotas = previous.PeerUnicastQuotas?.Where(RetainPeerQuota).ToArray();
+        return peerQuotas is { Length: 0 } ? null : peerQuotas;
     }
 
     static IpAccessRule[] CompileHubIpAcl(Policy previous, string hub, ProductConfiguration config)

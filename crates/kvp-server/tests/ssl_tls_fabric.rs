@@ -84,6 +84,7 @@ impl Fixture {
             ethernet_segments: Vec::new(),
             local_account_freshness: Vec::new(),
             ip_access_rules: None,
+            peer_unicast_quotas: Vec::new(),
             max_sessions: 4,
             queue_capacity: 4,
             bindings: vec![

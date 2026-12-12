@@ -107,6 +107,9 @@ pub struct Policy {
     /// Administrator-supplied IP ACL, part of the signed policy bytes.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "ip_access::non_null")]
     pub ip_access_rules: Option<Vec<ip_access::IpAccessRule>>,
+    /// Directional accounting annotations; they never grant transit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub peer_unicast_quotas: Vec<PeerUnicastQuota>,
 }
 
 pub mod ip_access;
@@ -291,6 +294,8 @@ struct SignedPolicyDocument {
     ethernet_segments: Vec<EthernetSegment>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "ip_access::non_null")]
     ip_access_rules: Option<Vec<ip_access::IpAccessRule>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    peer_unicast_quotas: Vec<PeerUnicastQuota>,
 }
 impl SignedPolicyDocument {
     fn normalized_authorizations(document: &[u8]) -> Result<Vec<u8>, Error> {
@@ -319,6 +324,7 @@ impl SignedPolicyDocument {
                 ethernet_segments: self.ethernet_segments,
                 local_account_freshness: self.local_account_freshness,
                 ip_access_rules: self.ip_access_rules,
+                peer_unicast_quotas: self.peer_unicast_quotas,
             },
             self.provider_grants,
             self.openvpn_tunnels,
@@ -425,6 +431,20 @@ pub struct Rule {
     pub to_port: u32,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PeerUnicastQuota {
+    pub hub_id: String,
+    pub from_port: u32,
+    pub to_port: u32,
+    pub max_frames_per_second: u32,
+    pub authorization: PeerQuotaAuthorization,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PeerQuotaAuthorization { Rule, Segment }
+
 /// A validated policy proposal, never an authorization until signed and verified.
 /// The caller persists client_id separately; v2 policies contain no client identifier.
 pub struct EnrollmentProposal<'a> {
@@ -497,6 +517,8 @@ pub fn propose_port_change(
                 return Err(Error::Invalid);
             }
             next.revoked_subjects.push(certificate_sha256.to_owned());
+            next.peer_unicast_quotas.retain(|quota| quota.hub_id != hub_id ||
+                (quota.from_port != port_id && quota.to_port != port_id));
             if let Some(router) = &mut next.router {
                 router
                     .client_networks
@@ -562,6 +584,10 @@ pub fn propose_port_change(
                     from_port,
                     to_port,
                 }));
+            let current_rules: BTreeSet<_> = next.rules.iter().map(|rule|
+                (rule.hub_id.as_str(), rule.from_port, rule.to_port)).collect();
+            next.peer_unicast_quotas.retain(|quota| quota.authorization != PeerQuotaAuthorization::Rule ||
+                current_rules.contains(&(quota.hub_id.as_str(), quota.from_port, quota.to_port)));
             if let Some(router) = &next.router {
                 validate_client_networks(&next, router)?;
             }
@@ -691,6 +717,121 @@ pub fn propose_enrollment(
 #[cfg(test)]
 mod enrollment_proposal_tests {
     use super::*;
+
+    #[test]
+    fn peer_annotations_are_signed_scoped_and_do_not_create_rules() {
+        use ring::{rand::SystemRandom, signature::{Ed25519KeyPair, KeyPair}};
+        use serde_json::json;
+        let rng = SystemRandom::new();
+        let key = Ed25519KeyPair::from_pkcs8(Ed25519KeyPair::generate_pkcs8(&rng).unwrap().as_ref()).unwrap();
+        let mut p = policy().0;
+        p.lab_only = false;
+        p.bindings.clear();
+        let mut doc = serde_json::to_value(&p).unwrap();
+        let subject = |id: u32| json!({"organization_id":"org-a", "subject_sid":format!("local:{id:032x}"),
+            "hub_id":"hub", "port_id":id, "vlan_id":10, "source_mac":[2,0,0,0,0,id], "allowed_modes":["l2"]});
+        doc["subject_bindings"] = json!([subject(1), subject(2), subject(3)]);
+        doc["rules"] = json!([{"organization_id":"org-a","hub_id":"hub","from_port":1,"to_port":2}]);
+        let verify = |value: &serde_json::Value| {
+            let bytes = serde_json::to_vec(value).unwrap();
+            VerifiedPolicy::verify_active_candidate_readonly(&bytes, key.sign(&bytes).as_ref(), key.public_key().as_ref(), "org-a", 20, |_| Ok(()))
+        };
+        let old = verify(&doc).unwrap();
+        assert!(old.policy().peer_unicast_quotas.is_empty());
+        assert!(serde_json::to_value(old.policy()).unwrap().get("peer_unicast_quotas").is_none());
+        doc["peer_unicast_quotas"] = json!([{"hub_id":"hub","from_port":1,"to_port":2,"max_frames_per_second":1200,"authorization":"rule"}]);
+        let verified = verify(&doc).unwrap();
+        assert_eq!(verified.policy().peer_unicast_quotas[0].max_frames_per_second, 1200);
+        let bytes = serde_json::to_vec(&doc).unwrap();
+        let sig = key.sign(&bytes);
+        assert!(VerifiedPolicy::verify_active_candidate_readonly(&bytes, &[], key.public_key().as_ref(), "org-a", 20, |_| Ok(())).is_err());
+        let mut changed = doc.clone();
+        changed["peer_unicast_quotas"][0]["max_frames_per_second"] = json!(1201);
+        assert!(VerifiedPolicy::verify_active_candidate_readonly(&serde_json::to_vec(&changed).unwrap(), sig.as_ref(), key.public_key().as_ref(), "org-a", 20, |_| Ok(())).is_err());
+        for invalid in [json!(0), json!(65537), json!(null), json!(1.5)] {
+            let mut bad = doc.clone(); bad["peer_unicast_quotas"][0]["max_frames_per_second"] = invalid;
+            assert!(verify(&bad).is_err());
+        }
+        let mut bad = doc.clone(); bad["peer_unicast_quotas"][0]["to_port"] = json!(3);
+        assert!(verify(&bad).is_err()); // no rule for 1 -> 3
+        let mut bad = doc.clone(); bad["peer_unicast_quotas"] = json!(null);
+        assert!(verify(&bad).is_err());
+        let mut bad = doc.clone(); bad["peer_unicast_quotas"][0]["hub_id"] = json!("other-hub");
+        assert!(verify(&bad).is_err());
+        let mut bad = doc.clone(); bad["peer_unicast_quotas"][0]["to_port"] = json!(1);
+        assert!(verify(&bad).is_err());
+        let mut bad = doc.clone(); bad["peer_unicast_quotas"].as_array_mut().unwrap().push(doc["peer_unicast_quotas"][0].clone());
+        assert!(verify(&bad).is_err());
+        let mut bad = doc.clone(); bad["subject_bindings"][1]["vlan_id"] = json!(11);
+        assert!(verify(&bad).is_err());
+        let mut bad = doc.clone(); bad["subject_bindings"][1]["allowed_modes"] = json!(["l3"]);
+        assert!(verify(&bad).is_err());
+        let mut certificate = doc.clone();
+        certificate["subject_bindings"].as_array_mut().unwrap().retain(|v| v["port_id"] != 1);
+        certificate["bindings"] = json!([{"certificate_der":[1], "organization_id":"org-a", "hub_id":"hub",
+            "port_id":1, "vlan_id":10, "source_mac":[2,0,0,0,0,1], "max_unicast_frames_per_second":2000}]);
+        certificate["certificate_mode_grants"] = json!([{"hub_id":"hub", "certificate_sha256":fingerprint(&[1]), "allowed_modes":["l2"]}]);
+        assert!(verify(&certificate).is_err()); // existing certificate unicast quota cannot be replaced
+        certificate["bindings"][0].as_object_mut().unwrap().remove("max_unicast_frames_per_second");
+        assert!(verify(&certificate).is_ok());
+        let mut segment = doc.clone();
+        segment["rules"] = json!([]);
+        segment["ethernet_segments"] = json!([{"hub_id":"hub","vlan_id":10,"bridge":null}]);
+        segment["peer_unicast_quotas"][0]["authorization"] = json!("segment");
+        assert!(verify(&segment).is_ok());
+        segment["ethernet_segments"] = json!([]);
+        assert!(verify(&segment).is_err());
+        segment["peer_unicast_quotas"][0]["authorization"] = json!("rule");
+        assert!(verify(&segment).is_err()); // annotation never substitutes for an ACL
+    }
+
+    #[test]
+    fn peer_annotations_withdraw_only_the_removed_local_port() {
+        use ring::{rand::SystemRandom, signature::{Ed25519KeyPair, KeyPair}};
+        use serde_json::json;
+        let key = Ed25519KeyPair::from_pkcs8(Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap().as_ref()).unwrap();
+        let mut p = policy().0; p.lab_only = false; p.bindings.clear();
+        let mut doc = serde_json::to_value(&p).unwrap();
+        doc["subject_bindings"] = json!((1..=3).map(|id| json!({"organization_id":"org-a", "subject_sid":format!("local:{id:032x}"),
+            "hub_id":"hub", "port_id":id, "vlan_id":10, "source_mac":[2,0,0,0,0,id], "allowed_modes":["l2"]})).collect::<Vec<_>>());
+        doc["ethernet_segments"] = json!([{"hub_id":"hub","vlan_id":10,"bridge":null}]);
+        let quota = |from, to| json!({"hub_id":"hub","from_port":from,"to_port":to,"max_frames_per_second":1200,"authorization":"segment"});
+        doc["peer_unicast_quotas"] = json!([quota(1,2),quota(2,1),quota(1,3)]);
+        let verify = |value: &serde_json::Value| { let b = serde_json::to_vec(value).unwrap();
+            VerifiedPolicy::verify_active_candidate_readonly(&b, key.sign(&b).as_ref(), key.public_key().as_ref(), "org-a", 20, |_| Ok(())).unwrap() };
+        let old = verify(&doc);
+        let mut next = doc.clone(); next["revision"] = json!(3);
+        next["subject_bindings"].as_array_mut().unwrap().retain(|v| v["port_id"] != 2);
+        next["peer_unicast_quotas"].as_array_mut().unwrap().retain(|v| v["from_port"] != 2 && v["to_port"] != 2);
+        assert_eq!(verify(&next).local_l2_withdrawal_of(&old, 20).unwrap().port_id, 2);
+        next["peer_unicast_quotas"][0]["max_frames_per_second"] = json!(1201);
+        assert!(verify(&next).local_l2_withdrawal_of(&old, 20).is_none());
+    }
+
+    #[test]
+    fn removing_an_acl_prunes_its_peer_annotation_without_touching_witnesses() {
+        use ring::{rand::SystemRandom, signature::{Ed25519KeyPair, KeyPair}};
+        use serde_json::json;
+        let key = Ed25519KeyPair::from_pkcs8(Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap().as_ref()).unwrap();
+        let mut p = policy().0; p.lab_only = false;
+        let mut doc = serde_json::to_value(&p).unwrap();
+        doc["bindings"] = json!((1..=3).map(|id: u8| json!({"certificate_der":[id],"organization_id":"org-a", "hub_id":"hub",
+            "port_id":id,"vlan_id":10,"source_mac":[2,0,0,0,0,id]})).collect::<Vec<_>>());
+        doc["certificate_mode_grants"] = json!((1..=3).map(|id: u8| json!({"hub_id":"hub", "certificate_sha256":fingerprint(&[id]),
+            "allowed_modes":["l2"]})).collect::<Vec<_>>());
+        let rule = |from, to| json!({"organization_id":"org-a","hub_id":"hub","from_port":from,"to_port":to});
+        let quota = |from, to| json!({"hub_id":"hub","from_port":from,"to_port":to,"max_frames_per_second":1200,"authorization":"rule"});
+        doc["rules"] = json!([rule(1,2),rule(1,3),rule(2,3)]);
+        doc["peer_unicast_quotas"] = json!([quota(1,2),quota(1,3),quota(2,3)]);
+        let bytes = serde_json::to_vec(&doc).unwrap();
+        let verified = VerifiedPolicy::verify_active_candidate_readonly(&bytes, key.sign(&bytes).as_ref(), key.public_key().as_ref(), "org-a", 20, |_| Ok(())).unwrap();
+        let proposed = propose_port_change(&verified, "org-a", "hub", 1, &fingerprint(&[1]), 2, &fingerprint(&bytes),
+            PortChange::Edit { mac:[2,0,0,0,0,1], acl:&[(1,3)] }, 20, 90).unwrap();
+        assert_eq!(proposed.peer_unicast_quotas.iter().map(|q| (q.from_port,q.to_port)).collect::<Vec<_>>(), [(1,3),(2,3)]);
+        let revoked = propose_port_change(&verified, "org-a", "hub", 1, &fingerprint(&[1]), 2, &fingerprint(&bytes),
+            PortChange::RevokeCertificate, 20, 90).unwrap();
+        assert_eq!(revoked.peer_unicast_quotas.iter().map(|q| (q.from_port,q.to_port)).collect::<Vec<_>>(), [(2,3)]);
+    }
 
     #[test]
     fn subject_unicast_quota_is_signed_bounded_and_l2_only() {
@@ -1117,6 +1258,7 @@ mod enrollment_proposal_tests {
                 ethernet_segments: Vec::new(),
                 local_account_freshness: Vec::new(),
                 ip_access_rules: None,
+                peer_unicast_quotas: Vec::new(),
             },
             Vec::new(),
             Vec::new(),
@@ -2124,6 +2266,48 @@ fn validate_document(
             return Err(Error::Invalid);
         }
     }
+    // An annotation only selects an existing accounting budget. It is not an
+    // ACL and is never consumed by any of the existing rule authorizers.
+    if p.peer_unicast_quotas.len() > 4096 || (expected_lab && !p.peer_unicast_quotas.is_empty()) {
+        return Err(Error::Invalid);
+    }
+    if !p.peer_unicast_quotas.is_empty() {
+        let l2_certificates: BTreeSet<_> = certificate_modes.iter()
+            .filter(|grant| grant.allowed_modes.contains(&SubjectMode::L2))
+            .map(|grant| (grant.hub_id.as_str(), grant.certificate_sha256.as_str()))
+            .collect();
+        let mut l2_ports = BTreeMap::new();
+        for binding in &p.bindings {
+            let hash = fingerprint(&binding.certificate_der);
+            if l2_certificates.contains(&(binding.hub_id.as_str(), hash.as_str())) {
+                l2_ports.insert((binding.hub_id.as_str(), binding.port_id),
+                    (binding.vlan_id, binding.max_unicast_frames_per_second.is_some()));
+            }
+        }
+        for binding in &subject_bindings {
+            if binding.allowed_modes.contains(&SubjectMode::L2) {
+                l2_ports.insert((binding.hub_id.as_str(), binding.port_id), (binding.vlan_id, false));
+            }
+        }
+        let mut pairs = BTreeSet::new();
+        for quota in &p.peer_unicast_quotas {
+            let source = l2_ports.get(&(quota.hub_id.as_str(), quota.from_port));
+            let destination = l2_ports.get(&(quota.hub_id.as_str(), quota.to_port));
+            if !valid_id(&quota.hub_id) || quota.from_port == quota.to_port
+                || !(1..=65536).contains(&quota.max_frames_per_second)
+                || !pairs.insert((&quota.hub_id, quota.from_port, quota.to_port))
+                || source.is_none_or(|(_, legacy_unicast)| *legacy_unicast)
+                || source.map(|(vlan, _)| vlan) != destination.map(|(vlan, _)| vlan)
+                || destination.is_none()
+            { return Err(Error::Invalid); }
+            let vlan = source.expect("checked source").0;
+            match quota.authorization {
+                PeerQuotaAuthorization::Rule if !rules.contains(&(&quota.hub_id, quota.from_port, quota.to_port)) => return Err(Error::Invalid),
+                PeerQuotaAuthorization::Segment if !segments.contains(&(&quota.hub_id, vlan)) => return Err(Error::Invalid),
+                _ => {}
+            }
+        }
+    }
     let mut revoked = BTreeSet::new();
     for s in &p.revoked_subjects {
         if s.len() != 64
@@ -2398,6 +2582,8 @@ impl VerifiedPolicy {
         old.rules.retain(|rule| !(rule.organization_id == removed.organization_id
             && rule.hub_id == removed.hub_id
             && (rule.from_port == removed.port_id || rule.to_port == removed.port_id)));
+        old.peer_unicast_quotas.retain(|quota| !(quota.hub_id == removed.hub_id
+            && (quota.from_port == removed.port_id || quota.to_port == removed.port_id)));
         old.revision = next.revision;
         old.issued_at = next.issued_at;
         old.expires_at = next.expires_at;

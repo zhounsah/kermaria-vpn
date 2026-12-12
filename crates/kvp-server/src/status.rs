@@ -783,7 +783,7 @@ async fn provider_planning_evidence(
 
 // The caller holds the engine lock and has already authorized organization/time.
 // Policy bytes and signature are installed together from VerifiedPolicy.
-fn applied_policy_digest(engine: &State, organization: &str) -> Result<String, StatusCode> {
+pub(super) fn applied_policy_digest(engine: &State, organization: &str) -> Result<String, StatusCode> {
     applied_policy_digest_with_limit(engine, organization, 131_072)
 }
 
@@ -3904,6 +3904,7 @@ mod tests {
             ethernet_segments: Vec::new(),
             local_account_freshness: Vec::new(),
             ip_access_rules: None,
+            peer_unicast_quotas: Vec::new(),
             max_sessions: 2,
             queue_capacity: 2,
             bindings: vec![

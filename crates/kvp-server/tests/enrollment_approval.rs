@@ -69,6 +69,7 @@ fn exercise_approval(v1: bool) {
         ethernet_segments: Vec::new(),
         local_account_freshness: Vec::new(),
         ip_access_rules: None,
+        peer_unicast_quotas: Vec::new(),
     };
     let doc = serde_json::to_vec(&policy).unwrap();
     let cert_key = rcgen::KeyPair::generate().unwrap();
