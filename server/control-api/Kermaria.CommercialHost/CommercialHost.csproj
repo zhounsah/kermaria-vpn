@@ -17,6 +17,7 @@
     <Compile Include="../Kermaria.ControlApi/CommercialAdPolicyMembership.cs" Link="CommercialAdPolicyMembership.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialCertificateSelectionApi.cs" Link="CommercialCertificateSelectionApi.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialControl.cs" Link="CommercialControl.cs" />
+    <Compile Include="../Kermaria.ControlApi/CommercialManagementListener.cs" Link="CommercialManagementListener.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialHaConfiguration.cs" Link="CommercialHaConfiguration.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialHaZabbixObservation.cs" Link="CommercialHaZabbixObservation.cs" />
     <Compile Include="../Kermaria.ControlApi/CommercialHaZabbixClient.cs" Link="CommercialHaZabbixClient.cs" />

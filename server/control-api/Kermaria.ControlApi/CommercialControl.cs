@@ -123,7 +123,12 @@ public static class CommercialControl
         catch (Exception error) when (CommercialPolicyAuthoringApi.ProtectionStorageFailure(error))
         { nativeBrokerFailure = error.GetType().Name; }
         var passwordGrantSigner = new PasswordNetworkGrantSigner(directory, nativeBroker, nativeBroker is not null || nativeBrokerFailure is not null);
-        if (nativeBroker is null) builder.WebHost.UseUrls(url);
+        if (nativeBroker is null)
+        {
+            builder.WebHost.UseUrls(url);
+            CommercialManagementListener.ExcludeReservedStatusPort(builder.Services, uri,
+                () => EngineProvisionApi.ReadReservedStatusPort(directory));
+        }
         else nativeBroker.Configure(builder);
         var registry=new ModuleRegistry();
         if (configurationHa is not null)
