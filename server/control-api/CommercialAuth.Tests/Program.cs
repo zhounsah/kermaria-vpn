@@ -9,6 +9,12 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using PolicyAuthoring = CommercialPolicyAuthoringApi;
 
+if (args is ["--peer-quota-only"])
+{
+    RunPeerQuotaChecks();
+    return;
+}
+
 if (args is ["--broker-log"])
 {
     await BrokerLogTests.Run();
@@ -260,6 +266,93 @@ static async Task RunHaAccountBrokerAsync(string fixture)
         result.Initialize(HaExclusiveRole.Configuration);
         return result;
     }
+}
+
+static void RunPeerQuotaChecks()
+{
+    const string org = "fixture-org", hub = "fixture-hub", other = "other-hub";
+    string Subject(int id) => "local:" + id.ToString("x32");
+    PolicyAuthoring.SubjectBinding Bind(string h, int id) => new(org, Subject(id), h, (uint)id, 7, [2,0,0,0,0,id], ["l2"]);
+    PolicyAuthoring.Rule R(string h, uint from, uint to) => new(org, h, from, to);
+    PolicyAuthoring.PeerUnicastQuota Q(string h, uint from, uint to, string authorization = "rule") => new(h, from, to, 1200, authorization);
+    var policy = new PolicyAuthoring.Policy(2, false, org, 7, 100, 1000, 8, 8, [],
+        [R(hub,1,2), R(hub,1,3), R(other,1,2)], [], null,
+        [Bind(hub,1),Bind(hub,2),Bind(hub,3),Bind(other,1),Bind(other,2)],
+        PeerUnicastQuotas:[Q(hub,1,3),Q(other,1,2)]);
+    var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+    var inputType = typeof(PolicyAuthoring).GetNestedType("PeerQuotaSelection", System.Reflection.BindingFlags.NonPublic)!;
+    var prepare = typeof(PolicyAuthoring).GetMethod("PreparePeerQuota", flags)!;
+    object Input(uint from, uint to, uint? limit, string authorization) => Activator.CreateInstance(inputType, [from,to,limit,authorization])!;
+    PolicyAuthoring.Policy Apply(PolicyAuthoring.Policy source, uint from, uint to, uint? limit, string authorization) =>
+        (PolicyAuthoring.Policy)prepare.Invoke(null, [source, hub, Input(from,to,limit,authorization)])!;
+    void Refused(PolicyAuthoring.Policy source, uint from, uint to, uint? limit, string authorization)
+    {
+        try { _ = Apply(source, from, to, limit, authorization); throw new InvalidOperationException("Peer quota unexpectedly accepted"); }
+        catch (System.Reflection.TargetInvocationException error) when (error.InnerException is InvalidDataException) { }
+    }
+    var added = Apply(policy, 1, 2, 1500, "rule");
+    var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    var roundtrip = JsonSerializer.Deserialize<PolicyAuthoring.Policy>(JsonSerializer.Serialize(added, options), options)!;
+    if (!roundtrip.PeerUnicastQuotas!.SequenceEqual(added.PeerUnicastQuotas!)) throw new InvalidOperationException("Peer quotas were lost on read");
+    var before = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(policy,options))!.AsObject();
+    var after = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(added,options))!.AsObject();
+    before.Remove("peerUnicastQuotas"); after.Remove("peerUnicastQuotas");
+    if (!System.Text.Json.Nodes.JsonNode.DeepEquals(before,after) || added.PeerUnicastQuotas?.Length != 3)
+        throw new InvalidOperationException("Quota change altered another policy field");
+    Refused(policy, 2, 1, 1500, "rule"); // no existing direction
+    Refused(policy, 1, 2, 0, "rule");
+    Refused(policy, 1, 2, 65537, "rule");
+    Refused(policy, 1, 2, 1500, "segment");
+    Refused(policy, 1, 2, null, "rule");
+    Refused(policy with { SubjectBindings = policy.SubjectBindings.Select(item => item.HubId == hub && item.PortId == 2 ? item with { VlanId = 8 } : item).ToArray() }, 1, 2, 1500, "rule");
+    Refused(policy with { SubjectBindings = policy.SubjectBindings.Select(item => item.HubId == hub && item.PortId == 2 ? item with { AllowedModes = ["l3"] } : item).ToArray() }, 1, 2, 1500, "rule");
+    var certificate = new PolicyAuthoring.Binding([1],org,hub,1,7,[2,0,0,0,0,1],2000);
+    string certificateHash = Convert.ToHexStringLower(SHA256.HashData([1]));
+    var legacy = policy with { Bindings = [certificate], SubjectBindings = policy.SubjectBindings.Where(item => item.HubId != hub || item.PortId != 1).ToArray(),
+        CertificateModeGrants = [new(hub,certificateHash,["l2"])], PeerUnicastQuotas = null };
+    Refused(legacy, 1, 2, 1500, "rule");
+    var removed = Apply(added, 1, 2, null, "rule");
+    if (!removed.PeerUnicastQuotas!.SequenceEqual(policy.PeerUnicastQuotas!)) throw new InvalidOperationException("Other quotas changed");
+    var segment = policy with { Rules = [R(other,1,2)], PeerUnicastQuotas = [Q(other,1,2)], EthernetSegments = [new(hub,7,null)] };
+    var segmentAdded = Apply(segment,2,1,1200,"segment");
+    if (segmentAdded.Rules.Length != segment.Rules.Length) throw new InvalidOperationException("Segment quota added an ACL");
+
+    var retain = typeof(PolicyAuthoring).GetMethod("RetainPeerQuotas", flags)!;
+    PolicyAuthoring.PeerUnicastQuota[]? Retain(PolicyAuthoring.Policy value) => (PolicyAuthoring.PeerUnicastQuota[]?)retain.Invoke(null,
+        [value,hub,value.SubjectBindings,value.Bindings,value.CertificateModeGrants ?? [],value.Rules,value.EthernetSegments ?? []]);
+    var droppedAcl = added with { Rules = added.Rules.Where(rule => !(rule.HubId == hub && rule.FromPort == 1 && rule.ToPort == 2)).ToArray() };
+    var pruned = Retain(droppedAcl)!;
+    if (pruned.Any(item => item.HubId == hub && item.FromPort == 1 && item.ToPort == 2) || pruned.Length != 2)
+        throw new InvalidOperationException("ACL removal retained an annotation or removed a witness");
+    var recreated = droppedAcl with { Rules = added.Rules, PeerUnicastQuotas = pruned };
+    if (Retain(recreated)!.Any(item => item.HubId == hub && item.FromPort == 1 && item.ToPort == 2))
+        throw new InvalidOperationException("Recreating an ACL revived a quota");
+    var removedSegment = segmentAdded with { EthernetSegments = [] };
+    if (Retain(removedSegment)!.Any(item => item.Authorization == "segment")) throw new InvalidOperationException("Segment quota survived segment removal");
+
+    var plan = typeof(PolicyAuthoring).GetMethod("PlanLocalRevocation", flags)!;
+    LocalHubAccountView disabled = new("fixture", false, [], [], [], Subject(2), []);
+    var outcome = plan.Invoke(null, [added,hub,new LocalHubAccountsView("1",[],[disabled]),Subject(2)])!;
+    var withdrawal = (PolicyAuthoring.Policy)outcome.GetType().GetProperty("Policy")!.GetValue(outcome)!;
+    if (withdrawal.PeerUnicastQuotas is null || withdrawal.PeerUnicastQuotas.Length != 2 ||
+        withdrawal.PeerUnicastQuotas.Any(item => item.HubId == hub && (item.FromPort == 2 || item.ToPort == 2)) ||
+        !withdrawal.PeerUnicastQuotas.Contains(Q(hub,1,3)) || !withdrawal.PeerUnicastQuotas.Contains(Q(other,1,2)))
+        throw new InvalidOperationException("Withdrawal did not preserve unrelated witnesses");
+    LocalHubAccountView Account(int id, bool enabled) => new("test-" + id, enabled, [], [], [], Subject(id),
+        [new("l2", enabled, []),new("l3", false, [])]);
+    var reconcile = typeof(PolicyAuthoring).GetMethod("PlanLocalBindings", flags)!;
+    var reconciliation = reconcile.Invoke(null, [added,hub,new LocalHubAccountsView("1",[],[Account(1,true),Account(2,false),Account(3,true)]),null,null])!;
+    var reconciled = (PolicyAuthoring.Policy)reconciliation.GetType().GetProperty("Policy")!.GetValue(reconciliation)!;
+    if (reconciled.PeerUnicastQuotas is null || reconciled.PeerUnicastQuotas.Length != 2 ||
+        !reconciled.PeerUnicastQuotas.Contains(Q(hub,1,3)) || !reconciled.PeerUnicastQuotas.Contains(Q(other,1,2)))
+        throw new InvalidOperationException("Reconciliation changed unrelated peer quotas");
+
+    var observe = typeof(PolicyAuthoring).GetMethod("PolicyApplicationState", flags)!;
+    string digest = new('a',64), changed = new('b',64);
+    object? Observe(string revision, string hash) => observe.Invoke(null, [(ulong?)8,digest,(ulong?)1000,true,revision,hash,(ulong)200]);
+    if ((string?)Observe("8",digest) != "applied" || (string?)Observe("7",digest) != "pending" || (string?)Observe("8",changed) != "error")
+        throw new InvalidOperationException("Engine revision/hash observation accepted an incorrect publication");
+    Console.WriteLine("PASS peer quota admin scope, refusals, withdrawals, witnesses and revision/hash observation fixture");
 }
 
 static void RunLocalRightsChecks()
