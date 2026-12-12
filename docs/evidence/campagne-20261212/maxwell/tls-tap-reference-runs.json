@@ -1,0 +1,475 @@
+[
+  {
+    "Version": "1.0.68",
+    "Client": "1.0.22",
+    "Started": "2026-12-12T10:30:33.770367+01:00",
+    "Ended": "2026-12-12T10:32:30.4494388+01:00",
+    "Pass": false,
+    "BenchRun": "01ed719072de4a8fa95a87866175e80c",
+    "TrialReceipt": "data-1.0.68-2131db32bf4e478ea93de80e8eb6475a.json",
+    "TrialSha256": "4E13A1C69632DCA626E94D038142AFAE93D3AAC768258CFB2CC01C17B32629CE",
+    "VerifiedFiles": 7,
+    "Engine": "3E87AC2450E5230CEAA73D2EF97F7333FC87BC7DF2994AF41FD8FBA2DCC6E664",
+    "Revision": "2",
+    "Error": "iperf timed out for tcp-1-reverse-p1-b0.",
+    "AddressesAndRoutesRestored": true,
+    "EstablishedAfterOff": 0,
+    "BenchRulesRemaining": 0,
+    "Icmp": {
+      "sent": 20,
+      "received": 20,
+      "p95Ms": 9,
+      "medianMs": 1,
+      "dfPayloadEchoed": 1472
+    },
+    "Resources": [
+      {
+        "Samples": 54,
+        "Sha256": "05AE13FFF9D2A77A79CB1C2579B84E78B25208606882C6495F1675DCAF756AD1",
+        "MeanCpuPct": 29.87,
+        "SegmentsResent": 821
+      },
+      {
+        "Samples": 54,
+        "Sha256": "65CD89FD6213776ABA5212CB47428B874506CB1D0EAB70B1DBA9797F9D6C4525",
+        "MeanCpuPct": 7.84,
+        "SegmentsResent": 1986
+      }
+    ],
+    "Cells": [
+      {
+        "load": "tcp",
+        "pass": 1,
+        "direction": "forward",
+        "streams": 1,
+        "offeredMbps": null,
+        "receivedBytes": 19005440,
+        "receivedSeconds": 15.068701,
+        "receiverMbps": 10.090021694637116,
+        "lossPercent": null,
+        "jitterMs": null,
+        "tcpMssBytes": 1460
+      },
+      {
+        "load": "tcp",
+        "pass": 1,
+        "direction": "forward",
+        "streams": 4,
+        "offeredMbps": null,
+        "receivedBytes": 18874368,
+        "receivedSeconds": 15.269408,
+        "receiverMbps": 9.888722863388024,
+        "lossPercent": null,
+        "jitterMs": null,
+        "tcpMssBytes": 1460
+      },
+      {
+        "load": "udp",
+        "pass": 1,
+        "direction": "forward",
+        "streams": 1,
+        "offeredMbps": 2,
+        "receivedBytes": 3752400,
+        "receivedSeconds": 15.013054,
+        "receiverMbps": 1.9995398671049873,
+        "lossPercent": 0,
+        "jitterMs": 0.13407968239612209,
+        "tcpMssBytes": null
+      },
+      {
+        "load": "udp",
+        "pass": 1,
+        "direction": "forward",
+        "streams": 1,
+        "offeredMbps": 10,
+        "receivedBytes": 17880000,
+        "receivedSeconds": 15.008443,
+        "receiverMbps": 9.53063552295198,
+        "lossPercent": 4.609770151738267,
+        "jitterMs": 0.06508589494693337,
+        "tcpMssBytes": null
+      }
+    ]
+  },
+  {
+    "Version": "1.0.68",
+    "Client": "1.0.22",
+    "Started": "2026-12-12T10:34:50.3874613+01:00",
+    "Ended": "2026-12-12T10:39:06.9757376+01:00",
+    "Pass": true,
+    "BenchRun": "84ea1c85aa4542e69f460199762bc361",
+    "TrialReceipt": "data-1.0.68-e0f11d1fbbed41dca8e0821f9e3ab601.json",
+    "TrialSha256": "07443EF94612E60AA088E163175C867F790E69BDDD33080CBC0187D3B5643F0C",
+    "VerifiedFiles": 11,
+    "Engine": "3E87AC2450E5230CEAA73D2EF97F7333FC87BC7DF2994AF41FD8FBA2DCC6E664",
+    "Revision": "2",
+    "Error": null,
+    "AddressesAndRoutesRestored": true,
+    "EstablishedAfterOff": 0,
+    "BenchRulesRemaining": 0,
+    "Icmp": {
+      "sent": 20,
+      "received": 19,
+      "p95Ms": 21,
+      "medianMs": 1,
+      "dfPayloadEchoed": 1472
+    },
+    "Resources": [
+      {
+        "Samples": 124,
+        "Sha256": "B00BE1E7126BD1880DFC11B631282A2BB9CDBA9FA0FE21AD95F1600B8579AF3A",
+        "MeanCpuPct": 31.34,
+        "SegmentsResent": 4933
+      },
+      {
+        "Samples": 125,
+        "Sha256": "7713B868F02D07EADAF24ADC096AF8E52E5D8D372E0BB3427D1A377BED921FE0",
+        "MeanCpuPct": 7.94,
+        "SegmentsResent": 5079
+      }
+    ],
+    "Cells": [
+      {
+        "load": "tcp",
+        "pass": 1,
+        "direction": "forward",
+        "streams": 1,
+        "offeredMbps": null,
+        "receivedBytes": 19136512,
+        "receivedSeconds": 15.012265,
+        "receiverMbps": 10.197801331111595,
+        "lossPercent": null,
+        "jitterMs": null,
+        "tcpMssBytes": 1460
+      },
+      {
+        "load": "tcp",
+        "pass": 1,
+        "direction": "reverse",
+        "streams": 1,
+        "offeredMbps": null,
+        "receivedBytes": 20447232,
+        "receivedSeconds": 14.996525,
+        "receiverMbps": 10.907717354520464,
+        "lossPercent": null,
+        "jitterMs": null,
+        "tcpMssBytes": 1460
+      },
+      {
+        "load": "tcp",
+        "pass": 2,
+        "direction": "forward",
+        "streams": 1,
+        "offeredMbps": null,
+        "receivedBytes": 20447232,
+        "receivedSeconds": 15.516553,
+        "receiverMbps": 10.542151726610928,
+        "lossPercent": null,
+        "jitterMs": null,
+        "tcpMssBytes": 1460
+      },
+      {
+        "load": "tcp",
+        "pass": 2,
+        "direction": "reverse",
+        "streams": 1,
+        "offeredMbps": null,
+        "receivedBytes": 20316160,
+        "receivedSeconds": 14.995267,
+        "receiverMbps": 10.8387053061476,
+        "lossPercent": null,
+        "jitterMs": null,
+        "tcpMssBytes": 1460
+      },
+      {
+        "load": "tcp",
+        "pass": 3,
+        "direction": "forward",
+        "streams": 1,
+        "offeredMbps": null,
+        "receivedBytes": 20447232,
+        "receivedSeconds": 15.974665,
+        "receiverMbps": 10.239830131023092,
+        "lossPercent": null,
+        "jitterMs": null,
+        "tcpMssBytes": 1460
+      },
+      {
+        "load": "tcp",
+        "pass": 3,
+        "direction": "reverse",
+        "streams": 1,
+        "offeredMbps": null,
+        "receivedBytes": 19005440,
+        "receivedSeconds": 15.01013,
+        "receiverMbps": 10.129393949286248,
+        "lossPercent": null,
+        "jitterMs": null,
+        "tcpMssBytes": 1460
+      },
+      {
+        "load": "endurance",
+        "pass": 1,
+        "direction": "forward",
+        "streams": 1,
+        "offeredMbps": null,
+        "receivedBytes": 77332480,
+        "receivedSeconds": 60.536251,
+        "receiverMbps": 10.219658961041375,
+        "lossPercent": null,
+        "jitterMs": null,
+        "tcpMssBytes": 1460
+      },
+      {
+        "load": "endurance",
+        "pass": 1,
+        "direction": "reverse",
+        "streams": 1,
+        "offeredMbps": null,
+        "receivedBytes": 78905344,
+        "receivedSeconds": 60.002734,
+        "receiverMbps": 10.520233161375614,
+        "lossPercent": null,
+        "jitterMs": null,
+        "tcpMssBytes": 1460
+      }
+    ]
+  },
+  {
+    "Version": "1.0.69",
+    "Client": "1.0.22",
+    "Started": "2026-12-12T10:46:30.8616099+01:00",
+    "Ended": "2026-12-12T10:48:51.1467975+01:00",
+    "Pass": false,
+    "BenchRun": "6d8bf140bc2247e6bfc6326c9a10e47c",
+    "TrialReceipt": "data-1.0.69-e66605881c504035ac298058f67bc8d0.json",
+    "TrialSha256": "853A65680290CBACE743E83EDB3409AF060BBA78F9C98E71ACC603F78931B0F1",
+    "VerifiedFiles": 8,
+    "Engine": "7981FB8ED8238274E53F5D4660EF272F47F593244192166A1BA34EEA3EBFD34C",
+    "Revision": "2",
+    "Error": "iperf timed out for tcp-3-reverse-p1-b0.",
+    "AddressesAndRoutesRestored": true,
+    "EstablishedAfterOff": 0,
+    "BenchRulesRemaining": 0,
+    "Icmp": {
+      "sent": 20,
+      "received": 20,
+      "p95Ms": 21,
+      "medianMs": 1.5,
+      "dfPayloadEchoed": 1472
+    },
+    "Resources": [
+      {
+        "Samples": 66,
+        "Sha256": "52F480A3B0817D770E26CB09C8DAD6BCF04E99128DCBD1F3AC1473D0D9DD268B",
+        "MeanCpuPct": 30.89,
+        "SegmentsResent": 2484
+      },
+      {
+        "Samples": 67,
+        "Sha256": "E2F4CEF4E5392488A3A10377D23ACD0695AF6B663AA93240986E96A943FB6074",
+        "MeanCpuPct": 7.92,
+        "SegmentsResent": 1931
+      }
+    ],
+    "Cells": [
+      {
+        "load": "tcp",
+        "pass": 1,
+        "direction": "forward",
+        "streams": 1,
+        "offeredMbps": null,
+        "receivedBytes": 18874368,
+        "receivedSeconds": 15.121401,
+        "receiverMbps": 9.9855128502974,
+        "lossPercent": null,
+        "jitterMs": null,
+        "tcpMssBytes": 1460
+      },
+      {
+        "load": "tcp",
+        "pass": 1,
+        "direction": "reverse",
+        "streams": 1,
+        "offeredMbps": null,
+        "receivedBytes": 18874368,
+        "receivedSeconds": 15.007522,
+        "receiverMbps": 10.061284201349164,
+        "lossPercent": null,
+        "jitterMs": null,
+        "tcpMssBytes": 1460
+      },
+      {
+        "load": "tcp",
+        "pass": 2,
+        "direction": "forward",
+        "streams": 1,
+        "offeredMbps": null,
+        "receivedBytes": 19136512,
+        "receivedSeconds": 15.022242,
+        "receiverMbps": 10.191028476308661,
+        "lossPercent": null,
+        "jitterMs": null,
+        "tcpMssBytes": 1460
+      },
+      {
+        "load": "tcp",
+        "pass": 2,
+        "direction": "reverse",
+        "streams": 1,
+        "offeredMbps": null,
+        "receivedBytes": 19005440,
+        "receivedSeconds": 14.999235,
+        "receiverMbps": 10.136751641000357,
+        "lossPercent": null,
+        "jitterMs": null,
+        "tcpMssBytes": 1460
+      },
+      {
+        "load": "tcp",
+        "pass": 3,
+        "direction": "forward",
+        "streams": 1,
+        "offeredMbps": null,
+        "receivedBytes": 19005440,
+        "receivedSeconds": 15.267173,
+        "receiverMbps": 9.9588522380666,
+        "lossPercent": null,
+        "jitterMs": null,
+        "tcpMssBytes": 1460
+      }
+    ]
+  },
+  {
+    "Version": "1.0.69",
+    "Client": "1.0.22",
+    "Started": "2026-12-12T10:51:50.1838637+01:00",
+    "Ended": "2026-12-12T10:53:30.3979326+01:00",
+    "Pass": false,
+    "BenchRun": "e9dd26a8722d488a92aa7c3a311f568c",
+    "TrialReceipt": "data-1.0.69-83eba813aeed42a8be5db5e0661b0d4d.json",
+    "TrialSha256": "A77712CF1A1C35A0D7D5C019DA22DFAC2275B8AD8DE0DDEB5E96368374DD15EB",
+    "VerifiedFiles": 6,
+    "Engine": "7981FB8ED8238274E53F5D4660EF272F47F593244192166A1BA34EEA3EBFD34C",
+    "Revision": "2",
+    "Error": "iperf timed out for tcp-2-reverse-p1-b0.",
+    "AddressesAndRoutesRestored": true,
+    "EstablishedAfterOff": 0,
+    "BenchRulesRemaining": 0,
+    "Icmp": {
+      "sent": 20,
+      "received": 20,
+      "p95Ms": 12,
+      "medianMs": 1,
+      "dfPayloadEchoed": 1472
+    },
+    "Resources": [
+      {
+        "Samples": 45,
+        "Sha256": "A5CB27FD2D879466DD0CD946CE156D6DF5ED017A71C1BE344FFDC1A008C08E85",
+        "MeanCpuPct": 29.98,
+        "SegmentsResent": 1501
+      },
+      {
+        "Samples": 46,
+        "Sha256": "ABE361A1446D29E1A8D4F6101ED3BCE06709140CF1F96E286F45A2BE3BF2168E",
+        "MeanCpuPct": 8.07,
+        "SegmentsResent": 1301
+      }
+    ],
+    "Cells": [
+      {
+        "load": "tcp",
+        "pass": 1,
+        "direction": "forward",
+        "streams": 1,
+        "offeredMbps": null,
+        "receivedBytes": 19005440,
+        "receivedSeconds": 14.988165,
+        "receiverMbps": 10.144238470820143,
+        "lossPercent": null,
+        "jitterMs": null,
+        "tcpMssBytes": 1460
+      },
+      {
+        "load": "tcp",
+        "pass": 1,
+        "direction": "reverse",
+        "streams": 1,
+        "offeredMbps": null,
+        "receivedBytes": 18874368,
+        "receivedSeconds": 14.99204,
+        "receiverMbps": 10.071674301829503,
+        "lossPercent": null,
+        "jitterMs": null,
+        "tcpMssBytes": 1460
+      },
+      {
+        "load": "tcp",
+        "pass": 2,
+        "direction": "forward",
+        "streams": 1,
+        "offeredMbps": null,
+        "receivedBytes": 18481152,
+        "receivedSeconds": 15.002748,
+        "receiverMbps": 9.854808998991386,
+        "lossPercent": null,
+        "jitterMs": null,
+        "tcpMssBytes": 1460
+      }
+    ]
+  },
+  {
+    "Version": "1.0.70",
+    "Client": "1.0.22",
+    "Started": "2026-12-12T11:00:54.650616+01:00",
+    "Ended": "2026-12-12T11:02:01.9591438+01:00",
+    "Pass": false,
+    "BenchRun": "34843877b4e24dceb49c5ab7f3bc42cb",
+    "TrialReceipt": "data-1.0.70-d3ab842b79c4482b948805a1d6fed076.json",
+    "TrialSha256": "D0E19E61A61948B79945C3F9E0AFC93BF366C6C88C535C68796EE1C4DA6E5EA1",
+    "VerifiedFiles": 4,
+    "Engine": "E40731C13CA0C14A30A795E901A1339A51D30ADF585C91F59711CC33239CED37",
+    "Revision": "2",
+    "Error": "iperf timed out for tcp-1-reverse-p1-b0.",
+    "AddressesAndRoutesRestored": true,
+    "EstablishedAfterOff": 0,
+    "BenchRulesRemaining": 0,
+    "Icmp": {
+      "sent": 20,
+      "received": 20,
+      "p95Ms": 3,
+      "medianMs": 1,
+      "dfPayloadEchoed": 1472
+    },
+    "Resources": [
+      {
+        "Samples": 29,
+        "Sha256": "8B2260563B625563FE44666B4E16B0ADC807725BCA859898CF8CBCA23816B432",
+        "MeanCpuPct": 29.94,
+        "SegmentsResent": 835
+      },
+      {
+        "Samples": 30,
+        "Sha256": "03D066CA75AFFC930A7FC3CE435F4901CE9199B43CA5A7AB6EB3086F6826D76A",
+        "MeanCpuPct": 8.14,
+        "SegmentsResent": 755
+      }
+    ],
+    "Cells": [
+      {
+        "load": "tcp",
+        "pass": 1,
+        "direction": "forward",
+        "streams": 1,
+        "offeredMbps": null,
+        "receivedBytes": 19267584,
+        "receivedSeconds": 14.996186,
+        "receiverMbps": 10.27865832018888,
+        "lossPercent": null,
+        "jitterMs": null,
+        "tcpMssBytes": 1460
+      }
+    ]
+  }
+]
