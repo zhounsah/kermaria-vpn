@@ -1,0 +1,225 @@
+{
+  "Install": {
+    "At": "2026-12-12T13:25:32.43081+01:00",
+    "End": "2026-12-12T13:26:25.3104472+01:00",
+    "Exit": 0,
+    "Chain": "Authenticode Valid / Online / ExcludeRoot / NoFlag",
+    "Msi": "A933F4DDB9A988CE100B011EC1F7341CA3C8D220E1FF4E3686A270CB3950D437",
+    "Source": "235b7a780fc058035fba7d6e6170c5d198b5f73f",
+    "Verified": 1118,
+    "Relevant": [
+      {
+        "Path": "service/Kermaria.Agent.dll",
+        "Sha256": "49EA0008C35BC280ECE72EE496EC52D6D63709B2F1863DB58906642CABB912A0",
+        "Matched": true,
+        "Signature": "Valid",
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+      },
+      {
+        "Path": "host/Kermaria.Agent.exe",
+        "Sha256": "FA2BAD2A521EE26E65967EFF97EF1625EEC3081B1A0862A1AB79E1131A002E08",
+        "Matched": true,
+        "Signature": "Valid",
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+      },
+      {
+        "Path": "host/Kermaria.ServiceHost.exe",
+        "Sha256": "08D7C6A6E762BBBB18E9223C723D43BA812B74D3775593E40AA49FFF93278327",
+        "Matched": true,
+        "Signature": "Valid",
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+      },
+      {
+        "Path": "service/wintun.dll",
+        "Sha256": "E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE",
+        "Matched": true,
+        "Signature": "Valid",
+        "Signer": "DF98E075A012ED8C86FBCF14854B8F9555CB3D45"
+      },
+      {
+        "Path": "host/Kermaria.Agent.dll",
+        "Sha256": "49EA0008C35BC280ECE72EE496EC52D6D63709B2F1863DB58906642CABB912A0",
+        "Matched": true,
+        "Signature": "Valid",
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+      },
+      {
+        "Path": "Kermaria.L3Active.Client.exe",
+        "Sha256": "E4832E4C7B3AAC667CF28FDFE987AC40FDF15922C5AB899A13253DB1155074C8",
+        "Matched": true,
+        "Signature": "Valid",
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+      },
+      {
+        "Path": "host/Kermaria.ServiceHost.dll",
+        "Sha256": "EA0579F9FF8A44CE9275EC8F16DDEA9657DDCF61540A27B86A50334646CD540E",
+        "Matched": true,
+        "Signature": "Valid",
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+      },
+      {
+        "Path": "service/Kermaria.Agent.exe",
+        "Sha256": "FA2BAD2A521EE26E65967EFF97EF1625EEC3081B1A0862A1AB79E1131A002E08",
+        "Matched": true,
+        "Signature": "Valid",
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+      },
+      {
+        "Path": "Kermaria.L3Active.Client.dll",
+        "Sha256": "575CE53A95B62E4617A1EE26CF5B0F94A1013B0CEC94A6D7A6F8897F80478BFA",
+        "Matched": true,
+        "Signature": "Valid",
+        "Signer": "77931DA59EA5084AA8538C084B816C2CBFEEA034"
+      }
+    ],
+    "LegacyMsiMatch": true,
+    "LegacyServicesMatch": true,
+    "LogSha256": "2AE8BEDDE5F6947B695FE035124E583D259746725E678DEA6DCBA5938ED55226",
+    "PayloadMismatches": []
+  },
+  "Services": [
+    {
+      "Name": "KermariaVpnClientService",
+      "State": "Running",
+      "StartName": "LocalSystem",
+      "StartMode": "Auto"
+    },
+    {
+      "Name": "KermariaVpnClientPolicy",
+      "State": "Running",
+      "StartName": "LocalSystem",
+      "StartMode": "Auto"
+    },
+    {
+      "Name": "KermariaVpnClientTrayManager",
+      "State": "Running",
+      "StartName": "LocalSystem",
+      "StartMode": "Auto"
+    },
+    {
+      "Name": "KermariaVpnClientTunnel",
+      "State": "Running",
+      "StartName": "LocalSystem",
+      "StartMode": "Auto"
+    },
+    {
+      "Name": "KermariaVpnClientUpdater",
+      "State": "Stopped",
+      "StartName": "LocalSystem",
+      "StartMode": "Disabled"
+    }
+  ],
+  "Ipc": [
+    {
+      "Name": "status-initial",
+      "Exit": 0,
+      "Expected": 0,
+      "Pass": true,
+      "state": "Idle",
+      "result": "accepted"
+    },
+    {
+      "Name": "profiles",
+      "Exit": 0,
+      "Expected": 0,
+      "Pass": true,
+      "state": "Idle",
+      "result": "accepted"
+    },
+    {
+      "Name": "adapters",
+      "Exit": 0,
+      "Expected": 0,
+      "Pass": true,
+      "state": "Idle",
+      "result": "accepted"
+    },
+    {
+      "Name": "diagnostics",
+      "Exit": 0,
+      "Expected": 0,
+      "Pass": true,
+      "state": null,
+      "result": "accepted"
+    },
+    {
+      "Name": "off",
+      "Exit": 0,
+      "Expected": 0,
+      "Pass": true,
+      "state": "Idle",
+      "result": "accepted"
+    },
+    {
+      "Name": "status-after-off",
+      "Exit": 0,
+      "Expected": 0,
+      "Pass": true,
+      "state": "Idle",
+      "result": "accepted"
+    }
+  ],
+  "Rejected": {
+    "At": "2026-12-12T13:30:07.5308367+01:00",
+    "Before": {
+      "Result": "accepted",
+      "State": "Idle",
+      "Transport": null,
+      "ConnectedAt": null
+    },
+    "After": {
+      "Result": "accepted",
+      "State": "Idle",
+      "Transport": null,
+      "ConnectedAt": null
+    },
+    "Refusals": [
+      {
+        "Name": "invalid-option",
+        "Code": 2,
+        "ExpectedCode": 2,
+        "OutputEmpty": true,
+        "KnownMessage": true,
+        "MessageLength": 111,
+        "Pass": true
+      },
+      {
+        "Name": "missing-profile-id",
+        "Code": 2,
+        "ExpectedCode": 2,
+        "OutputEmpty": true,
+        "KnownMessage": true,
+        "MessageLength": 111,
+        "Pass": true
+      },
+      {
+        "Name": "unknown-profile",
+        "Code": 3,
+        "ExpectedCode": 3,
+        "OutputEmpty": true,
+        "KnownMessage": true,
+        "MessageLength": 53,
+        "Pass": true
+      }
+    ]
+  },
+  "WintunBeforeSession": {
+    "WindowsDevices": [
+      {
+        "Status": "OK",
+        "Present": true,
+        "Problem": 0,
+        "Class": "Net"
+      },
+      {
+        "Status": "OK",
+        "Present": true,
+        "Problem": 0,
+        "Class": "Net"
+      }
+    ],
+    "FixtureRoutes": [],
+    "SecureBoot": null,
+    "Hvci": false
+  }
+}
