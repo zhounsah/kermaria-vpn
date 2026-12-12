@@ -120,3 +120,226 @@ fn private_route_and_dns_changes_preserve_l2_generations_and_pending_delivery() 
     mixed["max_sessions"] = 6.into();
     assert!(!verify(&mixed, now, &key).is_subject_network_only_successor(&server.policy, now));
 }
+
+#[cfg(windows)]
+mod tls {
+    use super::*;
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use kvp_policy::production::{self, ApprovedAction, Operation, ProductionPolicyFiles};
+    use rcgen::{CertificateParams, KeyPair as CertificateKey, date_time_ymd};
+    use ring::{rand::SystemRandom, signature::{self, EcdsaKeyPair, UnparsedPublicKey}};
+    use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
+    use std::{sync::{Arc, atomic::{AtomicBool, Ordering}}, time::Duration};
+    use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::TcpStream, time::timeout};
+
+    type Client = tokio_rustls::client::TlsStream<TcpStream>;
+    const LOCAL_IP: [u8; 4] = [10,70,0,2];
+    const REMOTE_IP: [u8; 4] = [10,70,1,2];
+    const LOCAL_MAC: [u8; 6] = [2,0,0,0,0,1];
+    const REMOTE_MAC: [u8; 6] = [2,0,0,0,0,2];
+
+    fn timestamp(unix: u64) -> String {
+        let time = date_time_ymd(1970, 1, 1) + Duration::from_secs(unix);
+        format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+            time.year(), time.month() as u8, time.day(), time.hour(), time.minute(), time.second())
+    }
+
+    async fn attempt(connector: &tokio_rustls::TlsConnector, address: std::net::SocketAddr, hub: &str,
+        layer: u8, nonce: [u8; 16]) -> Client
+    {
+        let tcp = TcpStream::connect(address).await.unwrap();
+        let mut client = connector.connect(ServerName::try_from("localhost").unwrap(), tcp).await.unwrap();
+        let mut wire = b"KVP4\x00\x04".to_vec();
+        wire.extend_from_slice(&[layer, 7, hub.len() as u8, 0, 4, 0, 8]);
+        wire.extend_from_slice(&nonce);
+        wire.extend_from_slice(b"fixture");
+        wire.extend_from_slice(hub.as_bytes());
+        wire.extend_from_slice(b"userpassword");
+        client.write_all(&wire).await.unwrap();
+        client
+    }
+
+    async fn admission(client: &mut Client, hub: &str, layer: u8, nonce: [u8; 16]) -> [u8; 101] {
+        let mut header = [0; 101];
+        timeout(Duration::from_secs(3), client.read_exact(&mut header)).await.unwrap().unwrap();
+        assert_eq!(&header[..4], b"KVA4");
+        assert_eq!(header[6], layer);
+        assert_eq!(&header[9..25], &nonce);
+        let mut scope = vec![0; header[7] as usize + header[8] as usize];
+        timeout(Duration::from_secs(3), client.read_exact(&mut scope)).await.unwrap().unwrap();
+        assert_eq!(scope, format!("fixture{hub}").into_bytes());
+        header
+    }
+
+    async fn read_frame(client: &mut Client) -> Vec<u8> {
+        timeout(Duration::from_secs(3), async {
+            let size = client.read_u16().await.unwrap() as usize;
+            assert!((60..=1514).contains(&size));
+            let mut frame = vec![0; size];
+            client.read_exact(&mut frame).await.unwrap();
+            frame
+        }).await.expect("IPv4 or ARP frame missing")
+    }
+
+    async fn write_frame(client: &mut Client, frame: &[u8]) {
+        client.write_u16(frame.len() as u16).await.unwrap();
+        client.write_all(frame).await.unwrap();
+        client.flush().await.unwrap();
+    }
+
+    fn ipv4(source: [u8; 4], destination: [u8; 4], mac: [u8; 6], gateway: [u8; 6], marker: &[u8; 8]) -> [u8; 60] {
+        let mut frame = [0; 60];
+        frame[..6].copy_from_slice(&gateway);
+        frame[6..12].copy_from_slice(&mac);
+        frame[12..14].copy_from_slice(&[8,0]);
+        frame[14..24].copy_from_slice(&[0x45,0,0,36,0,0,0x40,0,64,17]);
+        frame[26..30].copy_from_slice(&source);
+        frame[30..34].copy_from_slice(&destination);
+        let sum: u32 = frame[14..34].chunks_exact(2)
+            .map(|pair| u32::from(u16::from_be_bytes([pair[0],pair[1]]))).sum();
+        let sum = (sum & 0xffff) + (sum >> 16);
+        frame[24..26].copy_from_slice(&(!(((sum & 0xffff) + (sum >> 16)) as u16)).to_be_bytes());
+        frame[34..42].copy_from_slice(&[0x81,0,0x81,1,0,16,0,0]);
+        frame[42..50].copy_from_slice(marker);
+        frame
+    }
+
+    fn reply_to_arp(request: &[u8], address: [u8; 4], mac: [u8; 6]) -> [u8; 60] {
+        assert_eq!(&request[12..14], &[8,6]);
+        assert_eq!(&request[38..42], &address);
+        let mut frame = [0; 60];
+        frame[..6].copy_from_slice(&request[6..12]);
+        frame[6..12].copy_from_slice(&mac);
+        frame[12..22].copy_from_slice(&[8,6,0,1,8,0,6,4,0,2]);
+        frame[22..28].copy_from_slice(&mac);
+        frame[28..32].copy_from_slice(&address);
+        frame[32..38].copy_from_slice(&request[22..28]);
+        frame[38..42].copy_from_slice(&request[28..32]);
+        frame
+    }
+
+    #[tokio::test]
+    async fn signed_kvp4_session_routes_ipv4_in_both_directions_on_tls_loopback() {
+        let now = unix_now().unwrap();
+        let mut specification = policy(now);
+        specification["bindings"].as_array_mut().unwrap().remove(0);
+        specification["subject_bindings"].as_array_mut().unwrap().push(json!({
+            "organization_id":"fixture","subject_sid":SID,"hub_id":"peer","port_id":2,"vlan_id":10,
+            "source_mac":REMOTE_MAC,"allowed_modes":["l2"]
+        }));
+        specification["router"]["subject_networks"] = json!([{"hub_id":"client","port_id":1,"subject_sid":SID,
+            "routes":[{"prefix":"10.70.1.2/32","next_hop":"10.70.0.1"}],
+            "dns":[{"suffix":"fixture.example","servers":["10.70.1.2"]}]}]);
+        let bytes = serde_json::to_vec(&specification).unwrap();
+        let policy_key = Ed25519KeyPair::from_seed_unchecked(&[24; 32]).unwrap();
+        let approval = serde_json::to_vec(&json!({
+            "version":2,"mode":"PRODUCTION_NEW_INSTALLATION","operation":Operation::Genesis,
+            "organization_id":"fixture","authority_id":"fixture-authority","owner":"fixture-owner","custodian":"fixture-custodian",
+            "approved_at":now - 2,"expires_at":now + 600,"policy_sha256":kvp_policy::fingerprint(&bytes),
+            "profile_sha256":"a".repeat(64),"public_key_sha256":kvp_policy::fingerprint(policy_key.public_key().as_ref()),
+            "base_checkpoint":null,"revocation_review_sha256":"b".repeat(64),"excluded_authority_sha256":[],"required_revoked_subjects":[]
+        })).unwrap();
+        let approved = ApprovedAction::parse(&approval, &kvp_policy::fingerprint(&approval), Operation::Genesis, now).unwrap();
+        let genesis = production::issue(&approved, &bytes, &[], None, now, |_, sign| sign(&policy_key)).unwrap();
+        let trust = production::genesis_trust(&approved, &genesis, policy_key.public_key().as_ref(), now).unwrap();
+        let workspace = tempfile::tempdir().unwrap();
+        let root = workspace.path();
+        let trust_json = serde_json::to_vec(&trust).unwrap();
+        let files = ProductionPolicyFiles {
+            history: root.join("history.json"), publication_directory: None, trust_anchor: root.join("trust.json"),
+            trust_anchor_sha256: kvp_policy::fingerprint(&trust_json), checkpoint: root.join("checkpoint.json"),
+            profile_sha256: "a".repeat(64),
+        };
+        std::fs::write(&files.checkpoint, serde_json::to_vec(&genesis.checkpoint().unwrap()).unwrap()).unwrap();
+        std::fs::write(&files.history, serde_json::to_vec(&[genesis]).unwrap()).unwrap();
+        std::fs::write(&files.trust_anchor, trust_json).unwrap();
+        let journal = root.join("policy.state");
+        std::fs::write(&journal, []).unwrap();
+        let (source, verified) = crate::PolicySource::open_production(files, journal, &[7; 32]).unwrap();
+        let mut server = Server::new_commercial(verified).unwrap();
+        server.set_policy_source(source);
+
+        let tls_key = CertificateKey::generate().unwrap();
+        let certificate = CertificateParams::new(vec!["localhost".into()]).unwrap().self_signed(&tls_key).unwrap();
+        let tls_private_der = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(tls_key.serialize_der()));
+        let identity = Arc::new(rustls::sign::CertifiedKey::new(vec![certificate.der().clone()],
+            rustls::crypto::ring::sign::any_supported_type(&tls_private_der).unwrap()));
+        let reservation = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = reservation.local_addr().unwrap();
+        drop(reservation);
+        let endpoint = kvp_transport_quic::directory_tls::Endpoint::bind(address, identity, None).await.unwrap();
+        server.register_commercial_tls_listeners(listeners::ListenerConfig::ssl_tls(&[address]), &[address], certificate.der()).unwrap();
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(certificate.der().clone()).unwrap();
+        let mut client = rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
+        client.alpn_protocols = vec![kvp_transport_quic::directory_tls::ALPN.to_vec()];
+        let connector = tokio_rustls::TlsConnector::from(Arc::new(client));
+
+        let rng = SystemRandom::new();
+        let key = EcdsaKeyPair::generate_pkcs8(&signature::ECDSA_P256_SHA256_FIXED_SIGNING, &rng).unwrap();
+        let key = EcdsaKeyPair::from_pkcs8(&signature::ECDSA_P256_SHA256_FIXED_SIGNING, key.as_ref(), &rng).unwrap();
+        let public = key.public_key().as_ref().to_vec();
+        let available = Arc::new(AtomicBool::new(false));
+        let enabled = available.clone();
+        let broker = crate::directory_broker::Broker::fixture("user", b"password", SID).with_fixture_grant_signer(Arc::new(move |request| {
+            if !enabled.load(Ordering::Acquire) { return Err(()); }
+            let mut grant = serde_json::to_value(request).map_err(|_| ())?;
+            let expiry = grant.as_object_mut().ok_or(())?.remove("expiresAtUnixSeconds").and_then(|value| value.as_u64()).ok_or(())?;
+            grant["schema"] = "kermaria-vpn-network-grant-v2".into();
+            grant["notBefore"] = timestamp(now - 2).into();
+            grant["expiresAt"] = timestamp(expiry).into();
+            let body = serde_json::to_vec(&grant).map_err(|_| ())?;
+            let signature = key.sign(&SystemRandom::new(), &body).map_err(|_| ())?;
+            serde_json::to_vec(&json!({"payload":STANDARD.encode(body),"signature":STANDARD.encode(signature.as_ref())})).map_err(|_| ())
+        }));
+        let (stop, shutdown) = tokio::sync::oneshot::channel();
+        let runtime = tokio::spawn(server.run_commercial(endpoint, broker, vec![], Some("fixture".into()), async { let _ = shutdown.await; }));
+        for (layer, nonce) in [(3, [1;16]), (0x83, [2;16])] {
+            let mut denied = attempt(&connector, address, "client", layer, nonce).await;
+            assert!(timeout(Duration::from_secs(3), denied.read_u8()).await.unwrap().is_err());
+        }
+        available.store(true, Ordering::Release);
+        let nonce = [3; 16];
+        let mut a = attempt(&connector, address, "client", 0x83, nonce).await;
+        let a_header = admission(&mut a, "client", 3, nonce).await;
+        let envelope = timeout(Duration::from_secs(3), async {
+            let size = a.read_u32().await.unwrap() as usize;
+            assert!(size <= 8192);
+            let mut content = vec![0; size];
+            a.read_exact(&mut content).await.unwrap();
+            serde_json::from_slice::<Value>(&content).unwrap()
+        }).await.unwrap();
+        let payload = STANDARD.decode(envelope["payload"].as_str().unwrap()).unwrap();
+        let signature = STANDARD.decode(envelope["signature"].as_str().unwrap()).unwrap();
+        UnparsedPublicKey::new(&signature::ECDSA_P256_SHA256_FIXED, public).verify(&payload, &signature).unwrap();
+        let grant = serde_json::from_slice::<Value>(&payload).unwrap();
+        assert_eq!(grant["nonce"], STANDARD.encode(nonce));
+        assert_eq!(grant["generation"], STANDARD.encode(&a_header[25..41]));
+        assert_eq!(grant["subjectHash"], STANDARD.encode(&a_header[69..101]));
+        assert_eq!(grant["revision"], 1);
+        assert_eq!(grant["routes"], json!(["10.70.1.2/32"]));
+        assert_eq!(grant["dns"], json!([{"suffix":"fixture.example","servers":["10.70.1.2"]}]));
+        let mut b = attempt(&connector, address, "peer", 2, [4;16]).await;
+        admission(&mut b, "peer", 2, [4;16]).await;
+        const ROUTER_A: [u8; 6] = [2,0,0,0,1,1];
+        const ROUTER_B: [u8; 6] = [2,0,0,0,1,2];
+        write_frame(&mut a, &ipv4(LOCAL_IP, REMOTE_IP, LOCAL_MAC, ROUTER_A, b"forward!")).await;
+        let arp = read_frame(&mut b).await;
+        write_frame(&mut b, &reply_to_arp(&arp, REMOTE_IP, REMOTE_MAC)).await;
+        let forwarded = read_frame(&mut b).await;
+        assert_eq!(&forwarded[..12], &[REMOTE_MAC, ROUTER_B].concat());
+        assert_eq!(forwarded[22], 63);
+        assert_eq!(&forwarded[42..50], b"forward!");
+        write_frame(&mut b, &ipv4(REMOTE_IP, LOCAL_IP, REMOTE_MAC, ROUTER_B, b"reverse!")).await;
+        let arp = read_frame(&mut a).await;
+        write_frame(&mut a, &reply_to_arp(&arp, LOCAL_IP, LOCAL_MAC)).await;
+        let reversed = read_frame(&mut a).await;
+        assert_eq!(&reversed[..12], &[LOCAL_MAC, ROUTER_A].concat());
+        assert_eq!(reversed[22], 63);
+        assert_eq!(&reversed[42..50], b"reverse!");
+        write_frame(&mut a, &ipv4(LOCAL_IP, [10,70,1,3], LOCAL_MAC, ROUTER_A, b"refused!")).await;
+        assert!(timeout(Duration::from_millis(150), b.read_u8()).await.is_err());
+        stop.send(()).unwrap();
+        timeout(Duration::from_secs(5), runtime).await.unwrap().unwrap();
+    }
+}

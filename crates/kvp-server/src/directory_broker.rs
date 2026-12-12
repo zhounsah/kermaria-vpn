@@ -146,7 +146,12 @@ pub struct Broker {
     fixture_access: Option<std::sync::Arc<std::sync::Mutex<FixtureAccess>>>,
     #[cfg(all(test, windows))]
     fixture_certificate: Option<String>,
+    #[cfg(all(test, windows))]
+    fixture_grant_signer: Option<FixtureGrantSigner>,
 }
+
+#[cfg(all(test, windows))]
+type FixtureGrantSigner = std::sync::Arc<dyn Fn(&crate::password_network_grant::Request) -> Result<Vec<u8>, ()> + Send + Sync>;
 
 #[cfg(test)]
 pub(crate) struct FixtureAccess {
@@ -247,6 +252,8 @@ impl Broker {
     pub(crate) async fn issue_password_grant(&self, request: &crate::password_network_grant::Request) -> Result<Vec<u8>, ()> {
         use kvp_transport_quic::directory_tls::MAX_NETWORK_GRANT_ENVELOPE;
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        #[cfg(test)]
+        if let Some(sign) = &self.fixture_grant_signer { return sign(request); }
         const FLAG: u32 = 0x4000_0000;
         #[derive(serde::Serialize)]
         struct Payload<'a> {
@@ -325,6 +332,8 @@ impl Broker {
             fixture_access: None,
             #[cfg(all(test, windows))]
             fixture_certificate: None,
+            #[cfg(all(test, windows))]
+            fixture_grant_signer: None,
         })
     }
 
@@ -333,7 +342,9 @@ impl Broker {
         Self { pipe_name: String::new(), token_file: PathBuf::new(), executable: PathBuf::new(), executable_sha256: String::new(),
             fixture: Some((username.into(), password.to_vec(), sid.into())), fixture_access: None,
             #[cfg(windows)]
-            fixture_certificate: None }
+            fixture_certificate: None,
+            #[cfg(windows)]
+            fixture_grant_signer: None }
     }
 
     #[cfg(test)]
@@ -346,6 +357,12 @@ impl Broker {
     #[cfg(all(test, windows))]
     pub(crate) fn with_fixture_certificate(mut self, digest: String) -> Self {
         self.fixture_certificate = Some(digest);
+        self
+    }
+
+    #[cfg(all(test, windows))]
+    pub(crate) fn with_fixture_grant_signer(mut self, sign: FixtureGrantSigner) -> Self {
+        self.fixture_grant_signer = Some(sign);
         self
     }
 
