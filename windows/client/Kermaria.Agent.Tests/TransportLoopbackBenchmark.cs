@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
-using System.Net.WebSockets;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -50,10 +49,20 @@ internal static class TransportLoopbackBenchmark
                 payloadBytes = FrameSize * Frames, batchSize = BatchSize, windowSeconds = WindowSeconds, warmups = 1,
                 repetitions = 4, address = "127.0.0.1", tls = "TLS1.3", admission = false }));
             string[] modes = ["tls", "wss", "tls-connect", "wss-connect"];
+            var failed = new HashSet<string>();
             for (int round = -1; round < 4; round++)
                 for (int index = 0; index < modes.Length; index++)
-                    await RunCaseAsync(modes[(index + Math.Max(0, round)) % modes.Length], round,
-                        ca, server, rootPin, serverPin, payload, overall.Token);
+                {
+                    string mode = modes[(index + Math.Max(0, round)) % modes.Length];
+                    if (failed.Contains(mode)) continue;
+                    try { await RunCaseAsync(mode, round, ca, server, key, rootPin, serverPin, payload, overall.Token); }
+                    catch (Exception error) when (!overall.IsCancellationRequested)
+                    {
+                        failed.Add(mode);
+                        Console.WriteLine(JsonSerializer.Serialize(new { kind = "error", mode, warmup = round < 0,
+                            repetition = round + 1, error = error.GetType().Name, detail = error.Message }));
+                    }
+                }
         }
         finally
         {
@@ -62,22 +71,21 @@ internal static class TransportLoopbackBenchmark
         }
     }
 
-    private static async Task RunCaseAsync(string mode, int round, X509Certificate2 ca, X509Certificate2 server,
+    private static async Task RunCaseAsync(string mode, int round, X509Certificate2 ca, X509Certificate2 server, RSA key,
         string rootPin, string serverPin, byte[] payload, CancellationToken outer)
     {
         bool wss = mode.StartsWith("wss", StringComparison.Ordinal), proxy = mode.EndsWith("connect", StringComparison.Ordinal);
         using var caseStop = CancellationTokenSource.CreateLinkedTokenSource(outer);
         caseStop.CancelAfter(TimeSpan.FromSeconds(30));
         var token = caseStop.Token;
-        using var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
-        var target = (IPEndPoint)listener.LocalEndpoint;
+        var preparation = Stopwatch.StartNew();
+        await using var peer = await NodePeer.StartAsync(server, key, payload, wss, token);
+        var target = new IPEndPoint(IPAddress.Loopback, peer.Port);
         using var proxyListener = proxy ? new TcpListener(IPAddress.Loopback, 0) : null;
         proxyListener?.Start();
         HttpConnectProxy? hop = proxy ? new HttpConnectProxy((IPEndPoint)proxyListener!.LocalEndpoint) : null;
-        var peerReady = new TaskCompletionSource<Stream>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var serverTask = ServePeerAsync(listener, server, wss, peerReady, done.Task, token);
         var proxyTask = proxy ? RelayAsync(proxyListener!, target, token) : Task.CompletedTask;
+        preparation.Stop();
         WssDataSocket? opened = null; Socket? tcp = null; SslStream? tls = null;
         try
         {
@@ -111,25 +119,21 @@ internal static class TransportLoopbackBenchmark
                     throw new AuthenticationException("TLS/ALPN fixture incorrect");
                 client = tls;
             }
-            Stream peer = await peerReady.Task.WaitAsync(token);
             timer.Stop(); double openMs = timer.Elapsed.TotalMilliseconds;
             using var clientCodec = new QuicFrameCodecLab(client, ownsStream: false);
-            using var peerCodec = new QuicFrameCodecLab(peer, ownsStream: false);
-            var upload = await TransferAsync(clientCodec, peerCodec, payload, token);
-            var download = await TransferAsync(peerCodec, clientCodec, payload, token);
+            var upload = await TransferAsync(clientCodec, peer, payload, true, token);
+            var download = await TransferAsync(clientCodec, peer, payload, false, token);
             Console.WriteLine(JsonSerializer.Serialize(new { kind = "result", mode, warmup = round < 0, repetition = round + 1,
-                openMs, uploadSeconds = upload.seconds, uploadMbps = upload.mbps, uploadWindowSeconds = upload.window,
+                preparationMs = preparation.Elapsed.TotalMilliseconds, openMs, uploadSeconds = upload.seconds, uploadMbps = upload.mbps, uploadWindowSeconds = upload.window,
                 downloadSeconds = download.seconds, downloadMbps = download.mbps, downloadWindowSeconds = download.window,
                 receivedBytesEachDirection = FrameSize * Frames }));
         }
         finally
         {
-            done.TrySetResult();
             if (opened is not null) await opened.DisposeAsync();
             if (tls is not null) await tls.DisposeAsync();
             tcp?.Dispose();
-            caseStop.Cancel(); listener.Stop(); proxyListener?.Stop();
-            try { await serverTask; } catch (OperationCanceledException) when (caseStop.IsCancellationRequested) { }
+            caseStop.Cancel(); proxyListener?.Stop();
             try { await proxyTask; } catch (OperationCanceledException) when (caseStop.IsCancellationRequested) { }
             catch (IOException) when (caseStop.IsCancellationRequested) { }
             catch (SocketException) when (caseStop.IsCancellationRequested) { }
@@ -137,7 +141,7 @@ internal static class TransportLoopbackBenchmark
     }
 
     private static async Task<(double seconds, double mbps, double window)> TransferAsync(
-        QuicFrameCodecLab writer, QuicFrameCodecLab reader, byte[] payload, CancellationToken token)
+        QuicFrameCodecLab codec, NodePeer peer, byte[] payload, bool upload, CancellationToken token)
     {
         var batch = Enumerable.Repeat<ReadOnlyMemory<byte>>(payload, BatchSize).ToArray();
         async Task Receive()
@@ -145,7 +149,7 @@ internal static class TransportLoopbackBenchmark
             int count = 0;
             while (count < Frames)
             {
-                using var got = await reader.ReadBatchAsync(Math.Min(BatchSize, Frames - count), token);
+                using var got = await codec.ReadBatchAsync(Math.Min(BatchSize, Frames - count), token);
                 foreach (var frame in got.Frames)
                     if (!frame.Span.SequenceEqual(payload)) throw new InvalidDataException("Trame fixture altérée");
                 count += got.Count;
@@ -153,46 +157,75 @@ internal static class TransportLoopbackBenchmark
         }
         async Task Send()
         {
-            for (int i = 0; i < Frames; i += BatchSize) await writer.WriteBatchAsync(batch, token);
+            for (int i = 0; i < Frames; i += BatchSize) await codec.WriteBatchAsync(batch, token);
         }
         var watch = Stopwatch.StartNew();
-        await Task.WhenAll(Receive(), Send());
+        if (upload)
+        {
+            await Send();
+            await peer.ExpectAsync("received:" + Frames, token);
+        }
+        else
+        {
+            await peer.CommandAsync("download", token);
+            await Receive();
+        }
         double seconds = watch.Elapsed.TotalSeconds;
+        if (!upload) await peer.ExpectAsync("sent:" + Frames, token);
         if (seconds >= WindowSeconds) throw new TimeoutException("Transfert supérieur à la fenêtre comparable");
-        await Task.Delay(TimeSpan.FromSeconds(WindowSeconds) - watch.Elapsed, token);
+        var remaining = TimeSpan.FromSeconds(WindowSeconds) - watch.Elapsed;
+        if (remaining > TimeSpan.Zero) await Task.Delay(remaining, token);
         double window = watch.Elapsed.TotalSeconds;
         return (seconds, (double)FrameSize * Frames * 8 / seconds / 1_000_000, window);
     }
 
-    private static async Task ServePeerAsync(TcpListener listener, X509Certificate2 certificate, bool wss,
-        TaskCompletionSource<Stream> ready, Task done, CancellationToken token)
+    private sealed class NodePeer(Process process, Task<string> errors, int port) : IAsyncDisposable
     {
-        try
+        internal int Port { get; } = port;
+        internal static async Task<NodePeer> StartAsync(X509Certificate2 cert, RSA key, byte[] payload, bool wss, CancellationToken token)
         {
-            using var peer = await listener.AcceptTcpClientAsync(token); peer.NoDelay = true;
-            await using var tls = new SslStream(peer.GetStream(), leaveInnerStreamOpen: false);
-            var alpn = wss ? SslApplicationProtocol.Http11 : new SslApplicationProtocol("kermaria/4");
-            await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = certificate,
-                EnabledSslProtocols = SslProtocols.Tls13, ApplicationProtocols = [alpn] }, token);
-            if (tls.SslProtocol != SslProtocols.Tls13 || tls.NegotiatedApplicationProtocol != alpn)
-                throw new AuthenticationException("TLS serveur incorrect");
-            if (wss)
+            string script = Path.GetFullPath(Path.Combine(Environment.CurrentDirectory, "windows", "client", "Kermaria.Agent.Tests", "TransportLoopbackPeer.js"));
+            var start = new ProcessStartInfo("node") { RedirectStandardInput = true, RedirectStandardOutput = true,
+                RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+            start.ArgumentList.Add(script);
+            var process = Process.Start(start) ?? throw new InvalidOperationException("Node indisponible");
+            var errors = process.StandardError.ReadToEndAsync();
+            try
             {
-                string header = await ReadHeaderAsync(tls, token);
-                string[] lines = header.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
-                if (!lines[0].StartsWith("GET " + WssDataTransport.DataPath + " ", StringComparison.Ordinal) ||
-                    !lines.Any(x => x.Equals("Sec-WebSocket-Protocol: " + WssDataTransport.DataSubprotocol, StringComparison.OrdinalIgnoreCase)))
-                    throw new InvalidDataException("Upgrade WSS fixture incorrect");
-                string key = lines.Single(x => x.StartsWith("Sec-WebSocket-Key:", StringComparison.OrdinalIgnoreCase)).Split(':', 2)[1].Trim();
-                string accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
-                await tls.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\nSec-WebSocket-Protocol: " + WssDataTransport.DataSubprotocol + "\r\n\r\n"), token);
-                using var socket = WebSocket.CreateFromStream(tls, isServer: true, subProtocol: WssDataTransport.DataSubprotocol, keepAliveInterval: Timeout.InfiniteTimeSpan);
-                await using var stream = new WebSocketDataStream(socket);
-                ready.TrySetResult(stream); await done.WaitAsync(token);
+                await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new { key = key.ExportPkcs8PrivateKeyPem(),
+                    cert = cert.ExportCertificatePem(), payload = Convert.ToBase64String(payload), frames = Frames, batchSize = BatchSize, wss }).AsMemory(), token);
+                await process.StandardInput.FlushAsync(token);
+                string? line = await process.StandardOutput.ReadLineAsync(token);
+                if (line is null || !line.StartsWith("port:", StringComparison.Ordinal) || !int.TryParse(line.AsSpan(5), out int port) || port is < 1 or > 65535)
+                    throw new InvalidOperationException("Serveur Node non démarré : " + (process.HasExited ? await errors : line));
+                return new NodePeer(process, errors, port);
             }
-            else { ready.TrySetResult(tls); await done.WaitAsync(token); }
+            catch { if (!process.HasExited) process.Kill(entireProcessTree: true); process.Dispose(); throw; }
         }
-        catch (Exception error) { ready.TrySetException(error); throw; }
+        internal async Task CommandAsync(string command, CancellationToken token)
+        {
+            await process.StandardInput.WriteLineAsync(command.AsMemory(), token);
+            await process.StandardInput.FlushAsync(token);
+        }
+        internal async Task ExpectAsync(string expected, CancellationToken token)
+        {
+            string? line = await process.StandardOutput.ReadLineAsync(token);
+            if (line != expected) throw new InvalidDataException("Réponse du pair inattendue : " + (line ?? await errors));
+        }
+        public async ValueTask DisposeAsync()
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    try { await process.StandardInput.WriteLineAsync("stop"); await process.StandardInput.FlushAsync(); }
+                    catch (IOException) { }
+                    try { await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2)); }
+                    catch (TimeoutException) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(); }
+                }
+            }
+            finally { process.Dispose(); }
+        }
     }
 
     private static async Task RelayAsync(TcpListener listener, IPEndPoint target, CancellationToken token)
