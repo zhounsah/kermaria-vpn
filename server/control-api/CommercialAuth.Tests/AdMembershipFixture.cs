@@ -38,6 +38,25 @@ public static class AdMembershipFixture
         Check(await Resolve("org", user, group, _ => true, _ => config, (_, _, _, _) => Task.FromResult(CommercialAdPolicyMembershipCore.Decision.Denied)) == CommercialAdPolicyMembershipCore.Decision.Denied, "membership removed");
         int reads = 0;
         Check(await Resolve("org", user, group, _ => true, _ => ++reads == 1 ? config : config with { Revision = 8 }, answer) == CommercialAdPolicyMembershipCore.Decision.Unavailable, "configuration changed");
+        // Three independent organization sources model the supported topology,
+        // without contacting any directory or assuming a shared forest.
+        for (int domain = 1; domain <= 3; domain++)
+        {
+            string orgId = "fixture-org-" + domain;
+            string domainName = $"domain{domain}.example.test";
+            var source = new DirectoryAuthentication(1, orgId, true, $"dc.{domainName}", 636,
+                domainName, $"DC=domain{domain},DC=example,DC=test");
+            string member = $"S-1-5-21-{domain}-2-3-1001";
+            string domainGroup = $"S-1-5-21-{domain}-2-3-1201";
+            bool present = true;
+            CommercialAdPolicyMembershipCore.DirectoryQuery lookup = (seen, u, g, _) =>
+                Task.FromResult(seen == source && u == member && g == domainGroup && present
+                    ? CommercialAdPolicyMembershipCore.Decision.Allowed : CommercialAdPolicyMembershipCore.Decision.Denied);
+            Check(await Resolve(orgId, member, domainGroup, x => x == orgId, _ => source, lookup) == CommercialAdPolicyMembershipCore.Decision.Allowed, "three-source grant");
+            present = false;
+            Check(await Resolve(orgId, member, domainGroup, x => x == orgId, _ => source, lookup) == CommercialAdPolicyMembershipCore.Decision.Denied, "three-source withdrawal");
+            Check(await Resolve(orgId, member, "S-1-5-21-99-2-3-1201", x => x == orgId, _ => source, lookup) == CommercialAdPolicyMembershipCore.Decision.Denied, "three-source foreign group");
+        }
         using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
         try { await Resolve("org", user, group, _ => true, _ => config, answer, cancelled.Token); throw new Exception("cancellation ignored"); }
         catch (OperationCanceledException) { }
