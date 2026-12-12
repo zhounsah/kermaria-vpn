@@ -37,6 +37,19 @@ const ACCESS_FLAG: u32 = 0x8000_0000;
 const PASSWORD_GRANT_FLAG: u32 = 0x4000_0000;
 
 #[cfg(windows)]
+fn encode_password_grant_request(token: &str, request: &crate::password_network_grant::Request) -> Result<Secret, &'static str> {
+    #[derive(serde::Serialize)]
+    struct Payload<'a> {
+        token: &'a str,
+        #[serde(flatten)]
+        session: &'a crate::password_network_grant::Request,
+    }
+    let mut body = Secret(Vec::new());
+    serde_json::to_writer(&mut body.0, &Payload { token, session: request }).map_err(|_| "request_invalid")?;
+    Ok(body)
+}
+
+#[cfg(windows)]
 async fn open_verified_grant_pipe<T>(
     verification: impl std::future::Future<Output = Result<T, ()>>,
     limit: std::time::Duration,
@@ -298,21 +311,12 @@ impl Broker {
                 return sign(request).map_err(|_| "broker_refused");
             }
         }
-        #[derive(serde::Serialize)]
-        struct Payload<'a> {
-            token: &'a str,
-            #[serde(flatten)]
-            session: &'a crate::password_network_grant::Request,
-        }
         // The channel is verified using the service identity, signed image
         // and token ACLs. Bound this separately from the request wire exchange,
         // as for the directory authorization recheck channel.
         let mut channel = open_verified_grant_pipe(self.open_access_channel(), std::time::Duration::from_secs(8)).await?;
-        let mut body = Secret(Vec::new());
-        serde_json::to_writer(&mut body.0, &Payload {
-            token: std::str::from_utf8(&channel.token.0).map_err(|_| "request_invalid")?,
-            session: request,
-        }).map_err(|_| "request_invalid")?;
+        let token = std::str::from_utf8(&channel.token.0).map_err(|_| "request_invalid")?;
+        let body = encode_password_grant_request(token, request)?;
         exchange_password_grant(&mut channel.pipe, &body.0, std::time::Duration::from_secs(2)).await
     }
 
@@ -941,6 +945,38 @@ foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires the local DirectoryBrokerBudget.Tests assembly"]
+    fn rust_grant_pipe_body_is_accepted_by_the_dotnet_broker() {
+        use std::{io::Write, path::PathBuf, process::{Command, Stdio}};
+        let here = std::env::current_dir().unwrap();
+        let root = here.ancestors().find(|path| path.join("AGENTS.md").is_file()).unwrap();
+        let fixture = root.join(".codex").join("frank-ad-verify");
+        let assembly = PathBuf::from(std::env::var_os("KVP_GRANT_BODY_VERIFY_DLL").unwrap());
+        let checked_root = root.canonicalize().unwrap();
+        assert!(fixture.canonicalize().unwrap().starts_with(&checked_root)
+            && assembly.canonicalize().unwrap().starts_with(&checked_root));
+        assert_eq!(assembly.file_name().unwrap(), "Kermaria.ControlApi.IntegrationTests.dll");
+        let synthetic_token = "A".repeat(64);
+        let request = crate::password_network_grant::Request::wire_fixture();
+        let body = encode_password_grant_request(&synthetic_token, &request).unwrap();
+        let mut child = Command::new("dotnet").arg(assembly)
+            .arg("--rust-grant-wire-fixture").arg(fixture)
+            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        {
+            let mut input = child.stdin.take().unwrap();
+            input.write_all(&body.0).unwrap();
+        }
+        let output = child.wait_with_output().unwrap();
+        let diagnostic = String::from_utf8_lossy(&output.stderr);
+        let stage = diagnostic.lines().find_map(|line| line.split("Rust fixture refused at stage ").nth(1))
+            .filter(|value| value.bytes().all(|byte| byte.is_ascii_lowercase() || byte == b'_'))
+            .unwrap_or("fixture_process_failed");
+        assert!(output.status.success(), "the .NET broker rejected the production Rust wire body: {stage}");
+        assert!(String::from_utf8(output.stdout).unwrap().contains("PASS Rust grant body"));
+    }
 
     #[cfg(windows)]
     #[tokio::test]

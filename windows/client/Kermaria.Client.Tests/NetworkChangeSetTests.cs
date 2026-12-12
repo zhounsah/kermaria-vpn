@@ -221,6 +221,13 @@ internal static class NetworkChangeSetTests
         Reject(() => nrpt.DeleteOwned(set, dnsOp));
         Check(nrptApi.Rules.Count == 1 && nrptApi.Deletes == 2, "conflit concurrent conservé");
         Reject(() => new WindowsNrptBackend(new UnavailableNrptApi()).Create(set, dnsOp));
+        var dnsOnly = set with { Routes = [] };
+        var untouchedJournal = new Journal();
+        var unreadableDns = new NetworkBackendRouter(new WindowsIpv4RouteBackend(new RouteApi(), (_, _) => { }),
+            new WindowsNrptBackend(new UnavailableNrptApi()));
+        var passwordDns = new NetworkChangeManager(unreadableDns, untouchedJournal, preflightBeforeApply: true);
+        Reject(() => passwordDns.ApplyConnected(dnsOnly));
+        Check(untouchedJournal.Entry is null, "un prévol NRPT refusé avant mutation ne doit pas créer un journal de restitution");
         var mixedApi = new NrptApi(); mixedApi.ExternalEffective.Add(".example");
         var mixedRouteApi = new RouteApi(); var mixedJournal = new Journal();
         var mixedBackend = new NetworkBackendRouter(new WindowsIpv4RouteBackend(mixedRouteApi, (_, _) => { }), new WindowsNrptBackend(mixedApi));

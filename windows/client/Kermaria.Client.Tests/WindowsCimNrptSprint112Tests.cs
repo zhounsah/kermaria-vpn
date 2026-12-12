@@ -124,32 +124,42 @@ internal static class WindowsCimNrptSprint112Tests
         adapter.Result(0, dnssec);
         Reject(() => api.ListLocal(), "DNSSEC local non comparable");
 
-        adapter.Result(0, Local());
-        adapter.Result(0, Local());
-        var created = api.Create(".lab.invalid", ["192.0.2.53"], "marker");
-        Check(created.Id == "{rule-1}", "ID exact issu de Add");
-        var call = adapter.Calls[^2];
-        Check(call.Class == "PS_DnsClientNrptRule" && call.Method == "Add" &&
-            !call.Args.ContainsKey("GpoName") && !call.Args.ContainsKey("Server") &&
-            (bool)call.Args["PassThru"]!, "création locale sans GPO");
-        var count = adapter.Calls.Count;
-        try { api.DeleteIfUnchanged(created); throw new Exception("suppression acceptée"); }
-        catch (NrptDeleteNotAttemptedException) { }
-        Check(adapter.Calls.Count == count, "suppression jamais invoquée");
-
+        var operation = new NetworkOperation(Guid.NewGuid(), "dns", "lab.invalid", "10.0.0.53");
+        adapter.NullOutput(null);
+        Check(api.ConfirmJournalAbsence([operation], () => true), "CIM nul corroboré par la lecture officielle");
         adapter.NullOutput();
-        Reject(() => api.Create(".lab.invalid", ["192.0.2.53"], "marker"), "Add sans sortie");
-        adapter.Result(9, Local());
-        Reject(() => api.Create(".lab.invalid", ["192.0.2.53"], "marker"), "Add en échec même avec objet");
+        Check(!api.ConfirmJournalAbsence([operation], () => false), "CIM nul sans corroboration");
+        adapter.Result(5);
+        Reject(() => api.ConfirmJournalAbsence([operation], () => throw new Exception("repli sur une erreur CIM")),
+            "échec CIM explicite conservé");
         adapter.Result(0, Local());
-        var replacement = Local(); replacement["Version"] = (uint)2;
-        adapter.Result(0, replacement);
-        Reject(() => api.Create(".lab.invalid", ["192.0.2.53"], "marker"), "objet modifié après Add");
+        Check(!api.ConfirmJournalAbsence([operation], () => throw new Exception("règle locale masquée")),
+            "règle locale présente");
+        adapter.Result(0);
+        adapter.Result(0, Effective());
+        Check(!api.ConfirmJournalAbsence([operation], () => throw new Exception("règle effective masquée")),
+            "règle effective présente");
+        adapter.Result(0);
+        adapter.Result(0);
+        Check(api.ConfirmJournalAbsence([operation], () => throw new Exception("repli après contexte complet")),
+            "absence locale et effective explicitement observées");
+        const string proof = "KERMARIA_NRPT_BOTH_EMPTY_V1";
+        Check(WindowsNrptEmptyInventory.IsEmptyProof(0, 0, proof) &&
+            !WindowsNrptEmptyInventory.IsEmptyProof(0, 0, "") &&
+            !WindowsNrptEmptyInventory.IsEmptyProof(0, 1, proof) &&
+            !WindowsNrptEmptyInventory.IsEmptyProof(3, 0, proof) &&
+            !WindowsNrptEmptyInventory.IsEmptyProof(0, 0, proof + "\n"),
+            "inventaire officiel strict");
+
         adapter.Result(0, Local());
-        adapter.Result(0, Local("{other-id}"));
-        Reject(() => api.Create(".lab.invalid", ["192.0.2.53"], "marker"), "ID différent après Add");
-        adapter.Results.Enqueue(() => throw new IOException("erreur après effet possible"));
-        Reject(() => api.Create(".lab.invalid", ["192.0.2.53"], "marker"), "exception après effet possible");
+        adapter.Result(0, Local());
+        var count = adapter.Calls.Count;
+        try { api.Create(".lab.invalid", ["192.0.2.53"], "marker"); throw new Exception("création acceptée"); }
+        catch (PlatformNotSupportedException) { }
+        Check(adapter.Calls.Count == count, "création refusée avant Add sans restitution conditionnelle");
+        try { api.DeleteIfUnchanged(rule); throw new Exception("suppression acceptée"); }
+        catch (NrptDeleteNotAttemptedException) { }
+        Check(adapter.Calls.Count == count, "suppression refusée avant Remove sans précondition atomique");
         Console.WriteLine("NRPT CIM Sprint 11.2 : tests sur doubles OK");
     }
 }

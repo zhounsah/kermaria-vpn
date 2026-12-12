@@ -6,6 +6,47 @@ using Kermaria.NetworkAccess;
 
 internal static class PasswordNetworkGrantFixture
 {
+    internal static async Task VerifyRustWire(string parent)
+    {
+        BrokerScopeIntegration.RequireFixtureParent(parent);
+        string root = Path.Combine(parent, "rust-grant-wire-" + Guid.NewGuid().ToString("N"));
+        var product = new ConfigurationStore(root);
+        const string organization = "fixture-org", hub = "fixture-hub";
+        product.Commit(ProductConfiguration.Empty with
+        {
+            Organizations = [new(organization, "Fixture")], Hubs = [new(hub, organization)]
+        }, 0, "fixture", "verify serialized KVP4 grant request");
+        byte[] fixtureToken = Encoding.ASCII.GetBytes(new string('A', 64));
+        try { using var file = DirectoryAuthenticationStore.PrivateFile(Path.Combine(root, "engine-authentication.token")); file.Write(fixtureToken); file.Flush(true); }
+        finally { CryptographicOperations.ZeroMemory(fixtureToken); }
+
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var input = Console.OpenStandardInput();
+        byte[] body = new byte[PasswordNetworkGrantPipe.MaximumLength + 1];
+        int length = 0, count;
+        try
+        {
+            while (length < body.Length && (count = await input.ReadAsync(body.AsMemory(length), deadline.Token)) != 0)
+                length += count;
+            byte[] answer = PasswordNetworkGrantPipe.Issue(body.AsSpan(0, length), product, root,
+                (grant, now) => PasswordNetworkGrantVerifier.Sign(grant, key, now), TimeProvider.System, out string decision);
+            if (decision != "issued") throw new InvalidDataException("Rust fixture refused at stage " + decision);
+            var envelope = ManagedNativeContract.Read<SignedNetworkGrant>(answer);
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            var binding = new PasswordNetworkGrantBinding(organization, hub, Enumerable.Repeat((byte)1, 32).ToArray(),
+                Enumerable.Repeat((byte)2, 16).ToArray(), Enumerable.Repeat((byte)3, 16).ToArray(), 10, 11, 12,
+                "10.80.0.2", "10.80.0.1", "020001000002", "020001000001", now.AddMinutes(2));
+            var checkedGrant = PasswordNetworkGrantVerifier.Verify(envelope,
+                Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()), binding, now);
+            if (checkedGrant.Routes is not ["10.80.1.2/32"] ||
+                checkedGrant.Dns is not [{ Suffix: "fixture.example", Servers: ["10.80.1.2"] }])
+                throw new InvalidDataException("Rust fixture routes or DNS were lost by .NET.");
+            Console.WriteLine("PASS Rust grant body: exact broker decoding, ECDSA signature and binding, route and DNS preserved.");
+        }
+        finally { CryptographicOperations.ZeroMemory(body); }
+    }
+
     internal static void Run(string parent)
     {
         if (PasswordNetworkGrantSigner.SelectSource("commercial_native", true, true) != "commercial_native" ||

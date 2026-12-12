@@ -1,5 +1,11 @@
 using Kermaria.Configuration;
 
+if (args is ["--rust-grant-wire-fixture", var wireFixture])
+{
+    await PasswordNetworkGrantFixture.VerifyRustWire(wireFixture);
+    return;
+}
+
 if (args is ["--ad-login-source-fixture", var directoryLoginFixture])
 {
     await DirectoryLoginSourceFixture.Run(directoryLoginFixture);

@@ -276,7 +276,8 @@ internal static class L3ActiveControlPipe
                 }
             }
             void GuardedReady(bool value) { if (value) AuthorizeAutomatic(); ready(value); }
-            try{ActiveProtocolSelection.RequireSelected(configured.Protocol,protocol);await L3ActiveSession.RunAsync(profile,GuardedReady,token,identity, value => { Volatile.Write(ref actualTransport,value); if(value is not null) Audit("transport",value); },observe: status.Observe,selectedProtocol:protocol,directoryCredential:credential,layer:(byte)layer,ethernetAdapter:ethernetAdapter,expectedProfileHash:expectedProfileHash,reconnectAuthorization:AuthorizeAutomatic,isAutomaticReconnect:isAutomaticAttempt);}
+            try{ActiveProtocolSelection.RequireSelected(configured.Protocol,protocol);await L3ActiveSession.RunAsync(profile,GuardedReady,token,identity, value => { Volatile.Write(ref actualTransport,value); if(value is not null) Audit("transport",value); },observe: status.Observe,selectedProtocol:protocol,directoryCredential:credential,layer:(byte)layer,ethernetAdapter:ethernetAdapter,expectedProfileHash:expectedProfileHash,reconnectAuthorization:AuthorizeAutomatic,isAutomaticReconnect:isAutomaticAttempt,
+                reportGrantStage: stage => Audit("password_l3_setup", stage));}
             catch(Exception e){failure=e;throw;}
             finally {status.End(failure,token.IsCancellationRequested);Volatile.Write(ref actualTransport,null);}
             }
