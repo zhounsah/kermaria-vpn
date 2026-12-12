@@ -5,6 +5,13 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 const SID: &str = "S-1-5-21-1-2-3-1001";
+const TAP_SID: &str = "S-1-5-21-1-2-3-1002";
+const LOCAL_IP: [u8; 4] = [10,70,0,2];
+const REMOTE_IP: [u8; 4] = [10,70,1,2];
+const LOCAL_MAC: [u8; 6] = [2,0,0,0,0,1];
+const REMOTE_MAC: [u8; 6] = [2,0,0,0,0,2];
+const ROUTER_A: [u8; 6] = [2,0,0,0,1,1];
+const ROUTER_B: [u8; 6] = [2,0,0,0,1,2];
 
 fn policy(now: u64) -> Value {
     json!({
@@ -37,15 +44,291 @@ fn policy(now: u64) -> Value {
 }
 
 fn verify(document: &Value, now: u64, key: &Ed25519KeyPair) -> VerifiedPolicy {
+    verify_result(document, now, key).unwrap()
+}
+
+fn verify_result(document: &Value, now: u64, key: &Ed25519KeyPair) -> Result<VerifiedPolicy, kvp_policy::Error> {
     let document = serde_json::to_vec(document).unwrap();
     VerifiedPolicy::verify_active_candidate_readonly(&document, key.sign(&document).as_ref(), key.public_key().as_ref(),
-        "fixture", now, |_| Ok(())).unwrap()
+        "fixture", now, |_| Ok(()))
 }
 
 fn session(sender: mpsc::Sender<crate::QueuedFrame>, generation: [u8; 16], identity: SessionIdentity) -> ActiveSession {
     ActiveSession {
         sender, generation, identity, certificate_sha256: None, admitted: true, admission_expires_at: None,
         closer: None, transport: "tls_tcp", listener_id: "ssl-tls-0".into(),
+    }
+}
+
+fn password_layer(sid: &str, layer: u8) -> SessionIdentity {
+    SessionIdentity::Directory { subject_hash:[9;32], sid:sid.into(), layer,
+        required_group_sid:None, session_epoch:None, local_access:None }
+}
+
+fn assign_password_tap(document: &mut Value, sid: &str) {
+    document["bindings"].as_array_mut().unwrap().remove(0);
+    document["subject_bindings"].as_array_mut().unwrap().push(json!({
+        "organization_id":"fixture","subject_sid":sid,"hub_id":"peer","port_id":2,"vlan_id":10,
+        "source_mac":REMOTE_MAC,"allowed_modes":["l2"]
+    }));
+}
+
+fn routed_peer_limit(sid: &str) -> Value {
+    json!({
+        "peer_address": "10.70.1.2", "peer_hub_id": "peer", "peer_port_id": 2, "peer_subject_sid": sid,
+        "from_subject_frames_per_second": 2000, "to_subject_frames_per_second": 2000
+    })
+}
+
+fn ipv4(source: [u8; 4], destination: [u8; 4], mac: [u8; 6], gateway: [u8; 6], payload: &[u8]) -> Vec<u8> {
+    let datagram = (8 + payload.len()) as u16;
+    let mut frame = vec![0; usize::max(60, 34 + usize::from(datagram))];
+    frame[..6].copy_from_slice(&gateway);
+    frame[6..12].copy_from_slice(&mac);
+    frame[12..14].copy_from_slice(&[8,0]);
+    frame[14..24].copy_from_slice(&[0x45,0,0,0,0,0,0x40,0,64,17]);
+    frame[16..18].copy_from_slice(&(20 + datagram).to_be_bytes());
+    frame[26..30].copy_from_slice(&source);
+    frame[30..34].copy_from_slice(&destination);
+    let sum: u32 = frame[14..34].chunks_exact(2)
+        .map(|pair| u32::from(u16::from_be_bytes([pair[0],pair[1]]))).sum();
+    let sum = (sum & 0xffff) + (sum >> 16);
+    frame[24..26].copy_from_slice(&(!(((sum & 0xffff) + (sum >> 16)) as u16)).to_be_bytes());
+    frame[34..38].copy_from_slice(&[0x81,0,0x81,1]);
+    frame[38..40].copy_from_slice(&datagram.to_be_bytes());
+    frame[42..42 + payload.len()].copy_from_slice(payload);
+    frame
+}
+
+fn reply_to_arp(request: &[u8], address: [u8; 4], mac: [u8; 6]) -> [u8; 60] {
+    assert_eq!(&request[12..14], &[8,6]);
+    assert_eq!(&request[38..42], &address);
+    let mut frame = [0; 60];
+    frame[..6].copy_from_slice(&request[6..12]);
+    frame[6..12].copy_from_slice(&mac);
+    frame[12..22].copy_from_slice(&[8,6,0,1,8,0,6,4,0,2]);
+    frame[22..28].copy_from_slice(&mac);
+    frame[28..32].copy_from_slice(&address);
+    frame[32..38].copy_from_slice(&request[22..28]);
+    frame[38..42].copy_from_slice(&request[28..32]);
+    frame
+}
+
+#[test]
+fn routed_udp_hits_client_then_router_budgets_independently_of_l2_peer_quota() {
+    const OFFERED: usize = 1667;
+    let now = unix_now().unwrap();
+    let signer = Ed25519KeyPair::from_seed_unchecked(&[23; 32]).unwrap();
+    for (peer_opt_in, certificate_unicast) in [(false, false), (true, false), (false, true)] {
+        let mut document = policy(now);
+        document["router"]["subject_networks"] = json!([{
+            "hub_id":"client", "port_id":1, "subject_sid":SID,
+            "routes":[{"prefix":"10.70.1.2/32","next_hop":"10.70.0.1"}]
+        }]);
+        document["certificate_mode_grants"] = json!([
+            {"hub_id":"peer","certificate_sha256":kvp_policy::fingerprint(&[2]),"allowed_modes":["l2"]},
+            {"hub_id":"peer","certificate_sha256":kvp_policy::fingerprint(&[3]),"allowed_modes":["l2"]}
+        ]);
+        if peer_opt_in {
+            document["peer_unicast_quotas"] = json!([{"hub_id":"peer","from_port":2,"to_port":3,
+                "max_frames_per_second":2000,"authorization":"rule"}]);
+        }
+        if certificate_unicast {
+            document["bindings"][0]["max_unicast_frames_per_second"] = 2000.into();
+        }
+        let server = Server::new_commercial(verify(&document, now, &signer)).unwrap();
+        let mut state = server.state.lock().unwrap();
+        let (wintun, mut wintun_read) = mpsc::channel(6);
+        let (tap, mut tap_read) = mpsc::channel(6);
+        let (witness, mut witness_read) = mpsc::channel(6);
+        let l3 = SessionIdentity::Directory { subject_hash:[9;32], sid:SID.into(), layer:3,
+            required_group_sid:None, session_epoch:None, local_access:None };
+        let l2 = SessionIdentity::CommercialCertificate { layer:2, local_account_id:None };
+        state.sessions.insert(("fixture".into(),"client".into(),1), session(wintun,[1;16],l3));
+        state.sessions.insert(("fixture".into(),"peer".into(),2), session(tap,[2;16],l2.clone()));
+        state.sessions.insert(("fixture".into(),"peer".into(),3), session(witness,[3;16],l2));
+        let forward = ipv4(LOCAL_IP, REMOTE_IP, LOCAL_MAC, ROUTER_A, &[1;1200]);
+        let reverse = ipv4(REMOTE_IP, LOCAL_IP, REMOTE_MAC, ROUTER_B, &[2;1200]);
+        let send = |state: &mut crate::State, hub, port, frame, time| {
+            dispatch_frame(state, AuditMode::Commercial, "fixture", hub, port, [port as u8;16], frame, time, "tls_tcp");
+        };
+        send(&mut state, "client", 1, forward.clone(), 1);
+        let arp = tap_read.try_recv().unwrap();
+        send(&mut state, "peer", 2, reply_to_arp(&arp.bytes,REMOTE_IP,REMOTE_MAC).to_vec(), 2);
+        assert_eq!(&tap_read.try_recv().unwrap().bytes[42..], &[1;1200]);
+        send(&mut state, "peer", 2, reverse.clone(), 3);
+        let arp = wintun_read.try_recv().unwrap();
+        send(&mut state, "client", 1, reply_to_arp(&arp.bytes,LOCAL_IP,LOCAL_MAC).to_vec(), 4);
+        assert_eq!(&wintun_read.try_recv().unwrap().bytes[42..], &[2;1200]);
+        let counters = |state: &crate::State| ["client","peer"].map(|hub|
+            state.fabric.hub("fixture","fixture",hub).unwrap().stats().rate_limited);
+        assert_eq!(counters(&state), [0,0]);
+        for (src_hub, src_port, data, receiver, time, dst_mac, marker) in [
+            ("client", 1, &forward, &mut tap_read, 1005, REMOTE_MAC, 1),
+            ("peer", 2, &reverse, &mut wintun_read, 2010, LOCAL_MAC, 2),
+        ] {
+            let mut delivered = 0;
+            let before = counters(&state);
+            for _ in 0..OFFERED {
+                send(&mut state, src_hub, src_port, data.clone(), time);
+                if let Ok(received) = receiver.try_recv() {
+                    delivered += 1;
+                    assert_eq!(&received.bytes[..6], &dst_mac);
+                    assert_eq!(received.bytes[22], 63);
+                    assert_eq!(&received.bytes[42..], &[marker;1200]);
+                }
+            }
+            let after = counters(&state);
+            let delta = [after[0] - before[0], after[1] - before[1]];
+            assert_eq!(delivered, 1000);
+            let dropped = (OFFERED - delivered) as u64;
+            let expected = if src_port == 1 || certificate_unicast { [dropped,0] } else { [0,dropped] };
+            assert_eq!(delta, expected, "source {src_hub}, peer quota {peer_opt_in}, certificate quota {certificate_unicast}");
+        }
+        if peer_opt_in {
+            let witness_mac = [2,0,0,0,0,3];
+            let acknowledgment = ipv4([10,70,1,3], REMOTE_IP, witness_mac, REMOTE_MAC, &[3;1200]);
+            send(&mut state, "peer", 3, acknowledgment, 3015);
+            assert!(tap_read.try_recv().is_ok());
+            let data = ipv4(REMOTE_IP,[10,70,1,3],REMOTE_MAC,witness_mac,&[4;1200]);
+            for _ in 0..OFFERED {
+                send(&mut state, "peer", 2, data.clone(), 3016);
+                assert_eq!(&witness_read.try_recv().unwrap().bytes[42..], &[4;1200]);
+            }
+        }
+    }
+}
+
+#[test]
+fn signed_routed_budget_delivers_offered_udp_preserving_control_and_l2_on_publication() {
+    const OFFERED: usize = 1667;
+    let now = unix_now().unwrap();
+    let key = Ed25519KeyPair::from_seed_unchecked(&[24; 32]).unwrap();
+    let mut document = policy(now);
+    assign_password_tap(&mut document, TAP_SID);
+    document["router"]["subject_networks"] = json!([{
+        "hub_id":"client", "port_id":1, "subject_sid":SID,
+        "routes":[{"prefix":"10.70.1.2/32","next_hop":"10.70.0.1"}]
+    }]);
+    let mut server = Server::new_commercial(verify(&document, now, &key)).unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    server.register_commercial_listener(listeners::ListenerConfig::ssl_tls(&[address]), address).unwrap();
+    let observed = server.state.lock().unwrap().commercial_listener.clone().unwrap();
+    let a_key = ("fixture".into(), "client".into(), 1);
+    let b_key = ("fixture".into(), "peer".into(), 2);
+    let (b, mut b_read) = mpsc::channel(6);
+    let epoch = {
+        let mut state = server.state.lock().unwrap();
+        state.sessions.insert(b_key.clone(), session(b, [2;16], password_layer(TAP_SID, 2)));
+        state.epoch
+    };
+    let forward = ipv4(LOCAL_IP, REMOTE_IP, LOCAL_MAC, ROUTER_A, &[1;1200]);
+    let reverse = ipv4(REMOTE_IP, LOCAL_IP, REMOTE_MAC, ROUTER_B, &[2;1200]);
+    let denied = ipv4(LOCAL_IP, [10,70,1,3], LOCAL_MAC, ROUTER_A, &[3;1200]);
+    let mut a_read: Option<mpsc::Receiver<crate::QueuedFrame>> = None;
+    for (revision, directions, forward_count, reverse_count) in [
+        (1, 0, 1000, 1000),
+        (2, 1, OFFERED, 1000),
+        (3, 2, OFFERED, OFFERED),
+        (4, 0, 1000, 1000),
+    ] {
+        if revision != 1 {
+            document["revision"] = revision.into();
+            let network = &mut document["router"]["subject_networks"][0];
+            if directions == 0 {
+                network.as_object_mut().unwrap().remove("routed_peer_limits");
+            } else {
+                let mut limit = routed_peer_limit(TAP_SID);
+                if directions == 1 { limit.as_object_mut().unwrap().remove("to_subject_frames_per_second"); }
+                network["routed_peer_limits"] = json!([limit]);
+            }
+            let next = verify(&document, now, &key);
+            assert!(next.is_subject_network_only_successor(&server.policy, now));
+            server.install_commercial_policy(PolicyUpdate { verified: next, local_withdrawal: false }, &observed).unwrap();
+            assert!(matches!(a_read.take().unwrap().try_recv(), Err(mpsc::error::TryRecvError::Disconnected)));
+        }
+        let a_gen = [revision as u8;16];
+        let (a, mut receiver) = mpsc::channel(6);
+        let mut state = server.state.lock().unwrap();
+        assert_eq!(state.epoch, epoch);
+        assert_eq!(state.sessions[&b_key].generation, [2;16]);
+        state.sessions.insert(a_key.clone(), session(a, a_gen, password_layer(SID, 3)));
+        let timestamp = revision * 7000;
+        let send = |state: &mut crate::State, from_a, frame, time| {
+            let (hub, port, generation) = if from_a { ("client", 1, a_gen) } else { ("peer", 2, [2;16]) };
+            dispatch_frame(state, AuditMode::Commercial, "fixture", hub, port, generation, frame, time, "tls_tcp");
+        };
+        send(&mut state, true, forward.clone(), timestamp);
+        let arp = b_read.try_recv().unwrap();
+        send(&mut state, false, reply_to_arp(&arp.bytes,REMOTE_IP,REMOTE_MAC).to_vec(), timestamp + 1);
+        assert_eq!(&b_read.try_recv().unwrap().bytes[42..], &[1;1200]);
+        send(&mut state, false, reverse.clone(), timestamp + 2);
+        let arp = receiver.try_recv().unwrap();
+        send(&mut state, true, reply_to_arp(&arp.bytes,LOCAL_IP,LOCAL_MAC).to_vec(), timestamp + 3);
+        assert_eq!(&receiver.try_recv().unwrap().bytes[42..], &[2;1200]);
+        send(&mut state, true, denied.clone(), timestamp + 4);
+        assert!(b_read.try_recv().is_err());
+        for (from_a, data, reader, time, expected, marker) in [
+            (true, &forward, &mut b_read, timestamp + 1010, forward_count, 1),
+            (false, &reverse, &mut receiver, timestamp + 2020, reverse_count, 2),
+        ] {
+            let mut delivered = 0;
+            for _ in 0..OFFERED {
+                send(&mut state, from_a, data.clone(), time);
+                if let Ok(received) = reader.try_recv() {
+                    delivered += 1;
+                    assert_eq!(received.bytes[22], 63);
+                    assert_eq!(&received.bytes[42..], &[marker;1200]);
+                }
+            }
+            assert_eq!(delivered, expected, "signed revision {revision}, sent from L3 {from_a}");
+        }
+        if directions == 2 {
+            // In the same window, prove the explicit ceiling and the ordinary
+            // control budget remain independent even at the opted endpoint.
+            for _ in OFFERED..2000 {
+                send(&mut state, false, reverse.clone(), timestamp + 2020);
+                assert!(receiver.try_recv().is_ok());
+            }
+            send(&mut state, false, reverse.clone(), timestamp + 2020);
+            assert!(receiver.try_recv().is_err());
+            let mut request = reply_to_arp(&arp.bytes,LOCAL_IP,LOCAL_MAC);
+            request[21] = 1;
+            request[32..38].fill(0);
+            for _ in 0..1000 {
+                send(&mut state, true, request.to_vec(), timestamp + 3030);
+                assert_eq!(&receiver.try_recv().unwrap().bytes[12..14], &[8,6]);
+            }
+            send(&mut state, true, request.to_vec(), timestamp + 3030);
+            assert!(receiver.try_recv().is_err());
+            // A learned neighbor cannot replace the peer admission. The
+            // ordinary client limit returns as soon as the session is gone.
+            let tap = state.sessions.remove(&b_key).unwrap();
+            let client_refusals = |state: &crate::State| state.fabric.hub("fixture", "fixture", "client")
+                .unwrap().stats().rate_limited;
+            let before = client_refusals(&state);
+            for _ in 0..OFFERED {
+                send(&mut state, true, forward.clone(), timestamp + 4040);
+                assert!(b_read.try_recv().is_err());
+            }
+            assert_eq!(client_refusals(&state) - before, (OFFERED - 1000) as u64);
+            state.sessions.insert(b_key.clone(), tap);
+        }
+        a_read = Some(receiver);
+    }
+
+    let grant = &mut document["router"]["subject_networks"][0];
+    grant["routed_peer_limits"] = json!([routed_peer_limit(TAP_SID)]);
+    for (field, invalid) in [
+        ("peer_address", json!("10.70.1.3")),
+        ("peer_hub_id", json!("client")),
+        ("from_subject_frames_per_second", json!(0)),
+        ("to_subject_frames_per_second", json!(65537)),
+    ] {
+        let mut bad = document.clone();
+        bad["router"]["subject_networks"][0]["routed_peer_limits"][0][field] = invalid;
+        assert!(matches!(verify_result(&bad, now, &key), Err(kvp_policy::Error::Invalid)), "{field}");
     }
 }
 
@@ -133,10 +416,6 @@ mod tls {
     use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::TcpStream, time::timeout};
 
     type Client = tokio_rustls::client::TlsStream<TcpStream>;
-    const LOCAL_IP: [u8; 4] = [10,70,0,2];
-    const REMOTE_IP: [u8; 4] = [10,70,1,2];
-    const LOCAL_MAC: [u8; 6] = [2,0,0,0,0,1];
-    const REMOTE_MAC: [u8; 6] = [2,0,0,0,0,2];
 
     fn timestamp(unix: u64) -> String {
         let time = date_time_ymd(1970, 1, 1) + Duration::from_secs(unix);
@@ -187,49 +466,18 @@ mod tls {
         client.flush().await.unwrap();
     }
 
-    fn ipv4(source: [u8; 4], destination: [u8; 4], mac: [u8; 6], gateway: [u8; 6], marker: &[u8; 8]) -> [u8; 60] {
-        let mut frame = [0; 60];
-        frame[..6].copy_from_slice(&gateway);
-        frame[6..12].copy_from_slice(&mac);
-        frame[12..14].copy_from_slice(&[8,0]);
-        frame[14..24].copy_from_slice(&[0x45,0,0,36,0,0,0x40,0,64,17]);
-        frame[26..30].copy_from_slice(&source);
-        frame[30..34].copy_from_slice(&destination);
-        let sum: u32 = frame[14..34].chunks_exact(2)
-            .map(|pair| u32::from(u16::from_be_bytes([pair[0],pair[1]]))).sum();
-        let sum = (sum & 0xffff) + (sum >> 16);
-        frame[24..26].copy_from_slice(&(!(((sum & 0xffff) + (sum >> 16)) as u16)).to_be_bytes());
-        frame[34..42].copy_from_slice(&[0x81,0,0x81,1,0,16,0,0]);
-        frame[42..50].copy_from_slice(marker);
-        frame
-    }
-
-    fn reply_to_arp(request: &[u8], address: [u8; 4], mac: [u8; 6]) -> [u8; 60] {
-        assert_eq!(&request[12..14], &[8,6]);
-        assert_eq!(&request[38..42], &address);
-        let mut frame = [0; 60];
-        frame[..6].copy_from_slice(&request[6..12]);
-        frame[6..12].copy_from_slice(&mac);
-        frame[12..22].copy_from_slice(&[8,6,0,1,8,0,6,4,0,2]);
-        frame[22..28].copy_from_slice(&mac);
-        frame[28..32].copy_from_slice(&address);
-        frame[32..38].copy_from_slice(&request[22..28]);
-        frame[38..42].copy_from_slice(&request[28..32]);
-        frame
-    }
-
     #[tokio::test]
     async fn signed_kvp4_session_routes_ipv4_in_both_directions_on_tls_loopback() {
         let now = unix_now().unwrap();
         let mut specification = policy(now);
-        specification["bindings"].as_array_mut().unwrap().remove(0);
-        specification["subject_bindings"].as_array_mut().unwrap().push(json!({
-            "organization_id":"fixture","subject_sid":SID,"hub_id":"peer","port_id":2,"vlan_id":10,
-            "source_mac":REMOTE_MAC,"allowed_modes":["l2"]
-        }));
+        assign_password_tap(&mut specification, SID);
+        let client_receipt = std::env::var_os("KVP_TEST_PASSWORD_V2_RECEIPT");
+        let dns = if client_receipt.is_some() { json!([]) }
+            else { json!([{"suffix":"fixture.example","servers":["10.70.1.2"]}]) };
         specification["router"]["subject_networks"] = json!([{"hub_id":"client","port_id":1,"subject_sid":SID,
             "routes":[{"prefix":"10.70.1.2/32","next_hop":"10.70.0.1"}],
-            "dns":[{"suffix":"fixture.example","servers":["10.70.1.2"]}]}]);
+            "dns":dns,
+            "routed_peer_limits":[routed_peer_limit(SID)]}]);
         let bytes = serde_json::to_vec(&specification).unwrap();
         let policy_key = Ed25519KeyPair::from_seed_unchecked(&[24; 32]).unwrap();
         let approval = serde_json::to_vec(&json!({
@@ -311,18 +559,17 @@ mod tls {
         }).await.unwrap();
         let payload = STANDARD.decode(envelope["payload"].as_str().unwrap()).unwrap();
         let signature = STANDARD.decode(envelope["signature"].as_str().unwrap()).unwrap();
-        UnparsedPublicKey::new(&signature::ECDSA_P256_SHA256_FIXED, public).verify(&payload, &signature).unwrap();
+        UnparsedPublicKey::new(&signature::ECDSA_P256_SHA256_FIXED, &public).verify(&payload, &signature).unwrap();
         let grant = serde_json::from_slice::<Value>(&payload).unwrap();
         assert_eq!(grant["nonce"], STANDARD.encode(nonce));
         assert_eq!(grant["generation"], STANDARD.encode(&a_header[25..41]));
         assert_eq!(grant["subjectHash"], STANDARD.encode(&a_header[69..101]));
         assert_eq!(grant["revision"], 1);
         assert_eq!(grant["routes"], json!(["10.70.1.2/32"]));
-        assert_eq!(grant["dns"], json!([{"suffix":"fixture.example","servers":["10.70.1.2"]}]));
+        assert_eq!(grant["dns"], dns);
+        assert!(grant.get("routedPeerLimits").is_none());
         let mut b = attempt(&connector, address, "peer", 2, [4;16]).await;
         admission(&mut b, "peer", 2, [4;16]).await;
-        const ROUTER_A: [u8; 6] = [2,0,0,0,1,1];
-        const ROUTER_B: [u8; 6] = [2,0,0,0,1,2];
         write_frame(&mut a, &ipv4(LOCAL_IP, REMOTE_IP, LOCAL_MAC, ROUTER_A, b"forward!")).await;
         let arp = read_frame(&mut b).await;
         write_frame(&mut b, &reply_to_arp(&arp, REMOTE_IP, REMOTE_MAC)).await;
@@ -341,5 +588,12 @@ mod tls {
         assert!(timeout(Duration::from_millis(150), b.read_u8()).await.is_err());
         stop.send(()).unwrap();
         timeout(Duration::from_secs(5), runtime).await.unwrap().unwrap();
+        if let Some(path) = client_receipt {
+            std::fs::write(path, serde_json::to_vec(&json!({
+                "envelope": envelope, "publicPointBase64": STANDARD.encode(public),
+                "kva4HeaderBase64": STANDARD.encode(a_header), "nonceBase64": STANDARD.encode(nonce),
+                "verifiedAtUnixSeconds": now,
+            })).unwrap()).unwrap();
+        }
     }
 }

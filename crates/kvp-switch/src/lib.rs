@@ -108,6 +108,11 @@ struct PeerQuotaState {
     basis: PeerQuotaBasis,
     window: Option<(u64, u32)>,
 }
+
+struct RoutedPeerBudget<'a> {
+    next_port: PortId,
+    charge: &'a mut dyn FnMut() -> Result<(), Error>,
+}
 #[derive(Debug, Clone)]
 pub struct Port {
     pub kind: PortKind,
@@ -328,7 +333,7 @@ impl Hub {
         frame: &[u8],
         now_ms: u64,
     ) -> Result<Vec<Delivery>, Error> {
-        self.forward_accounted(ingress, frame, now_ms, false, None, None, None)
+        self.forward_accounted(ingress, frame, now_ms, false, None, None, None, None)
     }
     /// Only a live, admitted VPN destination can use the bridge's separate
     /// unicast quota. The caller checks admission in the same dispatch.
@@ -339,7 +344,7 @@ impl Hub {
         now_ms: u64,
         admitted_destination: impl Fn(PortId) -> bool,
     ) -> Result<Vec<Delivery>, Error> {
-        self.forward_accounted(ingress, frame, now_ms, false, Some(&admitted_destination), None, None)
+        self.forward_accounted(ingress, frame, now_ms, false, Some(&admitted_destination), None, None, None)
     }
 
     /// Eligible peer quotas require signed MACs and two live L2 sessions.
@@ -352,7 +357,7 @@ impl Hub {
         ingress_generation: [u8; 16],
         admitted: impl Fn(PortId) -> Option<[u8; 16]>,
     ) -> Result<Vec<Delivery>, Error> {
-        self.forward_accounted(ingress, frame, now_ms, false, None, Some(ingress_generation), Some(&admitted))
+        self.forward_accounted(ingress, frame, now_ms, false, None, Some(ingress_generation), Some(&admitted), None)
     }
 
     /// A routed session with a reserved MAC has a static destination and
@@ -363,7 +368,22 @@ impl Hub {
         frame: &[u8],
         now_ms: u64,
     ) -> Result<Vec<Delivery>, Error> {
-        self.forward_accounted(ingress, frame, now_ms, true, None, None, None)
+        self.forward_accounted(ingress, frame, now_ms, true, None, None, None, None)
+    }
+
+    /// The caller resolves the signed IPv4 path and current admissions. Charge
+    /// that budget only after the switch selects the expected unicast hop.
+    pub fn forward_routed_peer(
+        &mut self,
+        ingress: PortId,
+        frame: &[u8],
+        now_ms: u64,
+        suppress_reserved_learning: bool,
+        next_port: PortId,
+        mut charge: impl FnMut() -> Result<(), Error>,
+    ) -> Result<Vec<Delivery>, Error> {
+        self.forward_accounted(ingress, frame, now_ms, suppress_reserved_learning, None, None, None,
+            Some(RoutedPeerBudget { next_port, charge: &mut charge }))
     }
     fn forward_accounted(
         &mut self,
@@ -374,10 +394,11 @@ impl Hub {
         bridge_admitted: Option<&dyn Fn(PortId) -> bool>,
         peer_generation: Option<[u8; 16]>,
         peer_admitted: Option<&dyn Fn(PortId) -> Option<[u8; 16]>>,
+        routed_peer: Option<RoutedPeerBudget<'_>>,
     ) -> Result<Vec<Delivery>, Error> {
         self.stats.received = self.stats.received.saturating_add(1);
         self.stats.received_bytes = self.stats.received_bytes.saturating_add(frame.len() as u64);
-        let result = self.forward_inner(ingress, frame, now_ms, routed, bridge_admitted, peer_generation, peer_admitted);
+        let result = self.forward_inner(ingress, frame, now_ms, routed, bridge_admitted, peer_generation, peer_admitted, routed_peer);
         match &result {
             Ok(deliveries) => {
                 self.stats.forwarded = self.stats.forwarded.saturating_add(deliveries.len() as u64);
@@ -409,6 +430,7 @@ impl Hub {
         bridge_admitted: Option<&dyn Fn(PortId) -> bool>,
         peer_generation: Option<[u8; 16]>,
         peer_admitted: Option<&dyn Fn(PortId) -> Option<[u8; 16]>>,
+        routed_peer: Option<RoutedPeerBudget<'_>>,
     ) -> Result<Vec<Delivery>, Error> {
         if now_ms < self.last_time_ms {
             return Err(Error::TimeWentBackwards);
@@ -493,7 +515,15 @@ impl Hub {
                 })
             })
         } else { None };
-        if let Some(target) = peer_target {
+        let routed_peer = routed_peer.filter(|budget| {
+            info.ether_type == 0x0800 && target == Some(budget.next_port) && budget.next_port != ingress
+                && self.acl.contains(&(ingress, budget.next_port))
+                && self.ports.get(&budget.next_port).is_some_and(|output|
+                    output.enabled && egress_tagged(&output.vlan, vlan).is_some())
+        });
+        if let Some(budget) = routed_peer {
+            (budget.charge)()?;
+        } else if let Some(target) = peer_target {
             let rate = self.peer_unicast_rate.get_mut(&(ingress, target)).expect("pair exists");
             let window = rate.window.get_or_insert((now_ms, 0));
             if now_ms.saturating_sub(window.0) >= 1000 { *window = (now_ms, 0); }

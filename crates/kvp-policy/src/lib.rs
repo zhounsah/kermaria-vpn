@@ -354,6 +354,22 @@ pub struct SubjectNetwork {
     pub routes: Vec<ClientRoute>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dns: Vec<ClientDns>,
+    /// Optional accounting for one admitted L2 peer on an existing signed host route.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub routed_peer_limits: Vec<RoutedPeerLimit>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct RoutedPeerLimit {
+    pub peer_address: std::net::Ipv4Addr,
+    pub peer_hub_id: String,
+    pub peer_port_id: u32,
+    pub peer_subject_sid: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_subject_frames_per_second: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_subject_frames_per_second: Option<u32>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1619,6 +1635,30 @@ fn validate_subject_networks(p: &Policy, router: &RouterConfig, bindings: &[Subj
                 return Err(Error::Invalid);
             }
             routes.push(prefix);
+        }
+        let mut routed_peers = BTreeSet::new();
+        if grant.routed_peer_limits.len() > grant.routes.len()
+            || (p.lab_only && !grant.routed_peer_limits.is_empty())
+        {
+            return Err(Error::Invalid);
+        }
+        for limit in &grant.routed_peer_limits {
+            let address = u32::from(limit.peer_address);
+            let limits = [limit.from_subject_frames_per_second, limit.to_subject_frames_per_second];
+            if !routed_peers.insert(address)
+                || !valid_id(&limit.peer_hub_id) || limit.peer_hub_id == grant.hub_id || limit.peer_port_id == 0
+                || subject_hash(&p.organization_id, &limit.peer_subject_sid).is_err()
+                || limits.iter().all(Option::is_none)
+                || limits.into_iter().flatten().any(|fps| !(1..=65536).contains(&fps))
+                || !routes.contains(&(address, 32))
+                || !router.interfaces.iter().any(|interface| {
+                    interface.hub_id == limit.peer_hub_id && interface.address != limit.peer_address
+                        && private_prefix(&format!("{}/{}", interface.network, interface.prefix))
+                            .is_some_and(|(net, bits)| contains(net, bits, limit.peer_address))
+                })
+            {
+                return Err(Error::Invalid);
+            }
         }
         let mut suffixes: Vec<&str> = Vec::new();
         for dns in &grant.dns {

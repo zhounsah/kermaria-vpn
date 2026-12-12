@@ -19,8 +19,32 @@ if (args is ["--subject-network-dto"])
         if (decoded.SubjectNetworks is not [{ HubId:"fixture-hub", PortId:1, Routes:[{ Prefix:"10.2.0.0/24", NextHop:"10.1.0.1" }],
             Dns:[{ Suffix:"fixture.example", Servers:["10.2.0.53"] }] }])
             throw new Exception("Subject network DTO roundtrip failed");
+        bool signed = options.PropertyNamingPolicy == JsonNamingPolicy.SnakeCaseLower;
+        string peerLimits = signed ? "routed_peer_limits" : "routedPeerLimits";
+        string outbound = signed ? "from_subject_frames_per_second" : "fromSubjectFramesPerSecond";
+        string inbound = signed ? "to_subject_frames_per_second" : "toSubjectFramesPerSecond";
+        if (doc.RootElement.GetProperty(field)[0].TryGetProperty(peerLimits, out _))
+            throw new Exception("Unexpected default routed peer limit");
+        var hostRoute = decoded.SubjectNetworks[0] with { Routes=[new("10.2.0.53/32","10.1.0.1")],
+            RoutedPeerLimits=[new("10.2.0.53","peer-hub",2,"local:22222222222222222222222222222222",2000)] };
+        var withQuota = decoded with { SubjectNetworks=[hostRoute] };
+        var rawQuota = JsonSerializer.SerializeToNode(withQuota, options)!;
+        var cap = rawQuota[field]![0]![peerLimits]![0]!;
+        if (cap[inbound] is not null || cap[outbound]?.GetValue<uint>() != 2000 ||
+            rawQuota.Deserialize<CommercialPolicyAuthoringApi.Router>(options)?.SubjectNetworks is not
+                [{ Routes:[{ Prefix:"10.2.0.53/32" }], RoutedPeerLimits:[{
+                    PeerAddress:"10.2.0.53", PeerHubId:"peer-hub", PeerPortId:2,
+                    FromSubjectFramesPerSecond:2000, ToSubjectFramesPerSecond:null }] }])
+            throw new Exception("Routed peer limit did not roundtrip independently of route and DNS");
+        cap[outbound] = "2000";
+        try
+        {
+            rawQuota.Deserialize<CommercialPolicyAuthoringApi.Router>(options);
+            throw new Exception("Routed peer cap accepted a JSON string");
+        }
+        catch (JsonException) { }
     }
-    Console.WriteLine("PASS subject network DTO, web and signed JSON; legacy field absent.");
+    Console.WriteLine("PASS subject network and routed peer budget DTO, web and signed JSON; default fields absent.");
     return;
 }
 
@@ -50,6 +74,14 @@ if (args is ["--subject-network-transition"])
     changeDns["revision"] = 6;
     changeDns["router"]!["subject_networks"]![0]!["dns"]![0]!["suffix"] = "new.fixture.example";
     Expect(updated, changeDns, EngineProvisionApi.SubjectNetworkTransition.LiveSuccessor);
+    var window = updated.DeepClone();
+    window["revision"] = 6;
+    window["router"]!["subject_networks"]![0]!["routed_peer_limits"] = JsonNode.Parse("""
+        [{"peer_address":"10.2.0.53","peer_hub_id":"b","peer_port_id":2,
+          "peer_subject_sid":"local:22222222222222222222222222222222",
+          "from_subject_frames_per_second":2000}]
+        """);
+    Expect(updated, window, EngineProvisionApi.SubjectNetworkTransition.LiveSuccessor);
     var withdrawn = beforeNetworkChange.DeepClone();
     withdrawn["revision"] = 6;
     withdrawn["issued_at"] = 20;
