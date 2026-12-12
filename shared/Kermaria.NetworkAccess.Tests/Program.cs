@@ -56,3 +56,42 @@ NetworkGrantVerifier.CheckLifetime(verified,now);
 Deny(()=>NetworkGrantVerifier.CheckLifetime(verified,verified.NotBefore.AddTicks(-1)),"droit pas encore valable");
 Deny(()=>NetworkGrantVerifier.CheckLifetime(verified,verified.ExpiresAt),"expiration exacte du chemin rapide");
 Console.WriteLine("PASS droits signés et codecs IPv4 sur fixtures : identité, expiration, signature, préfixes, refus serveur et retour.");
+
+byte[] subject = SHA256.HashData("fixture-subject"u8);
+byte[] generation = RandomNumberGenerator.GetBytes(16);
+byte[] nonce = RandomNumberGenerator.GetBytes(16);
+var password = new PasswordNetworkGrant(PasswordNetworkGrantVerifier.Schema, "fixture", "hub", subject, generation,
+    nonce, 4, 17, 10, "10.245.1.1", "10.245.1.2", "021300000001", "021300000002", now, now.AddMinutes(2),
+    ["192.168.50.42/32", "10.51.0.0/16"]);
+var binding = new PasswordNetworkGrantBinding(password.Organization, password.Hub, subject, generation, nonce,
+    password.Revision, password.Port, password.Vlan, password.LocalIp, password.GatewayIp, password.LocalMac,
+    password.GatewayMac, password.ExpiresAt);
+var signedPassword = PasswordNetworkGrantVerifier.Sign(password, key, now);
+if (!PasswordNetworkGrantVerifier.Verify(signedPassword, publicKey, binding, now).Routes.SequenceEqual(password.Routes))
+    throw new Exception("Routes explicites du grant KVP4 non restituées");
+foreach (var altered in new[]
+{
+    binding with { Organization = "other" }, binding with { Hub = "other" }, binding with { Revision = 3 },
+    binding with { Port = 18 }, binding with { Vlan = 11 }, binding with { SubjectHash = SHA256.HashData("other"u8) },
+    binding with { Generation = RandomNumberGenerator.GetBytes(16) }, binding with { Nonce = RandomNumberGenerator.GetBytes(16) },
+    binding with { SessionExpiresAt = now.AddMinutes(1) }, binding with { GatewayIp = password.LocalIp },
+    binding with { LocalMac = password.GatewayMac }
+})
+    Deny(() => PasswordNetworkGrantVerifier.Verify(signedPassword, publicKey, altered, now), "coordonnées KVP4 différentes");
+using var otherKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+Deny(() => PasswordNetworkGrantVerifier.Verify(signedPassword, Convert.ToBase64String(otherKey.ExportSubjectPublicKeyInfo()),
+    binding, now), "ancre implicite");
+Deny(() => PasswordNetworkGrantVerifier.Verify(signedPassword, publicKey, binding, password.ExpiresAt), "expiration KVP4");
+Deny(() => PasswordNetworkGrantVerifier.Verify(signed, publicKey, binding, now), "grant certificat V1 présenté pour KVP4");
+try
+{
+    NetworkGrantVerifier.Verify(signedPassword, publicKey, grant.ClientId, grant.ClientCertificateSha256, now);
+    throw new Exception("Grant KVP4 accepté pour V1 certificat");
+}
+catch (System.Text.Json.JsonException) { }
+foreach (string[] disallowed in new[]
+{
+    Array.Empty<string>(), ["0.0.0.0/0"], ["203.0.113.1/32"], ["10.245.1.0/30"], ["192.168.50.0/24", "192.168.50.42/32"]
+})
+    Deny(() => PasswordNetworkGrantVerifier.Sign(password with { Routes = disallowed }, key, now), "préfixes sans droit");
+Console.WriteLine("PASS grant Password KVP4 : ancre explicite, liaisons exactes, expiration, routes privées et refus V1/V2 croisés.");
