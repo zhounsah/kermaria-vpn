@@ -8,7 +8,11 @@ public static class NativeHostLimits { public const int CandidateGlobalLeases = 
 public sealed record NativeHostCryptoBinding(Guid LeaseId, string ClientIp, string PeerIp, ulong InterfaceLuid,
     Guid InterfaceGuid, string Protocol, string ActualCryptoIdentity, bool Authenticated, bool CreatedAfterStage, DateTimeOffset ObservedAt,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    bool UsesWintun = false);
+    bool UsesWintun = false)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal OpenVpnPeerEvidence? OpenVpnPeer { get; init; }
+}
 public sealed record NativeHostTransportOpen(object Holder, NativeBackendStage Stage);
 /// <summary>Seul un fournisseur natif détenteur des ressources peut implémenter cette frontière ; jamais un corps HTTP.</summary>
 public interface INativeHostTransport : IAsyncDisposable

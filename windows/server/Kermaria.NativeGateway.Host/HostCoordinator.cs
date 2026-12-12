@@ -124,6 +124,8 @@ internal sealed class HostCoordinator : IAsyncDisposable
         {
         entry.Stage = opened.Stage with { SecretMaterial = [] };
         ValidateStage(context, opened.Stage);
+        if (context.Protocol == "openvpn")
+            entry.OpenVpnStageSecretSha256 = OpenVpnPeerEvidence.StageSecretDigest(opened.Stage.SecretMaterial);
         ledger.Lease(context.LeaseId, context.ClientId, "staged", context, entry.Stage);
         var proof = await transport.ObserveAsync(entry.Holder, opened.Stage.AssignedClientIp, token);
         if (proof is not null) { ValidateProof(entry, proof, authenticated: false); entry.Proof = proof; entry.ProofAt = clock.GetTimestamp(); ledger.Lease(context.LeaseId, context.ClientId, "staged", context, entry.Stage, proof); InstallBootstrap(entry); }
@@ -207,6 +209,7 @@ internal sealed class HostCoordinator : IAsyncDisposable
         {
             var proof = entry.Proof ?? throw new UnauthorizedAccessException("Preuve native perdue.");
             if (client.ToString() != proof.ClientIp + "/32" || luid != proof.InterfaceLuid || cert != entry.Context.ClientCertificateSha256 || proof.InterfaceGuid == Guid.Empty || clock.GetElapsedTime(entry.ProofAt) > TimeSpan.FromSeconds(3) || fullGrant && !proof.Authenticated) throw new UnauthorizedAccessException("Liaison principal/source/crypto périmée.");
+            OpenVpnPeerEvidence.Verify(entry.Context, proof, null, entry.Stage?.AssignedClientIp, entry.OpenVpnStageSecretSha256);
             checkInterface(proof.InterfaceLuid, proof.InterfaceGuid);
         });
     private async Task MonitorAsync()
@@ -280,11 +283,12 @@ internal sealed class HostCoordinator : IAsyncDisposable
     {
         string gateway = context.Protocol == "wireguard" ? config.WireGuardGatewayIp : config.RasGatewayIp;
         string pool = context.Protocol == "wireguard" ? config.WireGuardPoolPrefix : config.RasPoolPrefix;
-        if (stage.PeerIp != gateway || stage.ClientPool != pool || stage.EndpointPort == 0 || !stage.ServerCertificateThumbprint.Equals(config.ServerCertificateThumbprint, StringComparison.OrdinalIgnoreCase) || stage.SecretMaterial.Length > 8192 || context.Protocol == "wireguard" && stage.AssignedClientIp is null || context.Protocol == "l2tp_ipsec" && string.IsNullOrWhiteSpace(stage.UserName)) throw new InvalidDataException("Stage fournisseur incohérent.");
+        if (stage.PeerIp != gateway || stage.ClientPool != pool || stage.EndpointPort == 0 || !stage.ServerCertificateThumbprint.Equals(config.ServerCertificateThumbprint, StringComparison.OrdinalIgnoreCase) || stage.SecretMaterial.Length > 8192 || context.Protocol is ("wireguard" or "openvpn") && stage.AssignedClientIp is null || context.Protocol == "l2tp_ipsec" && string.IsNullOrWhiteSpace(stage.UserName)) throw new InvalidDataException("Stage fournisseur incohérent.");
     }
     private void ValidateProof(Entry entry, NativeHostCryptoBinding proof, bool authenticated)
     {
         var c = entry.Context; string gateway = c.Protocol == "wireguard" ? config.WireGuardGatewayIp : config.RasGatewayIp;
+        OpenVpnPeerEvidence.Verify(c, proof, entry.Proof, entry.Stage?.AssignedClientIp, entry.OpenVpnStageSecretSha256);
         if (proof.UsesWintun != (config.WindowsIpsecRegistrationSha256 is not null && c.Protocol is ("l2tp_ipsec" or "ikev2")))
             throw new UnauthorizedAccessException("Native adapter type differs from the selected provider.");
         var pool = Ipv4Prefix.Parse(c.Protocol == "wireguard" ? config.WireGuardPoolPrefix : config.RasPoolPrefix);
@@ -358,6 +362,7 @@ internal sealed class HostCoordinator : IAsyncDisposable
         internal volatile NativeHostCryptoBinding? Proof;
         internal object? Holder;
         internal NativeBackendStage? Stage;
+        internal string? OpenVpnStageSecretSha256;
         internal long Started = clock.GetTimestamp(), ProofAt, BootstrapAt;
         internal TimeSpan Duration = context.ExpiresAt - clock.GetUtcNow();
         internal volatile bool Active, Closing;

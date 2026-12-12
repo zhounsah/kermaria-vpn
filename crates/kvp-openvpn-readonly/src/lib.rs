@@ -3,7 +3,7 @@
 //! The caller must independently verify server identity, certificate bindings,
 //! current signed policy and exact L3 routes. No network calls are made here.
 
-use std::collections::HashSet;
+use std::{collections::HashSet, net::Ipv4Addr};
 
 const MAX_BYTES: usize = 131_072;
 const MAX_LINES: usize = 2_048;
@@ -45,6 +45,7 @@ struct Columns {
     id: usize,
     rx: usize,
     tx: usize,
+    ipv4: Option<usize>,
 }
 
 fn decimal(value: &str) -> Option<u64> {
@@ -57,6 +58,35 @@ fn decimal(value: &str) -> Option<u64> {
 /// Parse a complete tab-separated status-version 3 snapshot. This is only
 /// diagnostic metadata, never a trusted authentication or admission decision.
 pub fn parse_status_v3(raw: &str) -> Result<StatusSnapshot, ParseError> {
+    let clients = parse_rows(raw, false)?
+        .into_iter()
+        .map(|(counts, _)| counts)
+        .collect();
+    Ok(StatusSnapshot { clients })
+}
+
+/// Require exactly one expected client ID and its primary IPv4 in the same
+/// row. The caller still has to authenticate the server and bind the live
+/// instance to its previous certificate and assigned address.
+pub fn parse_single_ipv4_peer(
+    raw: &str,
+    id: u32,
+    address: Ipv4Addr,
+) -> Result<ClientCounters, ParseError> {
+    let rows = parse_rows(raw, true)?;
+    let [(counts, Some(observed))] = rows.as_slice() else {
+        return Err(ParseError::InvalidClient);
+    };
+    if counts.client_id != u64::from(id) || *observed != address.to_string() {
+        return Err(ParseError::InvalidClient);
+    }
+    Ok(*counts)
+}
+
+fn parse_rows(
+    raw: &str,
+    require_ipv4: bool,
+) -> Result<Vec<(ClientCounters, Option<&str>)>, ParseError> {
     if raw.is_empty() {
         return Err(ParseError::Empty);
     }
@@ -107,6 +137,7 @@ pub fn parse_status_v3(raw: &str) -> Result<StatusSnapshot, ParseError> {
                     id: pos("Client ID")?,
                     rx: pos("Bytes Received")?,
                     tx: pos("Bytes Sent")?,
+                    ipv4: require_ipv4.then(|| pos("Virtual Address")).transpose()?,
                 });
             }
             "CLIENT_LIST" => {
@@ -123,11 +154,14 @@ pub fn parse_status_v3(raw: &str) -> Result<StatusSnapshot, ParseError> {
                 if !ids.insert(id) {
                     return Err(ParseError::DuplicateClientId);
                 }
-                clients.push(ClientCounters {
-                    client_id: id,
-                    received_bytes: rx,
-                    sent_bytes: tx,
-                });
+                clients.push((
+                    ClientCounters {
+                        client_id: id,
+                        received_bytes: rx,
+                        sent_bytes: tx,
+                    },
+                    c.ipv4.map(|position| fields[position]),
+                ));
             }
             "END" if fields.len() == 1 => ended = true,
             "END" => return Err(ParseError::InvalidLine),
@@ -141,7 +175,7 @@ pub fn parse_status_v3(raw: &str) -> Result<StatusSnapshot, ParseError> {
     if !ended {
         return Err(ParseError::MissingEnd);
     }
-    Ok(StatusSnapshot { clients })
+    Ok(clients)
 }
 #[cfg(test)]
 mod tests {
@@ -157,6 +191,27 @@ mod tests {
             "END",
         ]
         .join("\n")
+    }
+
+    #[test]
+    fn exact_single_peer_rejects_missing_or_foreign_virtual_address() {
+        let own: Ipv4Addr = "10.1.2.3".parse().unwrap();
+        let data = sample();
+        assert!(parse_single_ipv4_peer(&data, 4, own).is_err());
+        let data = data
+            .replace(
+                "Common Name\tClient ID",
+                "Common Name\tVirtual Address\tClient ID",
+            )
+            .replace("client-one\t4", "client-one\t10.1.2.3\t4");
+        assert_eq!(
+            parse_single_ipv4_peer(&data, 4, own)
+                .unwrap()
+                .received_bytes,
+            125
+        );
+        assert!(parse_single_ipv4_peer(&data, 5, own).is_err());
+        assert!(parse_single_ipv4_peer(&data, 4, "10.1.2.4".parse().unwrap()).is_err());
     }
 
     #[test]

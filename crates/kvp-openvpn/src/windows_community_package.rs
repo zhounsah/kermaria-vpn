@@ -16,7 +16,7 @@ use std::{
 
 const EXECUTABLE_LIMIT: u64 = 128 * 1024 * 1024;
 const DEPENDENCY_LIMIT: u64 = 16 * 1024 * 1024;
-const IMAGE_DEPENDENCIES: [&str; 4] = [
+pub(crate) const IMAGE_DEPENDENCIES: [&str; 4] = [
     "libcrypto-3-x64.dll",
     "libssl-3-x64.dll",
     "libpkcs11-helper-1.dll",
@@ -40,6 +40,11 @@ pub struct VerifiedCommunityPackage {
 }
 
 impl VerifiedCommunityPackage {
+    #[cfg(feature = "community-runtime")]
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
     pub fn open(
         executable: &Path,
         pins: &CommunityPackagePins,

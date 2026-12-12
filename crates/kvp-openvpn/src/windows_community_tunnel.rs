@@ -5,7 +5,7 @@ use crate::udp_receive_buffer::ReceiveBuffer;
 use crate::windows_image::read_bounded;
 use crate::windows_tunnel_grant::{self as authority, Grant};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use std::{fs::OpenOptions, path::PathBuf, sync::mpsc};
+use std::{fs::OpenOptions, io::Read, path::PathBuf, sync::mpsc};
 
 #[path = "windows_tunnel_observation.rs"]
 mod observation;
