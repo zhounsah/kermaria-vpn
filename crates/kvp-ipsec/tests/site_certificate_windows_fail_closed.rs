@@ -9,14 +9,17 @@ use std::{
 fn certificate_site_requests_are_refused_before_any_vici_connection() {
     let path = std::env::temp_dir().join(format!("kvp-cert-gate-{}.sock", std::process::id()));
     assert!(!path.exists(), "isolated fixture path already exists");
+    #[cfg(unix)]
+    let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+    #[cfg(windows)]
     let listener = {
         use socket2::{Domain, SockAddr, Socket, Type};
         let socket = Socket::new(Domain::UNIX, Type::STREAM, None).unwrap();
         socket.bind(&SockAddr::unix(&path).unwrap()).unwrap();
         socket.listen(4).unwrap();
-        socket.set_nonblocking(true).unwrap();
         socket
     };
+    listener.set_nonblocking(true).unwrap();
     let document = serde_json::json!({
         "tunnel_id":"fixture-cert", "local_address":"192.0.2.10", "wan_interface":"wan0",
         "remote_endpoint":"203.0.113.10", "local_identity":"local.example", "remote_identity":"peer.example",
