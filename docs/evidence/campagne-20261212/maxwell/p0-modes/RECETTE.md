@@ -26,3 +26,67 @@ TCP à un flux et UDP intérieur de 1 200 octets, un passage de 60 s par charge 
 | TAP → Npcap → LAN virtuel | 10,584 Mbit/s | 4,000 Mbit/s, 0 % | 9,418 Mbit/s, 40,420 % | 0 refus de quota en entrée, 13 captures hors taille, 42 936 au compteur de quota du hub |
 
 Les compteurs couvrent chaque série de trois charges. Une cellule TCP isolée est nécessaire pour attribuer les captures hors taille au trajet ou à la charge. L’arrêt par la CLI installée a coupé la session active, déconnecté le TAP et laissé zéro socket vers le moteur. Les comparaisons des quotas signés doivent reprendre sur un couple constant, après la cellule Wintun prioritaire.
+
+## Candidats installés 1.0.73 et 1.0.25
+
+Les deux mises à niveau client et la mise à niveau serveur rendent le code MSI 0. Les contrôles rendent 2 396 fichiers concordants sur le serveur et 1 118 sur chacun des clients. La révision r9 des deux hubs est appliquée, puis son renouvellement r10 est vérifié champ pour champ par la reconstruction du hash r9. [Reçu du couple installé](grant-and-npcap-r10-1073.json)
+
+L’export L3 sans signataire répond HTTP 409. Après configuration du signataire dédié, son empreinte SPKI publique est confirmée par la gestion et l’export réussit. Le client refuse la revue héritée et une empreinte d’approbation divergente, puis accepte l’import explicite. À ON, le moteur journalise un refus d’émission du droit réseau Password. Le TAP de transit atteint l’écoute TCP, puis la source transport est refusée par la liste attribuée à cette instance. Après les deux tentatives, les clients répondent à OFF et reviennent au repos. [Refus et états](grant-and-npcap-r10-1073.json)
+
+Le contrôle L2 du pont Npcap est réussi sur le même couple après remise en ligne du pair DHCP. Révision r10, socket TLS et PID stables sur chaque série. TCP reçu de 1,048 et 10,508 Mbit/s selon le sens. L’UDP à 4 Mbit/s passe sans perte. À 16 Mbit/s offert, les pertes atteignent 40,123 et 40,702 %. Le retour à OFF laisse zéro socket de session. [Fenêtres de 60 s et compteurs](grant-and-npcap-r10-1073.json)
+
+## Comparaison des quotas signés en Npcap
+
+Serveur 1.0.73 et client 1.0.25 constants. Le quota du pont en r11 et celui du sujet en r13 sont testés séparément. Chaque opt-in porte 2 000 trames unicast par seconde. Le retour aux deux réglages ordinaires est relu en r14 avant le rejeu. Les six séries gardent chacune le même PID, la même révision et la même socket. Durée de 60 s par charge, UDP intérieur de 1 200 octets, TCP à un flux. [Mesures, compteurs et OFF](npcap-1073-quota-comparison.json)
+
+| Sens et étape | TCP reçu | UDP 16 Mbit/s reçu | Pertes UDP |
+| --- | ---: | ---: | ---: |
+| LAN → TAP, ordinaire r10 | 1,048 Mbit/s | 9,519 Mbit/s | 40,123 % |
+| LAN → TAP, quota pont r11 | 1,031 Mbit/s | 16,000 Mbit/s | 0 % |
+| LAN → TAP, ordinaire rétabli r14 | 1,048 Mbit/s | 9,481 Mbit/s | 40,757 % |
+| TAP → LAN, ordinaire r10 | 10,508 Mbit/s | 9,385 Mbit/s | 40,702 % |
+| TAP → LAN, quota sujet r13 | 19,915 Mbit/s | 15,997 Mbit/s | 0 % |
+| TAP → LAN, ordinaire rétabli r14 | 10,502 Mbit/s | 9,548 Mbit/s | 39,671 % |
+
+À 4 Mbit/s offerts, l’UDP passe sans perte sur les six fenêtres. Dans le sens LAN vers TAP, le quota pont supprime les pertes UDP à 16 Mbit/s et les refus de quota de la série. Le TCP et les captures hors taille, 980 à 992 par série, demeurent du même ordre. La preuve situe l’autre limitation au voisinage de la capture. L’attribution à des trames TCP particulières et le résultat d’une cellule à MSS borné restent à qualifier. Les preuves concernent le LAN virtuel isolé et un vrai pont Npcap. La cellule physique 802.1Q et un témoin SoftEther de trajet équivalent restent ouverts.
+
+## Serveur 1.0.74, témoin L2 et diagnostic Windows
+
+Le serveur 1.0.74 rend le code 0 en mise à niveau et en installation neuve. Les 2 396 fichiers concordent après chaque installation. Sur l’instance existante, la séparation des délais laisse le moteur émettre le grant et ouvrir la session. Le premier client 1.0.25 échoue ensuite sur une exception de configuration, puis son OFF retire la session. [Diagnostic serveur et client](grant-1074-diagnostic.json)
+
+Une instance de fixture fraîche autorise explicitement deux pairs au provisionnement. Le vrai TAP du second hub est admis. Son adresse statique est configurée par l’opérateur sur la carte attribuée. Sur l’autre client, Wintun monte et reçoit brièvement l’IPv4, puis le service revient en défaut. Le retrait du seul DNS du grant est publié et appliqué à chaud en r3. Le TAP témoin garde son PID, sa génération et son socket. [Témoin et application r3](fresh-1074-l2-witness-and-nrpt.json)
+
+Le rejeu du profil sans DNS est arrêté avant création d’interface. Le journal DNS protégé subsiste, tandis que les lectures locales et effectives rendent zéro règle de la fixture. La méthode CIM directe appelée par le client rend un résultat nul pour les deux inventaires. Le diagnostic reste borné à ces observations. La reprise du journal exige une preuve d’absence par les interfaces officielles. [État du journal et du client](fresh-1074-l2-witness-and-nrpt.json)
+
+L’IPC installé relève OpenVPN indisponible avec enregistrement Community absent et SSTP désactivé avec fournisseur en attente d’intégration. Les charges utiles WireGuard, IKEv2 et L2TP/IPsec sont présentes, avec configuration et autorisation à établir. La passerelle native n’est pas provisionnée dans cette fixture. [Catalogue natif installé](fresh-1074-l2-witness-and-nrpt.json)
+
+### Transit natif L3 sur 1.0.74 / 1.0.26, route signée seule
+
+Le MSI client a préservé à l’octet près le journal DNS protégé créé sous 1.0.25 et les 1 118 fichiers du candidat correspondent au manifeste. Après ON à partir du même profil explicitement approuvé, le client 1.0.26 a réconcilié son journal via son propre contrôle d’absence locale et effective. Wintun est monté avec l’IPv4 de la paire signée. Windows a sélectionné la route /32 sur Wintun vers le vrai TAP au second hub. Le client TAP 1.0.25 et le serveur signés étaient ceux du prévol de la fixture à deux hubs.
+
+Les deux extrémités ont chacune initié un envoi d’1 Mio. Les empreintes SHA-256 sont égales à l’envoi et à la réception dans les deux sens. La destination testée hors du grant est sans route. Les règles et la route retour propres à la mesure sont retirées. La révision testée contient la route seule. [Preuve normalisée et empreintes des reçus privés](wintun-tap-1074-1026.json)
+
+La r4 réintroduit uniquement le DNS du sujet L3 et son application à chaud est relue au moteur. L’ancienne session Wintun se ferme et ses adresse, route et socket disparaissent. Le témoin TAP garde le même PID moteur, la même génération et le même socket. Le nouveau profil, approuvé avec la clé attendue, donne `signed_dns_restitution_unavailable`. Aucun adaptateur, route, règle NRPT ni nouveau journal n’apparaît pendant ce refus. OFF renvoie Idle. **GO de recette LAB avec la route seule. NO-GO pour le DNS signé sur le fournisseur Windows testé.** [Retrait, continuité et refus natifs](wintun-dns-refusal-1074-1026.json)
+
+En r5, la suppression de cette seule règle est de nouveau observée au moteur. Le profil de la nouvelle révision est approuvé et réadmis sur un nouvel adaptateur Wintun. La paire et la route redeviennent effectives. La même session TAP est conservée pendant l’application.
+
+Sur la route r5, chaque extrémité initie trois charges de 60 s. La MTU des deux interfaces est 1 500 et les huit échos par sens sont reçus à une médiane de 1 ms et un p95 de 3 ms TAP→Wintun et 2 ms Wintun→TAP. La charge UDP de 1 200 octets et les envois TCP à un flux sont identiques dans les deux sens. [Mesures et métrologie](wintun-long-r5.json)
+
+| Sens | TCP reçu | UDP 4 Mbit/s reçu et pertes | UDP 16 Mbit/s reçu et pertes |
+| --- | ---: | ---: | ---: |
+| TAP → Wintun | 10,860 Mbit/s | 3,999 Mbit/s · 0,012 % | 9,534 Mbit/s · 40,394 % |
+| Wintun → TAP | 10,470 Mbit/s | 3,996 Mbit/s · 0,092 % | 9,512 Mbit/s · 40,000 % |
+
+Les mesures portent sur le trajet routé isolé au quota ordinaire. Les deux opt-ins signés ont été exercés dans le scénario de pont L2. Les processus et règles de mesure et la route retour temporaire sont retirés. Après OFF, Wintun ne conserve aucune adresse ni route de fixture, aucun socket et aucune règle DNS.
+
+### WSS direct sur la même route signée
+
+L’écoute WSS est ajoutée par la gestion officielle sur le transport privé et le témoin TLS/TCP conserve son socket. Le premier ON échoue avant admission. Le TCP vers la nouvelle écoute expire alors que le listener du moteur est lié et que le TCP vers l’écoute historique répond. La règle Windows de fixture est étendue par un objet distinct, limité au moteur signé, à l’interface privée et aux deux pairs attribués. La réimportation du même document donne `profile_exists`. Le rejeu utilise donc le profil déjà approuvé, avec contrôle de ses octets et de sa disponibilité au superviseur.
+
+Le superviseur installé observe `wss_data`. La paire Wintun et sa route /32 atteignent le même TAP, avec un envoi indépendant d’1 Mio contrôlé par SHA-256 dans chaque sens et aucune route hors droit. OFF retire les adresses, la route et les sockets. [WSS direct et dépendance du pare-feu](wintun-wss-direct.json)
+
+La revue explicite du profil de proxy conserve le même signataire, le même sujet et la même révision. Le proxy autorisé reçoit une seule demande vers la cible prévue, rend HTTP 200 et ouvre un seul amont. Le transport `wss_data` est observé sur le client installé. Deux transferts de 1 Mio passent avec identité des SHA-256. OFF rend Idle et retire les adresses, routes et sockets. De son côté, le proxy retire son écoute et sa règle temporaire. [WSS L3 et CONNECT 200](wintun-wss-connect.json)
+
+En refus 407, le même profil déjà approuvé n’obtient aucun amont. Windows relève le client en défaut sans adaptateur actif, sans route et sans socket direct observé vers l’écoute WSS. OFF rend Idle, l’écoute et la règle du proxy sont retirées. Le témoin L2 en TLS/TCP est relu à la même génération, avec le même socket et le même PID moteur. [WSS L3 et CONNECT 407](wintun-wss-connect-407.json)
+
+Le profil officiel TLS/TCP distinct est revu avec le proxy attribué. Le proxy accepte l’unique demande vers l’écoute TLS/TCP et ouvre un amont. Le superviseur observe `tls_tcp`. Les deux transferts de 1 Mio passent avec les mêmes empreintes au départ et à l’arrivée. OFF et restitution du proxy passent. [TLS/TCP L3 et CONNECT 200](wintun-tls-connect.json)

@@ -1,0 +1,157 @@
+{
+  "Candidate": {
+    "Server": "1.0.74",
+    "Client": "1.0.25",
+    "FreshProvisioned": true,
+    "ApprovedTransportPeers": 2
+  },
+  "Tap": {
+    "Role": "Tap",
+    "ProfileSha256": "832F63D15ACD5F8C3A94C4EB5E798BF8E39816652DB3EEA58BFB7C4715E79C2D",
+    "ReusedPreviouslyApprovedProfile": true,
+    "Request": {
+      "Result": "accepted",
+      "State": "Connecting"
+    },
+    "State": {
+      "State": "Connected",
+      "Result": "accepted",
+      "DisconnectReason": null,
+      "Observation": {}
+    },
+    "Pass": true
+  },
+  "TapAddressing": "Operator configured, ActiveStore, static",
+  "SignedDnsOnWintun": {
+    "ProfileSha256": "C0025152EB0EE77408BF35912D0E785E12E8742F759B40F2A64F6CDEB564F361",
+    "Api": {
+      "Result": "accepted",
+      "State": "Connecting"
+    },
+    "AdapterObserved": true,
+    "AddressPreferredObserved": true,
+    "Session": {
+      "State": "Faulted",
+      "Result": "accepted",
+      "DisconnectReason": "engine_failure",
+      "Observation": {}
+    },
+    "Pass": false,
+    "Off": {
+      "Result": "accepted",
+      "State": "Idle"
+    }
+  },
+  "LiveRouteOnlyPolicy": {
+    "observationAvailable": true,
+    "applicationState": "applied",
+    "policyRevision": "3",
+    "policySha256": "4756a03f68d11e3479876ff57908f691a222b2e67f91810a509b5df69ba39ff7"
+  },
+  "L2Witness": {
+    "ApplicationAfter": "admitted",
+    "Layer": "L2",
+    "SameEngine": true,
+    "SameSocket": true,
+    "SameGeneration": true,
+    "Pass": true
+  },
+  "RouteOnlyRetry": {
+    "Import": {
+      "Result": "profile_imported",
+      "State": "Idle",
+      "ImportError": null
+    },
+    "Request": {
+      "Result": "accepted",
+      "State": "Connecting"
+    },
+    "State": {
+      "State": "Faulted",
+      "Result": "accepted",
+      "DisconnectReason": "configuration_or_evidence_invalid",
+      "Observation": {}
+    },
+    "Pass": false,
+    "Off": {
+      "Result": "accepted",
+      "State": "Idle"
+    }
+  },
+  "ClientDnsJournal": {
+    "Exists": true,
+    "Length": 503,
+    "LocalMatches": 0,
+    "EffectiveMatches": 0,
+    "TcpRoutes": 0,
+    "Wmi": [
+      {
+        "Class": "PS_DnsClientNrptRule",
+        "ResultPresent": false
+      },
+      {
+        "Class": "PS_DnsClientNrptPolicy",
+        "ResultPresent": false
+      }
+    ]
+  },
+  "NativeAvailability": {
+    "Client": [
+      {
+        "Protocol": "kermaria",
+        "Implementation": "implemented",
+        "Installation": "payload_present",
+        "Configuration": "configured",
+        "Authorization": "unknown",
+        "Gateway": "unknown",
+        "DiagnosticCode": "connect_requires_fresh_authorization"
+      },
+      {
+        "Protocol": "ikev2",
+        "Implementation": "implemented",
+        "Installation": "payload_present",
+        "Configuration": "unconfigured",
+        "Authorization": "unknown",
+        "Gateway": "unknown",
+        "DiagnosticCode": "connect_requires_fresh_authorization"
+      },
+      {
+        "Protocol": "l2tp_ipsec",
+        "Implementation": "implemented",
+        "Installation": "payload_present",
+        "Configuration": "unconfigured",
+        "Authorization": "unknown",
+        "Gateway": "unknown",
+        "DiagnosticCode": "connect_requires_fresh_authorization"
+      },
+      {
+        "Protocol": "wireguard",
+        "Implementation": "implemented",
+        "Installation": "payload_present",
+        "Configuration": "unconfigured",
+        "Authorization": "unknown",
+        "Gateway": "unknown",
+        "DiagnosticCode": "connect_requires_fresh_authorization"
+      },
+      {
+        "Protocol": "sstp",
+        "Implementation": "activation_disabled",
+        "Installation": "unknown",
+        "Configuration": "unconfigured",
+        "Authorization": "unknown",
+        "Gateway": "unknown",
+        "DiagnosticCode": "provider_not_integrated"
+      },
+      {
+        "Protocol": "openvpn",
+        "Implementation": "unavailable",
+        "Installation": "registration_absent",
+        "Configuration": "unconfigured",
+        "Authorization": "unknown",
+        "Gateway": "unknown",
+        "DiagnosticCode": "openvpn_community_not_registered"
+      }
+    ],
+    "GatewayConfiguration": "not_configured"
+  }
+}

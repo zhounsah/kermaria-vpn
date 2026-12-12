@@ -1,0 +1,36 @@
+{
+  "server": "1.0.74",
+  "wintunClient": "1.0.26",
+  "tapWitness": "1.0.25",
+  "policyRevision": 5,
+  "scope": "Isolated Windows LAB with distinct routed hubs",
+  "listenerHotAdd": true,
+  "tlsWitnessPreservedDuringHotAdd": true,
+  "initialFailure": "Bound data listener timed out at TCP with the first private firewall policy. The existing TLS listener was reachable.",
+  "retest": "A private port rule scoped to the signed engine, isolated adapter, and both assigned lab peers allowed the same approved profile to connect.",
+  "duplicateProfileRefusal": "profile_exists",
+  "observedTransport": "wss_data",
+  "tcp": [
+    {
+      "direction": "TAP L2 vers Wintun L3",
+      "bytes": 1048576,
+      "sha256": "B8DDB22525C469E5887D177EE768B640E724357CFCD5539EDE536A3BCE87B6F4"
+    },
+    {
+      "direction": "Wintun L3 vers TAP L2",
+      "bytes": 1048576,
+      "sha256": "D87359283CFD5CC74BE9D3D1B8749B1C86CF08A34A897F016E2FC912D5B6A750"
+    }
+  ],
+  "outsideGrantRouteCount": 0,
+  "clientOffVerified": true,
+  "measurementScopesRestored": true,
+  "privateReceiptSha256": {
+    "listener": "8249C0F26617C85082A9A2516FCE6C4EA05E59D31A5F47D650896E6EA73E5756",
+    "before": "108CDEBA81675C49FE111287D1F4B7326D7A8183F7413D9126B5F604D8E99177",
+    "profileReuse": "E119BC7C88E2A504400B8F0DD78CCFB21AA7BF38AA02CED184214932668DF7DE",
+    "firewall": "1E5648437BF1BBA96BAE50AC2B916946AC274AB7AE4E08841D849E35496706BC",
+    "data": "4EF4C7DC62C79E6C8CF56E911C851E170062A7F8CD3D49E3EE96554540FE62BB",
+    "off": "883F7D97749BD5664A340661D0CB90FBEEEB891E9D4D64342FBD58660C40B87D"
+  }
+}

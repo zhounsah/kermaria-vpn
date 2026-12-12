@@ -1,0 +1,47 @@
+{
+  "server": "1.0.74",
+  "wintunClient": "1.0.26",
+  "tapWitness": "1.0.25",
+  "events": {
+    "routeOnlySessionObservedUtc": "2026-12-12T17:05:18.6516975+00:00",
+    "newPolicyObservedUtc": "2026-12-12T17:08:05.4919833+00:00",
+    "routeOnlySessionClosedObservedUtc": "2026-12-12T17:09:35.3034996+00:00",
+    "signedDnsAttemptUtc": "2026-12-12T17:12:25.5271489+00:00",
+    "offIdleUtc": "2026-12-12T17:13:21.7914892+00:00"
+  },
+  "policy": {
+    "revision": 4,
+    "sha256": "1f3b0885992942df931f90283395d327d5c15f7a28432c0954c86a5e0362f645",
+    "change": "Reintroduced DNS for only the signed L3 subject",
+    "serviceInterruptionRequired": false
+  },
+  "oldL3": {
+    "before": "Connected",
+    "after": "Faulted",
+    "remainingAddresses": 0,
+    "remainingRoutes": 0,
+    "remainingSockets": 0
+  },
+  "independentL2Witness": {
+    "sameEngineProcess": true,
+    "sameSocket": true,
+    "sameGeneration": true
+  },
+  "newL3": {
+    "refusal": "signed_dns_restitution_unavailable",
+    "adapterCreated": false,
+    "localDnsRules": 0,
+    "effectiveDnsRules": 0,
+    "routes": 0,
+    "journalPresent": false,
+    "off": "Idle"
+  },
+  "privateReceiptSha256": {
+    "oldActive": "F55120D62A1B29823F676F6A58621C731975E9836BD048B7E8C8061859A551D5",
+    "newApplied": "9EEA1FA39D53280A9A5D19E7D7377FF3A07AED603C6A4EB60C3B0E5C80D50C34",
+    "targetClosed": "3B84F7E3C122CA1A9593ED33D8B88559FEBF85257327C1BD644061415313D323",
+    "newGrantDenied": "B42ADD4456B1344C151BBA1AF882006CF3D7EFE87B07433DE32EBCA7846FD9D6",
+    "offClosed": "FEC49B9890A259E5C7235F6CB0485842578F7220806C397AFE0A24ED6CB0077B",
+    "offDenied": "7316B2FEA58092CE1396FF9770A18355457C9DFC3F24EF1211EEE59B56B7FD7D"
+  }
+}

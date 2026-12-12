@@ -1,0 +1,152 @@
+{
+  "server": "1.0.74",
+  "wintunClient": "1.0.26",
+  "tapClient": "1.0.25",
+  "topology": "Two routed hubs, isolated Windows LAB, no Npcap bridge in the data path",
+  "policy": {
+    "revision": 5,
+    "sha256": "824118340c182376fb4e866b1520798c4e7e10d1d387f59d2df71313b68cefb8",
+    "signedPrefixLength": 32,
+    "dnsDeclared": 0
+  },
+  "startUtc": "2026-12-12T17:18:47.4997064+00:00",
+  "nominalSeconds": 60,
+  "labReservedGiB": 24,
+  "weight": "One window per direction and offered load. No opt-in variation on this routed path.",
+  "routeReadmission": true,
+  "testScopesRestored": true,
+  "measurementSeries": [
+    {
+      "from": "Tap",
+      "to": "Wintun",
+      "metrology": {
+        "Complete": true,
+        "Mtu": 1500,
+        "IcmpSent": 8,
+        "IcmpReceived": 8,
+        "MinMs": 1,
+        "MedianMs": 1,
+        "P95Ms": 3,
+        "Ipv4DfBytes": 1500,
+        "RawRunSha256": "A854D62D70393A6C86B0329F382A37EF922D7C06877BD902BD7D181D6C9470AF",
+        "RawIcmpSha256": "49424317203E5023B8DA00ACF599B1020D2A763C90F58638C42730B511360B06",
+        "RawCellsSha256": "A0E886A38A604D1BEF3A6D592794804733C46E45BAAB2D4288143639AAAF77AC"
+      },
+      "cells": [
+        {
+          "load": "tcp",
+          "streams": 1,
+          "offeredMbps": null,
+          "udpPayloadBytes": null,
+          "receivedSeconds": 60.155559,
+          "receivedBytes": 81657856,
+          "receiverMbps": 10.859559097439359,
+          "lossPercent": null,
+          "jitterMs": null,
+          "tcpMssBytes": 1460,
+          "retransmissions": null,
+          "iperfClientCpuPercent": 0.3063156036496898,
+          "iperfPeerCpuPercent": 1.3293134763004255
+        },
+        {
+          "load": "udp",
+          "streams": 1,
+          "offeredMbps": 4,
+          "udpPayloadBytes": 1200,
+          "receivedSeconds": 59.996977,
+          "receivedBytes": 29988000,
+          "receiverMbps": 3.998601462870371,
+          "lossPercent": 0.012002400480096018,
+          "jitterMs": 0.11911340543768997,
+          "tcpMssBytes": null,
+          "retransmissions": null,
+          "iperfClientCpuPercent": 0.9996979437245772,
+          "iperfPeerCpuPercent": 0.793361101846125
+        },
+        {
+          "load": "udp",
+          "streams": 1,
+          "offeredMbps": 16,
+          "udpPayloadBytes": 1200,
+          "receivedSeconds": 60.013786,
+          "receivedBytes": 71521200,
+          "receiverMbps": 9.53396941162819,
+          "lossPercent": 40.39363542718845,
+          "jitterMs": 0.166766876882492,
+          "tcpMssBytes": null,
+          "retransmissions": null,
+          "iperfClientCpuPercent": 2.1009078150493172,
+          "iperfPeerCpuPercent": 1.0750611637694423
+        }
+      ]
+    },
+    {
+      "from": "Wintun",
+      "to": "Tap",
+      "metrology": {
+        "Complete": true,
+        "Mtu": 1500,
+        "IcmpSent": 8,
+        "IcmpReceived": 8,
+        "MinMs": 1,
+        "MedianMs": 1,
+        "P95Ms": 2,
+        "Ipv4DfBytes": 1500,
+        "RawRunSha256": "8416C038140756CB7F725140D19742F17F0FEE267427BB1E6F77C68E1D4685A5",
+        "RawIcmpSha256": "F10444DEFFAA46C0EC99D38BA958CF6EC2D512F2F5785D72C4C0614D55C88FF3",
+        "RawCellsSha256": "84C32329B90B848337F4A683F5E05587D73A4D5850369AFBB35B5E297E6D2305"
+      },
+      "cells": [
+        {
+          "load": "tcp",
+          "streams": 1,
+          "offeredMbps": null,
+          "udpPayloadBytes": null,
+          "receivedSeconds": 60.99398,
+          "receivedBytes": 79822848,
+          "receiverMbps": 10.469603459226631,
+          "lossPercent": null,
+          "jitterMs": null,
+          "tcpMssBytes": 1460,
+          "retransmissions": null,
+          "iperfClientCpuPercent": 0.383301493373741,
+          "iperfPeerCpuPercent": 2.140090208269644
+        },
+        {
+          "load": "udp",
+          "streams": 1,
+          "offeredMbps": 4,
+          "udpPayloadBytes": 1200,
+          "receivedSeconds": 59.992253,
+          "receivedBytes": 29968800,
+          "receiverMbps": 3.996355996165038,
+          "lossPercent": 0.09203681472589036,
+          "jitterMs": 0.06208470883820853,
+          "tcpMssBytes": null,
+          "retransmissions": null,
+          "iperfClientCpuPercent": 1.0243375891528124,
+          "iperfPeerCpuPercent": 0.716312851555734
+        },
+        {
+          "load": "udp",
+          "streams": 1,
+          "offeredMbps": 16,
+          "udpPayloadBytes": 1200,
+          "receivedSeconds": 60.261288,
+          "receivedBytes": 71649600,
+          "receiverMbps": 9.51185776181883,
+          "lossPercent": 40.00020003600648,
+          "jitterMs": 0.10468220776508855,
+          "tcpMssBytes": null,
+          "retransmissions": null,
+          "iperfClientCpuPercent": 1.6880217810530864,
+          "iperfPeerCpuPercent": 0.9695680817404002
+        }
+      ]
+    }
+  ],
+  "privateReceiptSha256": {
+    "wintun-long-R5Direct.json": "DD657CC0FC1D94A272A0DC1E4A4B1A1E5BE88ED82A5677DC603204C9A3C235F1",
+    "wintun-long-R5Direct-metrology.json": "303FEB686E942C4E6F14C20E3B4CA0D690641E261667F8DA2B446BCF707C0116"
+  }
+}

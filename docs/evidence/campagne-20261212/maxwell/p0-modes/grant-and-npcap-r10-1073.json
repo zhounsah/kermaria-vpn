@@ -1,0 +1,227 @@
+{
+  "Packages": [
+    {
+      "Role": "Server",
+      "Previous": "1.0.72",
+      "Release": "1.0.73",
+      "Exit": 0,
+      "Verified": 2396,
+      "Pass": true,
+      "Msi": "B789D26CE2E13BB00986E957C3955B7F243C6B43A75B1363EE8484B57012A96D",
+      "Source": "e4c2c2096dcc6e23806518a95dd7a9ba45681304",
+      "Chain": "Valid / Online / ExcludeRoot / NoFlag"
+    },
+    {
+      "Role": "Wintun",
+      "Previous": "1.0.24",
+      "Release": "1.0.25",
+      "Exit": 0,
+      "Verified": 1118,
+      "Pass": true,
+      "Msi": "5F5FA7E07E68D4B4185E2001A2CDE424D81C3E46162F82A21DB92E40A50EC89E",
+      "Source": "e4c2c2096dcc6e23806518a95dd7a9ba45681304",
+      "Chain": "Valid / Online / ExcludeRoot / NoFlag"
+    },
+    {
+      "Role": "Tap",
+      "Previous": "1.0.20",
+      "Release": "1.0.25",
+      "Exit": 0,
+      "Verified": 1118,
+      "Pass": true,
+      "Msi": "5F5FA7E07E68D4B4185E2001A2CDE424D81C3E46162F82A21DB92E40A50EC89E",
+      "Source": "e4c2c2096dcc6e23806518a95dd7a9ba45681304",
+      "Chain": "Valid / Online / ExcludeRoot / NoFlag"
+    }
+  ],
+  "SignedTimeOnlyAdvance": {
+    "Previous": 9,
+    "PreviousSha256": "eb8f0140b3b2c983ac07363ee8f9785a5609fc342e9d23a8ee244211026eab0c",
+    "Current": 10,
+    "CurrentSha256": "4ff09dce9da64832c91d1e10e2e5b5c844feb055159a33fa349bc9bfc7f6ad28",
+    "PreviousExpiry": 1797169502,
+    "CurrentExpiry": 1797687934,
+    "ReconstructedPreviousSha256": "eb8f0140b3b2c983ac07363ee8f9785a5609fc342e9d23a8ee244211026eab0c"
+  },
+  "ExportWithoutSigner": {
+    "Http": 409,
+    "Code": "profile_password_grant_signer_unavailable",
+    "Reason": null
+  },
+  "ApprovedSigner": {
+    "revision": 1,
+    "source": "dedicated_ssl",
+    "signerAvailable": true,
+    "certificateSha256": "EF60CB9EB755626D5F4FD58A59291032B7FB5ECB3270C2132FBB57410F4AC5DA",
+    "publicKeySha256": "255CD5101360BC312E3F02C6083DAFB7C5D5D9188A21D905A7CE5C033B5AA572",
+    "nativeConfigured": false,
+    "nativeAvailable": false
+  },
+  "Wintun": {
+    "Role": "Wintun",
+    "OldReview": {
+      "Result": "import_refused",
+      "State": "Idle",
+      "ImportError": "password_grant_review_required"
+    },
+    "WrongApproval": {
+      "Result": "import_refused",
+      "State": "Idle",
+      "ImportError": "password_grant_key_not_confirmed"
+    },
+    "Import": {
+      "Result": "profile_imported",
+      "State": "Idle",
+      "ImportError": null
+    },
+    "Request": {
+      "Result": "accepted",
+      "State": "Connecting"
+    },
+    "State": {
+      "State": "Faulted",
+      "Result": "accepted",
+      "Observation": {}
+    },
+    "Pass": false,
+    "Off": {
+      "Result": "accepted",
+      "State": "Idle"
+    }
+  },
+  "RoutedTap": {
+    "Role": "Tap",
+    "Import": {
+      "Result": "profile_imported",
+      "State": "Idle",
+      "ImportError": null
+    },
+    "Request": {
+      "Result": "accepted",
+      "State": "Connecting"
+    },
+    "State": {
+      "State": "Faulted",
+      "Result": "accepted",
+      "Observation": {}
+    },
+    "Pass": false,
+    "Off": {
+      "Result": "accepted",
+      "State": "Idle"
+    }
+  },
+  "RoutedTapTransportAllowed": false,
+  "EngineGrantDecision": "password_network_grant_issuance_refused",
+  "NpcapL2": {
+    "PolicyRevision": 10,
+    "ProfileSha256": "CEC31F61EA500460C2802AAC06F4D5D2BB45C177BCCA861CDF3D4162F6F2AC27",
+    "Request": null,
+    "Status": {
+      "State": "Connected",
+      "Result": "accepted",
+      "Observation": {
+        "Protocol": "kermaria",
+        "Transport": "tls_tcp",
+        "TxBytes": 4285,
+        "RxBytes": 1369,
+        "LastHandshake": null
+      }
+    },
+    "TapState": "Up",
+    "Pass": true
+  },
+  "NpcapOff": {
+    "Before": {
+      "Result": "accepted",
+      "State": "Connected",
+      "Transport": "tls_tcp",
+      "ConnectedAt": "2026-12-12T15:24:59.2097235+01:00"
+    },
+    "Off": {
+      "Result": "accepted",
+      "State": "Disconnecting"
+    },
+    "After": {
+      "Result": "accepted",
+      "State": "Idle",
+      "Transport": null,
+      "ConnectedAt": null
+    },
+    "Tap": "Disconnected",
+    "RemainingOuterSockets": 0,
+    "Pass": true
+  },
+  "NpcapControl": [
+    {
+      "Scenario": "perf-A1G-LanToTap-r10",
+      "Cells": [
+        {
+          "load": "tcp",
+          "offeredMbps": null,
+          "receiverMbps": 1.0483753234901618,
+          "lossPercent": null,
+          "receivedSeconds": 60.011485,
+          "lostPackets": null,
+          "packets": null
+        },
+        {
+          "load": "udp",
+          "offeredMbps": 4,
+          "receiverMbps": 3.999761671333936,
+          "lossPercent": 0,
+          "receivedSeconds": 60.001175,
+          "lostPackets": 0,
+          "packets": 24999
+        },
+        {
+          "load": "udp",
+          "offeredMbps": 16,
+          "receiverMbps": 9.51853795407212,
+          "lossPercent": 40.12259264444133,
+          "receivedSeconds": 60.511478,
+          "lostPackets": 40125,
+          "packets": 100123
+        }
+      ],
+      "BridgeIngressRateLimitDelta": 40271,
+      "OversizeDelta": 992,
+      "HubRateLimitDelta": 40271
+    },
+    {
+      "Scenario": "perf-A1G-TapToLan-r10",
+      "Cells": [
+        {
+          "load": "tcp",
+          "offeredMbps": null,
+          "receiverMbps": 10.508170856280183,
+          "lossPercent": null,
+          "receivedSeconds": 60.071611,
+          "lostPackets": null,
+          "packets": null
+        },
+        {
+          "load": "udp",
+          "offeredMbps": 4,
+          "receiverMbps": 3.9991709061943292,
+          "lossPercent": 0,
+          "receivedSeconds": 59.998036,
+          "lostPackets": 0,
+          "packets": 24994
+        },
+        {
+          "load": "udp",
+          "offeredMbps": 16,
+          "receiverMbps": 9.38530800319369,
+          "lossPercent": 40.701943952536745,
+          "receivedSeconds": 60.073468,
+          "lostPackets": 40682,
+          "packets": 99412
+        }
+      ],
+      "BridgeIngressRateLimitDelta": 0,
+      "OversizeDelta": 17,
+      "HubRateLimitDelta": 42974
+    }
+  ]
+}
