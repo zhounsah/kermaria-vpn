@@ -93,9 +93,18 @@ internal sealed class WindowsIpsecDaemonScope : IDisposable
 
     internal static bool HasExclusiveIkeListeners(IEnumerable<UdpBinding> sockets, uint pid, IPAddress endpoint, ushort ike, ushort nat)
     {
-        var listeners = sockets.Where(binding => binding.Owner == pid).ToArray();
+        var bindings = sockets.ToArray();
+        var listeners = bindings.Where(binding => binding.Owner == pid).ToArray();
         return listeners.Length == 2 && listeners.All(binding => binding.Address.Equals(endpoint)) &&
-            listeners.Select(binding => binding.Port).ToHashSet().SetEquals(new ushort[] { ike, nat });
+            listeners.Select(binding => binding.Port).ToHashSet().SetEquals(new ushort[] { ike, nat }) &&
+            !bindings.Any(binding => binding.Owner != pid && (binding.Port == ike || binding.Port == nat) &&
+                CompetesForIpv4(binding.Address, endpoint));
+    }
+
+    private static bool CompetesForIpv4(IPAddress bindAddress, IPAddress endpoint)
+    {
+        if (bindAddress.IsIPv4MappedToIPv6) bindAddress = bindAddress.MapToIPv4();
+        return bindAddress.Equals(endpoint) || bindAddress.Equals(IPAddress.Any) || bindAddress.Equals(IPAddress.IPv6Any);
     }
 
     internal sealed record UdpBinding(IPAddress Address, ushort Port, uint Owner);

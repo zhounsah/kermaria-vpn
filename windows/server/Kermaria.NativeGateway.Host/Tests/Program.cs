@@ -155,6 +155,13 @@ WindowsIpsecDaemonScope.UdpBinding[] ikeSockets = [new(privateEndpoint, 500, 27)
 Check(WindowsIpsecDaemonScope.HasExclusiveIkeListeners(ikeSockets, 27, privateEndpoint, 500, 4500), "deux écoutes IKE de la passerelle sur l'adresse approuvée");
 Check(!WindowsIpsecDaemonScope.HasExclusiveIkeListeners([ikeSockets[0], new(System.Net.IPAddress.IPv6Any, 4500, 27)], 27, privateEndpoint, 500, 4500), "écoute IKE globale refusée");
 Check(!WindowsIpsecDaemonScope.HasExclusiveIkeListeners([..ikeSockets, new(privateEndpoint, 6400, 27)], 27, privateEndpoint, 500, 4500), "écoute UDP inattendue du fournisseur refusée");
+foreach (var overlapping in new[] { privateEndpoint, privateEndpoint.MapToIPv6(),
+    System.Net.IPAddress.Any, System.Net.IPAddress.IPv6Any })
+    Check(!WindowsIpsecDaemonScope.HasExclusiveIkeListeners([..ikeSockets, new(overlapping, 4500, 28)],
+        27, privateEndpoint, 500, 4500), "écoute IKE concurrente sur adresse commune refusée");
+Check(WindowsIpsecDaemonScope.HasExclusiveIkeListeners(
+    [..ikeSockets, new(System.Net.IPAddress.Parse("192.0.2.15"), 4500, 28), new(privateEndpoint, 123, 28)],
+    27, privateEndpoint, 500, 4500), "écoutes isolées sur autre adresse ou autre port conservées");
 Reject(()=>HostConfiguration.Validate(cfg with{RasPoolPrefix="10.244.25.0/25"}),"recouvrement legacy refusé");
 Reject(()=>HostConfiguration.Validate(cfg with{ControlPort=0}),"port de contrôle nul refusé");
 HostConfiguration.Validate(cfg with { ControlPort = 24443 });
