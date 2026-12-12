@@ -6,6 +6,7 @@
 //! produit son ACK avant le retour de management_hold et l'initialisation TLS.
 //! errlevel.h : D_MANAGEMENT_DEBUG = LOGLEV(3, 70, M_DEBUG), donc verb 3 suffit.
 //! Les epochs backend ne sont pas l'horloge UTC Rust (compat-gettimeofday.c).
+use crate::udp_receive_buffer::{ReceiveBuffer, ReceiveBufferObservation};
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
@@ -99,6 +100,8 @@ pub(super) struct Evidence {
     connected: Option<u64>,
     tls: Option<u64>,
     aes: Option<u64>,
+    receive_buffer_request: Option<ReceiveBuffer>,
+    receive_buffer_observed: Option<ReceiveBufferObservation>,
     failed: bool,
 }
 
@@ -118,6 +121,8 @@ impl Evidence {
             connected: None,
             tls: None,
             aes: None,
+            receive_buffer_request: None,
+            receive_buffer_observed: None,
             failed: false,
         })
     }
@@ -127,7 +132,16 @@ impl Evidence {
         self.connected = None;
         self.tls = None;
         self.aes = None;
+        self.receive_buffer_observed = None;
         Err(invalid(reason))
+    }
+
+    pub(super) fn set_receive_buffer(&mut self, budget: Option<ReceiveBuffer>) {
+        self.receive_buffer_request = budget;
+    }
+
+    pub(super) fn receive_buffer(&self) -> Option<(ReceiveBuffer, ReceiveBufferObservation)> {
+        self.receive_buffer_request.zip(self.receive_buffer_observed)
     }
 
     fn begin_release(&mut self) -> io::Result<()> {
@@ -216,6 +230,20 @@ impl Evidence {
             }
             self.barrier = Some(time);
             self.phase = Phase::AwaitingAck;
+        }
+        if let Some(request) = self.receive_buffer_request {
+            if message.starts_with("NOTE: setsockopt SO_RCVBUF=") {
+                return self.fail("backend refused UDP receive buffer");
+            }
+            if message.starts_with("Socket Buffers:") {
+                if !self.current(time) || self.receive_buffer_observed.is_some() {
+                    return self.fail("UDP receive buffer outside current socket");
+                }
+                self.receive_buffer_observed = Some(match request.observe(message) {
+                    Ok(receipt) => receipt,
+                    Err(_) => return self.fail("effective UDP receive buffer not verified"),
+                });
+            }
         }
         // Un dump d'options ou une ligne contenant seulement les bons mots
         // n'est pas une preuve de négociation. Seuls les messages natifs exacts.
@@ -351,6 +379,7 @@ impl Evidence {
                 .zip(self.tls)
                 .is_some_and(|(state, tls)| state >= tls)
             && self.aes.is_some()
+            && (self.receive_buffer_request.is_none() || self.receive_buffer_observed.is_some())
     }
 
     pub(super) fn binding(&self) -> io::Result<crate::engine_binding::FirstTlsSession> {
@@ -607,6 +636,38 @@ mod tests {
             .unwrap();
         evidence.acknowledge_release().unwrap();
         evidence
+    }
+
+    #[test]
+    fn udp_receive_buffer_is_observed_on_the_current_socket_before_ready() {
+        let budget = Some(ReceiveBuffer::new(1_048_576).unwrap());
+        let message = "102,I,Socket Buffers: R=[212992->1048576] S=[212992->212992]";
+        let mut current = evidence();
+        current.set_receive_buffer(budget);
+        current.log(TLS).unwrap();
+        current.log(AES).unwrap();
+        current.state(CONNECTED, StateSource::Notification).unwrap();
+        assert!(!current.ready());
+        current.log(message).unwrap();
+        assert!(current.ready());
+        assert_eq!(current.receive_buffer().unwrap().1.effective_bytes, 1_048_576);
+        assert!(current.log(message).is_err());
+        assert!(!current.ready());
+
+        let mut held = Evidence::new(1).unwrap();
+        held.set_receive_buffer(budget);
+        assert!(held.log(message).is_err());
+
+        for bad in [
+            "101,W,NOTE: setsockopt SO_RCVBUF=1048576 failed",
+            "101,I,Socket Buffers: R=[212992->212992] S=[212992->212992]",
+            "101,I,Socket Buffers: R=[212992->2097153] S=[212992->212992]",
+        ] {
+            let mut proof = evidence();
+            proof.set_receive_buffer(budget);
+            assert!(proof.log(bad).is_err());
+            assert!(!proof.ready());
+        }
     }
 
     #[test]

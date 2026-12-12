@@ -163,7 +163,11 @@ internal sealed class WindowsHostTransport : INativeHostTransport, IRrasLifecycl
             {
                 var actual=await WireGuard.ObserveBindingAsync(holder.Id,holder.AssignedClient!,token);
                 if(actual.InterfaceGuid!=guid||actual.InterfaceLuid!=observation.InterfaceLuid||!actual.ProtocolCreatedAfterStage||actual.Protocol!="wireguard")throw new UnauthorizedAccessException("Observation du peer créé différente.");
-                proof=new(holder.Id,actual.ClientIp,actual.PeerIp,actual.InterfaceLuid,actual.InterfaceGuid,actual.Protocol,actual.CryptoIdentityKind+":"+actual.ActualCryptoIdentity,true,true,DateTimeOffset.UtcNow);
+                var observedAt = DateTimeOffset.UtcNow;
+                proof=new(holder.Id,actual.ClientIp,actual.PeerIp,actual.InterfaceLuid,actual.InterfaceGuid,actual.Protocol,actual.CryptoIdentityKind+":"+actual.ActualCryptoIdentity,true,true,observedAt);
+                HostAudit.Log.WireGuardPeerObserved(holder.Id.ToString("D"), actual.InterfaceGuid.ToString("D"),
+                    observedAt.ToUnixTimeMilliseconds(), actual.LastHandshake.ToUnixTimeMilliseconds(),
+                    actual.TxBytes, actual.RxBytes);
             }
             else
             {

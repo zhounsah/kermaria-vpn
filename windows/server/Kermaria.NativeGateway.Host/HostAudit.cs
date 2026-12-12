@@ -6,4 +6,11 @@ internal sealed class HostAudit : EventSource
  internal static readonly HostAudit Log=new();
  [Event(1,Level=EventLevel.Informational)] public void Resource(string operation,string key,long id)=>WriteEvent(1,operation,key,id);
  [Event(2,Level=EventLevel.Error)] public void Failure(string operation,long code)=>WriteEvent(2,operation,code);
+ [Event(3, Level = EventLevel.Verbose)]
+ public void WireGuardPeerObserved(string leaseId, string interfaceId, long observedUnixMs,
+     long handshakeUnixMs, ulong txBytes, ulong rxBytes)
+ {
+     if (IsEnabled(EventLevel.Verbose, EventKeywords.None))
+         WriteEvent(3, leaseId, interfaceId, observedUnixMs, handshakeUnixMs, txBytes, rxBytes);
+ }
 }

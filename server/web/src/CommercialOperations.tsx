@@ -55,6 +55,12 @@ function ProtocolDetails({ snapshot }: { snapshot: ProtocolSnapshot }) {
   const label = (id: string) => id === "wss"
     ? t("WebSocket sécurisé (WSS)", "Secure WebSocket (WSS)")
     : Object.hasOwn(protocolLabels, id) ? protocolLabels[id] : id;
+  const openVpnInventory = {
+    openvpn_community_payload_observed: t("Exécutable Community déclaré et présent", "Registered Community executable present"),
+    openvpn_community_not_registered: t("Installation Community non déclarée", "Community installation not registered"),
+    openvpn_community_registration_unusable: t("Installation Community déclarée inutilisable", "Registered Community installation unusable"),
+    openvpn_community_inventory_unavailable: t("Inventaire Community indisponible", "Community inventory unavailable"),
+  };
   const endpoint = ({ bind, port }: { bind: string; port: number }) => `${bind.includes(":") ? `[${bind}]` : bind}:${port}`;
 
   return <>
@@ -66,7 +72,10 @@ function ProtocolDetails({ snapshot }: { snapshot: ProtocolSnapshot }) {
           const runtime = protocolRuntime(snapshot, protocol);
           const active = [...new Set(runtime.listeners.filter(listener => listener.state === "listening").map(endpoint))];
           return <tr key={protocol.id}>
-            <th scope="row">{label(protocol.id)}</th><td>{states[runtime.state]}</td><td>{active.join(", ") || "—"}</td>
+            <th scope="row">{label(protocol.id)}</th><td>{states[runtime.state]}
+              {protocol.id === "openvpn" && Object.hasOwn(openVpnInventory, protocol.reason) &&
+                <div><small>{openVpnInventory[protocol.reason as keyof typeof openVpnInventory]}</small></div>}
+            </td><td>{active.join(", ") || "—"}</td>
           </tr>;
         })}</tbody>
       </table>

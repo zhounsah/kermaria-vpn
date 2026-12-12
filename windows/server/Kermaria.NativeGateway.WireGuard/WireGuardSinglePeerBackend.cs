@@ -17,7 +17,11 @@ public sealed record WireGuardPeerObservation(Guid LeaseId, string ClientAddress
 public sealed record WireGuardNativeBinding(Guid LeaseId, string ClientIp, string PeerIp, uint InterfaceIndex,
     ulong InterfaceLuid, Guid InterfaceGuid, string Protocol, string CryptoIdentityKind,
     string ActualCryptoIdentity, DateTimeOffset StageCreatedAt, DateTimeOffset LastHandshake,
-    bool ProtocolCreatedAfterStage);
+    bool ProtocolCreatedAfterStage)
+{
+    public ulong TxBytes { get; init; }
+    public ulong RxBytes { get; init; }
+}
 
 /// <summary>One peer only. The trusted host supplies already authenticated contexts and admission checks.
 /// Native observation does not establish Kerberos, mTLS or a WFP permit.</summary>
@@ -185,7 +189,11 @@ public sealed class WireGuardSinglePeerBackend : IAsyncDisposable
                 throw new InvalidOperationException("Identité de carte WireGuard non corrélée.");
             // Session owns the just-created native adapter handle; this is not an IP-only join.
             return new(current.Context.LeaseId, current.ClientAddress, options.ServerAddress, observation.InterfaceIndex,
-                luid, guid, "wireguard", "wireguard-public-key-sha256", current.PeerPublicKeySha256, current.CreatedAt, handshake, true);
+                luid, guid, "wireguard", "wireguard-public-key-sha256", current.PeerPublicKeySha256, current.CreatedAt, handshake, true)
+            {
+                TxBytes = observation.TxBytes,
+                RxBytes = observation.RxBytes
+            };
         }
         finally { gate.Release(); }
     }
