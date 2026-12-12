@@ -44,7 +44,11 @@ class RollbackEvidenceTests(unittest.TestCase):
         self.assertEqual(result.stdout, "")
 
     def test_invalid_expected_hash_is_rejected(self):
-        self.assertNotEqual(self.run_tool(b"fixture", "broken").returncode, 0)
+        for expected in ("broken", ""):
+            with self.subTest(expected=expected):
+                result = self.run_tool(b"fixture", expected)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
 
 
 if __name__ == "__main__":

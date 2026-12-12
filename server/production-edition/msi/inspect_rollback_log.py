@@ -38,11 +38,11 @@ def main():
     parser.add_argument("log", type=Path)
     parser.add_argument("--sha256", help="expected SHA-256 of the original log")
     args = parser.parse_args()
-    if args.sha256 and not re.fullmatch(r"[0-9a-fA-F]{64}", args.sha256):
+    if args.sha256 is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", args.sha256):
         parser.error("--sha256 must contain exactly 64 hexadecimal characters")
     data = args.log.read_bytes()
     result = inspect(data)
-    if args.sha256 and result["sha256"] != args.sha256.upper():
+    if args.sha256 is not None and result["sha256"] != args.sha256.upper():
         parser.error("log SHA-256 does not match the expected value")
     print(json.dumps(result, indent=2))
 
