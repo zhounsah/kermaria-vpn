@@ -13,4 +13,11 @@ internal sealed class HostAudit : EventSource
      if (IsEnabled(EventLevel.Verbose, EventKeywords.None))
          WriteEvent(3, leaseId, interfaceId, observedUnixMs, handshakeUnixMs, txBytes, rxBytes);
  }
+ [Event(4, Level = EventLevel.Verbose)]
+ public void L2tpSocketIpsec2Observed(string leaseId, int apiError, bool secured, bool encrypted,
+     ulong mainModeSaId, ulong quickModeSaId, uint negotiationError, string lookupContext)
+ {
+     if (IsEnabled(EventLevel.Verbose, EventKeywords.None))
+         WriteEvent(4, leaseId, apiError, secured, encrypted, mainModeSaId, quickModeSaId, negotiationError, lookupContext);
+ }
 }

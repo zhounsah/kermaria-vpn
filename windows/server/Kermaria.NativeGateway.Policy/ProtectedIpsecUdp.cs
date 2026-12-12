@@ -208,6 +208,18 @@ public sealed class ProtectedIpsecUdp : IDisposable
     public ushort LocalPort { get; }
     internal IReadOnlyList<WfpFilterReceipt> Receipts { get; }
 
+    public SocketIpsec2Observation ObserveSocketSecurity()
+    {
+        lock (gate)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            verify();
+            var observation = SocketIpsec2.Read(socket);
+            verify();
+            return observation;
+        }
+    }
+
     public async ValueTask<int> ReceiveAsync(Memory<byte> destination, CancellationToken cancellationToken)
     {
         if (destination.Length is < 1 or > MaximumPayload) throw new ArgumentOutOfRangeException(nameof(destination));
