@@ -4,6 +4,7 @@ import hashlib
 import os
 import pathlib
 import resource
+import re
 import signal
 import subprocess
 import sys
@@ -11,6 +12,7 @@ import tempfile
 import time
 
 WG_HASH = "8f29ae52cfbd6b394de57a867286cbf19fa4fdae1dbccbf683420511a95efcd4"
+WG_GO_HASH = "75e16ace6374e3d1275d286efe6755a26183ecd4730151d415dd4a2d3ae3e979"
 IP = "/usr/sbin/ip"
 SS = "/usr/bin/ss"
 NSENTER = "/usr/bin/nsenter"
@@ -116,9 +118,112 @@ def last_handshake(fd,wg,interface,expected_peer):
         raise RuntimeError("transfer mismatch")
 
 
+def verified_binary(binary, expected_sha256, max_bytes=2_000_000):
+    path = pathlib.Path(binary)
+    if not path.is_absolute() or path.resolve() != path or not path.is_file():
+        raise RuntimeError("binary unavailable")
+    for ancestor in (path, *path.parents):
+        info = ancestor.lstat()
+        if ancestor.is_symlink() or info.st_uid != 0:
+            raise RuntimeError("untrusted binary path")
+        if info.st_mode & 0o022 and not (ancestor.is_dir() and info.st_mode & 0o1000):
+            raise RuntimeError("writable binary path")
+    if path.stat().st_size > max_bytes:
+        raise RuntimeError("binary too large")
+    if hashlib.sha256(path.read_bytes()).hexdigest() != expected_sha256:
+        raise RuntimeError("binary mismatch")
+    return str(path)
+
+
+def userspace_run_dir():
+    # wireguard-go and wg both use /var/run/wireguard. Keep its UAPI outside
+    # every pre-existing system/software directory and make it unreachable.
+    if os.readlink("/proc/self/ns/mnt") == os.readlink("/proc/1/ns/mnt"):
+        raise RuntimeError("private mount namespace required")
+    if pathlib.Path("/var/run").resolve() != pathlib.Path("/run"):
+        raise RuntimeError("unexpected runtime path")
+    if call(["/usr/bin/stat", "-f", "-c", "%T", "/run"]).strip() != b"tmpfs":
+        raise RuntimeError("private tmpfs required")
+    if not pathlib.Path("/run").is_mount() or any(pathlib.Path("/run").iterdir()):
+        raise RuntimeError("private empty runtime path required")
+
+
+def start_userspace(fd, binary, interface, processes):
+    daemon = subprocess.Popen(
+        [NSENTER, "--net=/proc/self/fd/" + str(fd), "--", binary, "-f", interface],
+        pass_fds=(fd,), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        env={"PATH": "/usr/sbin:/usr/bin", "LC_ALL": "C"},
+    )
+    processes.append(daemon)
+    socket_path = pathlib.Path("/run/wireguard") / (interface + ".sock")
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        if daemon.poll() is not None:
+            break
+        if socket_path.is_socket():
+            if os.readlink(f"/proc/{daemon.pid}/ns/net") != os.readlink(f"/proc/self/fd/{fd}"):
+                raise RuntimeError("userspace namespace mismatch")
+            ns(fd, IP, "link", "show", "dev", interface)
+            return
+        time.sleep(0.02)
+    raise RuntimeError("userspace interface not ready")
+
+
+def stop_process(process):
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=TIMEOUT)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=TIMEOUT)
+
+
+def ping_tunnel(fd, destination, expect_reply=True):
+    count = 2 if expect_reply else 1
+    result = subprocess.run(
+        [NSENTER, f"--net=/proc/self/fd/{fd}", "--", "/usr/bin/ping",
+         "-q", "-n", "-c", str(count), "-W", "2", destination],
+        pass_fds=(fd,), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        env={"PATH": "/usr/sbin:/usr/bin", "LC_ALL": "C"}, timeout=TIMEOUT, check=False,
+    )
+    summary = re.search(rb"(\d+) packets transmitted, (\d+) received", result.stdout)
+    expected = (count, count if expect_reply else 0)
+    if (result.returncode != (0 if expect_reply else 1) or not summary or
+            tuple(map(int, summary.groups())) != expected):
+        raise RuntimeError("unexpected ICMP result")
+
+
+def setup_interfaces(wg, userspace, endpoints, daemons):
+    for fd, dev, private, port, peer, allowed, endpoint, tunnel in endpoints:
+        if userspace is not None:
+            start_userspace(fd, userspace, dev, daemons)
+        else:
+            ns(fd, IP, "link", "add", dev, "type", "wireguard")
+        ns(fd, wg, "set", dev, "private-key", str(private), "listen-port", port,
+           "peer", peer, "allowed-ips", allowed, "endpoint", endpoint)
+        ns(fd, IP, "address", "add", tunnel, "dev", dev)
+        ns(fd, IP, "link", "set", dev, "up")
+        ns(fd, IP, "route", "add", allowed, "dev", dev)
+        if any(ns(fd, IP, family, "route", "show", "default") for family in ("-4", "-6")):
+            raise RuntimeError("default route")
+
+
+def close_interfaces(userspace, endpoints, daemons):
+    if userspace is not None:
+        for daemon in reversed(daemons):
+            stop_process(daemon)
+        if any(pathlib.Path("/run/wireguard").glob("*.sock")):
+            raise RuntimeError("userspace socket remains")
+        daemons.clear()
+    else:
+        for fd, dev, *_ in endpoints:
+            ns(fd, IP, "link", "delete", dev)
+
+
 def main():
     global stage
-    children=[]; fds=[]; labels=[]; host_before=None; host_sockets=None; keydir=None; success=False
+    children=[]; daemons=[]; fds=[]; labels=[]; host_before=None; host_sockets=None; keydir=None; success=False
     try:
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
         os.umask(0o077)
@@ -128,24 +233,13 @@ def main():
             raise RuntimeError("WSL required")
         if call(["/usr/bin/stat","-f","-c","%T","/tmp"]).strip()!=b"tmpfs":
             raise RuntimeError("tmpfs required")
-        if not pathlib.Path("/sys/module/wireguard").is_dir():
+        wg = verified_binary(os.environ.get("KVP_WG_LAB_BINARY", ""), WG_HASH)
+        userspace = os.environ.get("KVP_WG_GO_LAB_BINARY")
+        if userspace is not None:
+            userspace_run_dir()
+            userspace = verified_binary(userspace, WG_GO_HASH, 16_000_000)
+        elif not pathlib.Path("/sys/module/wireguard").is_dir():
             raise RuntimeError("module not loaded")
-        wg=os.environ.get("KVP_WG_LAB_BINARY", "")
-        path=pathlib.Path(wg)
-        if not path.is_absolute() or path.resolve()!=path or not path.is_file():
-            raise RuntimeError("binary unavailable")
-        # Root-owned paths only. Root-owned sticky ancestors such as /tmp are
-        # accepted; privileged root and the kernel remain in the trust base.
-        for ancestor in (path, *path.parents):
-            info = ancestor.lstat()
-            if ancestor.is_symlink() or info.st_uid != 0:
-                raise RuntimeError("untrusted binary path")
-            if info.st_mode & 0o022 and not (ancestor.is_dir() and info.st_mode & 0o1000):
-                raise RuntimeError("writable binary path")
-        if path.stat().st_size > 2_000_000:
-            raise RuntimeError("binary too large")
-        if hashlib.sha256(path.read_bytes()).hexdigest()!=WG_HASH:
-            raise RuntimeError("binary mismatch")
         host_ns=os.readlink("/proc/self/ns/net")
         if host_ns != os.readlink("/proc/1/ns/net"):
             raise RuntimeError("unexpected initial namespace")
@@ -180,20 +274,15 @@ def main():
         for fd,dev,addr in [(a,"kvpva","198.18.20.1/30"),(b,"kvpvb","198.18.20.2/30")]:
             ns(fd,IP,"address","add",addr,"dev",dev)
             ns(fd,IP,"link","set",dev,"up")
-        stage="wireguard_setup"
-        for fd,dev,private,port,peer,allowed,endpoint,tunnel in [
-            (a,"kvpwa",a_priv,"51821",b_pub,"10.254.68.2/32","198.18.20.2:51822","10.254.68.1/32"),
-            (b,"kvpwb",b_priv,"51822",a_pub,"10.254.68.1/32","198.18.20.1:51821","10.254.68.2/32")]:
-            ns(fd,IP,"link","add",dev,"type","wireguard")
-            ns(fd,wg,"set",dev,"private-key",str(private),"listen-port",port,"peer",peer,"allowed-ips",allowed,"endpoint",endpoint)
-            ns(fd,IP,"address","add",tunnel,"dev",dev)
-            ns(fd,IP,"link","set",dev,"up")
-            ns(fd,IP,"route","add",allowed,"dev",dev)
-            if ns(fd,IP,"-4","route","show","default"):
-                raise RuntimeError("default route")
+        endpoints = [
+            (a, "kvpwa", a_priv, "51821", b_pub, "10.254.68.2/32", "198.18.20.2:51822", "10.254.68.1/32"),
+            (b, "kvpwb", b_priv, "51822", a_pub, "10.254.68.1/32", "198.18.20.1:51821", "10.254.68.2/32"),
+        ]
+        stage = "wireguard_setup"
+        setup_interfaces(wg, userspace, endpoints, daemons)
         stage="handshake_and_icmp"
-        ns(a,"/usr/bin/ping","-q","-c","2","-W","3","10.254.68.2")
-        ns(b,"/usr/bin/ping","-q","-c","2","-W","3","10.254.68.1")
+        ping_tunnel(a, "10.254.68.2")
+        ping_tunnel(b, "10.254.68.1")
         last_handshake(a,wg,"kvpwa",b_pub)
         last_handshake(b,wg,"kvpwb",a_pub)
         print("proof ns_a="+labels[0]+" iface=kvpwa ns_b="+labels[1]+" iface=kvpwb handshakes=2 transfer_bidirectional=pass icmp_bidirectional=pass",flush=True)
@@ -213,9 +302,26 @@ def main():
             if ns(a,probe,input_data=b_pub.encode("ascii")+b"\n") != b"observer=present\n":
                 raise RuntimeError("observer mismatch")
             print("observer ns="+labels[0]+" iface=kvpwa present=observed ownership=lab_double",flush=True)
-        stage="teardown_interfaces"
-        ns(a,IP,"link","delete","kvpwa")
-        ns(b,IP,"link","delete","kvpwb")
+        stage = "peer_removal"
+        ns(a, wg, "set", "kvpwa", "peer", b_pub, "remove")
+        if ns(a, wg, "show", "kvpwa", "peers"):
+            raise RuntimeError("removed peer still configured")
+        for fd, destination in ((a, "10.254.68.2"), (b, "10.254.68.1")):
+            ping_tunnel(fd, destination, expect_reply=False)
+        # A separate underlay probe demonstrates the peers still have transport.
+        ns(a, "/usr/bin/ping", "-q", "-c", "1", "-W", "1", "198.18.20.2")
+        stage = "peer_reconnect_teardown"
+        close_interfaces(userspace, endpoints, daemons)
+        stage = "peer_reconnect_setup"
+        setup_interfaces(wg, userspace, endpoints, daemons)
+        stage = "peer_reconnect_traffic"
+        ping_tunnel(a, "10.254.68.2")
+        ping_tunnel(b, "10.254.68.1")
+        last_handshake(a, wg, "kvpwa", b_pub)
+        last_handshake(b, wg, "kvpwb", a_pub)
+        print("peer_removal=observed traffic_both_directions=blocked underlay=up fresh_tunnel=pass icmp_each_direction_per_cycle=2/2", flush=True)
+        stage = "teardown_interfaces"
+        close_interfaces(userspace, endpoints, daemons)
         ns(a,IP,"link","delete","kvpva")
         stage="teardown_baseline"
         for i,fd in enumerate(fds):
@@ -230,12 +336,8 @@ def main():
     except BaseException:
         print("FAIL stage="+stage,flush=True)
     finally:
-        for child in children:
-            if child.poll() is None:
-                child.terminate()
-                try: child.wait(timeout=TIMEOUT)
-                except subprocess.TimeoutExpired:
-                    child.kill(); child.wait(timeout=TIMEOUT)
+        for child in reversed(children + daemons):
+            stop_process(child)
         for fd in fds:
             os.close(fd)
         if keydir is not None:
@@ -250,6 +352,7 @@ def main():
         except BaseException:
             success=False
     if success:
+        print("backend=" + ("wireguard-go" if userspace is not None else "kernel"), flush=True)
         print("cleanup namespace_processes=stopped namespace_references=0 keys=removed host_routes=unchanged host_udp_listeners=unchanged",flush=True)
         return 0
     print("cleanup verification=failed_or_incomplete",flush=True)
