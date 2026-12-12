@@ -21,3 +21,17 @@ Le poller traitait une indication rejetée comme une file sans travail et dormai
 - `cargo test --locked --offline -p kvp-server --lib ethernet_bridge::capture_tests` donne 3 succès. Les deux tests historiques de taille/access/trunk passent et le test de cadence distingue file vide, injection en attente, rejet, rafale et trame valide.
 - `cargo check --locked --offline -p kvp-server --bin kvp-server-production` réussit. La modification suit séparément la construction des candidats 1.0.73/1.0.25 lancée sur `e4c2c209`.
 - La mesure discriminante reste une fenêtre TCP avec compteurs avant/après, même trajet, PID, révision, socket et réglages. Le correctif de cadence n’atteste aucun gain, et ne restaure aucune donnée déjà rejetée. Les tests de performance et le banc restent sous la coordination de Robert et Maxwell.
+
+## Comparaison du quota sur le couple signé 1.0.73/1.0.25
+
+Relecture des reçus P0 A1G r10 et B1G r11 à 15 h 53 Paris. Les deux orientations A1G livrent du trafic sur le pont Access virtuel, et le reçu CLI OFF r10 confirme zéro socket extérieur restant. Trunk physique et réglages de performance gardent leurs propres critères.
+
+| LAN vers TAP | A1G quota ordinaire r10 | B1G quota signé du pont r11 |
+| --- | ---: | ---: |
+| TCP reçu avec MSS 1 460 octets dans la référence | 1,048 Mbit/s | 1,031 Mbit/s |
+| UDP 1 200 octets, offre 16 Mbit/s | 9,519 Mbit/s, 40 125 pertes | 16,000 Mbit/s, zéro perte |
+| Indications hors taille de la série | 992 | 980 |
+| Refus de quota en entrée du pont | 40 271 | 0 |
+| Files du pont pleines/fermées | 0/0 | 0/0 |
+
+Le changement signé du budget enlève ici le plafond UDP sans lever la limite du TCP. La comparaison écarte le quota d’entrée comme explication du débit TCP observé dans cette cellule. Le nombre d’indications rejetées reste agrégé sur les charges. Attribuer leur forme à un mécanisme précis exige la capture ou la mesure par fenêtre prévue par Robert. La comparaison est antérieure au correctif de cadence dans le binaire et ne mesure pas son effet.
