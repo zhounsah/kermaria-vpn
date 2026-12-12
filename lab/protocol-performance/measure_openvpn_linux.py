@@ -3,6 +3,7 @@
 import argparse
 from hashlib import file_digest
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -81,6 +82,59 @@ def counters_for(ns, tunnel):
     return counts
 
 
+def tcp_transfer(record):
+    lab.require(isinstance(record, dict), "iperf-tcp-transfer-missing")
+    start, end = record.get("start"), record.get("end")
+    byte_count, rate = record.get("bytes"), record.get("bits_per_second")
+    lab.require(type(byte_count) is int and byte_count >= 0
+                and all(type(value) in (int, float) and math.isfinite(value) for value in (start, end, rate))
+                and 0 <= start < end and rate >= 0, "iperf-tcp-transfer-invalid")
+    # In iperf client JSON, a forward stream's receiver.seconds can echo the sender clock.
+    # Use the role's own interval bounds, which are also used for its reported bitrate.
+    seconds = end - start
+    lab.require(math.isclose(rate, byte_count * 8 / seconds, rel_tol=1e-6), "iperf-tcp-bitrate-mismatch")
+    return byte_count, seconds, rate
+
+
+def tcp_metrics(sender, receiver):
+    sent_bytes, sender_seconds, _ = tcp_transfer(sender)
+    received_bytes, receiver_seconds, receiver_bps = tcp_transfer(receiver)
+    retransmissions = sender.get("retransmits")
+    lab.require(type(retransmissions) is int and retransmissions >= 0, "iperf-tcp-sender-retransmissions-invalid")
+    return {
+        "sentBytes": sent_bytes, "senderSeconds": sender_seconds,
+        "receivedBytes": received_bytes, "receiverSeconds": receiver_seconds,
+        "receiverMbps": round(receiver_bps / 1e6, 3), "senderRetransmissions": retransmissions,
+    }
+
+
+def tcp_summary(end, connected):
+    sockets = [peer.get("socket") for peer in connected]
+    lab.require(all(type(socket_id) is int and socket_id >= 0 for socket_id in sockets)
+                and len(set(sockets)) == len(sockets), "iperf-tcp-connected-sockets-invalid")
+    streams = end.get("streams")
+    lab.require(isinstance(streams, list) and len(streams) == len(sockets), "iperf-tcp-stream-count-mismatch")
+    remaining = set(sockets)
+    per_stream = []
+    for stream in streams:
+        lab.require(isinstance(stream, dict), "iperf-tcp-stream-invalid")
+        sender, receiver = stream.get("sender"), stream.get("receiver")
+        metrics = tcp_metrics(sender, receiver)
+        socket_id = sender.get("socket")
+        lab.require(type(socket_id) is int and socket_id in remaining
+                    and type(receiver.get("socket")) is int and receiver["socket"] == socket_id,
+                    "iperf-tcp-stream-socket-mismatch")
+        remaining.remove(socket_id)
+        per_stream.append({"socketId": socket_id, **metrics})
+
+    aggregate = tcp_metrics(end.get("sum_sent"), end.get("sum_received"))
+    # Only add counters. The reported durations and bitrates use their own windows.
+    for field in ("sentBytes", "receivedBytes", "senderRetransmissions"):
+        lab.require(aggregate[field] == sum(stream[field] for stream in per_stream),
+                    "iperf-tcp-aggregate-mismatch-" + field)
+    return aggregate, per_stream
+
+
 def run_trial(exe, peers, case):
     path, initiator, reverse, streams, mss, per_stream_mbps = case
     tunnel = path == "tun"
@@ -125,12 +179,13 @@ def run_trial(exe, peers, case):
                 (client_address, server_address, PORT) for p in start["connected"])
         and measurement["num_streams"] == streams and bool(measurement["reverse"]) == reverse
         and measurement["duration"] == DURATION and measurement["protocol"] == "TCP"
+        and type(measurement.get("omit")) is int and measurement["omit"] == 0
         and (not per_stream_mbps or measurement["target_bitrate"] == per_stream_mbps * 1_000_000),
         "iperf-measurement-mismatch",
     )
-    receiver, sender = end["sum_received"], end["sum_sent"]
-    lab.require(receiver["bytes"] > 0 and receiver["seconds"] >= DURATION * 0.9
-                and type(sender["retransmits"]) is int and sender["retransmits"] >= 0,
+    aggregate, per_stream = tcp_summary(end, start["connected"])
+    receiver_seconds = aggregate.pop("receiverSeconds")
+    lab.require(aggregate["receivedBytes"] > 0 and receiver_seconds >= DURATION * 0.9,
                 "iperf-incomplete-receiver-result")
     endpoints = []
     for pre, post in zip(before, after):
@@ -145,9 +200,9 @@ def run_trial(exe, peers, case):
     return {
         "path": path, "initiator": initiator, "sender": 3 - initiator if reverse else initiator,
         "reverse": reverse, "streams": streams, "tcpMssRequested": mss,
-        "tcpTargetPerStreamMbps": per_stream_mbps, "seconds": receiver["seconds"],
-        "receivedBytes": receiver["bytes"], "receiverMbps": round(receiver["bits_per_second"] / 1e6, 3),
-        "senderRetransmissions": sender["retransmits"],
+        "tcpTargetPerStreamMbps": per_stream_mbps, "seconds": receiver_seconds,
+        "requestedSeconds": measurement["duration"], "omitSeconds": measurement["omit"],
+        **aggregate, "perStream": per_stream,
         "endpointDeltas": endpoints,
     }
 
