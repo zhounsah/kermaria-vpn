@@ -53,11 +53,11 @@ sans autorisation pour un autre SID ; ACE inconnue/conditionnelle refus√©e.
 Empreinte et contr√¥les sont relus apr√®s RAS. Aucune modification d'ACL par la biblioth√®que.
 
 Le lecteur conserve aussi un handle Windows sur chaque dossier parent du PBK
-pendant la rÈouverture par RAS. Il demande FILE_TRAVERSE sans partage DELETE
-et rejette les points de rÈanalyse. Le contrÙle natif vÈrifie le refus de
-líaccËs DELETE sur le parent pendant la lecture et sa restitution aprËs un
-succËs ou une erreur. La validation de la configuration EAP externe, la
-propriÈtÈ exclusive de la connexion et líautorisation du dial restent ‡ Ètablir.
+pendant la r√©ouverture par RAS. Il demande FILE_TRAVERSE sans partage DELETE
+et rejette les points de r√©analyse. Le contr√¥le natif v√©rifie le refus de
+l‚Äôacc√®s DELETE sur le parent pendant la lecture et sa restitution apr√®s un
+succ√®s ou une erreur. La validation de la configuration EAP externe, la
+propri√©t√© exclusive de la connexion et l‚Äôautorisation du dial restent √† √©tablir.
 
 `RasGetEntryPropertiesW` utilise au plus deux appels (taille puis lecture), un
 tampon z√©ro-initialis√© de 64 Kio maximum, effac√© et lib√©r√© syst√©matiquement.
