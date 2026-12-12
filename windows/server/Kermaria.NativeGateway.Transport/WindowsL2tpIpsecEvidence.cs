@@ -16,6 +16,15 @@ public sealed record RrasL2tpNativePortPolicy(string DeviceType, string MediaNam
 public sealed record L2tpStrongSwanTransport(string LocalIp, string RemoteIp, uint InboundSpi, uint OutboundSpi);
 public sealed record L2tpWfpTransportBinding(ulong SaContextId, L2tpStrongSwanTransport Transport, uint Cipher, DateTimeOffset ObservedAt);
 
+// Read-only diagnostics: these fields describe enumerated SA contexts, not the
+// security association used by any particular datagram or outgoing packet.
+public sealed record L2tpKernelSideObservation(string EndpointScope, uint? Spi, uint? Cipher,
+    bool ExactL2tpSelectors, ushort? LocalUdpEncapsulationPortRaw, ushort? RemoteUdpEncapsulationPortRaw);
+public sealed record L2tpKernelContextObservation(ulong SaContextId, L2tpKernelSideObservation? Inbound,
+    L2tpKernelSideObservation? Outbound);
+public sealed record L2tpKernelObservation(DateTimeOffset ObservedAt, bool PacketAssociationAvailable,
+    IReadOnlyList<L2tpKernelContextObservation> Contexts);
+
 /// <summary>Read-only BFE/IPsec/IKEEXT enumeration. No filters or policies are added/changed.</summary>
 public sealed class WindowsL2tpIpsecEvidenceSource : IL2tpIpsecEvidenceSource
 {
@@ -33,6 +42,45 @@ public sealed class WindowsL2tpIpsecEvidenceSource : IL2tpIpsecEvidenceSource
             expected.InboundSpi == 0 || expected.OutboundSpi == 0)
             throw new ArgumentException("Invalid expected IPsec transport.", nameof(expected));
         return ReadStrongSwanWindows(expected);
+    }
+
+    /// <summary>Enumerate matching Windows transport contexts without exposing keys or packet contents.</summary>
+    /// <remarks>SPI and NAT-T ports describe installed SAs; they do not bind any UDP datagram to a lease.</remarks>
+    public L2tpKernelObservation ObserveStrongSwanContexts(string localIp, string remoteIp)
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(6, 1) || !Environment.Is64BitProcess)
+            throw new PlatformNotSupportedException("Windows x64 IPsec observation required.");
+        if (!CanonicalIpv4(localIp) || !CanonicalIpv4(remoteIp) || localIp == remoteIp)
+            throw new ArgumentException("Distinct canonical IPv4 endpoints are required.");
+        return ObserveStrongSwanContextsWindows(localIp, remoteIp);
+    }
+
+    [SupportedOSPlatform("windows6.1")]
+    private static unsafe L2tpKernelObservation ObserveStrongSwanContextsWindows(string localIp, string remoteIp)
+    {
+        FWPM_ENGINE_HANDLE engine = default;
+        Check(PInvoke.FwpmEngineOpen0(default(PCWSTR), 10, null, null, &engine), "Read IPsec diagnostic contexts");
+        try { return ProjectDiagnosticContexts(ReadTransportContexts(engine).Contexts, localIp, remoteIp, DateTimeOffset.UtcNow); }
+        finally { PInvoke.FwpmEngineClose0(engine); }
+    }
+
+    internal static L2tpKernelObservation ProjectDiagnosticContexts(IEnumerable<TransportContext> contexts,
+        string localIp, string remoteIp, DateTimeOffset observedAt)
+    {
+        var expected = new L2tpStrongSwanTransport(localIp, remoteIp, 0, 0);
+        var rows = contexts.Where(c => MatchesEndpoint(c.Inbound, expected) || MatchesEndpoint(c.Outbound, expected))
+            .Select(c => new L2tpKernelContextObservation(c.Id, DiagnosticSide(c.Inbound, expected),
+                DiagnosticSide(c.Outbound, expected))).ToArray();
+        return new(observedAt, PacketAssociationAvailable: false, Array.AsReadOnly(rows));
+    }
+
+    private static L2tpKernelSideObservation? DiagnosticSide(Side? side, L2tpStrongSwanTransport expected)
+    {
+        if (side is null) return null;
+        string scope = side.Local == expected.LocalIp && side.Remote == expected.RemoteIp ? "exact" :
+            MatchesEndpoint(side, expected) ? "wildcard" : "other";
+        return new(scope, side.Spi == 0 ? null : side.Spi, side.Cipher, side.ExactL2tp,
+            side.LocalUdpEncapsulationPortRaw, side.RemoteUdpEncapsulationPortRaw);
     }
 
     private static bool CanonicalIpv4(string value) => IPAddress.TryParse(value, out var address) &&
@@ -68,17 +116,24 @@ public sealed class WindowsL2tpIpsecEvidenceSource : IL2tpIpsecEvidenceSource
         Check(PInvoke.FwpmEngineOpen0(default(PCWSTR), 10, null, null, &engine), "Read StrongSwan IPsec transport");
         try
         {
-            var rows = ReadTransportContexts(engine).Contexts;
-            var matchingTuple = rows.Where(c => MatchesEndpoint(c.Inbound, expected) || MatchesEndpoint(c.Outbound, expected)).ToArray();
-            if (matchingTuple.Length != 1) return null;
-            var match = matchingTuple[0];
-            if (match.Inbound is not { Cipher: uint cipher, ExactL2tp: true } inbound || match.Outbound is not { ExactL2tp: true } outbound ||
-                inbound.Local != expected.LocalIp || inbound.Remote != expected.RemoteIp ||
-                !SameTransport(inbound, outbound) || inbound.Spi != expected.InboundSpi || outbound.Spi != expected.OutboundSpi)
-                return null;
-            return new(match.Id, expected, cipher, DateTimeOffset.UtcNow);
+            return MatchStrongSwanTransport(ReadTransportContexts(engine).Contexts, expected, DateTimeOffset.UtcNow);
         }
         finally { PInvoke.FwpmEngineClose0(engine); }
+    }
+
+    // The existing one-lease ingress deliberately refuses even distinct SPIs
+    // when multiple kernel contexts overlap its endpoint tuple.
+    internal static L2tpWfpTransportBinding? MatchStrongSwanTransport(IEnumerable<TransportContext> rows,
+        L2tpStrongSwanTransport expected, DateTimeOffset observedAt)
+    {
+        var matchingTuple = rows.Where(c => MatchesEndpoint(c.Inbound, expected) || MatchesEndpoint(c.Outbound, expected)).ToArray();
+        if (matchingTuple.Length != 1) return null;
+        var match = matchingTuple[0];
+        if (match.Inbound is not { Cipher: uint cipher, ExactL2tp: true } inbound || match.Outbound is not { ExactL2tp: true } outbound ||
+            inbound.Local != expected.LocalIp || inbound.Remote != expected.RemoteIp ||
+            !SameTransport(inbound, outbound) || inbound.Spi != expected.InboundSpi || outbound.Spi != expected.OutboundSpi)
+            return null;
+        return new(match.Id, expected, cipher, observedAt);
     }
 
     [SupportedOSPlatform("windows6.1")]
@@ -185,7 +240,10 @@ public sealed class WindowsL2tpIpsecEvidenceSource : IL2tpIpsecEvidenceSource
                     cipher = (uint)value;
             }
         }
-        return new(row.saBundle.mmSaId, Address(t.localV4Address), Address(t.remoteV4Address), cipher, spi, exactL2tp);
+        var encapsulation = row.Anonymous.udpEncapsulation;
+        return new(row.saBundle.mmSaId, Address(t.localV4Address), Address(t.remoteV4Address), cipher, spi, exactL2tp,
+            encapsulation == null ? null : encapsulation->localUdpEncapPort,
+            encapsulation == null ? null : encapsulation->remoteUdpEncapPort);
     }
 
     private static bool MatchesEndpoint(Side? side, L2tpStrongSwanTransport expected) =>
@@ -216,7 +274,8 @@ public sealed class WindowsL2tpIpsecEvidenceSource : IL2tpIpsecEvidenceSource
     private static string Address(uint hostOrder) => new IPAddress(new byte[] { (byte)(hostOrder >> 24), (byte)(hostOrder >> 16), (byte)(hostOrder >> 8), (byte)hostOrder }).ToString();
     private static void Check(uint error, string operation) { if (error != 0) throw new Win32Exception(unchecked((int)error), operation); }
     private sealed record MainMode(string Local, string Remote, string LocalCert, string PeerCert);
-    private sealed record Side(ulong MmId, string Local, string Remote, uint? Cipher, uint Spi, bool ExactL2tp);
-    private sealed record TransportContext(ulong Id, Side? Inbound, Side? Outbound);
+    internal sealed record Side(ulong MmId, string Local, string Remote, uint? Cipher, uint Spi, bool ExactL2tp,
+        ushort? LocalUdpEncapsulationPortRaw = null, ushort? RemoteUdpEncapsulationPortRaw = null);
+    internal sealed record TransportContext(ulong Id, Side? Inbound, Side? Outbound);
     private sealed record TransportSnapshot(ulong[] Ids, IReadOnlyList<TransportContext> Contexts);
 }

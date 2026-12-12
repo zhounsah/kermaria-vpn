@@ -3,6 +3,28 @@ using Kermaria.NativeGateway.Transport;
 using Kermaria.Rras;
 using Kermaria.NetworkAccess;
 
+if (args is ["--observe-l2tp-ipsec", var local, var peer])
+{
+    try
+    {
+        var snapshot = new WindowsL2tpIpsecEvidenceSource().ObserveStrongSwanContexts(local, peer);
+        Console.WriteLine(JsonSerializer.Serialize(new
+        {
+            Schema = "kermaria-l2tp-kernel-observation-v1",
+            snapshot.ObservedAt, snapshot.PacketAssociationAvailable, snapshot.Contexts,
+            Meaning = "SA inventory only; not packet attribution, traffic proof, or admission"
+        }));
+        return 0;
+    }
+    catch (Exception e) when (e is ArgumentException or System.ComponentModel.Win32Exception or
+        InvalidDataException or PlatformNotSupportedException or UnauthorizedAccessException)
+    {
+        Console.Error.WriteLine(JsonSerializer.Serialize(new { Error = e.GetType().Name,
+            NativeCode = e is System.ComponentModel.Win32Exception native ? (int?)native.NativeErrorCode : null }));
+        return 1;
+    }
+}
+
 if(args.Length is 2 or 3 && args[0] == "--discover-l2tp")
 {
     string configPath = args[1];
@@ -29,7 +51,7 @@ if(args.Length is 2 or 3 && args[0] == "--discover-l2tp")
 
 if (args.Length != 1 || args[0] != "--read-local")
 {
-    Console.Error.WriteLine("Usage : Transport.NativeProbe.exe --read-local | --discover-l2tp <runtime-config.json> (lecture locale SYSTEM)");
+    Console.Error.WriteLine("Usage : Transport.NativeProbe.exe --read-local | --discover-l2tp <runtime-config.json> | --observe-l2tp-ipsec <local-ip> <peer-ip>");
     return 2;
 }
 var capture = new MprAdminConnectionCorrelation().ReadSnapshot();
