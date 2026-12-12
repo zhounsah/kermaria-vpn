@@ -8,7 +8,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     net::Ipv4Addr,
 };
-use crate::FrameOrigin;
+use crate::{FrameOrigin, Key};
 
 pub(crate) struct Injection {
     pub hub: String,
@@ -24,6 +24,68 @@ struct SubjectNetwork {
     local_ip: Ipv4Addr,
     gateway_ip: Ipv4Addr,
     routes: Option<Vec<Ipv4Prefix>>,
+}
+
+#[derive(Clone)]
+struct RoutedPeerEndpoint {
+    key: Key,
+    subject_sid: String,
+    layer: u8,
+    mac: [u8; 6],
+    router_port: u32,
+    router_mac: [u8; 6],
+    mtu: u16,
+}
+
+impl RoutedPeerEndpoint {
+    fn new(binding: &kvp_policy::SubjectBinding, interface: &RouterInterface, layer: u8) -> Self {
+        Self {
+            key: (binding.organization_id.clone(), binding.hub_id.clone(), binding.port_id),
+            subject_sid: binding.subject_sid.clone(),
+            layer,
+            mac: binding.source_mac,
+            router_port: interface.port_id,
+            router_mac: interface.mac,
+            mtu: interface.mtu,
+        }
+    }
+}
+
+pub(crate) struct RoutedPeerWindow {
+    frames_per_second: u32,
+    current: Option<(u64, u32)>,
+}
+
+impl RoutedPeerWindow {
+    pub(crate) fn charge(&mut self, now: u64) -> Result<(), kvp_switch::Error> {
+        let current = self.current.get_or_insert((now, 0));
+        if now.saturating_sub(current.0) >= 1000 {
+            *current = (now, 0);
+        }
+        if current.1 >= self.frames_per_second {
+            return Err(kvp_switch::Error::RateLimited);
+        }
+        current.1 += 1;
+        Ok(())
+    }
+}
+
+struct RoutedPeerFlow {
+    source: RoutedPeerEndpoint,
+    destination: RoutedPeerEndpoint,
+    client_ingress: RoutedPeerWindow,
+    router_ingress: RoutedPeerWindow,
+}
+
+impl RoutedPeerFlow {
+    fn new(source: &RoutedPeerEndpoint, destination: &RoutedPeerEndpoint, frames_per_second: u32) -> Self {
+        Self {
+            source: source.clone(),
+            destination: destination.clone(),
+            client_ingress: RoutedPeerWindow { frames_per_second, current: None },
+            router_ingress: RoutedPeerWindow { frames_per_second, current: None },
+        }
+    }
 }
 
 impl SubjectNetwork {
@@ -52,6 +114,7 @@ pub(crate) struct RouterEngine {
     cache: NeighborCache,
     pending: BTreeMap<(String, Ipv4Addr), Pending>,
     subject_networks: BTreeMap<String, BTreeMap<u32, SubjectNetwork>>,
+    routed_peer_flows: BTreeMap<(Ipv4Addr, Ipv4Addr), RoutedPeerFlow>,
 }
 
 impl RouterEngine {
@@ -135,18 +198,47 @@ impl RouterEngine {
                 .map_err(|_| ())?;
         }
         let mut subject_networks: BTreeMap<String, BTreeMap<u32, SubjectNetwork>> = BTreeMap::new();
+        let mut routed_peer_flows = BTreeMap::new();
         for subject in subjects.iter().filter(|binding| binding.signed_certificate.is_none() &&
             binding.allowed_modes.contains(&kvp_policy::SubjectMode::L3)) {
             let gateway = interfaces.values().find(|row| row.hub_id == subject.hub_id && row.vlan_id == subject.vlan_id).ok_or(())?;
             let local_ip = gateway.neighbors.iter().find(|neighbor| neighbor.mac == subject.source_mac).ok_or(())?.address;
-            let routes = config.subject_networks.iter().find(|network| network.hub_id == subject.hub_id &&
-                network.port_id == subject.port_id && network.subject_sid == subject.subject_sid)
-                .map(|network| network.routes.iter().map(|route| {
+            let grant = config.subject_networks.iter().find(|network| network.hub_id == subject.hub_id &&
+                network.port_id == subject.port_id && network.subject_sid == subject.subject_sid);
+            let routes = grant.map(|network| network.routes.iter().map(|route| {
                     let (ip, bits) = route.prefix.split_once('/').ok_or(())?;
                     Ipv4Prefix::new(ip.parse().map_err(|_| ())?, bits.parse().map_err(|_| ())?).map_err(|_| ())
                 }).collect::<Result<Vec<_>, _>>()).transpose()?;
             if subject_networks.entry(subject.hub_id.clone()).or_default()
                 .insert(subject.port_id, SubjectNetwork { local_ip, gateway_ip: gateway.address, routes }).is_some() { return Err(()); }
+            if let Some(grant) = grant {
+                for limit in &grant.routed_peer_limits {
+                    // A stored annotation is dormant after its peer is withdrawn.
+                    // A current binding and the existing signed neighbor are both required.
+                    let Some(peer) = subjects.iter().find(|peer| {
+                        peer.organization_id == policy.organization_id && peer.hub_id == limit.peer_hub_id
+                            && peer.port_id == limit.peer_port_id && peer.subject_sid == limit.peer_subject_sid
+                            && peer.signed_certificate.is_none() && peer.allowed_modes.contains(&kvp_policy::SubjectMode::L2)
+                    }) else { continue; };
+                    let Some(peer_gateway) = interfaces.values().find(|interface| {
+                        interface.hub_id == peer.hub_id && interface.vlan_id == peer.vlan_id
+                            && interface.neighbors.iter().any(|neighbor|
+                                neighbor.address == limit.peer_address && neighbor.mac == peer.source_mac)
+                    }) else { continue; };
+                    let l3 = RoutedPeerEndpoint::new(subject, gateway, 3);
+                    let l2 = RoutedPeerEndpoint::new(peer, peer_gateway, 2);
+                    for (key, source, destination, limit) in [
+                        ((local_ip, limit.peer_address), &l3, &l2, limit.from_subject_frames_per_second),
+                        ((limit.peer_address, local_ip), &l2, &l3, limit.to_subject_frames_per_second),
+                    ] {
+                        if let Some(fps) = limit {
+                            if routed_peer_flows.insert(key, RoutedPeerFlow::new(source, destination, fps)).is_some() {
+                                return Err(());
+                            }
+                        }
+                    }
+                }
+            }
         }
         Ok(Some(Self {
             organization: policy.organization_id.clone(),
@@ -155,6 +247,7 @@ impl RouterEngine {
             cache: NeighborCache::new(256, 60_000).map_err(|_| ())?,
             pending: BTreeMap::new(),
             subject_networks,
+            routed_peer_flows,
         }))
     }
     pub fn is_port(&self, hub: &str, port: u32) -> bool {
@@ -168,6 +261,44 @@ impl RouterEngine {
     pub fn subject_network_allows(&self, hub: &str, port: u32, frame: &[u8], outbound: bool) -> bool {
         self.subject_networks.get(hub).and_then(|networks| networks.get(&port))
             .is_some_and(|network| network.allows_frame(frame, outbound))
+    }
+
+    pub(crate) fn routed_peer_budget(
+        &mut self,
+        hub: &str,
+        port: u32,
+        frame: &[u8],
+        origin: &FrameOrigin,
+        admitted: impl Fn(&Key, &str, u8) -> bool,
+    ) -> Option<(u32, &mut RoutedPeerWindow)> {
+        if self.routed_peer_flows.is_empty() || frame.len() < 34 || frame[12..15] != [8, 0, 0x45] {
+            return None;
+        }
+        let FrameOrigin::Session { key, .. } = origin else { return None };
+        let address = |offset| Ipv4Addr::new(frame[offset], frame[offset + 1], frame[offset + 2], frame[offset + 3]);
+        let flow = self.routed_peer_flows.get_mut(&(address(26), address(30)))?;
+        if key != &flow.source.key { return None; }
+        let (source, destination) = (&flow.source, &flow.destination);
+        let length = usize::from(u16::from_be_bytes([frame[16], frame[17]]));
+        if length < 20 || length > frame.len() - 14 || length > usize::from(source.mtu.min(destination.mtu))
+            || u16::from_be_bytes([frame[20], frame[21]]) & 0xbfff != 0
+            || checksum(&frame[14..34]) != 0
+            || !admitted(&source.key, &source.subject_sid, source.layer)
+            || !admitted(&destination.key, &destination.subject_sid, destination.layer)
+        {
+            return None;
+        }
+        if hub == source.key.1 && port == source.key.2 && frame[22] > 1
+            && frame[..6] == source.router_mac && frame[6..12] == source.mac
+        {
+            Some((source.router_port, &mut flow.client_ingress))
+        } else if hub == destination.key.1 && port == destination.router_port && frame[22] > 0
+            && frame[..6] == destination.mac && frame[6..12] == destination.router_mac
+        {
+            Some((destination.key.2, &mut flow.router_ingress))
+        } else {
+            None
+        }
     }
     #[cfg(test)]
     fn process(&mut self, hub: &str, port: u32, frame: &[u8], now: u64) -> Vec<Injection> {

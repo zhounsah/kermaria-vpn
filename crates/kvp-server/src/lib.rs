@@ -2630,6 +2630,16 @@ fn dispatch_frame(
             _ => None,
         };
         let sessions = &shared.sessions;
+        let routed_peer = if matches!(audit_mode, AuditMode::Commercial) && bridge_key.is_none() {
+            shared.router.as_mut().and_then(|router|
+                router.routed_peer_budget(&hub, port, &frame, &origin, |key, sid, layer| {
+                    sessions.get(key).is_some_and(|session| session.is_admitted_now()
+                        && matches!(&session.identity, SessionIdentity::Directory { sid: admitted_sid, layer: admitted_layer, .. }
+                            if admitted_sid == sid && *admitted_layer == layer))
+                }))
+        } else {
+            None
+        };
         let result = shared.fabric.hub_mut(org, org, &hub).map(|h| {
             if bridge_key.is_some() {
                 h.forward_bridge(port, &frame, now, |target| {
@@ -2638,6 +2648,8 @@ fn dispatch_frame(
                             SessionIdentity::Directory { layer: 3, .. } |
                             SessionIdentity::CommercialCertificate { layer: 3, .. }))
                 })
+            } else if let Some((next_port, window)) = routed_peer {
+                h.forward_routed_peer(port, &frame, now, from_l3, next_port, || window.charge(now))
             } else if from_l3 {
                 h.forward_routed(port, &frame, now)
             } else if let Some(generation) = peer_generation {

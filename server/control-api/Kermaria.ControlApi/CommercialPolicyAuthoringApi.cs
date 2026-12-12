@@ -41,8 +41,13 @@ public static partial class CommercialPolicyAuthoringApi
     public sealed record Route(string Prefix,string NextHop);
     public sealed record Dns(string Suffix,string[] Servers);
     public sealed record ClientNetwork(string HubId,uint PortId,string CertificateSha256,Route[] Routes,Dns[] Dns);
+    public sealed record RoutedPeerLimit(string PeerAddress,string PeerHubId,
+        [property:JsonNumberHandling(JsonNumberHandling.Strict)] uint PeerPortId,string PeerSubjectSid,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull),JsonNumberHandling(JsonNumberHandling.Strict)] uint? FromSubjectFramesPerSecond=null,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull),JsonNumberHandling(JsonNumberHandling.Strict)] uint? ToSubjectFramesPerSecond=null);
     public sealed record SubjectNetwork(string HubId,uint PortId,string SubjectSid,Route[] Routes,
-        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] Dns[]? Dns=null);
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] Dns[]? Dns=null,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] RoutedPeerLimit[]? RoutedPeerLimits=null);
     public sealed record Router(RouterInterface[] Interfaces,Permit[] Permits,[property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ClientNetwork[]? ClientNetworks=null,
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] SubjectNetwork[]? SubjectNetworks=null);
     public sealed record Policy(ushort Version,bool LabOnly,string OrganizationId,ulong Revision,ulong IssuedAt,ulong ExpiresAt,
