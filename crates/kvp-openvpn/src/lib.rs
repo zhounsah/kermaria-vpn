@@ -44,6 +44,10 @@ mod windows_image;
 mod windows_community_management;
 
 #[cfg(all(windows, feature = "community-runtime"))]
+#[path = "windows_tunnel_observation.rs"]
+mod windows_community_observation;
+
+#[cfg(all(windows, feature = "community-runtime"))]
 mod windows_community_password;
 
 #[cfg(all(windows, feature = "community-runtime"))]
@@ -51,6 +55,9 @@ mod windows_community_process;
 
 #[cfg(all(windows, feature = "community-runtime"))]
 pub mod windows_community_server;
+
+#[cfg(all(windows, feature = "community-runtime"))]
+pub mod windows_community_client;
 
 #[cfg(all(windows, feature = "community-worker"))]
 pub mod windows_peer_worker;

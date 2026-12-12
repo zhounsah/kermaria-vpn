@@ -1,14 +1,9 @@
-using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Security.Cryptography;
-using System.Text.Json;
 using Kermaria.NetworkAccess;
 
 namespace Kermaria.NativeGateway.Host;
 
-internal sealed record CommunityWorkerPublicFile(string Path, string Sha256);
-internal sealed record CommunityWorkerPackage(string Executable, string ImageSha256,
-    string OpensslCryptoSha256, string OpensslTlsSha256, string Pkcs11Sha256, string VcRuntimeSha256);
 internal sealed record CommunityWorkerStage(string LeaseId, string StageSecretSha256,
     string PeerCertificateSha256, string AssignedIp, uint LifetimeMs);
 internal sealed record CommunityWorkerOpen(CommunityWorkerStage Stage, CommunityWorkerPackage Package,
@@ -24,7 +19,6 @@ internal sealed record CommunityWorkerPeer(string State, uint ClientId, uint Key
 // Community worker. This class is never registered as a gateway provider alone.
 internal sealed class OpenVpnWorkerChannel : IAsyncDisposable
 {
-    internal const int MaximumFrame = 32 * 1024;
     private readonly Process worker;
     private readonly FileStream binaryPin;
     private readonly CommunityWorkerStage stage;
@@ -74,8 +68,8 @@ internal sealed class OpenVpnWorkerChannel : IAsyncDisposable
             limit.Token.ThrowIfCancellationRequested();
             process = Process.Start(start) ?? throw Refused();
             channel = new(process, image, request);
-            await WriteFrameAsync(channel.Input, request, limit.Token).ConfigureAwait(false);
-            if ((await ReadFrameAsync<CommunityWorkerState>(channel.Output, limit.Token).ConfigureAwait(false)).State != "held")
+            await CommunityWorkerFrames.WriteAsync(channel.Input, request, limit.Token).ConfigureAwait(false);
+            if ((await CommunityWorkerFrames.ReadAsync<CommunityWorkerState>(channel.Output, limit.Token).ConfigureAwait(false)).State != "held")
                 throw Refused();
             return channel;
         }
@@ -98,8 +92,8 @@ internal sealed class OpenVpnWorkerChannel : IAsyncDisposable
     internal async Task<CommunityWorkerCandidate> WaitForCandidateAsync(CancellationToken token)
     {
         if (closed || waiting is not null || current is not null) throw Refused();
-        await WriteFrameAsync(Input, new { operation = "admit" }, token).ConfigureAwait(false);
-        var candidate = await ReadFrameAsync<CommunityWorkerCandidate>(Output, token).ConfigureAwait(false);
+        await CommunityWorkerFrames.WriteAsync(Input, new { operation = "admit" }, token).ConfigureAwait(false);
+        var candidate = await CommunityWorkerFrames.ReadAsync<CommunityWorkerCandidate>(Output, token).ConfigureAwait(false);
         ValidateCandidate(stage, candidate);
         waiting = candidate;
         return candidate;
@@ -113,12 +107,12 @@ internal sealed class OpenVpnWorkerChannel : IAsyncDisposable
         if (closed || waiting is not { } candidate || observedInterfaceId != interfaceId || observedLuid == 0)
             throw Refused();
         verifyEffectiveBootstrap();
-        await WriteFrameAsync(Input, new
+        await CommunityWorkerFrames.WriteAsync(Input, new
         {
             operation = "bootstrap", challenge = candidate.Challenge, leaseId = stage.LeaseId,
             interfaceGuid = observedInterfaceId.ToString("D"), interfaceLuid = observedLuid
         }, token).ConfigureAwait(false);
-        var peer = await ReadFrameAsync<CommunityWorkerPeer>(Output, token).ConfigureAwait(false);
+        var peer = await CommunityWorkerFrames.ReadAsync<CommunityWorkerPeer>(Output, token).ConfigureAwait(false);
         ValidatePeer(candidate, peer, null);
         current = peer;
         return peer;
@@ -127,8 +121,8 @@ internal sealed class OpenVpnWorkerChannel : IAsyncDisposable
     internal async Task<CommunityWorkerPeer> ObserveAsync(CancellationToken token)
     {
         if (closed || waiting is not { } candidate || current is not { } previous) throw Refused();
-        await WriteFrameAsync(Input, new { operation = "observe" }, token).ConfigureAwait(false);
-        var peer = await ReadFrameAsync<CommunityWorkerPeer>(Output, token).ConfigureAwait(false);
+        await CommunityWorkerFrames.WriteAsync(Input, new { operation = "observe" }, token).ConfigureAwait(false);
+        var peer = await CommunityWorkerFrames.ReadAsync<CommunityWorkerPeer>(Output, token).ConfigureAwait(false);
         ValidatePeer(candidate, peer, previous);
         current = peer;
         return peer;
@@ -137,8 +131,8 @@ internal sealed class OpenVpnWorkerChannel : IAsyncDisposable
     internal async Task StopAsync(CancellationToken token)
     {
         if (closed) throw Refused();
-        await WriteFrameAsync(Input, new { operation = "stop" }, token).ConfigureAwait(false);
-        if ((await ReadFrameAsync<CommunityWorkerState>(Output, token).ConfigureAwait(false)).State != "stopped")
+        await CommunityWorkerFrames.WriteAsync(Input, new { operation = "stop" }, token).ConfigureAwait(false);
+        if ((await CommunityWorkerFrames.ReadAsync<CommunityWorkerState>(Output, token).ConfigureAwait(false)).State != "stopped")
             throw Refused();
         await worker.WaitForExitAsync(token).ConfigureAwait(false);
         if (worker.ExitCode != 0) throw Refused();
@@ -165,28 +159,6 @@ internal sealed class OpenVpnWorkerChannel : IAsyncDisposable
                 (previous.ProcessId != peer.ProcessId || previous.ProcessCreationFiletime != peer.ProcessCreationFiletime ||
                  previous.ReceivedBytes > peer.ReceivedBytes || previous.SentBytes > peer.SentBytes))
             throw Refused();
-    }
-
-    internal static async Task<T> ReadFrameAsync<T>(Stream stream, CancellationToken token)
-    {
-        var length = new byte[4];
-        await stream.ReadExactlyAsync(length, token).ConfigureAwait(false);
-        uint count = BinaryPrimitives.ReadUInt32LittleEndian(length);
-        if (count is 0 or > MaximumFrame) throw Refused();
-        var payload = new byte[(int)count];
-        await stream.ReadExactlyAsync(payload, token).ConfigureAwait(false);
-        return ManagedNativeContract.Read<T>(payload);
-    }
-
-    private static async Task WriteFrameAsync<T>(Stream stream, T value, CancellationToken token)
-    {
-        byte[] payload = JsonSerializer.SerializeToUtf8Bytes(value, ManagedNativeContract.Json);
-        if (payload.Length is 0 or > MaximumFrame) throw Refused();
-        byte[] length = new byte[4];
-        BinaryPrimitives.WriteUInt32LittleEndian(length, (uint)payload.Length);
-        await stream.WriteAsync(length, token).ConfigureAwait(false);
-        await stream.WriteAsync(payload, token).ConfigureAwait(false);
-        await stream.FlushAsync(token).ConfigureAwait(false);
     }
 
     private static bool HashesMatch(string left, string right) =>

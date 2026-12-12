@@ -77,7 +77,8 @@ internal static class ManagedNativeTrust
     }
     internal static void Lease(ManagedNativeLease value, ManagedNativeStage stage, ManagedNativeEnvelope stageEnvelope, string clientIp)
     {
-        ManagedNativeContract.Validate(value, DateTimeOffset.UtcNow);
+        if (stage.Protocol == "openvpn") ManagedNativeContract.ValidateOpenVpnLeaseCandidate(value, DateTimeOffset.UtcNow);
+        else ManagedNativeContract.Validate(value, DateTimeOffset.UtcNow);
         if (value.LeaseId != stage.LeaseId || value.Organization != stage.Organization || value.ClientId != stage.ClientId || value.ProfileId != stage.ProfileId ||
             value.MachineId != stage.MachineId || value.SubjectSid != stage.SubjectSid || value.ClientCertificateSha256 != stage.ClientCertificateSha256 ||
             value.Hub != stage.Hub || value.Protocol != stage.Protocol || value.StageSha256 != ManagedNativeContract.Digest(stageEnvelope) ||

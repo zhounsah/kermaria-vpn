@@ -23,7 +23,7 @@ internal static class ManagedOpenVpnClientProfile
         return new StringBuilder()
             .Append("client\ndev tun\nwindows-driver tap-windows6\ndisable-dco\ntopology subnet\n")
             .Append("dev-node '").Append(tapInterface.ToString("B").ToUpperInvariant()).Append("'\n")
-            .Append("proto udp4\nnobind\nremote ").Append(stage.EndpointIp).Append(' ').Append(stage.EndpointPort).Append('\n')
+            .Append("proto udp4\nnobind\nremote ").Append(stage.EndpointIp).Append(' ').Append(stage.EndpointPort.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\n')
             .Append("tls-version-min 1.3\ntls-version-max 1.3\nremote-cert-tls server\n")
             .Append("ca '").Append(ca).Append("'\ncrl-verify '").Append(crl).Append("'\n")
             .Append("peer-fingerprint ").Append(fingerprint).Append('\n')

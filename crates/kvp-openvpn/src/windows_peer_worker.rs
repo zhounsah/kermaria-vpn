@@ -4,6 +4,7 @@
 use crate::{
     client_auth::StageCredentialField,
     single_peer_admission::SinglePeerAdmission,
+    windows_community_client::{HeldWindowsCommunityClient, WindowsCommunityClientProfile},
     windows_community_package::{CommunityPackagePins, VerifiedCommunityPackage},
     windows_community_server::{
         HeldWindowsCommunityServer, OpenVpnPublicFile, WindowsCommunityPeerSample,
@@ -91,6 +92,7 @@ enum Command {
 #[serde(tag = "state", rename_all = "kebab-case")]
 enum Reply<'a> {
     Held,
+    Released,
     Candidate {
         challenge: &'a str,
         #[serde(rename = "clientId")]
@@ -192,17 +194,7 @@ fn run(input: Receiver<Input>, open: Open, output: &mut impl Write) -> io::Resul
         open.prefix_length,
         deadline,
     )?;
-    let package = VerifiedCommunityPackage::open(
-        &open.package.executable,
-        &CommunityPackagePins {
-            executable: unhex(&open.package.image_sha256)?,
-            openssl_crypto: unhex(&open.package.openssl_crypto_sha256)?,
-            openssl_tls: unhex(&open.package.openssl_tls_sha256)?,
-            pkcs11: unhex(&open.package.pkcs11_sha256)?,
-            vc_runtime: unhex(&open.package.vc_runtime_sha256)?,
-        },
-        Duration::from_secs(8),
-    )?;
+    let package = open_package(&open.package)?;
     let profile = WindowsCommunityServerProfile {
         listen: open.listen,
         gateway: open.gateway,
@@ -298,6 +290,157 @@ fn run(input: Receiver<Input>, open: Open, output: &mut impl Write) -> io::Resul
     backend.stop()
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ClientOpen {
+    package: Package,
+    profile_file: PathBuf,
+    endpoint: SocketAddrV4,
+    assigned_ip: Ipv4Addr,
+    tap_guid: String,
+    local_certificate_thumbprint: String,
+    server_certificate_sha256: String,
+    server_ca: PublicFile,
+    server_crl: PublicFile,
+    stage_credentials_file: PathBuf,
+    stage_secret_sha256: String,
+    lease_id: String,
+    lifetime_ms: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "operation", rename_all = "kebab-case", deny_unknown_fields)]
+enum ClientCommand {
+    Release,
+    Observe,
+    Stop,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ClientObservation {
+    state: &'static str,
+    process_id: u32,
+    process_creation_filetime: u64,
+}
+
+enum ClientInput {
+    Open(ClientOpen),
+    Command(ClientCommand),
+    Error(io::Error),
+}
+
+pub fn run_client_stdio() -> io::Result<()> {
+    let (send, input) = mpsc::sync_channel(1);
+    std::thread::spawn(move || {
+        let mut stdin = io::stdin().lock();
+        let initial = match read_frame::<ClientOpen>(&mut stdin) {
+            Ok(Some(open)) => ClientInput::Open(open),
+            Ok(None) => return,
+            Err(error) => ClientInput::Error(error),
+        };
+        if send.send(initial).is_err() {
+            return;
+        }
+        loop {
+            let item = match read_frame::<ClientCommand>(&mut stdin) {
+                Ok(Some(command)) => ClientInput::Command(command),
+                Ok(None) => break,
+                Err(error) => {
+                    let _ = send.send(ClientInput::Error(error));
+                    break;
+                }
+            };
+            if send.send(item).is_err() {
+                break;
+            }
+        }
+    });
+    let ClientInput::Open(open) = input
+        .recv_timeout(Duration::from_secs(8))
+        .map_err(|_| refused())?
+    else {
+        return Err(refused());
+    };
+    if !(1..=115_000).contains(&open.lifetime_ms) || !valid_id(&open.lease_id) {
+        return Err(refused());
+    }
+    let deadline = Instant::now() + Duration::from_millis(u64::from(open.lifetime_ms));
+    let package = open_package(&open.package)?;
+    let profile = WindowsCommunityClientProfile {
+        endpoint: open.endpoint,
+        assigned_ip: open.assigned_ip,
+        tap_guid: open.tap_guid,
+        local_certificate_thumbprint: unhex(&open.local_certificate_thumbprint)?,
+        server_certificate_sha256: unhex(&open.server_certificate_sha256)?,
+        server_ca: OpenVpnPublicFile {
+            path: open.server_ca.path,
+            sha256: unhex(&open.server_ca.sha256)?,
+        },
+        server_crl: OpenVpnPublicFile {
+            path: open.server_crl.path,
+            sha256: unhex(&open.server_crl.sha256)?,
+        },
+        stage_credentials_file: open.stage_credentials_file,
+        stage_secret_sha256: unhex(&open.stage_secret_sha256)?,
+        lease_id: open.lease_id,
+    };
+    let mut backend =
+        HeldWindowsCommunityClient::start(package, &open.profile_file, &profile, deadline, || {
+            check_deadline(deadline)
+        })?;
+    let mut output = io::stdout().lock();
+    write_frame(&mut output, &Reply::Held)?;
+    loop {
+        check_deadline(deadline)?;
+        let command = match input.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok(ClientInput::Command(command)) => command,
+            Ok(ClientInput::Error(error)) => return Err(error),
+            Err(mpsc::RecvTimeoutError::Disconnected) => return backend.stop(),
+            _ => return Err(refused()),
+        };
+        match command {
+            ClientCommand::Release => {
+                backend.release(deadline)?;
+                write_frame(&mut output, &Reply::Released)?;
+            }
+            ClientCommand::Observe => {
+                let observation = backend.observe(deadline)?;
+                write_frame(
+                    &mut output,
+                    &ClientObservation {
+                        state: if observation.initialized {
+                            "observed"
+                        } else {
+                            "waiting"
+                        },
+                        process_id: observation.process_id,
+                        process_creation_filetime: observation.process_creation_filetime,
+                    },
+                )?;
+            }
+            ClientCommand::Stop => {
+                backend.stop()?;
+                return write_frame(&mut output, &Reply::Stopped);
+            }
+        }
+    }
+}
+
+fn open_package(package: &Package) -> io::Result<VerifiedCommunityPackage> {
+    VerifiedCommunityPackage::open(
+        &package.executable,
+        &CommunityPackagePins {
+            executable: unhex(&package.image_sha256)?,
+            openssl_crypto: unhex(&package.openssl_crypto_sha256)?,
+            openssl_tls: unhex(&package.openssl_tls_sha256)?,
+            pkcs11: unhex(&package.pkcs11_sha256)?,
+            vc_runtime: unhex(&package.vc_runtime_sha256)?,
+        },
+        Duration::from_secs(8),
+    )
+}
+
 fn write_peer(output: &mut impl Write, peer: WindowsCommunityPeerSample) -> io::Result<()> {
     write_frame(
         output,
@@ -332,7 +475,7 @@ fn read_frame<T: serde::de::DeserializeOwned>(input: &mut impl Read) -> io::Resu
     result.map(Some)
 }
 
-fn write_frame(output: &mut impl Write, reply: &Reply<'_>) -> io::Result<()> {
+fn write_frame(output: &mut impl Write, reply: &impl Serialize) -> io::Result<()> {
     let bytes = serde_json::to_vec(reply).map_err(|_| refused())?;
     if bytes.len() > MAX_FRAME {
         return Err(refused());

@@ -20,11 +20,11 @@ internal static class OpenVpnWorkerChannelTests
         Deny(() => OpenVpnWorkerChannel.ValidateCandidate(stage, candidate with { AssignedIp = "10.1.2.4" }));
         Deny(() => OpenVpnWorkerChannel.ValidatePeer(candidate, active with { ProcessCreationFiletime = 457 }, null));
         Deny(() => OpenVpnWorkerChannel.ValidatePeer(candidate, active with { ReceivedBytes = 7 }, active));
-        var state = await OpenVpnWorkerChannel.ReadFrameAsync<CommunityWorkerState>(Frame("""{"state":"held"}"""), default);
+        var state = await CommunityWorkerFrames.ReadAsync<CommunityWorkerState>(Frame("""{"state":"held"}"""), default);
         if (state.State != "held") throw new InvalidDataException("OpenVPN worker fixture state");
-        await DenyAsync(() => OpenVpnWorkerChannel.ReadFrameAsync<CommunityWorkerState>(Frame("""{"state":"held","state":"peer"}"""), default));
-        await DenyAsync(() => OpenVpnWorkerChannel.ReadFrameAsync<CommunityWorkerState>(new MemoryStream([0, 0, 0, 0]), default));
-        await DenyAsync(() => OpenVpnWorkerChannel.ReadFrameAsync<CommunityWorkerState>(new MemoryStream([1, 128, 0, 0]), default));
+        await DenyAsync(() => CommunityWorkerFrames.ReadAsync<CommunityWorkerState>(Frame("""{"state":"held","state":"peer"}"""), default));
+        await DenyAsync(() => CommunityWorkerFrames.ReadAsync<CommunityWorkerState>(new MemoryStream([0, 0, 0, 0]), default));
+        await DenyAsync(() => CommunityWorkerFrames.ReadAsync<CommunityWorkerState>(new MemoryStream([1, 128, 0, 0]), default));
         Console.WriteLine("PASS cadrage de flux OpenVPN, processus détenu et refus de dérive");
     }
 

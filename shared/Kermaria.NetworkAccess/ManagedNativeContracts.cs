@@ -195,12 +195,16 @@ public static class ManagedNativeContract
         else if (stage.Protocol == "l2tp_ipsec" && (stage.UserName is not { Length: > 0 and <= 256 } || stage.UserName.Any(char.IsControl)))
             throw new InvalidDataException("Identite technique L2TP absente");
     }
-    public static void Validate(ManagedNativeLease lease, DateTimeOffset now)
+    public static void Validate(ManagedNativeLease lease, DateTimeOffset now) => ValidateLease(lease, now, false);
+
+    public static void ValidateOpenVpnLeaseCandidate(ManagedNativeLease lease, DateTimeOffset now) => ValidateLease(lease, now, true);
+
+    private static void ValidateLease(ManagedNativeLease lease, DateTimeOffset now, bool openVpnCandidate)
     {
         Lifetime(lease.NotBefore, lease.ExpiresAt, now, TimeSpan.FromMinutes(3));
         if (lease.Schema != LeaseSchema || lease.Mode != Mode || lease.LeaseId == Guid.Empty || lease.MachineId == Guid.Empty ||
             !Id(lease.Organization) || !Id(lease.ClientId) || !Id(lease.ProfileId) || !Id(lease.Hub) || !Sid(lease.SubjectSid) ||
-            !Hash(lease.ClientCertificateSha256) || !Hash(lease.StageSha256) || !Protocol(lease.Protocol) || lease.PolicyRevision <= 0 || lease.Sequence <= 0)
+            !Hash(lease.ClientCertificateSha256) || !Hash(lease.StageSha256) || !(openVpnCandidate ? lease.Protocol == "openvpn" : Protocol(lease.Protocol)) || lease.PolicyRevision <= 0 || lease.Sequence <= 0)
             throw new InvalidDataException("Bail natif gere incoherent");
         _ = Address(lease.ClientIp); _ = Address(lease.PeerIp);
         if (lease.ClientIp == lease.PeerIp) throw new InvalidDataException("Adresses natives identiques");

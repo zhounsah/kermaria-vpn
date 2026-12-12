@@ -53,7 +53,7 @@ internal sealed class ManagedNativeControlClient : IDisposable
         revocation.CheckAsync(certificate, server, root, CancellationToken.None).GetAwaiter().GetResult();
         return true;
     }
-    internal async Task<Uri> CapabilitiesAsync(CancellationToken stop)
+    internal async Task<Uri> CapabilitiesAsync(CancellationToken stop, bool openVpnCandidate = false)
     {
         var envelope = await KerberosAsync<ManagedNativeEnvelope>(HttpMethod.Get,
             "api/v1/client/native-capabilities?clientId=" + Uri.EscapeDataString(settings.ClientId), null, stop);
@@ -61,7 +61,7 @@ internal sealed class ManagedNativeControlClient : IDisposable
         ManagedNativeContract.Lifetime(value.NotBefore, value.ExpiresAt, DateTimeOffset.UtcNow, TimeSpan.FromMinutes(3));
         ManagedNativeTrust.Identity(value.Organization, value.ClientId, value.MachineId, value.SubjectSid, value.ClientCertificateSha256, value.Hub, template, settings, machine, sid);
         if (value.Schema != ManagedNativeContract.CapabilitiesSchema || value.Mode != ManagedNativeContract.Mode || !value.Ready ||
-            value.Protocols is null || !value.Protocols.Contains(template.Protocol, StringComparer.Ordinal) || value.Protocols.Any(p => !ManagedNativeContract.Protocol(p)))
+            value.Protocols is null || !value.Protocols.Contains(template.Protocol, StringComparer.Ordinal) || value.Protocols.Any(p => !ManagedNativeContract.Protocol(p) && !(openVpnCandidate && template.Protocol == "openvpn" && p == "openvpn")))
             throw new AuthenticationException("Passerelle native non disponible pour le protocole demandé");
         nativeOrigin = ManagedNativeContract.Origin(value.Origin, template.Base.ServerName);
         if (nativeOrigin.Port == kerberosOrigin.Port) throw new AuthenticationException("Le contrôle machine requiert une écoute distincte");

@@ -13,13 +13,16 @@ internal static class ManagedNativeSession
 {
     internal static async Task RunAsync(ManagedNativeTemplate template, WindowsIdentity identity, Action<bool> ready,
         CancellationToken stop, Action<string?>? transportStatus,
-        Action<Kermaria.ServiceProtocol.VpnSessionObservation>? observe = null)
+        Action<Kermaria.ServiceProtocol.VpnSessionObservation>? observe = null, ManagedOpenVpnClientPlan? openVpn = null)
     {
+        bool openVpnCandidate = template.Protocol == "openvpn";
+        if (openVpnCandidate != (openVpn is not null))
+            throw new AuthenticationException("Fournisseur Community géré non préparé.");
         if (File.Exists(Path.Combine(L3ActiveProfiles.DirectoryPath, "managed-native-" + template.Id + ".quarantine")))
             throw new InvalidDataException("Session native en quarantaine ; inspection du nettoyage requise");
         if (L3ActiveSession.RequirePolicyService) await InstalledPolicy.Require(template.Base, stop);
         using var control = new ManagedNativeControlClient(template, identity);
-        Uri origin = await control.CapabilitiesAsync(stop);
+        Uri origin = await control.CapabilitiesAsync(stop, openVpnCandidate);
         var replay = new ManagedNativeReplay(template.Id, origin.AbsoluteUri);
         var request = control.Request();
         var user = await control.AuthorizeAsync(request, stop);
@@ -39,8 +42,14 @@ internal static class ManagedNativeSession
                 // Stop before endpoint routes, PBK, native dial, confirmation, or publication.
                 throw new AuthenticationException("Fournisseur SSTP et preuve native indisponibles");
             }
-            stage = ManagedNativeContract.Verify<ManagedNativeStage>(reply.Stage, control.Settings.PublicKey);
-            ManagedNativeTrust.Stage(stage, reply.SecretMaterial, template, control.Settings, control.Machine, control.Subject, user.Value, origin);
+            if (openVpnCandidate)
+                stage = ManagedNativeOpenVpnTrust.VerifyStage(reply.Stage, user.Envelope, reply.SecretMaterial,
+                    request, template, control.Settings, control.Machine, control.Subject, origin);
+            else
+            {
+                stage = ManagedNativeContract.Verify<ManagedNativeStage>(reply.Stage, control.Settings.PublicKey);
+                ManagedNativeTrust.Stage(stage, reply.SecretMaterial, template, control.Settings, control.Machine, control.Subject, user.Value, origin);
+            }
             if (stage.EndpointIp != template.Base.TransportRemoteIp) throw new AuthenticationException("Endpoint natif différent du serveur configuré");
             replay.Accept("stage", stage.PolicyRevision, stage.Sequence);
         }
@@ -70,6 +79,9 @@ internal static class ManagedNativeSession
                     // DNS belongs to the separately owned ephemeral-interface lease.
                 }, authorization, stop);
             }
+
+            else if (openVpn is not null)
+                session = await ManagedOpenVpnClientRuntime.StartAsync(stage, reply.SecretMaterial, openVpn, authorization, stop);
             else session = await ManagedNativeRas.StartAsync(stage, reply.SecretMaterial, authorization, stop);
             CryptographicOperations.ZeroMemory(reply.SecretMaterial);
             NativeObservation observation;
@@ -89,7 +101,13 @@ internal static class ManagedNativeSession
                     for (int attempt = 0; ; attempt++)
                     {
                         authorization.Check();
-                        try { iface = ManagedNativeInterface.Capture(observation.InterfaceIndex, local); break; }
+                        try
+                        {
+                            iface = session is ManagedOpenVpnClientRuntime community
+                                ? community.CaptureInterface()
+                                : ManagedNativeInterface.Capture(observation.InterfaceIndex, local);
+                            break;
+                        }
                         catch (InvalidDataException) when (attempt < 29) { await Task.Delay(100, stop); }
                     }
                     if (template.Protocol != "wireguard") routes = new ManagedNativeRasRoutes(iface, stage.AllowedPrefixes, IPAddress.Parse(stage.PeerIp), authorization.Check);

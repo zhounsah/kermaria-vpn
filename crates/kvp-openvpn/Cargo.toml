@@ -65,3 +65,10 @@ name = "kvp-openvpn-fake-backend"
 path = "tests/fixtures/fake_backend.rs"
 required-features = ["lab-tools"]
 test = false
+
+
+[[bin]]
+name = "kvp-openvpn-client-worker"
+path = "src/bin/windows_community_client.rs"
+required-features = ["community-worker"]
+test = false
