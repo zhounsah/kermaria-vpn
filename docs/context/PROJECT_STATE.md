@@ -6,6 +6,8 @@ Les scénarios de laboratoire ci-dessous ont transféré des données sur Window
 
 Sur le pont Npcap, les deux quotas unicast signés ramènent les pertes UDP à zéro pour la charge testée de 16 Mbit/s dans le sens autorisé. Le retour au quota ordinaire est observé dans le moteur. En L3 routé au réglage ordinaire, les six fenêtres de 60 s donnent environ 10,5–10,9 Mbit/s en TCP et 9,5 Mbit/s reçus à 16 Mbit/s UDP offerts. Le banc virtuel et une comparaison sur réseau physique ont chacun leurs critères. [Matrice](../evidence/campagne-20261212/maxwell/MATRICE.md)
 
+Le débit TCP LAN vers TAP sur 1.0.73 reste faible pendant les fenêtres TCP seules, sans refus de quota et avec des rejets hors taille avant dispatch. Réduire le MSS de 1 460 à 1 200 octets n’a pas relevé le débit mesuré. Le serveur signé 1.0.74 contient le correctif de cadence après rejet. Sa mesure native sur le même trajet Npcap et l’origine des indications trop grandes restent à établir. [Mesures et frontière de capture](../evidence/campagne-20261212/frank/PONT-NPCAP-A1-CAPTURE.md#prolongation-du-12-décembre--mesure-tcp-seule-et-frontière-de-capture)
+
 Le fournisseur NRPT du client installé refuse le DNS signé avant écriture tant que le retrait conditionnel de la règle détenue reste indisponible. Le retour après installation MSI réussie reste à démontrer avec les données et le plancher des révocations conservés. Les limites des fournisseurs Windows et les prérequis locaux particuliers sont consignés dans les preuves et les reçus privés. **NO-GO production.**
 
 ## Campagne du 12 décembre
