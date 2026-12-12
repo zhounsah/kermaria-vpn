@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.NetworkInformation;
 using System.Security.Authentication;
 using System.Threading.Channels;
 using Kermaria.Agent;
@@ -31,13 +33,22 @@ internal static class PasswordReconnectTapReadinessTests
         public override void SetLength(long value) => throw new NotSupportedException();
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken stop = default)
         { var frame = await Input.Reader.ReadAsync(stop); frame.CopyTo(buffer); return frame.Length; }
-        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken stop = default) => ValueTask.CompletedTask;
+        internal readonly Channel<byte[]> Output = Channel.CreateUnbounded<byte[]>();
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken stop = default) =>
+            Output.Writer.WriteAsync(buffer.ToArray(), stop);
     }
-    private sealed class IdleTransport(FrameBridgeBinding binding) : ILabFrameEndpoint
+    private sealed class IdleTransport(FrameBridgeBinding binding) : ILabFrameEndpoint, IActiveTransport
     {
         internal readonly Channel<byte[]> Output = Channel.CreateUnbounded<byte[]>();
         public FrameBridgeBinding Binding => binding;
-        public async ValueTask<byte[]?> ReadAsync(CancellationToken stop) { await Task.Delay(Timeout.Infinite, stop); return null; }
+        internal readonly Channel<byte[]> Input = Channel.CreateUnbounded<byte[]>();
+        public string Kind => "tls_tcp";
+        public QuicAdmissionV3Lab Admission { get; init; } = QuicAdmissionV3Lab.FromV4([2, 0, 0, 0, 0, 1],
+            Enumerable.Repeat((byte)1, 16).ToArray(), 7, 1, 3, (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 60, "org", "hub");
+        public void CheckRevocation() { }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        public ValueTask WriteBatchAsync(IReadOnlyList<ReadOnlyMemory<byte>> frames, CancellationToken stop) => throw new NotSupportedException();
+        public async ValueTask<byte[]?> ReadAsync(CancellationToken stop) => await Input.Reader.ReadAsync(stop);
         public ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken stop) => Output.Writer.WriteAsync(frame.ToArray(), stop);
     }
 
@@ -61,8 +72,10 @@ internal static class PasswordReconnectTapReadinessTests
         bool authorized = true, ready = false;
         using var tap = new IdleTap();
         var transport = new IdleTransport(frameBinding);
-        Task frames = TapWindows6QuicBridgeLab.RunBoundAsync(frameBinding, tap, new byte[] { 2, 0, 0, 0, 0, 1 },
-            transport, () => authorized, stop.Token);
+        var tapBinding = frameBinding with { Instance = binding.InterfaceId.ToString("N") };
+        var counted = new ActiveEthernetSession.BoundTransport(transport, tapBinding);
+        Task frames = TapWindows6QuicBridgeLab.RunBoundAsync(counted.Binding, tap, new byte[] { 2, 0, 0, 0, 0, 1 },
+            counted, () => authorized, stop.Token);
         var watch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var trigger = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var monitorStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -90,6 +103,46 @@ internal static class PasswordReconnectTapReadinessTests
             throw new InvalidOperationException("DHCP readiness did not follow attribution");
         var status = new ActiveSessionStatus("fixture", "kermaria", "org", "hub", null);
         if (status.Read("Connected").State != "Unverified") throw new InvalidOperationException("DHCP attribution manufactured traffic evidence");
+        if (counted.ObserveDhcp(dhcp, "fixture") is not null) throw new Exception("One-way session reported both directions");
+        var inbound = new byte[128];
+        frame.CopyTo(inbound, 0);
+        inbound[11] = 2;
+        await transport.Input.Writer.WriteAsync(inbound, stop.Token);
+        var delivered = await tap.Output.Reader.ReadAsync(stop.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        if (!delivered.SequenceEqual(inbound)) throw new Exception("Incoming TAP frame changed");
+        status.Observe(counted.ObserveDhcp(dhcp, "fixture") ?? throw new Exception("Missing bound DHCP session"));
+        if (counted.ObserveStatic(binding, "fixture", _ => null) is not null)
+            throw new Exception("Unavailable static interface produced evidence");
+        try
+        {
+            _ = counted.ObserveStatic(binding with { InterfaceId = Guid.NewGuid() }, "fixture", _ => null);
+            throw new Exception("Another static adapter was accepted");
+        }
+        catch (AuthenticationException) { }
+        var ipv4 = IPAddress.Parse("192.0.2.10");
+        if (ActiveEthernetSession.StaticTapAddress([(ipv4, PrefixOrigin.Manual), (IPAddress.IPv6Loopback, PrefixOrigin.Other)]) != ipv4.ToString() ||
+            ActiveEthernetSession.StaticTapAddress([(ipv4, PrefixOrigin.Manual), (IPAddress.Parse("192.0.2.11"), PrefixOrigin.Manual)]) is not null ||
+            ActiveEthernetSession.StaticTapAddress([(ipv4, PrefixOrigin.Dhcp)]) is not null ||
+            ActiveEthernetSession.StaticTapAddress([(IPAddress.Parse("169.254.2.2"), PrefixOrigin.Manual)]) is not null)
+            throw new Exception("Static TAP attribution did not require a unique manual IPv4 address");
+        var sample = status.Read("Connected");
+        if (sample.Observation is not { TxBytes: 60, RxBytes: 128, InterfaceIndex: 7, PolicyRevision: 3 } observed ||
+            observed.LocalAddress != lease.Address || observed.InterfaceId != binding.InterfaceId.ToString() ||
+            observed.AuthorizationExpiresAt?.ToUnixTimeSeconds() != (long)transport.Admission.ExpiresAtUnixSeconds ||
+            !observed.DnsServers.SequenceEqual(lease.Dns) || observed.Routes[0].Prefix != "192.0.2.0/24" ||
+            observed.AuthorizedPrefixes.Length != 0 || observed.AuthorizedDnsServers is not null)
+            throw new Exception("Session observation differs from the admission, lease or transport");
+        observed.DnsServers[0] = "192.0.2.99";
+        if (counted.ObserveDhcp(dhcp, "fixture")!.DnsServers[0] != lease.Dns[0]) throw new Exception("Published mutable lease");
+        try { _ = dhcp.ReadAttributedLease(new byte[16]); throw new Exception("Another session read the lease"); }
+        catch (InvalidDataException error) when (error.Message == "tap_dhcp_session_changed") { }
+        status.End(null, true);
+        if (status.Read("Connected").Observation is not null) throw new Exception("Session evidence survived OFF");
+        backend.Current = lease with { Expires = lease.Expires - 1 };
+        try { await dhcp.ObserveAsync(DateTimeOffset.UtcNow, stop.Token); throw new Exception("Changed lease accepted"); }
+        catch (InvalidDataException error) when (error.Message == "tap_dhcp_lease_changed") { }
+        if (counted.ObserveDhcp(dhcp, "fixture") is not null) throw new Exception("Changed lease reported as current");
+        Console.WriteLine("PASS TLS frame counters and TAP DHCP status require matching admission, owned lease and both directions (in-memory fixture)");
         stop.Cancel(); try { await Task.WhenAll(frames, monitor); } catch (OperationCanceledException) { }
 
         async Task Exercise(string kind)

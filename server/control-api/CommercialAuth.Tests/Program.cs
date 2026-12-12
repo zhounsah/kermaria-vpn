@@ -542,7 +542,7 @@ try{
  var parsePreparedListeners=typeof(CommercialSessionsApi).GetMethod("ParseRuntimeCore",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)!;
  var expectedEndpoint=new IPEndPoint(IPAddress.Parse("192.0.2.1"),443);
  bool ListenerVerified(byte[] status, string org, params IPEndPoint[] endpoints) =>
-     parsePreparedListeners.Invoke(null,[status,org,true,endpoints]) is { } observation &&
+     parsePreparedListeners.Invoke(null,[status,org,true,endpoints,null]) is { } observation &&
      observation.GetType().GetProperty("Revision")?.GetValue(observation) is 1UL;
  var startupWire=System.Text.Json.Nodes.JsonNode.Parse(Encoding.UTF8.GetString(wire))!;
  startupWire["listeners"]![0]!["state"]="listening";
@@ -555,10 +555,23 @@ try{
  var secondListener=startupWire["listeners"]![0]!.DeepClone();
  secondListener["id"]="two";secondListener["instance_id"]="commercial-tls-two";secondListener["port"]=444;
  startupWire["listeners"]!.AsArray().Add(secondListener);
+ var secondSpec = startupWire["configuration"]!["listeners"]![0]!.DeepClone();
+ secondSpec["id"]="two"; secondSpec["port"]=444;
+ startupWire["configuration"]!["listeners"]!.AsArray().Add(secondSpec);
  var secondEndpoint=new IPEndPoint(expectedEndpoint.Address,444);
  byte[] bothListening=JsonSerializer.SerializeToUtf8Bytes(startupWire);
  if(!ListenerVerified(bothListening,"qa-org",expectedEndpoint,secondEndpoint)||ListenerVerified(bothListening,"qa-org",expectedEndpoint))
      throw new InvalidOperationException("Mixed listeners must be observed together");
+ bool WithWss() => parsePreparedListeners.Invoke(null, [JsonSerializer.SerializeToUtf8Bytes(startupWire), "qa-org", true,
+     new[] { expectedEndpoint, secondEndpoint }, new HashSet<int> { 444 }]) is not null;
+ if(WithWss()) throw new InvalidOperationException("TCP status cannot attest WSS");
+ secondListener["type"]="wss_data";
+ if(WithWss()) throw new InvalidOperationException("Live WSS contradicting persisted TLS configuration accepted");
+ secondSpec["type"]="wss_data";
+ if(!WithWss() || ListenerVerified(JsonSerializer.SerializeToUtf8Bytes(startupWire),"qa-org",expectedEndpoint,secondEndpoint))
+     throw new InvalidOperationException("Exact WSS listener transport was not enforced");
+ secondListener["type"]="tls_tcp"; secondSpec["type"]="tls_tcp";
+ results.Add(new{name="wire WSS requires matching persisted and observed transport",kind="wire_fixture",accepted=true});
  startupWire["mode"]="PRODUCTION_TARGET";
  if(ListenerVerified(JsonSerializer.SerializeToUtf8Bytes(startupWire),"qa-org",expectedEndpoint,secondEndpoint))
      throw new InvalidOperationException("Lab status cannot confirm a commercial startup");
@@ -612,6 +625,31 @@ try{
      parseRuntime.Invoke(null, [BridgeStatusWire("open", bridgeInterface, BridgeRejections("7", "18446744073709551616")), "qa-org", false]) is not null)
      throw new InvalidOperationException("Overflowing bridge rejection counter accepted");
  results.Add(new{name="wire bridge counters preserve precision and reject overflow",kind="wire_fixture",accepted=true});
+ object QueueCounters(string full, string closed) => new { policyRevision="5", full, closed };
+ object? QueuedPorts(object counters) => parseRuntime.Invoke(null, [JsonSerializer.SerializeToUtf8Bytes(new {
+     version=2, mode="COMMERCIAL", organization="qa-org", engineState="available",
+     hubs=new[] { new { id="qa-hub", ports=new[] { new { id=1, state="connected", deliveryQueue=counters } },
+         counters=new { received="1", receivedBytes="60", forwarded="1", forwardedBytes="60", dropped="0", rateLimited="0", macFlaps="0" } } },
+     sessions=Array.Empty<object>(), localPorts=Array.Empty<object>()
+ }), "qa-org", false]);
+ var queuedPorts = QueuedPorts(QueueCounters(rawCount, "2")) ?? throw new InvalidOperationException("Port queue counters refused");
+ using (var json = JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(queuedPorts, new JsonSerializerOptions(JsonSerializerDefaults.Web))))
+ {
+     var port = json.RootElement.GetProperty("hubs")[0].GetProperty("ports")[0];
+     if (port.GetProperty("admission").GetString() != "admitted" ||
+         port.GetProperty("deliveryQueue").GetProperty("full").GetString() != rawCount ||
+         port.GetProperty("deliveryQueue").GetProperty("closed").GetString() != "2")
+         throw new InvalidOperationException("Port queue information lost");
+ }
+ object? QueuedBridge(object queue) => parseRuntime.Invoke(null, [BridgeStatusWire("open", bridgeInterface,
+     new { bridgeCounters.policyRevision, bridgeCounters.capturedFrames, bridgeCounters.injectedFrames, deliveryQueue=queue }), "qa-org", false]);
+ if (QueuedPorts(QueueCounters("18446744073709551616", "2")) is not null ||
+     QueuedPorts(QueueCounters("5", "-1")) is not null ||
+     QueuedBridge(QueueCounters("2", rawCount)) is null ||
+     QueuedBridge(QueueCounters("2", "18446744073709551616")) is not null ||
+     QueuedBridge(new { policyRevision="4", full="1", closed="2" }) is not null)
+     throw new InvalidOperationException("Invalid queue counter handling");
+ results.Add(new { name="wire full and closed queue counters for admitted port and bridge", kind="wire_fixture", accepted=true });
  object? Trunk(int[] vlans, int? native) => parseRuntime.Invoke(null, [BridgeStatusWire("open", bridgeInterface, bridgeCounters, 7,
      new { allowedVlans=vlans, nativeVlan=native }), "qa-org", false]);
  var observedTrunk = Trunk([7, 8], null) ?? throw new InvalidOperationException("A valid tagged-only trunk was refused");

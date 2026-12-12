@@ -1,3 +1,4 @@
+using Kermaria.NativeVpn.Ras;
 using System.Security;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
@@ -6,28 +7,38 @@ using System.Security.Principal;
 namespace Kermaria.Sstp;
 
 // Read-only, non-share-write/non-share-delete lease. No ACL or profile is ever changed here.
-// Parent checks are path-based and are NOT a dial authorization (see README).
+// Parent handles stay pinned while RAS reopens the inspected file by name.
 internal sealed class PhonebookLease : IDisposable
 {
     private const long MaximumBytes = 1024 * 1024;
+    private readonly RasPhonebookDirectories directories;
     private readonly FileStream stream;
     private readonly string path;
     private readonly byte[] expectedHash;
 
-    private PhonebookLease(FileStream stream, string path, byte[] hash)
-        => (this.stream, this.path, expectedHash) = (stream, path, hash);
+    private PhonebookLease(RasPhonebookDirectories directories, FileStream stream, string path, byte[] hash)
+        => (this.directories, this.stream, this.path, expectedHash) = (directories, stream, path, hash);
 
-    internal static PhonebookLease Open(string path, string hash)
+    internal static PhonebookLease Open(string path, string hash, CancellationToken token = default)
     {
         CheckPath(path);
-        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        var lease = new PhonebookLease(stream, path, Convert.FromHexString(hash));
+        var directories = RasPhonebookDirectories.Open(path, token);
+        FileStream? stream = null;
         try
         {
+            token.ThrowIfCancellationRequested();
+            CheckPath(path);
+            stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var lease = new PhonebookLease(directories, stream, path, Convert.FromHexString(hash));
             if (!lease.StillMatches()) throw new SecurityException();
             return lease;
         }
-        catch { lease.Dispose(); throw; }
+        catch
+        {
+            try { stream?.Dispose(); }
+            finally { directories.Dispose(); }
+            throw;
+        }
     }
 
     internal bool StillMatches()
@@ -70,8 +81,11 @@ internal sealed class PhonebookLease : IDisposable
             if ((File.GetAttributes(component) & FileAttributes.ReparsePoint) != 0) throw new SecurityException();
             if (component == Path.GetPathRoot(path)) break;
         }
-        // We intentionally do not assert that parents are protected/locked across the RAS reopen.
     }
 
-    public void Dispose() => stream.Dispose();
+    public void Dispose()
+    {
+        try { stream.Dispose(); }
+        finally { directories.Dispose(); }
+    }
 }

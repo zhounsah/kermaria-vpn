@@ -41,6 +41,29 @@ public unsafe struct WireGuardAllowedIpNative
 
 public static class WireGuardObservationParser
 {
+    internal static NativeObservation ParseConfigured(ReadOnlySpan<byte> buffer, ReadOnlySpan<byte> expectedPeer,
+        uint interfaceIndex, string localAddress, DateTimeOffset now, TimeSpan maximumAge,
+        IReadOnlyList<WireGuardAllowedIp> expectedAllowedIps)
+    {
+        var observation = Parse(buffer, expectedPeer, interfaceIndex, localAddress, now, maximumAge);
+        // GetConfiguration can enumerate prefixes in a different order than SetConfiguration.
+        // Match the exact set on every observation, including the pre-handshake bootstrap.
+        var peer = MemoryMarshal.Read<WireGuardPeerNative>(buffer[80..]);
+        if ((peer.Flags & 1) == 0 || !CryptographicOperations.FixedTimeEquals(buffer.Slice(88, 32), expectedPeer) ||
+            expectedAllowedIps.Count is < 1 or > 256 || peer.AllowedIpsCount != expectedAllowedIps.Count)
+            throw new InvalidDataException("Le pair ou les préfixes WireGuard diffèrent du profil.");
+
+        var remaining = new HashSet<WireGuardAllowedIp>(expectedAllowedIps);
+        for (int offset = 216; offset < buffer.Length; offset += 24)
+        {
+            var row = MemoryMarshal.Read<WireGuardAllowedIpNative>(buffer[offset..]);
+            if (row.AddressFamily != 2 || row.Flags != 0 ||
+                !remaining.Remove(new WireGuardAllowedIp(new System.Net.IPAddress(buffer.Slice(offset, 4)), row.Cidr)))
+                throw new InvalidDataException("Préfixe WireGuard absent, modifié ou dupliqué.");
+        }
+        return observation;
+    }
+
     /// <summary>Parse an exact one-peer driver response, including all trailing allowed IPs.</summary>
     public static unsafe NativeObservation Parse(ReadOnlySpan<byte> buffer, ReadOnlySpan<byte> expectedPeer,
         uint interfaceIndex, string? localAddress, DateTimeOffset now, TimeSpan maximumAge)

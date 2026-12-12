@@ -131,7 +131,7 @@ public static partial class EngineProvisionApi
     {
         var policy = await CommercialSessionsApi.ReadBoundLocalPolicy(scope.Organization, scope.Port, scope.ControlTokenFile, cancellation);
         if (policy is null ||
-            !await CommercialSessionsApi.ObserveBoundTlsListeners(scope.Organization, scope.Port, scope.ReadTokenFile, scope.Listeners, cancellation))
+            !await CommercialSessionsApi.ObserveBoundTlsListeners(scope.Organization, scope.Port, scope.ReadTokenFile, scope.Listeners, scope.WssPorts, cancellation))
             return null;
         var loaded = await CommercialSessionsApi.ReadBoundLocalPolicy(scope.Organization, scope.Port, scope.ControlTokenFile, cancellation);
         return loaded?.PolicyRevision == policy.PolicyRevision && loaded.PolicySha256 == policy.PolicySha256

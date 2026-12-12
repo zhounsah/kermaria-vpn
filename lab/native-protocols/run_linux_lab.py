@@ -6,6 +6,7 @@ Keys and full configurations stay in an external private runtime volume.
 """
 import argparse
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -24,9 +25,9 @@ RUNTIME = Path("/mnt/c/Users/zhounsah/AppData/Local/KermariaVPN/BuildRuns/client
 def run(args, *, data=None, ok=True, timeout=30):
     result = sp.run([str(a) for a in args], input=data, stdout=sp.PIPE, stderr=sp.PIPE, timeout=timeout)
     if ok and result.returncode:
-        (RUNTIME / "last-error.txt").write_bytes(result.stderr)
-        # Never include output of a key/config command in public failure reports.
-        raise RuntimeError(f"Command failed ({result.returncode}): {args[0]} {args[1:3]}; {result.stderr.decode(errors='replace')[:160]}")
+        # Commands can handle certificates or ephemeral credentials.
+        # Report only the program and code. Neither arguments nor output belong in evidence.
+        raise RuntimeError(f"Command failed ({result.returncode}): {Path(args[0]).name}")
     return result
 
 
@@ -263,7 +264,8 @@ def ipsec(directory, l2tp=False):
     return result
 
 
-def l2tp_traffic(labels, roots, processes):
+def l2tp_traffic(labels, roots, processes, *, server_address="198.18.80.2"):
+    server_address = ipaddress.IPv4Address(server_address)
     # Explicit IPsec-only firewall at both ends; the clear UDP path is denied.
     for label, root in zip(labels, roots):
         firewall = "/usr/sbin/iptables-nft"
@@ -275,8 +277,8 @@ def l2tp_traffic(labels, roots, processes):
         # Used only inside this disposable volume, never printed or committed.
         write(root, "etc/ppp/chap-secrets", f'"lab-client" "lab-server" "{secret}" *\n', True)
         write(root, "etc/ppp/options.kvp", f"ipcp-accept-local\nipcp-accept-remote\nnoauth\nrefuse-pap\nrefuse-chap\nrefuse-mschap\nrefuse-eap\n{'require-mschap-v2' if i == 1 else 'user lab-client'}\n{'name lab-server' if i == 1 else 'name lab-client'}\n{'password ' + secret if i == 0 else ''}\nlogfile /var/log/ppp.log\nhide-password\nmtu 1280\nmru 1280\nnodefaultroute\nnoipv6\nnoccp\nnoipdefault\n", True)
-        section = """[lac kvp]
-lns = 198.18.80.2
+        section = f"""[lac kvp]
+lns = {server_address}
 pppoptfile = /etc/ppp/options.kvp
 length bit = yes
 """ if i == 0 else """[lns default]

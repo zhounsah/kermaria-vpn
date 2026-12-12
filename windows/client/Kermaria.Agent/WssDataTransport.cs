@@ -79,11 +79,16 @@ internal sealed class WssDataTransport : IActiveTransport, IPeriodicRevocationTr
     // No DNS lookup: the handler supplies the logical HTTP authority, while
     // the profile supplies the exact socket endpoints. TLS still sees uri.Host.
     internal static Func<SocketsHttpConnectionContext, CancellationToken, ValueTask<Stream>> PhysicalCallback(
-        Uri uri, IPEndPoint local, IPEndPoint target, HttpConnectProxy? proxy) => async (context, stop) =>
+        Uri uri, IPEndPoint local, IPEndPoint target, HttpConnectProxy? proxy, CancellationToken connectionStop = default) => async (context, handlerStop) =>
     {
         if (!string.Equals(context.DnsEndPoint.Host, uri.IdnHost, StringComparison.OrdinalIgnoreCase) ||
             context.DnsEndPoint.Port != uri.Port || target.Port != uri.Port)
             throw new AuthenticationException("Autorité HTTP différente de la cible WSS autorisée");
+        // A cancelled request can leave a pool connection attempt pending. The
+        // WSS operation also owns the physical socket and must stop it directly.
+        using var attempt = CancellationTokenSource.CreateLinkedTokenSource(handlerStop, connectionStop);
+        var stop = attempt.Token;
+        stop.ThrowIfCancellationRequested();
         var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         try
         {
@@ -197,14 +202,17 @@ internal sealed class WssDataTransport : IActiveTransport, IPeriodicRevocationTr
         // SocketsHttpHandler clears ALPN for HTTP/1.1. Authenticate the exact
         // physical socket ourselves so the mandatory http/1.1 ALPN reaches Rust.
         // The handler recognizes the returned SslStream and does not wrap it again.
-        var connectPhysical = PhysicalCallback(uri, local, target, proxy);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        deadline.CancelAfter(TimeSpan.FromSeconds(5));
+        var connectPhysical = PhysicalCallback(uri, local, target, proxy, deadline.Token);
         handler.ConnectCallback = async (context, cancellation) =>
         {
             var network = await connectPhysical(context, cancellation).ConfigureAwait(false);
             var tls = new SslStream(network, leaveInnerStreamOpen: false);
             try
             {
-                await tls.AuthenticateAsClientAsync(handler.SslOptions, cancellation).ConfigureAwait(false);
+                using var handshake = CancellationTokenSource.CreateLinkedTokenSource(cancellation, deadline.Token);
+                await tls.AuthenticateAsClientAsync(handler.SslOptions, handshake.Token).ConfigureAwait(false);
                 if (tls.NegotiatedApplicationProtocol != SslApplicationProtocol.Http11)
                     throw new AuthenticationException("ALPN WSS incorrect");
                 return tls;
@@ -230,8 +238,6 @@ internal sealed class WssDataTransport : IActiveTransport, IPeriodicRevocationTr
             socket.Options.AddSubProtocol(DataSubprotocol);
             socket.Options.HttpVersion = HttpVersion.Version11;
             socket.Options.HttpVersionPolicy = HttpVersionPolicy.RequestVersionExact;
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
-            deadline.CancelAfter(TimeSpan.FromSeconds(5));
             try { await socket.ConnectAsync(uri, http, deadline.Token).ConfigureAwait(false); }
             catch (Exception error) when (!stop.IsCancellationRequested && IsConnectivityFailure(error))
             { throw new ActiveConnectivityException("Connectivité WSS indisponible avant TLS", error); }

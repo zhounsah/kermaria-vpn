@@ -158,10 +158,9 @@ impl Config {
         let addresses: Vec<_> = config.listeners.iter().map(|entry| SocketAddr::new(entry.bind, entry.port)).collect();
         let mut required = vec![self.address()];
         if let Some(address) = self.certificate_address() { required.push(address); }
-        let expected = ListenerConfig::ssl_tls(&addresses);
         let mut ports = std::collections::BTreeSet::new();
         if config.schema_version != 1 || config.revision == 0 || !addresses.starts_with(&required) ||
-            addresses.len() > kvp_transport_quic::MAX_TLS_LISTENERS || config.listeners != expected.listeners ||
+            addresses.len() > kvp_transport_quic::MAX_TLS_LISTENERS || !config.matches_commercial(&addresses, required.len()) ||
             addresses.iter().any(|a| a.port() == 0 || a.port() == self.administration.port || !ports.insert(a.port()) ||
                 a.ip().is_multicast() || a.ip() == IpAddr::V4(std::net::Ipv4Addr::BROADCAST) ||
                 (self.proxy_protocol_v2 && !valid_proxy_listener(a.ip(), &self.allowed_peers))) {
@@ -211,6 +210,13 @@ fn mixed_config_requires_distinct_ports_pki_and_broker() {
         "client_pki":{"ca_der":"C:\\fixture\\ca","base_crl_der":"C:\\fixture\\crl"}
     });
     assert!(parse(&value));
+    let commercial = Config::parse(&serde_json::to_vec(&value).unwrap()).unwrap();
+    let addresses = [commercial.address(), commercial.certificate_address().unwrap(), "127.0.0.1:446".parse().unwrap()];
+    let mut extra = ListenerConfig::ssl_tls(&addresses);
+    extra.listeners[2].transport = "wss_data".into();
+    assert_eq!(commercial.listener_addresses(&extra).unwrap(), addresses);
+    extra.listeners[1].transport = "wss_data".into();
+    assert!(commercial.listener_addresses(&extra).is_err());
     let mut accounts = value.clone();
     accounts.as_object_mut().unwrap().remove("certificate_port");
     accounts["authentication"]["type"] = "directory_broker".into();
@@ -747,6 +753,8 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     let listener_bytes = read_file(&c.listeners_file, 1, 16384)?;
     let listeners: ListenerConfig = serde_json::from_slice(&listener_bytes)?;
     let addresses = c.listener_addresses(&listeners)?;
+    let wss_addresses: Vec<_> = listeners.listeners.iter().filter(|spec| spec.transport == "wss_data")
+        .map(|spec| SocketAddr::new(spec.bind, spec.port)).collect();
     let mut primary_addresses = addresses.clone();
     // The second entry in mixed mode keeps its existing certificate-only role.
     // Newly added sockets share the primary endpoint's authentication.
@@ -824,7 +832,7 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     let mixed_mode = c.authentication.kind == "mixed";
     let (directory_endpoint, certificate_endpoint, broker) = if certificate_mode {
         let (ca, crl) = client_pki.ok_or("client PKI required")?;
-        let endpoint = kvp_transport_quic::certificate_tls::Endpoint::bind_listeners(&primary_addresses, identity, ca, crl)
+        let endpoint = kvp_transport_quic::certificate_tls::Endpoint::bind_data_listeners(&primary_addresses, &wss_addresses, identity, ca, crl)
             .await?
             .with_proxy_protocol_v2(c.proxy_protocol_v2);
         (None, Some(endpoint), None)
@@ -835,8 +843,8 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
                 .await?.with_proxy_protocol_v2(c.proxy_protocol_v2))
         } else { None };
         let directory_pki = if mixed_mode && !c.optional_directory_client_certificate { None } else { client_pki };
-        let endpoint = kvp_transport_quic::directory_tls::Endpoint::bind_listeners(
-            &primary_addresses, identity, directory_pki, c.optional_directory_client_certificate)
+        let endpoint = kvp_transport_quic::directory_tls::Endpoint::bind_data_listeners(
+            &primary_addresses, &wss_addresses, identity, directory_pki, c.optional_directory_client_certificate)
             .await?
             .with_proxy_protocol_v2(c.proxy_protocol_v2);
         let a = &c.authentication;

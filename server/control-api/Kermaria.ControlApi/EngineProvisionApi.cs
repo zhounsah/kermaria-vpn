@@ -381,7 +381,7 @@ public static partial class EngineProvisionApi
         if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException();
         var end=DateTime.UtcNow.AddSeconds(30);do{service.Refresh();if(service.Status==status)return;await Task.Delay(250);}while(DateTime.UtcNow<end);throw new Refusal("service_transition_timeout");
     }
-    private sealed record EngineObservationScope(string Organization, int Port, string ControlTokenFile, string ReadTokenFile, IPEndPoint[] Listeners, ulong ListenerRevision);
+    private sealed record EngineObservationScope(string Organization, int Port, string ControlTokenFile, string ReadTokenFile, IPEndPoint[] Listeners, ulong ListenerRevision, IReadOnlySet<int> WssPorts);
 
     private static EngineObservationScope ReadEngineObservationScope(string root)
     {
@@ -391,7 +391,8 @@ public static partial class EngineProvisionApi
         var listeners = ReadCommercialListenerConfiguration(config);
         return new(config.GetProperty("policy_organization").GetString()!, admin.GetProperty("port").GetInt32(),
             admin.GetProperty("control_token_file").GetString()!, admin.GetProperty("read_token_file").GetString()!,
-            listeners.Listeners.Select(listener => new IPEndPoint(IPAddress.Parse(listener.Bind), listener.Port)).ToArray(), listeners.Revision);
+            listeners.Listeners.Select(listener => new IPEndPoint(IPAddress.Parse(listener.Bind), listener.Port)).ToArray(), listeners.Revision,
+            listeners.Listeners.Where(x => x.Type == "wss_data").Select(x => x.Port).ToHashSet());
     }
 
     internal static async Task<CommercialSessionsApi.ExpiredEngineStatus?> ObserveInstalledPolicyExpiry(
@@ -428,7 +429,7 @@ public static partial class EngineProvisionApi
             {
                 var policy = await CommercialSessionsApi.ReadBoundLocalPolicy(scope.Organization, scope.Port, scope.ControlTokenFile, observation.Token);
                 if (policy?.PolicySha256 == expectedPolicySha256 && ulong.TryParse(policy.PolicyRevision, out ulong revision) &&
-                    await CommercialSessionsApi.ObserveBoundTlsListeners(scope.Organization, scope.Port, scope.ReadTokenFile, scope.Listeners, observation.Token) &&
+                    await CommercialSessionsApi.ObserveBoundTlsListeners(scope.Organization, scope.Port, scope.ReadTokenFile, scope.Listeners, scope.WssPorts, observation.Token) &&
                     await CommercialSessionsApi.ProbeAndSaveConnection(root, scope.Organization, scope.Port, scope.ControlTokenFile,
                         actor, reason, observation.Token, revision, expectedPolicySha256)) return true;
                 await Task.Delay(250, observation.Token);

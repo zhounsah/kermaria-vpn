@@ -186,17 +186,10 @@ public sealed class WireGuardSinglePeerBackend : IAsyncDisposable
             !ManagedNativeContract.Hash(context.ClientCertificateSha256) || !ManagedNativeContract.Sid(context.SubjectSid) ||
             !ManagedNativeContract.Id(context.Organization) || !ManagedNativeContract.Id(context.ClientId) || !ManagedNativeContract.Id(context.Hub) ||
             context.PolicyRevision <= 0 || context.ExpiresAt.Offset != TimeSpan.Zero || context.ExpiresAt <= DateTimeOffset.UtcNow ||
-            context.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(3) || context.DnsServers is not { Length: 0 } || context.AllowedPrefixes is not { Length: > 0 and <= 128 } ||
-            context.AllowedPrefixes.Distinct(StringComparer.Ordinal).Count() != context.AllowedPrefixes.Length)
-            throw new UnauthorizedAccessException("Contexte WireGuard non admissible ou DNS non transposé.");
+            context.ExpiresAt > DateTimeOffset.UtcNow.AddMinutes(3))
+            throw new UnauthorizedAccessException("Contexte WireGuard non admissible.");
         _ = ManagedNativeContract.Address(context.TransportClientIp);
-        var pool = NetworkGrantVerifier.Prefix(options.ClientPool);
-        foreach (string prefix in context.AllowedPrefixes)
-        {
-            var network = NetworkGrantVerifier.Prefix(prefix);
-            if (network.Contains(pool.BaseAddress) || pool.Contains(network.BaseAddress))
-                throw new UnauthorizedAccessException("Droit réseau recouvrant le pool natif.");
-        }
+        ManagedNativeContract.ValidateBackendRights(context, options.ClientPool);
         validateAdmission(context); nat.EnsurePresent();
     }
     private static bool Assignable(IPNetwork pool, IPAddress address)

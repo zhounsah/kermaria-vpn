@@ -1,0 +1,9 @@
+<Project>
+  <Import Project="../../../Directory.Build.props" />
+  <!-- The standalone runners share the friend assembly name. Keep each
+       incremental build and executable separate from the main test runner. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' != 'Kermaria.Agent.Tests' and '$(UseArtifactsOutput)' != 'true' and '$(ArtifactsPath)' == ''">
+    <BaseIntermediateOutputPath>obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+    <BaseOutputPath>bin/$(MSBuildProjectName)/</BaseOutputPath>
+  </PropertyGroup>
+</Project>

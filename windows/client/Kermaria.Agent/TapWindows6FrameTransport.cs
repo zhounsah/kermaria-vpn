@@ -10,6 +10,8 @@ internal sealed class TapWindows6FrameTransport : IAsyncDisposable
     private readonly Stream device;
     private readonly Func<bool> authorized;
     private readonly SemaphoreSlim reader = new(1, 1);
+    // One exclusive reader. The extra byte detects overlong TAP frames.
+    private readonly byte[] readBuffer = new byte[MaxFrameLength + 1];
     private readonly SemaphoreSlim writer = new(1, 1);
     private readonly bool leaveOpen;
     private int closed;
@@ -59,18 +61,24 @@ internal sealed class TapWindows6FrameTransport : IAsyncDisposable
     internal async ValueTask<byte[]> ReceiveAsync(CancellationToken stop)
     {
         await reader.WaitAsync(stop).ConfigureAwait(false);
+        int bytesToClear = readBuffer.Length;
         try
         {
             RequireAuthorization();
-            byte[] frame = new byte[MaxFrameLength + 1];
             // A TAP device read yields exactly one Ethernet frame.
-            int count = await device.ReadAsync(frame, stop).ConfigureAwait(false);
+            int count = await device.ReadAsync(readBuffer, stop).ConfigureAwait(false);
             RequireAuthorization();
             if (count == 0) throw new EndOfStreamException("TAP device closed.");
-            ValidateFrame(frame.AsSpan(0, count));
-            return frame.AsSpan(0, count).ToArray();
+            ValidateFrame(readBuffer.AsSpan(0, count));
+            bytesToClear = count;
+            return readBuffer.AsSpan(0, count).ToArray();
         }
-        finally { reader.Release(); }
+        finally
+        {
+            // A failed read can have changed memory without reporting a count.
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(readBuffer.AsSpan(0, bytesToClear));
+            reader.Release();
+        }
     }
 
     internal async ValueTask SendAsync(ReadOnlyMemory<byte> frame, CancellationToken stop)

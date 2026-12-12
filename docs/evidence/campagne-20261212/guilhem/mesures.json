@@ -1,0 +1,1036 @@
+{
+  "scope": "LAB_ONLY, same WSL kernel, private virtual links. No Windows MSI tunnel performance qualification.",
+  "host": "Ubuntu 26.04, Linux 6.18.33.2-microsoft-standard-WSL2, x86_64",
+  "iperf3": "3.20",
+  "iperf3_sha256": "41862b6f29d72eef193fe947d0f0451e377ea93374b3fe96b4808c64c7f3d4f6",
+  "nominal_seconds": 3,
+  "udp_payload_bytes": 1200,
+  "udp_target_bps": 10000000,
+  "ping_samples": 25,
+  "ping_interval_ms": 50,
+  "df_icmp_payload_bytes": 1200,
+  "reverse_true": "server to client",
+  "reverse_false": "client to server",
+  "cpu_scope": "Sum of matching userspace VPN daemon process ticks across both peers divided by wall time and clock frequency. Excludes kernel and iperf. Absent when process set unavailable or changed.",
+  "memory_scope": "Sum of resident userspace VPN process pages at end of interval. Excludes kernel and iperf. Shared pages may count repeatedly.",
+  "measurements": [
+    {
+      "protocol": "native",
+      "network": "anonymous-wsl-namespaces",
+      "link_mtu": [
+        1500,
+        1500
+      ],
+      "ping25_ms": {
+        "min": 0.024,
+        "median": 0.03,
+        "p95": 0.049
+      },
+      "ipv4_df_1200": true,
+      "tests": [
+        {
+          "type": "tcp",
+          "reverse": false,
+          "streams": 1,
+          "bytes_received": 21168128000,
+          "seconds": 3.0013,
+          "mbps": 56424.737,
+          "retransmits": 1
+        },
+        {
+          "type": "tcp",
+          "reverse": true,
+          "streams": 1,
+          "bytes_received": 20657602560,
+          "seconds": 3.001,
+          "mbps": 55067.85,
+          "retransmits": 2
+        },
+        {
+          "type": "tcp",
+          "reverse": false,
+          "streams": 4,
+          "bytes_received": 74236166144,
+          "seconds": 3.0021,
+          "mbps": 197823.117,
+          "retransmits": 3
+        },
+        {
+          "type": "tcp",
+          "reverse": true,
+          "streams": 4,
+          "bytes_received": 76660604928,
+          "seconds": 3.001,
+          "mbps": 204357.776,
+          "retransmits": 148
+        },
+        {
+          "type": "udp",
+          "reverse": false,
+          "streams": 1,
+          "bytes_received": 3751200,
+          "seconds": 3.0013,
+          "mbps": 9.999,
+          "jitter_ms": 0.0147,
+          "lost": 0,
+          "packets": 3126
+        },
+        {
+          "type": "udp",
+          "reverse": true,
+          "streams": 1,
+          "bytes_received": 3752400,
+          "seconds": 3.001,
+          "mbps": 10.003,
+          "jitter_ms": 0.0172,
+          "lost": 0,
+          "packets": 3127
+        }
+      ],
+      "log_finished_utc": "2026-12-12T08:59:09+00:00",
+      "log_sha256": "b39cfa8be24d6a6ded40d2959dda05914e9cda9502ca344812fae667a088ad03",
+      "evidence": [
+        "LAB_ONLY no_namespace_residue=true"
+      ]
+    },
+    {
+      "protocol": "openvpn",
+      "network": "anonymous-wsl-namespaces",
+      "link_mtu": [
+        1500,
+        1500
+      ],
+      "ping25_ms": {
+        "min": 0.232,
+        "median": 0.303,
+        "p95": 0.422
+      },
+      "ipv4_df_1200": true,
+      "tests": [
+        {
+          "type": "tcp",
+          "reverse": false,
+          "streams": 1,
+          "bytes_received": 317718528,
+          "seconds": 3.0023,
+          "mbps": 846.598,
+          "retransmits": 773
+        },
+        {
+          "type": "tcp",
+          "reverse": true,
+          "streams": 1,
+          "bytes_received": 354418688,
+          "seconds": 3.001,
+          "mbps": 944.806,
+          "retransmits": 1022
+        },
+        {
+          "type": "tcp",
+          "reverse": false,
+          "streams": 4,
+          "bytes_received": 342884352,
+          "seconds": 3.0012,
+          "mbps": 914.007,
+          "retransmits": 4256
+        },
+        {
+          "type": "tcp",
+          "reverse": true,
+          "streams": 4,
+          "bytes_received": 321912832,
+          "seconds": 3.001,
+          "mbps": 858.139,
+          "retransmits": 4059
+        },
+        {
+          "type": "udp",
+          "reverse": false,
+          "streams": 1,
+          "bytes_received": 3751200,
+          "seconds": 3.0012,
+          "mbps": 9.999,
+          "jitter_ms": 0.0421,
+          "lost": 0,
+          "packets": 3126
+        },
+        {
+          "type": "udp",
+          "reverse": true,
+          "streams": 1,
+          "bytes_received": 3751200,
+          "seconds": 3.0001,
+          "mbps": 10.003,
+          "jitter_ms": 0.023,
+          "lost": 0,
+          "packets": 3126
+        }
+      ],
+      "log_finished_utc": "2026-12-12T09:00:02+00:00",
+      "log_sha256": "723dc2513b752816075f764ab2d96a593f8c88120a7066a18fcef382d6d11713",
+      "evidence": [
+        "LAB_ONLY backend_event=certificate-verified",
+        "LAB_ONLY backend_event=peer-initiated",
+        "LAB_ONLY backend_event=certificate-verified",
+        "LAB_ONLY backend_event=peer-initiated",
+        "LAB_ONLY stage=complete rollback_verified=true material_removed=true",
+        "LAB_ONLY tls=1.3 handshakes=2 tun_owned=2 icmp_each_direction=2/2 product_admission=false",
+        "LAB_ONLY no_namespace_residue=true"
+      ]
+    },
+    {
+      "protocol": "openvpn_rust",
+      "network": "anonymous-wsl-namespaces",
+      "link_mtu": [
+        1500,
+        1500
+      ],
+      "ping25_ms": {
+        "min": 0.239,
+        "median": 0.315,
+        "p95": 0.42
+      },
+      "ipv4_df_1200": true,
+      "tests": [
+        {
+          "type": "tcp",
+          "reverse": false,
+          "streams": 1,
+          "bytes_received": 313655296,
+          "seconds": 3.0018,
+          "mbps": 835.92,
+          "retransmits": 960
+        },
+        {
+          "type": "tcp",
+          "reverse": true,
+          "streams": 1,
+          "bytes_received": 306446336,
+          "seconds": 3.0011,
+          "mbps": 816.902,
+          "retransmits": 836
+        },
+        {
+          "type": "tcp",
+          "reverse": false,
+          "streams": 4,
+          "bytes_received": 305922048,
+          "seconds": 3.0027,
+          "mbps": 815.049,
+          "retransmits": 3563
+        },
+        {
+          "type": "tcp",
+          "reverse": true,
+          "streams": 4,
+          "bytes_received": 310509568,
+          "seconds": 3.0011,
+          "mbps": 827.729,
+          "retransmits": 4441
+        },
+        {
+          "type": "udp",
+          "reverse": false,
+          "streams": 1,
+          "bytes_received": 3751200,
+          "seconds": 3.0007,
+          "mbps": 10.001,
+          "jitter_ms": 0.0434,
+          "lost": 0,
+          "packets": 3126
+        },
+        {
+          "type": "udp",
+          "reverse": true,
+          "streams": 1,
+          "bytes_received": 3751200,
+          "seconds": 3.001,
+          "mbps": 10.0,
+          "jitter_ms": 0.0494,
+          "lost": 0,
+          "packets": 3126
+        }
+      ],
+      "log_finished_utc": "2026-12-12T09:09:53+00:00",
+      "log_sha256": "56a6bc9875c46fccad6dcace97dd779455714aa44c5785f3ce88d6edf041809d",
+      "evidence": [
+        "LAB_ONLY signed_control=true management_python=false",
+        "LAB_ONLY stage=complete rollback_verified=true material_removed=true",
+        "LAB_ONLY tls=1.3 handshakes=2 tun_owned=2 icmp_each_direction=2/2 product_admission=false",
+        "LAB_ONLY no_namespace_residue=true"
+      ]
+    },
+    {
+      "protocol": "sstp",
+      "network": "anonymous-wsl-namespaces",
+      "link_mtu": [
+        1350,
+        1500
+      ],
+      "ping25_ms": {
+        "min": 0.484,
+        "median": 0.751,
+        "p95": 16.4
+      },
+      "ipv4_df_1200": true,
+      "tests": [
+        {
+          "type": "tcp",
+          "reverse": false,
+          "streams": 1,
+          "bytes_received": 106561536,
+          "seconds": 3.0028,
+          "mbps": 283.901,
+          "retransmits": 0,
+          "userspace_vpn_cpu_cores": 2.357,
+          "userspace_vpn_rss_end_kib": 49460
+        },
+        {
+          "type": "tcp",
+          "reverse": true,
+          "streams": 1,
+          "bytes_received": 246546432,
+          "seconds": 3.0006,
+          "mbps": 657.322,
+          "retransmits": 16,
+          "userspace_vpn_cpu_cores": 1.268,
+          "userspace_vpn_rss_end_kib": 55092
+        },
+        {
+          "type": "tcp",
+          "reverse": false,
+          "streams": 4,
+          "bytes_received": 119144448,
+          "seconds": 3.0031,
+          "mbps": 317.391,
+          "retransmits": 71,
+          "userspace_vpn_cpu_cores": 1.57,
+          "userspace_vpn_rss_end_kib": 57396
+        },
+        {
+          "type": "tcp",
+          "reverse": true,
+          "streams": 4,
+          "bytes_received": 251658240,
+          "seconds": 3.0011,
+          "mbps": 670.854,
+          "retransmits": 45,
+          "userspace_vpn_cpu_cores": 1.016,
+          "userspace_vpn_rss_end_kib": 60212
+        },
+        {
+          "type": "udp",
+          "reverse": false,
+          "streams": 1,
+          "bytes_received": 3752400,
+          "seconds": 3.0436,
+          "mbps": 9.863,
+          "jitter_ms": 0.9449,
+          "lost": 0,
+          "packets": 3127,
+          "userspace_vpn_cpu_cores": 0.125,
+          "userspace_vpn_rss_end_kib": 60212
+        },
+        {
+          "type": "udp",
+          "reverse": true,
+          "streams": 1,
+          "bytes_received": 3751200,
+          "seconds": 3.0009,
+          "mbps": 10.0,
+          "jitter_ms": 0.07,
+          "lost": 0,
+          "packets": 3126,
+          "userspace_vpn_cpu_cores": 0.142,
+          "userspace_vpn_rss_end_kib": 60212
+        }
+      ],
+      "log_finished_utc": "2026-12-12T08:58:42+00:00",
+      "log_sha256": "cd2d96b2b4820594a039fc926347291777b74a51f3baa4956e4e55274e9a2dba",
+      "evidence": [
+        "SSTP server running True listener True",
+        "LAB_ONLY virtual_tap True",
+        "LAB_ONLY TLS certificate verified",
+        "SSTP PPP IP assigned True",
+        "PPP signals ['connect', 'ip address', 'authentication']",
+        "PPP states ['UNKNOWN']",
+        "server TAP states ['UNKNOWN']",
+        "SSTP owned sessions 1",
+        "SSTP peer account removed, administrative disconnect, PPP gone, reverse traffic denied",
+        "cleanup True"
+      ]
+    },
+    {
+      "protocol": "wireguard",
+      "network": "anonymous-wsl-namespaces",
+      "link_mtu": [
+        1420,
+        1420
+      ],
+      "ping25_ms": {
+        "min": 0.144,
+        "median": 0.246,
+        "p95": 0.353
+      },
+      "ipv4_df_1200": true,
+      "tests": [
+        {
+          "type": "tcp",
+          "reverse": false,
+          "streams": 1,
+          "bytes_received": 527171584,
+          "seconds": 3.0029,
+          "mbps": 1404.444,
+          "retransmits": 0
+        },
+        {
+          "type": "tcp",
+          "reverse": true,
+          "streams": 1,
+          "bytes_received": 486277120,
+          "seconds": 3.0009,
+          "mbps": 1296.361,
+          "retransmits": 0
+        },
+        {
+          "type": "tcp",
+          "reverse": false,
+          "streams": 4,
+          "bytes_received": 496500736,
+          "seconds": 3.0054,
+          "mbps": 1321.635,
+          "retransmits": 0
+        },
+        {
+          "type": "tcp",
+          "reverse": true,
+          "streams": 4,
+          "bytes_received": 509739008,
+          "seconds": 3.0008,
+          "mbps": 1358.937,
+          "retransmits": 0
+        },
+        {
+          "type": "udp",
+          "reverse": false,
+          "streams": 1,
+          "bytes_received": 3751200,
+          "seconds": 3.0015,
+          "mbps": 9.998,
+          "jitter_ms": 0.0459,
+          "lost": 0,
+          "packets": 3126
+        },
+        {
+          "type": "udp",
+          "reverse": true,
+          "streams": 1,
+          "bytes_received": 3750000,
+          "seconds": 3.0001,
+          "mbps": 10.0,
+          "jitter_ms": 0.037,
+          "lost": 0,
+          "packets": 3125
+        }
+      ],
+      "log_finished_utc": "2026-12-12T08:59:37+00:00",
+      "log_sha256": "6e27dc241cf01b75ef57b1bf76be8ffbedf2076edbbf338b46a23d8144b20954",
+      "evidence": [
+        "{\"protocol\": \"wireguard\", \"implementation\": \"Linux kernel WireGuard + official wg\", \"passed\": true, \"bidirectional_icmp\": \"3/3 each way\", \"observations\": [{\"handshake_age_s\": 24, \"rx\": 1074991108, \"tx\": 1102413560}, {\"handshake_age_s\": 24, \"rx\": 1102413412, \"tx\": 1074991108}], \"revoked_traffic_denied\": true, \"cleanup\": true}",
+        "LAB_ONLY no_namespace_residue=true"
+      ]
+    },
+    {
+      "protocol": "site_ikev1_psk",
+      "network": "anonymous-wsl-namespaces",
+      "link_mtu": [
+        1500,
+        1500
+      ],
+      "ping25_ms": {
+        "min": 0.054,
+        "median": 0.064,
+        "p95": 0.1
+      },
+      "ipv4_df_1200": true,
+      "tests": [
+        {
+          "type": "tcp",
+          "reverse": false,
+          "streams": 1,
+          "bytes_received": 409600000,
+          "seconds": 3.0014,
+          "mbps": 1091.747,
+          "retransmits": 0,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 20524
+        },
+        {
+          "type": "tcp",
+          "reverse": true,
+          "streams": 1,
+          "bytes_received": 421265408,
+          "seconds": 3.0005,
+          "mbps": 1123.204,
+          "retransmits": 0,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 20524
+        },
+        {
+          "type": "tcp",
+          "reverse": false,
+          "streams": 4,
+          "bytes_received": 1496973312,
+          "seconds": 3.003,
+          "mbps": 3987.881,
+          "retransmits": 3091,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 20524
+        },
+        {
+          "type": "tcp",
+          "reverse": true,
+          "streams": 4,
+          "bytes_received": 1305083904,
+          "seconds": 3.0011,
+          "mbps": 3478.963,
+          "retransmits": 3034,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 20524
+        },
+        {
+          "type": "udp",
+          "reverse": false,
+          "streams": 1,
+          "bytes_received": 3751200,
+          "seconds": 3.0013,
+          "mbps": 9.999,
+          "jitter_ms": 0.024,
+          "lost": 0,
+          "packets": 3126,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 20524
+        },
+        {
+          "type": "udp",
+          "reverse": true,
+          "streams": 1,
+          "bytes_received": 3752400,
+          "seconds": 3.0011,
+          "mbps": 10.003,
+          "jitter_ms": 0.0346,
+          "lost": 0,
+          "packets": 3127,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 20524
+        }
+      ],
+      "log_finished_utc": "2026-12-12T09:01:28+00:00",
+      "log_sha256": "09c2d809eb79d646a685d4e0d953f5aeb918befbc827cee7204fd7dcd5431077",
+      "evidence": [
+        "LAB_ONLY helper_sha256 af50d3027160000345182c62bfe95debf67d1503050298d069c8c39fa8601698",
+        "LAB_ONLY helper load_secret 0",
+        "LAB_ONLY helper load_connection 0",
+        "LAB_ONLY helper load_connection 2",
+        "LAB_ONLY ESP [{'in': 0, 'out': 0}, {'in': 0, 'out': 0}]",
+        "LAB_ONLY ESP [{'in': 1824143270, 'out': 2012516475}, {'in': 2008135331, 'out': 1828467630}]",
+        "LAB_ONLY helper withdraw_connection 0",
+        "LAB_ONLY helper withdraw_secret 0",
+        "LAB_ONLY ikev1 kvp-ipsec SITE negotiated=true icmp_each_direction=3/3 denied_after_teardown=true",
+        "LAB_ONLY cleanup=true"
+      ]
+    },
+    {
+      "protocol": "site_ikev2_psk",
+      "network": "anonymous-wsl-namespaces",
+      "link_mtu": [
+        1500,
+        1500
+      ],
+      "ping25_ms": {
+        "min": 0.039,
+        "median": 0.06,
+        "p95": 0.08
+      },
+      "ipv4_df_1200": true,
+      "tests": [
+        {
+          "type": "tcp",
+          "reverse": false,
+          "streams": 1,
+          "bytes_received": 582615040,
+          "seconds": 3.0015,
+          "mbps": 1552.838,
+          "retransmits": 0,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 21256
+        },
+        {
+          "type": "tcp",
+          "reverse": true,
+          "streams": 1,
+          "bytes_received": 581304320,
+          "seconds": 3.0011,
+          "mbps": 1549.601,
+          "retransmits": 233,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 21384
+        },
+        {
+          "type": "tcp",
+          "reverse": false,
+          "streams": 4,
+          "bytes_received": 2580021248,
+          "seconds": 3.0032,
+          "mbps": 6872.817,
+          "retransmits": 4849,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 21384
+        },
+        {
+          "type": "tcp",
+          "reverse": true,
+          "streams": 4,
+          "bytes_received": 2590244864,
+          "seconds": 3.0011,
+          "mbps": 6904.864,
+          "retransmits": 4057,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 21384
+        },
+        {
+          "type": "udp",
+          "reverse": false,
+          "streams": 1,
+          "bytes_received": 3752400,
+          "seconds": 3.0013,
+          "mbps": 10.002,
+          "jitter_ms": 0.0237,
+          "lost": 0,
+          "packets": 3127,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 21384
+        },
+        {
+          "type": "udp",
+          "reverse": true,
+          "streams": 1,
+          "bytes_received": 3751200,
+          "seconds": 3.001,
+          "mbps": 10.0,
+          "jitter_ms": 0.0228,
+          "lost": 0,
+          "packets": 3126,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 21384
+        }
+      ],
+      "log_finished_utc": "2026-12-12T09:02:04+00:00",
+      "log_sha256": "d8d4739f189419983acfc12db290b7fc370afea248f78e4b53c24304d05d3cd1",
+      "evidence": [
+        "LAB_ONLY helper_sha256 af50d3027160000345182c62bfe95debf67d1503050298d069c8c39fa8601698",
+        "LAB_ONLY helper load_secret 0",
+        "LAB_ONLY helper load_connection 0",
+        "LAB_ONLY helper load_connection 2",
+        "LAB_ONLY ESP [{'in': 0, 'out': 0}, {'in': 0, 'out': 0}]",
+        "LAB_ONLY ESP [{'in': 3342000234, 'out': 3338458391}, {'in': 3331494797, 'out': 3348028422}]",
+        "LAB_ONLY helper withdraw_connection 0",
+        "LAB_ONLY helper withdraw_secret 0",
+        "LAB_ONLY ikev2 kvp-ipsec SITE negotiated=true icmp_each_direction=3/3 denied_after_teardown=true",
+        "LAB_ONLY cleanup=true"
+      ]
+    },
+    {
+      "protocol": "managed_ikev2",
+      "network": "anonymous-wsl-namespaces",
+      "link_mtu": [
+        1500,
+        1500
+      ],
+      "ping25_ms": {
+        "min": 0.049,
+        "median": 0.068,
+        "p95": 0.105
+      },
+      "ipv4_df_1200": true,
+      "tests": [
+        {
+          "type": "tcp",
+          "reverse": false,
+          "streams": 1,
+          "bytes_received": 317063168,
+          "seconds": 3.0019,
+          "mbps": 844.971,
+          "retransmits": 6,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 22144
+        },
+        {
+          "type": "tcp",
+          "reverse": true,
+          "streams": 1,
+          "bytes_received": 360448000,
+          "seconds": 3.001,
+          "mbps": 960.862,
+          "retransmits": 151,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 22144
+        },
+        {
+          "type": "tcp",
+          "reverse": false,
+          "streams": 4,
+          "bytes_received": 1518206976,
+          "seconds": 3.0018,
+          "mbps": 4046.12,
+          "retransmits": 2730,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 22144
+        },
+        {
+          "type": "tcp",
+          "reverse": true,
+          "streams": 4,
+          "bytes_received": 1475084288,
+          "seconds": 3.002,
+          "mbps": 3930.973,
+          "retransmits": 1940,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 22144
+        },
+        {
+          "type": "udp",
+          "reverse": false,
+          "streams": 1,
+          "bytes_received": 3752400,
+          "seconds": 3.0015,
+          "mbps": 10.001,
+          "jitter_ms": 0.0265,
+          "lost": 0,
+          "packets": 3127,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 22144
+        },
+        {
+          "type": "udp",
+          "reverse": true,
+          "streams": 1,
+          "bytes_received": 3750000,
+          "seconds": 3.0002,
+          "mbps": 9.999,
+          "jitter_ms": 0.019,
+          "lost": 0,
+          "packets": 3125,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 22144
+        }
+      ],
+      "log_finished_utc": "2026-12-12T09:04:56+00:00",
+      "log_sha256": "0cceaff84863134e8c16cb84183037cc921462bd2a46df5006f8882d827ccdcb",
+      "evidence": [
+        "LAB_ONLY helper_sha256 195d4f4cd0b4ab4c0fe332dd3d048a8c80f4f32f076b2b2ae79f99bf28efc520",
+        "LAB_ONLY helper stage 1 None",
+        "LAB_ONLY helper stage 0 staged",
+        "LAB_ONLY helper observe 0 waiting",
+        "LAB_ONLY helper stage 1 None",
+        "LAB_ONLY ESP [{'in': 0, 'out': 0}, {'in': 0, 'out': 0}]",
+        "LAB_ONLY helper observe 0 established",
+        "LAB_ONLY ESP [{'in': 1937375225, 'out': 1940434304}, {'in': 1936511140, 'out': 1940303287}]",
+        "LAB_ONLY helper observe 0 established",
+        "LAB_ONLY helper close 0 closed",
+        "LAB_ONLY ikev2 kvp-ipsec ACCESS negotiated=true icmp_each_direction=3/3 denied_after_teardown=true",
+        "LAB_ONLY cleanup=true"
+      ]
+    },
+    {
+      "protocol": "managed_l2tp_ipsec",
+      "network": "anonymous-wsl-namespaces",
+      "link_mtu": [
+        1280,
+        1280
+      ],
+      "ping25_ms": {
+        "min": 0.295,
+        "median": 0.36,
+        "p95": 0.501
+      },
+      "ipv4_df_1200": true,
+      "tests": [
+        {
+          "type": "tcp",
+          "reverse": false,
+          "streams": 1,
+          "bytes_received": 147193856,
+          "seconds": 3.0037,
+          "mbps": 392.031,
+          "retransmits": 278,
+          "userspace_vpn_cpu_cores": 1.332,
+          "userspace_vpn_rss_end_kib": 47312
+        },
+        {
+          "type": "tcp",
+          "reverse": true,
+          "streams": 1,
+          "bytes_received": 140247040,
+          "seconds": 3.001,
+          "mbps": 373.862,
+          "retransmits": 265,
+          "userspace_vpn_cpu_cores": 1.334,
+          "userspace_vpn_rss_end_kib": 47312
+        },
+        {
+          "type": "tcp",
+          "reverse": false,
+          "streams": 4,
+          "bytes_received": 129630208,
+          "seconds": 3.0035,
+          "mbps": 345.275,
+          "retransmits": 1876,
+          "userspace_vpn_cpu_cores": 1.33,
+          "userspace_vpn_rss_end_kib": 47312
+        },
+        {
+          "type": "tcp",
+          "reverse": true,
+          "streams": 4,
+          "bytes_received": 135528448,
+          "seconds": 3.0011,
+          "mbps": 361.281,
+          "retransmits": 2440,
+          "userspace_vpn_cpu_cores": 1.352,
+          "userspace_vpn_rss_end_kib": 47312
+        },
+        {
+          "type": "udp",
+          "reverse": false,
+          "streams": 1,
+          "bytes_received": 3752400,
+          "seconds": 3.0016,
+          "mbps": 10.001,
+          "jitter_ms": 0.0688,
+          "lost": 0,
+          "packets": 3127,
+          "userspace_vpn_cpu_cores": 0.073,
+          "userspace_vpn_rss_end_kib": 47312
+        },
+        {
+          "type": "udp",
+          "reverse": true,
+          "streams": 1,
+          "bytes_received": 3751200,
+          "seconds": 3.0009,
+          "mbps": 10.0,
+          "jitter_ms": 0.0574,
+          "lost": 0,
+          "packets": 3126,
+          "userspace_vpn_cpu_cores": 0.093,
+          "userspace_vpn_rss_end_kib": 47312
+        }
+      ],
+      "log_finished_utc": "2026-12-12T09:05:35+00:00",
+      "log_sha256": "d8830af6d52f5e7473b868a1f7f1a3dc5c81c00e26b763a35c000142bff71dc9",
+      "evidence": [
+        "LAB_ONLY helper_sha256 195d4f4cd0b4ab4c0fe332dd3d048a8c80f4f32f076b2b2ae79f99bf28efc520",
+        "LAB_ONLY helper stage 1 None",
+        "LAB_ONLY helper stage 0 staged",
+        "LAB_ONLY helper observe 0 waiting",
+        "LAB_ONLY helper stage 1 None",
+        "LAB_ONLY ESP [{'in': 0, 'out': 0}, {'in': 0, 'out': 0}]",
+        "LAB_ONLY helper observe 0 established",
+        "LAB_ONLY ESP [{'in': 292341551, 'out': 292418641}, {'in': 292418641, 'out': 292341551}]",
+        "LAB_ONLY helper observe 0 established",
+        "LAB_ONLY helper close 0 closed",
+        "LAB_ONLY l2tp_ipsec kvp-ipsec ACCESS negotiated=true icmp_each_direction=3/3 denied_after_teardown=true",
+        "LAB_ONLY cleanup=true"
+      ]
+    },
+    {
+      "protocol": "ikev2",
+      "network": "anonymous-wsl-namespaces",
+      "link_mtu": [
+        1500,
+        1500
+      ],
+      "ping25_ms": {
+        "min": 0.05,
+        "median": 0.061,
+        "p95": 0.082
+      },
+      "ipv4_df_1200": true,
+      "tests": [
+        {
+          "type": "tcp",
+          "reverse": false,
+          "streams": 1,
+          "bytes_received": 577634304,
+          "seconds": 3.0012,
+          "mbps": 1539.719,
+          "retransmits": 102,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 22040
+        },
+        {
+          "type": "tcp",
+          "reverse": true,
+          "streams": 1,
+          "bytes_received": 573440000,
+          "seconds": 3.001,
+          "mbps": 1528.641,
+          "retransmits": 0,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 22040
+        },
+        {
+          "type": "tcp",
+          "reverse": false,
+          "streams": 4,
+          "bytes_received": 2659057664,
+          "seconds": 3.0028,
+          "mbps": 7084.187,
+          "retransmits": 5687,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 22040
+        },
+        {
+          "type": "tcp",
+          "reverse": true,
+          "streams": 4,
+          "bytes_received": 2758017024,
+          "seconds": 3.0009,
+          "mbps": 7352.403,
+          "retransmits": 4638,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 22040
+        },
+        {
+          "type": "udp",
+          "reverse": false,
+          "streams": 1,
+          "bytes_received": 3752400,
+          "seconds": 3.0014,
+          "mbps": 10.002,
+          "jitter_ms": 0.0225,
+          "lost": 0,
+          "packets": 3127,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 22040
+        },
+        {
+          "type": "udp",
+          "reverse": true,
+          "streams": 1,
+          "bytes_received": 3751200,
+          "seconds": 3.001,
+          "mbps": 10.0,
+          "jitter_ms": 0.0267,
+          "lost": 0,
+          "packets": 3126,
+          "userspace_vpn_cpu_cores": 0.0,
+          "userspace_vpn_rss_end_kib": 22040
+        }
+      ],
+      "log_finished_utc": "2026-12-12T08:57:02+00:00",
+      "log_sha256": "c175c7b4b59eae04713e1709a8900b54644dfc137876f6d4950f538865ac93bf",
+      "evidence": [
+        "LAB_ONLY ESP counters [('in', 0), ('out', 0)]",
+        "LAB_ONLY ESP counters [('in', 3508253443), ('out', 3418699790)]",
+        "{\"protocol\": \"ikev2\", \"implementation\": \"strongSwan 6 + Linux XFRM\", \"passed\": true, \"negotiated\": \"IKEv2 + ESP tunnel\", \"bidirectional_icmp\": \"3/3 each way\", \"protected_bytes_observed\": true, \"rejected_without_session\": true, \"cleanup\": true}",
+        "LAB_ONLY no_namespace_residue=true"
+      ]
+    },
+    {
+      "protocol": "l2tp_ipsec",
+      "network": "anonymous-wsl-namespaces",
+      "link_mtu": [
+        1280,
+        1280
+      ],
+      "ping25_ms": {
+        "min": 0.303,
+        "median": 0.436,
+        "p95": 0.595
+      },
+      "ipv4_df_1200": true,
+      "tests": [
+        {
+          "type": "tcp",
+          "reverse": false,
+          "streams": 1,
+          "bytes_received": 132382720,
+          "seconds": 3.0033,
+          "mbps": 352.63,
+          "retransmits": 313,
+          "userspace_vpn_cpu_cores": 1.245,
+          "userspace_vpn_rss_end_kib": 47412
+        },
+        {
+          "type": "tcp",
+          "reverse": true,
+          "streams": 1,
+          "bytes_received": 134742016,
+          "seconds": 3.0003,
+          "mbps": 359.272,
+          "retransmits": 306,
+          "userspace_vpn_cpu_cores": 1.317,
+          "userspace_vpn_rss_end_kib": 47412
+        },
+        {
+          "type": "tcp",
+          "reverse": false,
+          "streams": 4,
+          "bytes_received": 142082048,
+          "seconds": 3.0047,
+          "mbps": 378.29,
+          "retransmits": 2625,
+          "userspace_vpn_cpu_cores": 1.347,
+          "userspace_vpn_rss_end_kib": 47412
+        },
+        {
+          "type": "tcp",
+          "reverse": true,
+          "streams": 4,
+          "bytes_received": 142475264,
+          "seconds": 3.001,
+          "mbps": 379.802,
+          "retransmits": 2657,
+          "userspace_vpn_cpu_cores": 1.343,
+          "userspace_vpn_rss_end_kib": 47412
+        },
+        {
+          "type": "udp",
+          "reverse": false,
+          "streams": 1,
+          "bytes_received": 3751200,
+          "seconds": 3.0015,
+          "mbps": 9.998,
+          "jitter_ms": 0.039,
+          "lost": 0,
+          "packets": 3126,
+          "userspace_vpn_cpu_cores": 0.077,
+          "userspace_vpn_rss_end_kib": 47412
+        },
+        {
+          "type": "udp",
+          "reverse": true,
+          "streams": 1,
+          "bytes_received": 3751200,
+          "seconds": 3.001,
+          "mbps": 10.0,
+          "jitter_ms": 0.0432,
+          "lost": 0,
+          "packets": 3126,
+          "userspace_vpn_cpu_cores": 0.077,
+          "userspace_vpn_rss_end_kib": 47412
+        }
+      ],
+      "log_finished_utc": "2026-12-12T08:57:35+00:00",
+      "log_sha256": "e6934cdda3ba9b71d5033bd90f4ed72223e6e1054eff36337f2d555daf46ced5",
+      "evidence": [
+        "LAB_ONLY ESP counters [('in', 0), ('out', 0)]",
+        "LAB_ONLY ESP counters [('in', 294103511), ('out', 291059385)]",
+        "{\"protocol\": \"l2tp_ipsec\", \"implementation\": \"strongSwan 6 + Linux XFRM + xl2tpd/pppd\", \"passed\": true, \"negotiated\": \"IKEv1 + ESP transport\", \"bidirectional_icmp\": \"3/3 each way\", \"protected_bytes_observed\": true, \"rejected_without_session\": true, \"cleanup\": true}",
+        "LAB_ONLY no_namespace_residue=true"
+      ]
+    }
+  ]
+}

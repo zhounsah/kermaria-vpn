@@ -12,7 +12,14 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-const IMAGE: &str = "41f20c1c6703a5bc6dae8074f5cd680ce8218b22f9121cadf9f5127cae18b90b";
+// Only exact external builds used by the isolated active lab are accepted.
+fn image_version(sha256: &str) -> io::Result<&'static str> {
+    match sha256 {
+        "41f20c1c6703a5bc6dae8074f5cd680ce8218b22f9121cadf9f5127cae18b90b" => Ok("OpenVPN 2.7.8 "),
+        "06d101129eec1816fe2f79910c292a33da2779e06e073dbc4de295ad6dc93ff6" => Ok("OpenVPN 2.7.0 "),
+        _ => Err(denied()),
+    }
+}
 
 fn denied() -> io::Error {
     io::Error::new(
@@ -345,11 +352,11 @@ impl LabTunnel {
             .duration_since(SystemTime::now())
             .map_err(|_| denied())?;
         let deadline = Instant::now() + remaining;
+        let mut expected_version = None;
         let mut backend =
             ManagedBackend::launch_checked(config, &mut |_| {}, false, |image, sealed, ns| {
-                if hash(&file_bytes(image, 32 * 1024 * 1024)?) != IMAGE {
-                    return Err(denied());
-                }
+                expected_version =
+                    Some(image_version(&hash(&file_bytes(image, 32 * 1024 * 1024)?))?);
                 let meta = ns.metadata()?;
                 if meta.dev() != grant.netns_device
                     || meta.ino() != grant.netns_inode
@@ -373,7 +380,10 @@ impl LabTunnel {
             wait_for_hold(&mut backend)?;
             backend.verify_no_datapath()?;
             let version = crate::version_probe::query(&mut backend.input, &mut backend.output)?;
-            if !version.description.starts_with("OpenVPN 2.7.8 ") {
+            if !version
+                .description
+                .starts_with(expected_version.ok_or_else(denied)?)
+            {
                 return Err(denied());
             }
             validate_grant(&grant, now()?)?;

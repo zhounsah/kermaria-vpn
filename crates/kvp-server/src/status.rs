@@ -30,6 +30,27 @@ pub struct StatusConfig {
 struct PortStatus {
     id: u32,
     state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    delivery_queue: Option<DeliveryQueueStatus>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DeliveryQueueStatus {
+    policy_revision: String,
+    full: String,
+    closed: String,
+}
+
+impl DeliveryQueueStatus {
+    fn read(engine: &State, key: &crate::Key) -> Self {
+        let counts = engine.delivery_rejections.get(key).copied().unwrap_or_default();
+        Self {
+            policy_revision: engine.policy.revision.to_string(),
+            full: counts.full.to_string(),
+            closed: counts.closed.to_string(),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -114,6 +135,7 @@ struct BridgeCounters {
     injected_frames: String,
     oversized_capture_rejections: String,
     ingress_rate_limit_rejections: String,
+    delivery_queue: DeliveryQueueStatus,
 }
 
 #[derive(Serialize)]
@@ -1324,7 +1346,7 @@ fn maintenance_snapshot(source: &StatusState, engine: &State, control: &crate::c
     let mut active = 0;
     let mut pending = 0;
     for session in engine.sessions.values().filter(|session|
-        session.listener_id == "commercial-tls" && session.transport == "tls_tcp")
+        matches!(&session.identity, crate::SessionIdentity::Directory { .. } | crate::SessionIdentity::CommercialCertificate { .. }))
     {
         if session.admitted { active += 1; } else { pending += 1; }
     }
@@ -1368,7 +1390,7 @@ async fn change_admission_maintenance(
         .map_err(|code| StatusCode::from_u16(code).unwrap_or(StatusCode::SERVICE_UNAVAILABLE))?;
     if request.disconnect_existing {
         let keys: Vec<_> = engine.sessions.iter()
-            .filter(|(_, session)| session.listener_id == "commercial-tls" && session.transport == "tls_tcp")
+            .filter(|(_, session)| matches!(&session.identity, crate::SessionIdentity::Directory { .. } | crate::SessionIdentity::CommercialCertificate { .. }))
             .map(|(key, _)| key.clone())
             .collect();
         for key in keys {
@@ -1459,8 +1481,8 @@ async fn listener_status(
         if entry.config.listeners.len() > 1 {
             let listening = entry.live.load(std::sync::atomic::Ordering::Acquire);
             let draining = engine.control.as_ref().is_some_and(|control| control.admission_mode() == crate::control::AdmissionMode::Draining);
-            let listeners: Vec<_> = entry.config.listeners.iter().map(|spec| serde_json::json!({
-                "id":spec.id,"instance_id":spec.id,"type":spec.transport,"bind":spec.bind,"port":spec.port,
+            let listeners: Vec<_> = entry.config.listeners.iter().enumerate().map(|(index, spec)| serde_json::json!({
+                "id":spec.id,"instance_id":if index == 0 { "commercial-tls" } else { spec.id.as_str() },"type":spec.transport,"bind":spec.bind,"port":spec.port,
                 "state":if !listening {"stopped"} else if draining {"draining"} else {"listening"},"last_error":null,
                 "active_sessions":null,"frames_sent":null,"frames_received":null,"bytes_sent":null,"bytes_received":null,
                 "metrics_unavailable":["active_sessions","frames_sent","frames_received","bytes_sent","bytes_received","connections_accepted","admissions_rejected","connections_dropped"]
@@ -1588,26 +1610,27 @@ async fn status(
         return Err(StatusCode::SERVICE_UNAVAILABLE);
     }
     let mut hubs: BTreeMap<String, Vec<PortStatus>> = BTreeMap::new();
+    let mut add_port = |organization: &str, hub: &str, id: u32| {
+        if organization != source.organization_id {
+            return;
+        }
+        let key = (organization.to_owned(), hub.to_owned(), id);
+        let connected = engine.sessions.get(&key).is_some_and(|session| session.is_admitted_now());
+        let delivery_queue = (source.mode == "COMMERCIAL").then(|| DeliveryQueueStatus::read(&engine, &key));
+        hubs.entry(key.1).or_default().push(PortStatus {
+            id,
+            delivery_queue,
+            state: if connected { "connected" } else { "disconnected" },
+        });
+    };
     for binding in &engine.policy.bindings {
-        if binding.organization_id == source.organization_id {
-            let connected = engine
-                .sessions
-                .get(&(
-                    binding.organization_id.clone(),
-                    binding.hub_id.clone(),
-                    binding.port_id,
-                ))
-                .is_some_and(|session| session.is_admitted_now());
-            hubs.entry(binding.hub_id.clone())
-                .or_default()
-                .push(PortStatus {
-                    id: binding.port_id,
-                    state: if connected {
-                        "connected"
-                    } else {
-                        "disconnected"
-                    },
-                });
+        add_port(&binding.organization_id, &binding.hub_id, binding.port_id);
+    }
+    if source.mode == "COMMERCIAL" {
+        if let Some(policy) = &engine.verified_policy {
+            for binding in policy.subject_bindings() {
+                add_port(&binding.organization_id, &binding.hub_id, binding.port_id);
+            }
         }
     }
     if let Some(control) = &engine.control {
@@ -1686,6 +1709,7 @@ async fn status(
                 injected_frames: counters.injected_frames.to_string(),
                 oversized_capture_rejections: counters.oversized_capture_rejections.to_string(),
                 ingress_rate_limit_rejections: counters.ingress_rate_limit_rejections.to_string(),
+                delivery_queue: DeliveryQueueStatus::read(&engine, &key),
             });
             Some(BridgeStatus {
                 hub_id: key.1, port_id: key.2, vlan_id: segment.vlan_id, interface_id: bridge.interface_id.clone(),
@@ -2431,9 +2455,17 @@ mod tests {
         let response = get_request(address, &token, "/internal/v1/status?organization=org-a").await;
         assert!(response.starts_with("HTTP/1.1 200"), "{:?}", response.lines().next());
         let value: serde_json::Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        // A Password/AD binding is as much a real fabric port as a certificate binding.
+        assert_eq!(value["hubs"][0]["id"], "hub-a");
+        assert_eq!(value["hubs"][0]["ports"][0]["id"], 1);
+        assert_eq!(value["hubs"][0]["ports"][0]["state"], "disconnected");
+        assert_eq!(value["hubs"][0]["ports"][0]["deliveryQueue"], serde_json::json!({
+            "policyRevision":"1", "full":"0", "closed":"0"
+        }));
         assert_eq!(value["bridges"][0]["counters"], serde_json::json!({
             "policyRevision":"1", "capturedFrames":"8", "injectedFrames":"3",
-            "oversizedCaptureRejections":"18446744073709551615", "ingressRateLimitRejections":"7"
+            "oversizedCaptureRejections":"18446744073709551615", "ingressRateLimitRejections":"7",
+            "deliveryQueue":{"policyRevision":"1", "full":"0", "closed":"0"}
         }));
         server.install_commercial_policy(revoked, &observed).unwrap();
         assert!(server.state.lock().unwrap().fabric.hub("org-a", "org-a", "hub-a").is_err());
@@ -3027,7 +3059,14 @@ mod tests {
     }
 
     #[cfg(windows)]
-    enum MixedTlsScenario { Directory, LocalEpoch, AdAccount, AdGroup, AdUnavailable, Renewal, SignedDisconnect, SubjectQuota { local: bool, quota: Option<u32> } }
+    enum MixedTlsScenario { Directory, LocalEpoch, AdAccount, AdGroup, AdUnavailable, Renewal, SignedDisconnect, Wss, SubjectQuota { local: bool, quota: Option<u32> } }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn commercial_wss_hot_add_password_frames_revocation_and_maintenance() {
+        tokio::time::timeout(std::time::Duration::from_secs(20),
+            mixed_tls_commercial_fabric(MixedTlsScenario::Wss)).await.unwrap();
+    }
 
     #[cfg(windows)]
     async fn mixed_tls_commercial_fabric(scenario: MixedTlsScenario) {
@@ -3038,7 +3077,8 @@ mod tests {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         use std::time::Duration;
         let local_account = matches!(scenario, MixedTlsScenario::LocalEpoch | MixedTlsScenario::SubjectQuota { local: true, .. });
-        let ad_account = matches!(scenario, MixedTlsScenario::AdAccount | MixedTlsScenario::SubjectQuota { local: false, .. });
+        let wss = matches!(scenario, MixedTlsScenario::Wss);
+        let ad_account = wss || matches!(scenario, MixedTlsScenario::AdAccount | MixedTlsScenario::SubjectQuota { local: false, .. });
         let ad_unavailable = matches!(scenario, MixedTlsScenario::AdUnavailable);
         let ad_group = (ad_unavailable || matches!(scenario, MixedTlsScenario::AdGroup)).then_some("S-1-5-21-1-2-3-2001");
         let renewal = matches!(scenario, MixedTlsScenario::Renewal);
@@ -3150,7 +3190,16 @@ mod tests {
         server.set_policy_source(source);
         server.enable_control(crate::ControlConfig { organization_id:"org-a".into(), token:"b".repeat(32), journal_path }).unwrap();
         server.register_commercial_listeners(crate::listeners::ListenerConfig::ssl_tls(&[a1,a2]), &[a1,a2]).unwrap();
-        let status = if signed_disconnect {
+        let listener_path = fixture.path().join("listeners.json");
+        if wss {
+            let config = crate::listeners::ListenerConfig::ssl_tls(&[a1,a2]);
+            std::fs::write(&listener_path, serde_json::to_vec(&config).unwrap()).unwrap();
+            server.enable_commercial_listener_append(listener_path.clone(), directory.listening_sockets(), |proposed| {
+                let addresses: Vec<_> = proposed.listeners.iter().map(|spec| std::net::SocketAddr::new(spec.bind, spec.port)).collect();
+                proposed.matches_commercial(&addresses, 2)
+            }).unwrap();
+        }
+        let status = if signed_disconnect || wss {
             let service = server.status_service_commercial(StatusConfig { organization_id: "org-a".into(), token: "a".repeat(32), port: 0 }).unwrap();
             let listener = service.bind().await.unwrap();
             Some((listener.local_addr().unwrap(), tokio::spawn(service.serve(listener))))
@@ -3179,7 +3228,6 @@ mod tests {
         anonymous_config.alpn_protocols = vec![b"kermaria/5".to_vec()];
         let anonymous = tokio_rustls::TlsConnector::from(Arc::new(anonymous_config));
         let name = || ServerName::try_from("localhost").unwrap();
-        let mut dir = password_client.connect(name(), tokio::net::TcpStream::connect(a1).await.unwrap()).await.unwrap();
         let password_request = |hub: &str, password: &str, nonce: u8| {
             let mut wire = b"KVP4\0\x04\x02\x05\x03".to_vec();
             wire.extend_from_slice(&(username.len() as u16).to_be_bytes());
@@ -3188,6 +3236,119 @@ mod tests {
             wire.extend_from_slice(format!("org-a{hub}{username}{password}").as_bytes());
             wire
         };
+        if wss {
+            use futures_util::{SinkExt, StreamExt};
+            use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message};
+            let (admin, status_task) = status.unwrap();
+            let read = "a".repeat(32);
+            let control = "b".repeat(32);
+            let listeners = "/internal/v1/listeners?organization=org-a";
+            let maintenance = "/internal/v1/admission-maintenance?organization=org-a";
+            let parse = |response: String| {
+                assert!(response.starts_with("HTTP/1.1 200"));
+                serde_json::from_str::<serde_json::Value>(response.split_once("\r\n\r\n").unwrap().1).unwrap()
+            };
+            // Keep a raw certificate session open throughout the hot addition.
+            let mut cert = cert_client.connect(name(), tokio::net::TcpStream::connect(a2).await.unwrap()).await.unwrap();
+            let mut request = b"KVP5\0\x05\x02\x05\x03".to_vec();
+            request.extend_from_slice(&[2; 16]);
+            request.extend_from_slice(b"org-ahub");
+            cert.write_all(&request).await.unwrap();
+            let mut reply = [0; 109];
+            cert.read_exact(&mut reply).await.unwrap();
+            assert_eq!(&reply[..4], b"KVA5");
+
+            let (reserved, a3) = reserve();
+            let mut updated = crate::listeners::ListenerConfig::ssl_tls(&[a1, a2, a3]);
+            updated.listeners[2].transport = "wss_data".into();
+            updated.revision = 2;
+            let body = serde_json::to_string(&updated).unwrap();
+            assert!(body_request("PUT", admin, &read, listeners, &body).await.starts_with("HTTP/1.1 401"));
+            assert!(body_request("PUT", admin, &control, listeners, &body).await.starts_with("HTTP/1.1 409"));
+            drop(reserved);
+            let applied = parse(body_request("PUT", admin, &control, listeners, &body).await);
+            assert_eq!(applied["revision"], 2);
+            assert_eq!(serde_json::from_slice::<crate::listeners::ListenerConfig>(
+                &std::fs::read(&listener_path).unwrap()).unwrap(), updated);
+            assert!(body_request("PUT", admin, &control, listeners, &body).await.starts_with("HTTP/1.1 409"));
+            let observed = parse(get_request(admin, &read, listeners).await);
+            assert_eq!(observed["listeners"][2]["type"], "wss_data");
+            assert_eq!(observed["listeners"][2]["state"], "listening");
+            assert!(password_client.connect(name(), tokio::net::TcpStream::connect(a3).await.unwrap()).await.is_err());
+
+            let mut config = rustls::ClientConfig::builder_with_protocol_versions(&[&rustls::version::TLS13])
+                .with_root_certificates({ let mut roots = rustls::RootCertStore::empty(); roots.add(ca.der().clone()).unwrap(); roots })
+                .with_no_client_auth();
+            config.alpn_protocols = vec![b"http/1.1".to_vec()];
+            let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
+            assert!(connector.connect(name(), tokio::net::TcpStream::connect(a1).await.unwrap()).await.is_err());
+            let open = || async {
+                let tls = connector.connect(name(), tokio::net::TcpStream::connect(a3).await.unwrap()).await.unwrap();
+                assert_eq!(tls.get_ref().1.alpn_protocol(), Some(b"http/1.1".as_slice()));
+                let mut req = format!("wss://localhost:{}/kermaria/data/v1", a3.port()).into_client_request().unwrap();
+                req.headers_mut().insert("Sec-WebSocket-Protocol", "kermaria-data-v1".parse().unwrap());
+                let (peer, response) = tokio_tungstenite::client_async(req, tls).await.unwrap();
+                assert_eq!(response.headers()["Sec-WebSocket-Protocol"], "kermaria-data-v1");
+                peer
+            };
+            let admit = |nonce| async move {
+                let mut peer = open().await;
+                peer.send(Message::Binary(password_request("hub", "password", nonce).into())).await.unwrap();
+                let Some(Ok(Message::Binary(reply))) = peer.next().await else { panic!("missing KVA4 admission") };
+                assert_eq!(&reply[..4], b"KVA4");
+                assert_eq!(&reply[9..25], &[nonce; 16]);
+                assert_eq!(&reply[41..49], &1u64.to_be_bytes());
+                assert_eq!(&reply[101..], b"org-ahub");
+                (peer, reply[25..41].to_vec())
+            };
+            let (mut peer, initial) = admit(3u8).await;
+            let mut packet = vec![0; 62];
+            packet[..2].copy_from_slice(&60u16.to_be_bytes());
+            packet[2..16].copy_from_slice(&[2,0,0,0,0,1, 2,0,0,0,0,2, 0x88,0xb5]);
+            peer.send(Message::Binary(packet.clone().into())).await.unwrap();
+            let mut delivered = [0; 62];
+            cert.read_exact(&mut delivered).await.unwrap();
+            assert_eq!(&delivered[..], &packet);
+            let mut reverse = packet.clone();
+            reverse[7] = 2;
+            reverse[13] = 1;
+            cert.write_all(&reverse).await.unwrap();
+            let mut received = Vec::new();
+            while received.len() < reverse.len() {
+                let Some(Ok(Message::Binary(frame))) = peer.next().await else { panic!("missing WSS Ethernet payload") };
+                received.extend_from_slice(&frame);
+            }
+            assert_eq!(received, reverse);
+            let state = parse(get_request(admin, &read, "/internal/v1/status?organization=org-a").await);
+            assert!(state["sessions"].as_array().unwrap().iter().any(|session|
+                session["portId"] == 2 && session["transport"] == "wss_data" && session["listenerId"] == "ssl-tls-2"));
+            assert_eq!(parse(get_request(admin, &control, maintenance).await)["activeSessions"], 2);
+            access.lock().unwrap().directory_enabled = false;
+            assert!(matches!(peer.next().await, None | Some(Err(_)) | Some(Ok(Message::Close(_)))));
+            let mut denied = open().await;
+            denied.send(Message::Binary(password_request("hub", "password", 4).into())).await.unwrap();
+            assert!(matches!(denied.next().await, None | Some(Err(_)) | Some(Ok(Message::Close(_)))));
+            access.lock().unwrap().directory_enabled = true;
+            let mut replay = open().await;
+            replay.send(Message::Binary(password_request("hub", "password", 3).into())).await.unwrap();
+            assert!(matches!(replay.next().await, None | Some(Err(_)) | Some(Ok(Message::Close(_)))));
+            let (mut again, current) = admit(5u8).await;
+            assert_ne!(initial, current);
+            again.send(Message::Binary(packet.clone().into())).await.unwrap();
+            cert.read_exact(&mut delivered).await.unwrap();
+            assert_eq!(&delivered[..], &packet);
+            let drain = serde_json::json!({"organization":"org-a","baseRevision":0,"admission":"draining",
+                "disconnectExisting":true,"reasonHash":"f".repeat(64),"key":"40000000-0000-0000-0000-000000000004"}).to_string();
+            let drained = parse(body_request("PUT", admin, &control, maintenance, &drain).await);
+            assert_eq!(drained["activeSessions"], 0);
+            assert!(matches!(again.next().await, None | Some(Err(_)) | Some(Ok(Message::Close(_)))));
+            assert!(cert.read_exact(&mut delivered).await.is_err());
+            stop.send(()).unwrap();
+            engine.await.unwrap();
+            status_task.abort();
+            return;
+        }
+        let mut dir = password_client.connect(name(), tokio::net::TcpStream::connect(a1).await.unwrap()).await.unwrap();
         dir.write_all(&password_request("hub", "password", 1)).await.unwrap();
         let mut cert = cert_client.connect(name(), tokio::net::TcpStream::connect(a2).await.unwrap()).await.unwrap();
         let mut wire = b"KVP5\0\x05\x02\x05\x03".to_vec(); wire.extend_from_slice(&[2;16]); wire.extend_from_slice(b"org-ahub"); cert.write_all(&wire).await.unwrap();
@@ -3265,6 +3426,18 @@ mod tests {
                     value["sessions"].as_array().unwrap().clone()
                 }
             };
+            let ports = || async {
+                let response = get_request(address, &"a".repeat(32), "/internal/v1/status?organization=org-a").await;
+                assert!(response.starts_with("HTTP/1.1 200"));
+                let value: serde_json::Value = serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap();
+                assert!(!response.contains(certificate_subject) && !response.contains(sid));
+                value["hubs"][0]["ports"].as_array().unwrap().clone()
+            };
+            let current = ports().await;
+            assert_eq!(current.len(), 2);
+            assert_eq!(current[0]["id"], 1);
+            assert_eq!(current[1]["id"], 2);
+            assert!(current.iter().all(|port| port["state"] == "connected"));
             let before = snapshot(true).await;
             let named = before.iter().find(|session| session["portId"] == 1).unwrap();
             assert_eq!(named["local_account_id"], certificate_subject);
@@ -3285,6 +3458,9 @@ mod tests {
             let after = snapshot(true).await;
             assert_eq!(after.len(), 1);
             assert_eq!(after[0]["portId"], 2);
+            let current = ports().await;
+            assert_eq!(current[0]["state"], "disconnected");
+            assert_eq!(current[1]["state"], "connected");
 
             let mut next = cert_client.connect(name(), tokio::net::TcpStream::connect(a2).await.unwrap()).await.unwrap();
             let mut wire = b"KVP5\0\x05\x02\x05\x03".to_vec();
@@ -3301,6 +3477,7 @@ mod tests {
             let named = reconnected.iter().find(|session| session["portId"] == 1).unwrap();
             assert_eq!(named["local_account_id"], certificate_subject);
             assert_ne!(named["generation"], generation);
+            assert!(ports().await.iter().all(|port| port["state"] == "connected"));
             dir.write_all(&packet).await.unwrap();
             tokio::time::timeout(Duration::from_secs(5), next.read_exact(&mut received)).await.unwrap().unwrap();
             assert_eq!(received, packet);
@@ -3670,6 +3847,7 @@ mod tests {
             router: None,
             bridge_senders: BTreeMap::new(),
             bridge_counters: BTreeMap::new(),
+            delivery_rejections: BTreeMap::new(),
             certificate_authority_sha256: None,
             provider_runs: BTreeMap::new(),
             listeners: None,

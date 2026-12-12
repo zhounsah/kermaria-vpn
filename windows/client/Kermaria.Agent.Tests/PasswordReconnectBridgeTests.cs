@@ -26,10 +26,7 @@ internal static class PasswordReconnectBridgeTests
     internal static async Task Run()
     {
         var binding = new FrameBridgeBinding("adapter", "org", "hub", "session", 1);
-        var boundType = typeof(ActiveEthernetSession).GetNestedType("BoundTransport", System.Reflection.BindingFlags.NonPublic)!;
-        ILabFrameEndpoint Bound(Exception error) => (ILabFrameEndpoint)Activator.CreateInstance(boundType,
-            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public, null,
-            [new FaultTransport(error), binding], null)!;
+        ActiveEthernetSession.BoundTransport Bound(Exception error) => new(new FaultTransport(error), binding);
         static async ValueTask<byte[]?> Wait(CancellationToken stop) { await Task.Delay(Timeout.Infinite, stop); return null; }
         async Task<Exception> Failure(Func<CancellationToken, ValueTask<byte[]?>> device,
             Func<CancellationToken, ValueTask<byte[]?>> transport)

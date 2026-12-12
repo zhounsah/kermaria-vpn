@@ -62,12 +62,14 @@ est exigée sur chacun des deux canaux management authentifiés. L'état déclar
 `CONNECTED` seul ne suffit pas : les handles TUN, sockets, routes et paquets
 doivent également être observés.
 
-Le binaire externe attendu est le build OpenVPN Community **2.7.8** déjà
-documenté dans le [README](README.md), SHA-256 :
+Le banc externe Python et le contrôleur Rust actif LAB_ONLY acceptent deux
+binaires Community identifiés chacun par sa version et son SHA-256. La sonde
+Rust passive conserve sa référence d’origine.
 
-```text
-41f20c1c6703a5bc6dae8074f5cd680ce8218b22f9121cadf9f5127cae18b90b
-```
+| Binaire externe | SHA-256 |
+| --- | --- |
+| Community 2.7.8, build du [README](README.md) | `41f20c1c6703a5bc6dae8074f5cd680ce8218b22f9121cadf9f5127cae18b90b` |
+| Community 2.7.0, [paquet Ubuntu 26.04 amd64](https://archive.ubuntu.com/ubuntu/pool/main/o/openvpn/openvpn_2.7.0-1ubuntu1.4_amd64.deb) | `06d101129eec1816fe2f79910c292a33da2779e06e073dbc4de295ad6dc93ff6` |
 
 Le banc le conserve ouvert, vérifie son empreinte, puis l'exécute via ce
 descripteur. Le build expose OpenSSL 3.5.5 ; aucune archive, bibliothèque ou

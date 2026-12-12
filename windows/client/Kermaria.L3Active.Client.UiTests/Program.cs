@@ -24,6 +24,11 @@ internal static class UiContractTests
     {
         System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        if (args is ["--import-proxy-contract"])
+        {
+            try { CommercialImportUiTests.RunProxy(); return 0; }
+            finally { app.Shutdown(); }
+        }
         var window = new ActiveWindow { Title = "LAB_ONLY — Kermaria connection UI — NO VPN" };
         int checks = 0;
         void Check(bool ok) { checks++; if (!ok) throw new Exception($"WPF check {checks} failed"); }

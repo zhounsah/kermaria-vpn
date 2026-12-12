@@ -31,7 +31,7 @@ internal static class DirectEthernetSession
     }
 
     internal static async Task RunAsync(DirectEthernetConnection request, DirectoryCredential credentials, Action<bool> ready,
-        Action<string?> transportStatus, Action<QuicAdmissionV3Lab> admitted, CancellationToken stop)
+        Action<string?> transportStatus, ActiveSessionStatus status, CancellationToken stop)
     {
         var tls = await OpenPreferredAsync(request, (endpoint, cancellation) => OpenAsync(request, endpoint, cancellation), stop);
         DirectTransport transport;
@@ -48,8 +48,8 @@ internal static class DirectEthernetSession
         {
             stop.ThrowIfCancellationRequested();
             var tap = SelectTap(TapWindows6NativeDevice.Discover(), request.Adapter, transport.Admission.Mac.Span);
-            admitted(transport.Admission);
-            await ActiveEthernetSession.RunDirectTapAsync(request.Hub, tap, transport, ready, transportStatus, stop);
+            status.BindDirectOrganization(transport.Admission.Organization);
+            await ActiveEthernetSession.RunDirectTapAsync(request.Hub, tap, transport, ready, transportStatus, stop, status.Observe);
         }
     }
 

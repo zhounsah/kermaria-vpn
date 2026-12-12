@@ -23,10 +23,10 @@ internal static class WssPhysicalTests
         }
         throw new InvalidDataException("headers unbounded");
     }
-    static HttpClient Client(Uri uri, IPEndPoint target, HttpConnectProxy? proxy) => new(new SocketsHttpHandler
+    static HttpClient Client(Uri uri, IPEndPoint target, HttpConnectProxy? proxy, CancellationToken connectionStop = default) => new(new SocketsHttpHandler
     {
         UseProxy = false, AllowAutoRedirect = false,
-        ConnectCallback = WssDataTransport.PhysicalCallback(uri, new IPEndPoint(IPAddress.Loopback, 0), target, proxy)
+        ConnectCallback = WssDataTransport.PhysicalCallback(uri, new IPEndPoint(IPAddress.Loopback, 0), target, proxy, connectionStop)
     }) { Timeout = TimeSpan.FromSeconds(8) };
     static Uri Wss(IPEndPoint target) => new($"wss://unresolvable.invalid:{target.Port}{WssDataTransport.DataPath}");
     static string Http(Uri wss) => $"http://{wss.IdnHost}:{wss.Port}{wss.AbsolutePath}";
@@ -113,11 +113,11 @@ internal static class WssPhysicalTests
             using var peer = await proxy.AcceptTcpClientAsync();
             await Headers(peer.GetStream()); entered.SetResult();
             var one = new byte[1];
-            try { if (await peer.GetStream().ReadAsync(one).AsTask().WaitAsync(TimeSpan.FromSeconds(5)) != 0) throw new Exception("unexpected payload"); }
+            try { if (await peer.GetStream().ReadAsync(one).AsTask().WaitAsync(TimeSpan.FromSeconds(2)) != 0) throw new Exception("unexpected payload"); }
             catch (IOException) { }
         });
-        using var client = Client(uri, target, new(Ep(proxy)));
         using var cancellation = new CancellationTokenSource();
+        using var client = Client(uri, target, new(Ep(proxy)), cancellation.Token);
         var pending = client.GetStringAsync(Http(uri), cancellation.Token);
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5)); cancellation.Cancel();
         try { await pending; throw new Exception("cancellation ignored"); } catch (OperationCanceledException) { }

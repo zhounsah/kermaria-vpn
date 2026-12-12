@@ -1082,13 +1082,14 @@ fn certified_l2tp_configuration(lease: &Ikev2LeaseProfile<'_>) -> Result<Section
         .get_mut("access")
         .unwrap();
     child.values.insert("mode".into(), "transport".into());
+    // Numeric UDP avoids relying on an OS protocol-name database during VICI load.
     child.lists.insert(
         "local_ts".into(),
-        vec![format!("{}/32[udp/1701]", lease.server_endpoint)],
+        vec![format!("{}/32[17/1701]", lease.server_endpoint)],
     );
     child.lists.insert(
         "remote_ts".into(),
-        vec![format!("{}/32[udp/1701]", lease.peer_endpoint)],
+        vec![format!("{}/32[17/1701]", lease.peer_endpoint)],
     );
     Ok(config)
 }
@@ -1112,6 +1113,28 @@ fn has_installed_child(ike: &Section) -> bool {
     })
 }
 
+fn is_responder(ike: &Section) -> bool {
+    // strongSwan 6 vici_query.c emits initiator=yes only for the initiator.
+    // In the native responder form require both complete, nonzero IKE SPIs.
+    // Explicit "no" is retained for adapters that report the flag on both sides.
+    if ike.sections.contains_key("initiator") || ike.lists.contains_key("initiator") {
+        return false;
+    }
+    match ike.values.get("initiator").map(String::as_str) {
+        Some("no") => true,
+        Some(_) => false,
+        None => ["initiator-spi", "responder-spi"].iter().all(|&key| {
+            !ike.sections.contains_key(key)
+                && !ike.lists.contains_key(key)
+                && ike.values.get(key).is_some_and(|value| {
+                    value.len() == 16
+                        && value.bytes().all(|b| b.is_ascii_hexdigit())
+                        && value != "0000000000000000"
+                })
+        }),
+    }
+}
+
 fn match_lease_association(
     lease: &Ikev2LeaseProfile<'_>,
     expected: &Section,
@@ -1131,7 +1154,7 @@ fn match_lease_association(
                 .peer_identity
                 .strip_prefix('@')
                 .unwrap_or(lease.peer_identity)
-        || required(ike, "initiator")? != "no"
+        || !is_responder(ike)
         || (!l2tp
             && ike.lists.get("remote-vips").map(Vec::as_slice)
                 != Some(&[lease.client_address.to_string()]))
@@ -2433,6 +2456,26 @@ mod tests {
             .sections
             .insert("access-1".into(), observed_child);
         ike.sections.insert("child-sas".into(), observed_children);
+        // strongSwan 6 sends the initiator flag only on the initiating peer.
+        assert!(match_ikev2_association(&lease, &cfg, &ike).is_ok());
+        ike.values.remove("initiator");
+        assert!(match_ikev2_association(&lease, &cfg, &ike).is_err());
+        ike.values
+            .insert("initiator-spi".into(), "0000000000000001".into());
+        for malformed in ["", "0000000000000000", "0123456789abcdef0", "invalid"] {
+            ike.values.insert("responder-spi".into(), malformed.into());
+            assert!(match_ikev2_association(&lease, &cfg, &ike).is_err());
+        }
+        ike.values
+            .insert("responder-spi".into(), "0011223344556677".into());
+        for initiator in ["yes", "true", "", "unexpected"] {
+            ike.values.insert("initiator".into(), initiator.into());
+            assert!(match_ikev2_association(&lease, &cfg, &ike).is_err());
+        }
+        ike.values.remove("initiator");
+        ike.lists.insert("initiator".into(), vec!["no".into()]);
+        assert!(match_ikev2_association(&lease, &cfg, &ike).is_err());
+        ike.lists.remove("initiator");
         let association = match_ikev2_association(&lease, &cfg, &ike).unwrap();
         assert_eq!(
             (
@@ -2453,8 +2496,8 @@ mod tests {
         let l2tp_child = &l2tp.sections["children"].sections["access"];
         assert_eq!(l2tp_child.values["mode"], "transport");
         assert_eq!(l2tp_child.values["start_action"], "none");
-        assert_eq!(l2tp_child.lists["local_ts"], ["192.168.20.1/32[udp/1701]"]);
-        assert_eq!(l2tp_child.lists["remote_ts"], ["192.168.20.2/32[udp/1701]"]);
+        assert_eq!(l2tp_child.lists["local_ts"], ["192.168.20.1/32[17/1701]"]);
+        assert_eq!(l2tp_child.lists["remote_ts"], ["192.168.20.2/32[17/1701]"]);
         ike.values.insert("version".into(), "1".into());
         let child = ike
             .sections

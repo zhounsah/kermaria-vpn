@@ -1,0 +1,222 @@
+{
+  "source": "c26f64a29806fdd916e0f9ade4377f9f70f6462b",
+  "fixture": "ssl_tls_fabric",
+  "testExeSha256": "f4545ff5b36193053139df10b13b0fd5f69643b6a7153e00b6c8eede5bef0b9f",
+  "runs": [
+    {
+      "test": "p1_tls_fabric_preserves_bidirectional_mib_payloads_at_queue_boundary",
+      "pass": 1,
+      "testSeconds": 6.75,
+      "processSamples": 31,
+      "sampledCpuSeconds": 0.5625,
+      "workingSetBytesMax": 21467136,
+      "privateBytesMax": 14016512,
+      "cells": [
+        {
+          "direction": "a_to_b",
+          "payloadBytes": 1048576,
+          "batch": 1,
+          "intervalMs": 0,
+          "receiverMs": 68.625,
+          "mbps": 122.24,
+          "payloadSha256": "128054edd41abed36a621f4299458599727a302e8aeec9e016ba2b2914176dcf"
+        },
+        {
+          "direction": "b_to_a",
+          "payloadBytes": 1048576,
+          "batch": 1,
+          "intervalMs": 0,
+          "receiverMs": 68.627,
+          "mbps": 122.23,
+          "payloadSha256": "2788ddd9f03d79098ad16e710f5a3c1ada6e99999021a175b9c2dd1f018ffb69"
+        },
+        {
+          "direction": "a_to_b",
+          "payloadBytes": 1048576,
+          "batch": 4,
+          "intervalMs": 0,
+          "receiverMs": 52.732,
+          "mbps": 159.08,
+          "payloadSha256": "128054edd41abed36a621f4299458599727a302e8aeec9e016ba2b2914176dcf"
+        },
+        {
+          "direction": "b_to_a",
+          "payloadBytes": 1048576,
+          "batch": 4,
+          "intervalMs": 0,
+          "receiverMs": 52.741,
+          "mbps": 159.05,
+          "payloadSha256": "2788ddd9f03d79098ad16e710f5a3c1ada6e99999021a175b9c2dd1f018ffb69"
+        },
+        {
+          "direction": "a_to_b",
+          "payloadBytes": 4194304,
+          "batch": 4,
+          "intervalMs": 5,
+          "receiverMs": 3496.129,
+          "mbps": 9.6,
+          "payloadSha256": "dc258ca76dc6fbe9b3448ec1e209a77fdbc620b03138112b8e092a37ea2572c5"
+        },
+        {
+          "direction": "b_to_a",
+          "payloadBytes": 4194304,
+          "batch": 4,
+          "intervalMs": 5,
+          "receiverMs": 3496.131,
+          "mbps": 9.6,
+          "payloadSha256": "966ae9560ecb38aab2fce8dce111b08b8041d1572cbeb65f40fc21e22e779531"
+        }
+      ]
+    },
+    {
+      "test": "p1_tls_fabric_preserves_bidirectional_mib_payloads_at_queue_boundary",
+      "pass": 2,
+      "testSeconds": 6.75,
+      "processSamples": 32,
+      "sampledCpuSeconds": 0.53125,
+      "workingSetBytesMax": 21463040,
+      "privateBytesMax": 13733888,
+      "cells": [
+        {
+          "direction": "a_to_b",
+          "payloadBytes": 1048576,
+          "batch": 1,
+          "intervalMs": 0,
+          "receiverMs": 83.372,
+          "mbps": 100.62,
+          "payloadSha256": "128054edd41abed36a621f4299458599727a302e8aeec9e016ba2b2914176dcf"
+        },
+        {
+          "direction": "b_to_a",
+          "payloadBytes": 1048576,
+          "batch": 1,
+          "intervalMs": 0,
+          "receiverMs": 83.374,
+          "mbps": 100.61,
+          "payloadSha256": "2788ddd9f03d79098ad16e710f5a3c1ada6e99999021a175b9c2dd1f018ffb69"
+        },
+        {
+          "direction": "a_to_b",
+          "payloadBytes": 1048576,
+          "batch": 4,
+          "intervalMs": 0,
+          "receiverMs": 59.06,
+          "mbps": 142.03,
+          "payloadSha256": "128054edd41abed36a621f4299458599727a302e8aeec9e016ba2b2914176dcf"
+        },
+        {
+          "direction": "b_to_a",
+          "payloadBytes": 1048576,
+          "batch": 4,
+          "intervalMs": 0,
+          "receiverMs": 59.069,
+          "mbps": 142.01,
+          "payloadSha256": "2788ddd9f03d79098ad16e710f5a3c1ada6e99999021a175b9c2dd1f018ffb69"
+        },
+        {
+          "direction": "a_to_b",
+          "payloadBytes": 4194304,
+          "batch": 4,
+          "intervalMs": 5,
+          "receiverMs": 3496.131,
+          "mbps": 9.6,
+          "payloadSha256": "dc258ca76dc6fbe9b3448ec1e209a77fdbc620b03138112b8e092a37ea2572c5"
+        },
+        {
+          "direction": "b_to_a",
+          "payloadBytes": 4194304,
+          "batch": 4,
+          "intervalMs": 5,
+          "receiverMs": 3496.136,
+          "mbps": 9.6,
+          "payloadSha256": "966ae9560ecb38aab2fce8dce111b08b8041d1572cbeb65f40fc21e22e779531"
+        }
+      ]
+    },
+    {
+      "test": "p1_tls_fabric_preserves_bidirectional_mib_payloads_at_queue_boundary",
+      "pass": 3,
+      "testSeconds": 6.78,
+      "processSamples": 32,
+      "sampledCpuSeconds": 0.609375,
+      "workingSetBytesMax": 21475328,
+      "privateBytesMax": 13737984,
+      "cells": [
+        {
+          "direction": "a_to_b",
+          "payloadBytes": 1048576,
+          "batch": 1,
+          "intervalMs": 0,
+          "receiverMs": 93.918,
+          "mbps": 89.32,
+          "payloadSha256": "128054edd41abed36a621f4299458599727a302e8aeec9e016ba2b2914176dcf"
+        },
+        {
+          "direction": "b_to_a",
+          "payloadBytes": 1048576,
+          "batch": 1,
+          "intervalMs": 0,
+          "receiverMs": 93.92,
+          "mbps": 89.32,
+          "payloadSha256": "2788ddd9f03d79098ad16e710f5a3c1ada6e99999021a175b9c2dd1f018ffb69"
+        },
+        {
+          "direction": "a_to_b",
+          "payloadBytes": 1048576,
+          "batch": 4,
+          "intervalMs": 0,
+          "receiverMs": 72.884,
+          "mbps": 115.1,
+          "payloadSha256": "128054edd41abed36a621f4299458599727a302e8aeec9e016ba2b2914176dcf"
+        },
+        {
+          "direction": "b_to_a",
+          "payloadBytes": 1048576,
+          "batch": 4,
+          "intervalMs": 0,
+          "receiverMs": 72.902,
+          "mbps": 115.07,
+          "payloadSha256": "2788ddd9f03d79098ad16e710f5a3c1ada6e99999021a175b9c2dd1f018ffb69"
+        },
+        {
+          "direction": "a_to_b",
+          "payloadBytes": 4194304,
+          "batch": 4,
+          "intervalMs": 5,
+          "receiverMs": 3495.772,
+          "mbps": 9.6,
+          "payloadSha256": "dc258ca76dc6fbe9b3448ec1e209a77fdbc620b03138112b8e092a37ea2572c5"
+        },
+        {
+          "direction": "b_to_a",
+          "payloadBytes": 4194304,
+          "batch": 4,
+          "intervalMs": 5,
+          "receiverMs": 3495.774,
+          "mbps": 9.6,
+          "payloadSha256": "966ae9560ecb38aab2fce8dce111b08b8041d1572cbeb65f40fc21e22e779531"
+        }
+      ]
+    },
+    {
+      "test": "tls_fabric_keeps_bidirectional_sessions_during_sustained_traffic",
+      "pass": 1,
+      "testSeconds": 30.1,
+      "processSamples": 142,
+      "sampledCpuSeconds": 1.921875,
+      "workingSetBytesMax": 12484608,
+      "privateBytesMax": 4390912,
+      "soak": {
+        "seconds": 30,
+        "framesPerDirection": 6001,
+        "verifiedBytesPerDirection": 4172060
+      }
+    }
+  ],
+  "serverQuotaTestsPassed": [
+    "generation_tests::bridge_quota_signed_opt_in_boosts_only_admitted_l2_unicast",
+    "generation_tests::p1_signed_client_unicast_quota_does_not_change_physical_bridge_ingress_quota",
+    "generation_tests::verified_binding_quota_reaches_only_its_port_and_cannot_be_tampered",
+    "status::tests::password_and_ad_subject_ingress_quota_to_bridge"
+  ]
+}

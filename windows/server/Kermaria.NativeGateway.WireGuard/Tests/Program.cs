@@ -22,7 +22,17 @@ Task<INativeSession> Start(WireGuardManagedConfiguration config, ushort port, IN
 }
 await using (var backend = new WireGuardSinglePeerBackend(options, _ => { }, nat, Start, Generate))
 {
-    var context=Context(); var stage=await backend.StageAsync(context,new("10.254.87.2"),default);
+    var context = Context() with { DnsServers = ["10.99.0.53"] };
+    try
+    {
+        await backend.StageAsync(context with { DnsServers = ["10.98.0.53"] }, new("10.254.87.2"), default);
+        throw new Exception("DNS hors périmètre accepté");
+    }
+    catch (Exception e) when (e is UnauthorizedAccessException or InvalidDataException)
+    {
+        Check(calls == 0 && inputKey is null, "DNS hors droit refusé avant création de la clé");
+    }
+    var stage = await backend.StageAsync(context, new("10.254.87.2"), default);
     Check(stage.SecretMaterial.Length == 32 && Convert.FromBase64String(stage.WireGuardPeerPublicKey!).Length == 32, "stage keypair NSec");
     Check(inputKey!.All(b=>b==0), "copie clé serveur effacée"); CryptographicOperations.ZeroMemory(stage.SecretMaterial);
     bool denied=false; try {await backend.StageAsync(Context(),new("10.254.87.3"),default);} catch(InvalidOperationException){denied=true;} Check(denied && calls==1,"deuxième pair refusé");

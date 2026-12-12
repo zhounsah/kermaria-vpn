@@ -108,6 +108,41 @@ BinaryPrimitives.WriteUInt64LittleEndian(response.AsSpan(184), 42);
 var result = WireGuardObservationParser.Parse(response, key, 4, "10.0.0.1", now, TimeSpan.FromMinutes(3));
 Check(result.Negotiated && result.TxBytes == 42, "handshake or counter");
 Check(result.Protocol == NativeProtocolIds.WireGuard && result.Protocol == "wireguard", "canonical service protocol ID");
+// A fresh handshake is insufficient when the driver reports wider or missing grants.
+byte[] grantedResponse = new byte[216 + 2 * 24];
+response.CopyTo(grantedResponse, 0);
+BinaryPrimitives.WriteUInt32LittleEndian(grantedResponse.AsSpan(208), 2);
+void WritePrefix(int offset, string network, byte cidr)
+{
+    IPAddress.Parse(network).GetAddressBytes().CopyTo(grantedResponse, offset);
+    BinaryPrimitives.WriteUInt16LittleEndian(grantedResponse.AsSpan(offset + 16), 2);
+    grantedResponse[offset + 18] = cidr;
+}
+WritePrefix(216, "10.1.0.0", 16);
+WritePrefix(240, "192.168.10.1", 32);
+WireGuardAllowedIp[] grants = [new(IPAddress.Parse("192.168.10.1"), 32), new(IPAddress.Parse("10.1.0.0"), 16)];
+NativeObservation FromDriver(byte[] bytes) => WireGuardObservationParser.ParseConfigured(
+    bytes, key, 4, "10.0.0.1", now, TimeSpan.FromMinutes(3), grants);
+void RejectScope(byte[] bytes)
+{
+    try { FromDriver(bytes); throw new Exception("Écart de préfixes WireGuard accepté"); }
+    catch (InvalidDataException) { }
+}
+Check(FromDriver(grantedResponse).Negotiated, "driver may reorder the exact configured grants");
+RejectScope(response);
+WritePrefix(216, "10.0.0.0", 8);
+RejectScope(grantedResponse);
+WritePrefix(216, "192.168.10.1", 32);
+RejectScope(grantedResponse);
+WritePrefix(216, "10.1.0.0", 16);
+grantedResponse[232] = 23; // AF_INET6
+RejectScope(grantedResponse);
+grantedResponse[232] = 2;
+grantedResponse[236] = 1; // WIREGUARD_ALLOWED_IP_REMOVE
+RejectScope(grantedResponse);
+grantedResponse[236] = 0;
+grantedResponse[88] ^= 1;
+RejectScope(grantedResponse);
 Check(!WireGuardObservationParser.Parse(response, new byte[32], 4, null, now, TimeSpan.FromMinutes(3)).Negotiated, "wrong peer");
 BinaryPrimitives.WriteUInt64LittleEndian(response.AsSpan(200), (ulong)now.AddDays(-1).ToFileTime());
 Check(!WireGuardObservationParser.Parse(response, key, 4, null, now, TimeSpan.FromMinutes(3)).Negotiated, "stale handshake");

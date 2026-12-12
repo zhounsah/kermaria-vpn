@@ -245,8 +245,8 @@ internal static class L3ActiveSession
             using var certificate = string.IsNullOrEmpty(p.ClientSha256) ? null : LabServiceCertificates.Find(StoreName.My, Hex(p.ClientSha256, 32), true);
             if (certificate is not null && !certificate.HasPrivateKey) throw new AuthenticationException("Clé client absente");
             var revocation = CandidateVpnRevocation.Load(p);
-            await ActiveEthernetSession.RunAsync(p, ethernetAdapter!.Value, directoryCredential, issuer, certificate,
-                revocation, binding, physical, labAuthorization, ready, transportStatus, stop, reconnectAuthorization);
+            await ActiveEthernetSession.RunObservedAsync(p, ethernetAdapter!.Value, directoryCredential, issuer, certificate,
+                revocation, binding, physical, labAuthorization, ready, transportStatus, stop, reconnectAuthorization, observe);
             return;
         }
         var local = Ip(p.LocalIp); var peer = Ip(p.PeerIp); WintunIpConfigActive.ValidatePair(local, peer);
@@ -387,7 +387,8 @@ internal static class L3ActiveSession
             var rights = network?.SessionGrant();
             observe(ActiveSessionEvidence.Capture(p.Protocol, transport.Kind, p.Id, p.Organization, p.Hub,
                 device.GetInterfaceIndex(), p.LocalIp, rights?.AllowedPrefixes ?? [], p.DeploymentScope ?? "ACTIVE_CANDIDATE",
-                expires: rights?.ExpiresAt, revision: rights?.ConfigurationRevision, certificate: p.ClientSha256,
+                expires: rights?.ExpiresAt ?? ActiveSessionEvidence.AdmissionExpiry(a),
+                revision: rights?.ConfigurationRevision ?? ActiveSessionEvidence.AdmissionRevision(a), certificate: p.ClientSha256,
                 authorizedDns: network?.DnsServers().Select(address => address.ToString()).ToArray() ?? []));
         }
         async Task Watch()

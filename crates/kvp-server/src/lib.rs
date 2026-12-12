@@ -161,11 +161,18 @@ impl Drop for ActiveSession {
         }
     }
 }
+#[derive(Clone, Copy, Default)]
+struct DeliveryRejections {
+    full: u64,
+    closed: u64,
+}
+
 pub(crate) struct State {
     pub(crate) fabric: Fabric,
     sessions: BTreeMap<Key, ActiveSession>,
     bridge_senders: BTreeMap<Key, mpsc::Sender<ethernet_bridge::Frame>>,
     bridge_counters: BTreeMap<Key, ethernet_bridge::Counters>,
+    delivery_rejections: BTreeMap<Key, DeliveryRejections>,
     certificate_authority_sha256: Option<String>,
     pub(crate) start: Instant,
     pub(crate) epoch: u64,
@@ -182,6 +189,39 @@ pub(crate) struct State {
 }
 
 impl State {
+    fn record_delivery_rejection<T>(&mut self, mode: AuditMode, key: Key, bridge: bool, error: mpsc::error::TrySendError<T>) {
+        use mpsc::error::TrySendError;
+        let full = matches!(error, TrySendError::Full(_));
+        let name = match (bridge, full) {
+            (true, true) => "bridge_delivery_queue_full",
+            (true, false) => "bridge_delivery_queue_closed",
+            (false, true) => "delivery_queue_full",
+            (false, false) => "delivery_queue_closed",
+        };
+        if !matches!(mode, AuditMode::Commercial) {
+            event(mode, name, &key.0, &key.1, key.2);
+            return;
+        }
+        // Only signed destination ports can reach this point. Keep exact
+        // per-revision totals while bounding repeated stderr work under lock.
+        let counts = self.delivery_rejections.entry(key.clone()).or_default();
+        let count = if full { &mut counts.full } else { &mut counts.closed };
+        *count = count.saturating_add(1);
+        if count.is_power_of_two() {
+            let mut record = event_record(mode, name, &key.0, &key.1, key.2);
+            record["count"] = count.to_string().into();
+            record["policy_revision"] = self.policy.revision.to_string().into();
+            eprintln!("{record}");
+        }
+    }
+
+    fn commercial_listener_id(&self, port: u16, transport: &str) -> Option<String> {
+        let config = &self.commercial_listener.as_ref()?.config;
+        let index = config.listeners.iter().position(|spec|
+            spec.enabled && spec.port == port && spec.transport == transport)?;
+        Some(if index == 0 { "commercial-tls".into() } else { config.listeners[index].id.clone() })
+    }
+
     // A maintenance revision fences an admission that reserved its slot before
     // drain, even if the node reopens before that handshake completes.
     fn commercial_admission_epoch(&self) -> Option<u64> {
@@ -859,6 +899,7 @@ impl Server {
                 fabric, sessions: BTreeMap::new(), start: Instant::now(), epoch: 0,
                 bridge_senders: BTreeMap::new(),
                 bridge_counters: BTreeMap::new(),
+                delivery_rejections: BTreeMap::new(),
                 certificate_authority_sha256: None,
                 policy: verified.policy().clone(), policy_document: verified.document().to_vec(),
                 policy_signature: verified.signature().to_vec(), verified_policy: Some(verified),
@@ -892,9 +933,7 @@ impl Server {
             addresses.iter().map(|a| a.port()).collect::<BTreeSet<_>>().len() != addresses.len() {
             return Err(ServerError::InvalidPolicy);
         }
-        let mut expected = listeners::ListenerConfig::ssl_tls(addresses);
-        expected.revision = config.revision;
-        if config.revision == 0 || config != expected { return Err(ServerError::InvalidPolicy); }
+        if !config.matches_commercial(addresses, 1) { return Err(ServerError::InvalidPolicy); }
         let mut state = self.state.lock().map_err(|_| ServerError::InvalidPolicy)?;
         if state.listeners.is_some() || state.commercial_listener.is_some() { return Err(ServerError::InvalidPolicy); }
         state.commercial_listener = Some(CommercialListener {
@@ -1085,6 +1124,7 @@ impl Server {
                 start: Instant::now(),
                 bridge_senders: BTreeMap::new(),
                 bridge_counters: BTreeMap::new(),
+                delivery_rejections: BTreeMap::new(),
                 certificate_authority_sha256: None,
                 epoch: 0,
                 policy: verified.policy().clone(),
@@ -1178,6 +1218,7 @@ impl Server {
             state.bridge_counters.clear();
             self.grants = grants;
         }
+        state.delivery_rejections.clear();
         state.policy = next.policy().clone();
         state.policy_document = next.document().to_vec();
         state.policy_signature = next.signature().to_vec();
@@ -1335,12 +1376,14 @@ impl Server {
             let (epoch, admission_epoch) = {
                 let mut state = self.state.lock().expect("state lock");
                 let Some(admission_epoch) = state.commercial_admission_epoch() else { continue; };
+                let transport = request.transport();
+                let Some(listener_id) = state.commercial_listener_id(request.listener_port, transport) else { continue; };
                 if state.sessions.len() >= self.policy.policy().max_sessions || state.sessions.contains_key(&key) { continue; }
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: Some(subject_hash),
                     identity: SessionIdentity::CommercialCertificate { layer: request.layer, local_account_id },
                     admitted: false, admission_expires_at: Some(self.policy.policy().expires_at),
-                    closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
+                    closer: Some(close), transport, listener_id,
                 });
                 (state.epoch, admission_epoch)
             };
@@ -1410,13 +1453,15 @@ impl Server {
             let (epoch, admission_epoch) = {
                 let mut state = self.state.lock().expect("state lock");
                 let Some(admission_epoch) = state.commercial_admission_epoch() else { continue; };
+                let transport = request.transport();
+                let Some(listener_id) = state.commercial_listener_id(request.listener_port, transport) else { continue; };
                 if !directory_check_current(binding.requires_directory_check(), binding.required_group_sid.as_deref(), directory_check.as_ref(), state.epoch) { continue; }
                 if state.sessions.len() >= self.policy.policy().max_sessions || state.sessions.contains_key(&key) { continue; }
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: None,
                     identity: SessionIdentity::Directory { subject_hash, sid, layer: request.layer, required_group_sid: binding.required_group_sid.clone(), session_epoch, local_access },
                     admitted: false, admission_expires_at: Some(self.policy.policy().expires_at),
-                    closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
+                    closer: Some(close), transport, listener_id,
                 });
                 (state.epoch, admission_epoch)
             };
@@ -1558,13 +1603,15 @@ impl Server {
             let (epoch, admission_epoch) = {
                 let mut state = self.state.lock().expect("state lock");
                 let Some(admission_epoch) = state.commercial_admission_epoch() else { continue; };
+                let transport = request.transport();
+                let Some(listener_id) = state.commercial_listener_id(request.listener_port, transport) else { continue; };
                 if !directory_check_current(binding.requires_directory_check(), binding.required_group_sid.as_deref(), directory_check.as_ref(), state.epoch) { continue; }
                 if state.sessions.len() >= self.policy.policy().max_sessions || state.sessions.contains_key(&key) { continue; }
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: None,
                     identity: SessionIdentity::Directory { subject_hash, sid, layer: request.layer, required_group_sid: binding.required_group_sid.clone(), session_epoch, local_access },
                     admitted: false, admission_expires_at: Some(self.policy.policy().expires_at),
-                    closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
+                    closer: Some(close), transport, listener_id,
                 });
                 (state.epoch, admission_epoch)
             };
@@ -1696,12 +1743,14 @@ impl Server {
             let (epoch, admission_epoch) = {
                 let mut state = self.state.lock().expect("state lock");
                 let Some(admission_epoch) = state.commercial_admission_epoch() else { continue; };
+                let transport = request.transport();
+                let Some(listener_id) = state.commercial_listener_id(request.listener_port, transport) else { continue; };
                 if state.sessions.len() >= self.policy.policy().max_sessions || state.sessions.contains_key(&key) { continue; }
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: Some(subject_hash),
                     identity: SessionIdentity::CommercialCertificate { layer: request.layer, local_account_id },
                     admitted: false, admission_expires_at: Some(self.policy.policy().expires_at),
-                    closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
+                    closer: Some(close), transport, listener_id,
                 });
                 (state.epoch, admission_epoch)
             };
@@ -2384,6 +2433,7 @@ fn dispatch_frame(
         audit_mode,
         match transport {
             "tls_tcp" => "tls_read_local",
+            "wss_data" => "wss_read_local",
             "physical_ethernet" => "bridge_read_local",
             _ => "quic_read_local",
         },
@@ -2460,7 +2510,8 @@ fn dispatch_frame(
                 .router
                 .as_ref()
                 .is_some_and(|r| r.is_port(&hub, delivery.port));
-            let to_l3 = shared.sessions.get(&(org.to_owned(), hub.clone(), delivery.port))
+            let destination = (org.to_owned(), hub.clone(), delivery.port);
+            let to_l3 = shared.sessions.get(&destination)
                 .is_some_and(|s| matches!(&s.identity, SessionIdentity::Directory { layer: 3, .. } | SessionIdentity::CommercialCertificate { layer: 3, .. }));
             // L3 directory sessions may communicate only through an explicitly
             // configured router port, not as Ethernet peers on the fabric.
@@ -2471,21 +2522,17 @@ fn dispatch_frame(
                         queue.push_back((injected.hub, injected.port, injected.frame, injected.origin));
                     }
                 }
-            } else if let Some(tx) = shared.bridge_senders.get(&(org.to_owned(), hub.clone(), delivery.port)) {
+            } else if let Some(tx) = shared.bridge_senders.get(&destination) {
                 // Preserve bridge egress policy: only admitted sessions inject.
                 // In particular, never enqueue bridge-origin frames here.
                 if !matches!(&origin, FrameOrigin::Session { .. }) { continue; }
                 let queued = ethernet_bridge::Frame {
                     origin: origin.clone(), bytes: delivery.frame,
                 };
-                if tx.try_send(queued).is_err() {
-                    event(audit_mode, "bridge_delivery_queue_full", org, &hub, delivery.port);
+                if let Err(error) = tx.try_send(queued) {
+                    shared.record_delivery_rejection(audit_mode, destination, true, error);
                 }
-            } else if let Some(tx) =
-                shared
-                    .sessions
-                    .get(&(org.to_owned(), hub.clone(), delivery.port))
-            {
+            } else if let Some(tx) = shared.sessions.get(&destination) {
                 if matches!(audit_mode, AuditMode::Commercial) && !tx.is_admitted_now() {
                     continue;
                 }
@@ -2505,7 +2552,7 @@ fn dispatch_frame(
                             );
                         }
                     }
-                    Err(_) => event(audit_mode, "delivery_queue_full", org, &hub, delivery.port),
+                    Err(error) => shared.record_delivery_rejection(audit_mode, destination, false, error),
                 }
             }
         }
@@ -2750,6 +2797,72 @@ mod generation_tests {
             SessionIdentity::CommercialCertificate { layer: 2, local_account_id: None };
         send(&mut state, &unicast, 1001);
         assert_eq!(received.try_recv().unwrap(), unicast);
+    }
+
+    #[test]
+    fn commercial_wss_is_an_explicit_additional_listener() {
+        let sockets: Vec<std::net::TcpListener> = (0..2)
+            .map(|_| std::net::TcpListener::bind("127.0.0.1:0").unwrap())
+            .collect();
+        let addresses: Vec<_> = sockets.iter().map(|socket| socket.local_addr().unwrap()).collect();
+        let mut config = listeners::ListenerConfig::ssl_tls(&addresses);
+        let mut server = Server::new_commercial(signed_bridge_quota_policy(None).unwrap()).unwrap();
+        config.listeners[0].transport = "wss_data".into();
+        assert!(server.register_commercial_listeners(config.clone(), &addresses).is_err());
+        config.listeners[0].transport = "tls_tcp".into();
+        config.listeners[1].transport = "wss_data".into();
+        let mut conflicting = config.clone();
+        conflicting.listeners[1].port = addresses[0].port();
+        assert!(server.register_commercial_listeners(conflicting, &addresses).is_err());
+        assert!(config.matches_commercial(&addresses, 1));
+        assert!(!config.matches_commercial(&addresses, 2));
+        server.register_commercial_listeners(config, &addresses).unwrap();
+        let state = server.state.lock().unwrap();
+        assert_eq!(state.commercial_listener_id(addresses[1].port(), "wss_data").as_deref(), Some("ssl-tls-1"));
+        assert!(state.commercial_listener_id(addresses[1].port(), "tls_tcp").is_none());
+        assert!(state.commercial_listener_id(addresses[0].port(), "wss_data").is_none());
+    }
+
+    #[test]
+    fn commercial_queues_distinguish_saturation_from_closed_receivers() {
+        let server = Server::new_commercial(signed_bridge_quota_policy(None).unwrap()).unwrap();
+        let mut state = server.state.lock().unwrap();
+        let bridge = ("org".into(), "hub".into(), 9);
+        let client = ("org".into(), "hub".into(), 1);
+        let (bridge_tx, bridge_rx) = mpsc::channel(1);
+        state.bridge_senders.insert(bridge.clone(), bridge_tx);
+        let (sender, client_rx) = mpsc::channel(1);
+        state.sessions.insert(client.clone(), ActiveSession {
+            sender, generation: [1;16], certificate_sha256: None,
+            identity: SessionIdentity::CommercialCertificate { layer: 2, local_account_id: None },
+            admitted: true, admission_expires_at: None, closer: None,
+            transport: "tls_tcp", listener_id: "fixture".into(),
+        });
+        let both_directions = |state: &mut State| {
+            let a = [2,0,0,0,0,1];
+            let b = [2,0,0,0,0,2];
+            dispatch_frame(state, AuditMode::Commercial, "org", "hub", 9, [0;16],
+                bridge_quota_frame(b, a), 1, "physical_ethernet");
+            dispatch_frame(state, AuditMode::Commercial, "org", "hub", 1, [1;16],
+                bridge_quota_frame(a, b), 1, "tls_tcp");
+        };
+        both_directions(&mut state);
+        assert!(state.delivery_rejections.is_empty());
+        for _ in 0..31 { both_directions(&mut state); }
+        for key in [&bridge, &client] {
+            let counters = state.delivery_rejections[key];
+            assert_eq!((counters.full, counters.closed), (31, 0));
+        }
+        drop(bridge_rx);
+        drop(client_rx);
+        for _ in 0..7 { both_directions(&mut state); }
+        for key in [&bridge, &client] {
+            let counters = state.delivery_rejections[key];
+            assert_eq!((counters.full, counters.closed), (31, 7));
+        }
+        state.delivery_rejections.get_mut(&bridge).unwrap().closed = u64::MAX;
+        both_directions(&mut state);
+        assert_eq!(state.delivery_rejections[&bridge].closed, u64::MAX);
     }
 
     #[test]

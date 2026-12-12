@@ -52,7 +52,7 @@ public static class CommercialAdministrationApi
             return Results.Json(new { available = true, source = "compiled_contract_and_engine_listeners", runtimeAvailable, reason, organizations = observed, protocols = new[] {
             new { id = "tls-tcp", implementation = "available", qualification = "unverified", reason = "runtime_per_organization" },
             new { id = "quic", implementation = "unavailable", qualification = "unverified", reason = "commercial_integration_unqualified" },
-            new { id = "wss", implementation = "unavailable", qualification = "unverified", reason = "commercial_integration_unqualified" },
+            new { id = "wss", implementation = "available", qualification = "unverified", reason = "runtime_per_organization" },
             new { id = "openvpn", implementation = "unavailable", qualification = "unverified", reason = "commercial_integration_unqualified" },
             new { id = "sstp", implementation = "unavailable", qualification = "unverified", reason = "commercial_integration_unqualified" }
         }});

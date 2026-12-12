@@ -195,8 +195,21 @@ impl Sender {
             Self::Tls(w, closed, m) => {
                 let result = until_closed(closed, async {
                     tokio::time::timeout(crate::DEADLINE, async {
-                        w.write_all(&(frame.len() as u16).to_be_bytes()).await?;
-                        w.write_all(frame).await?;
+                        // Offer both slices in one poll, without a second frame
+                        // buffer. A short write may stop inside the header.
+                        let length = (frame.len() as u16).to_be_bytes();
+                        let mut parts = [
+                            std::io::IoSlice::new(&length),
+                            std::io::IoSlice::new(frame),
+                        ];
+                        let mut remaining = &mut parts[..];
+                        while !remaining.is_empty() {
+                            let n = w.write_vectored(remaining).await?;
+                            if n == 0 {
+                                return Err(std::io::ErrorKind::WriteZero.into());
+                            }
+                            std::io::IoSlice::advance_slices(&mut remaining, n);
+                        }
                         w.flush().await
                     })
                     .await

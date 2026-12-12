@@ -52,11 +52,12 @@ Les points de réanalyse observés sont refusés. Le propriétaire du handle doi
 sans autorisation pour un autre SID ; ACE inconnue/conditionnelle refusée.
 Empreinte et contrôles sont relus après RAS. Aucune modification d'ACL par la bibliothèque.
 
-**Limite de provenance :** les parents sont vérifiés par chemin, sans conservation
-atomique de leurs identités et ACL. RAS rouvre le PBK par chemin, sans consommer
-notre handle. Les substitutions concurrentes de parent, montages ou modifications
-privilégiées ne sont pas exclues ; les données EAP externes ne sont pas épinglées.
-L'inspection n'est donc pas une autorité de dial.
+Le lecteur conserve aussi un handle Windows sur chaque dossier parent du PBK
+pendant la réouverture par RAS. Il demande FILE_TRAVERSE sans partage DELETE
+et rejette les points de réanalyse. Le contrôle natif vérifie le refus de
+l’accès DELETE sur le parent pendant la lecture et sa restitution après un
+succès ou une erreur. La validation de la configuration EAP externe, la
+propriété exclusive de la connexion et l’autorisation du dial restent à établir.
 
 `RasGetEntryPropertiesW` utilise au plus deux appels (taille puis lecture), un
 tampon zéro-initialisé de 64 Kio maximum, effacé et libéré systématiquement.

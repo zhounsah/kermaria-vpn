@@ -3,6 +3,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
+using Kermaria.ServiceProtocol;
 
 namespace Kermaria.Agent;
 
@@ -188,13 +189,65 @@ internal static class ActiveEthernetSession
             throw new InvalidDataException("tap_dhcp_preparation_changed");
         journal.Clear();
     }
-    private sealed class BoundTransport(IActiveTransport transport, FrameBridgeBinding binding) : IBoundTlsAdmission
+    internal sealed class BoundTransport(IActiveTransport transport, FrameBridgeBinding binding) : IBoundTlsAdmission
     {
+        private long bytesRead, bytesWritten;
+
+        // Count complete Ethernet payloads returned by the authenticated
+        // transport. These counters do not attest delivery at the remote LAN.
+        internal VpnSessionObservation? ObserveStatic(TapWindows6Binding tap, string profileId,
+            Func<TapWindows6Binding, (uint Index, string Address)?> readInterface)
+        {
+            long tx = Interlocked.Read(ref bytesWritten), rx = Interlocked.Read(ref bytesRead);
+            if (tx <= 0 || rx <= 0) return null;
+            if (tap.InterfaceId.ToString("N") != Binding.Instance ||
+                !Admission.MatchesAccess(Binding.Organization, Binding.Hub, Admission.Port, Admission.Vlan,
+                    Convert.FromHexString(tap.MacHex)))
+                throw new AuthenticationException("Carte statique différente de la session Ethernet");
+            _ = Admission.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl);
+            if (readInterface(tap) is not { } address) return null;
+            var sample = ActiveSessionEvidence.Capture(VpnProtocols.Kermaria, Kind, profileId, Binding.Organization, Binding.Hub,
+                address.Index, address.Address, [], "TAP_STATIC_TLS_FRAME_IO",
+                expires: ActiveSessionEvidence.AdmissionExpiry(Admission), revision: ActiveSessionEvidence.AdmissionRevision(Admission));
+            if (!Guid.TryParse(sample.InterfaceId, out var guid) || guid != tap.InterfaceId)
+                throw new AuthenticationException("Identité de la carte TAP modifiée");
+            return sample with { TxBytes = (ulong)tx, RxBytes = (ulong)rx };
+        }
+
+        internal VpnSessionObservation? ObserveDhcp(TapDhcpLeaseLifecycle dhcp, string profileId)
+        {
+            long tx = Interlocked.Read(ref bytesWritten), rx = Interlocked.Read(ref bytesRead);
+            if (tx <= 0 || rx <= 0) return null;
+            var lease = dhcp.ReadAttributedLease(Admission.SessionId.Span);
+            if (lease is null) return null;
+            if (lease.InterfaceId.ToString("N") != Binding.Instance ||
+                !Admission.MatchesAccess(Binding.Organization, Binding.Hub, Admission.Port, Admission.Vlan,
+                    Convert.FromHexString(lease.Mac)))
+                throw new AuthenticationException("État DHCP différent de la session Ethernet");
+            _ = Admission.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl);
+            uint index = checked((uint)lease.Index);
+            var routes = lease.Routes.Where(route => !route.Destination.Contains(':')).Select(route =>
+            {
+                var mask = IPAddress.Parse(route.Mask).GetAddressBytes();
+                int prefix = System.Numerics.BitOperations.PopCount(System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(mask));
+                return new VpnRouteObservation($"{route.Destination}/{prefix}", route.NextHop, index);
+            }).ToArray();
+            return new(VpnProtocols.Kermaria, Kind, profileId, Binding.Organization, Binding.Hub, index,
+                lease.InterfaceId.ToString(), lease.Address, [], routes, lease.Dns, (ulong)tx, (ulong)rx, null,
+                ActiveSessionEvidence.AdmissionExpiry(Admission), ActiveSessionEvidence.AdmissionRevision(Admission),
+                "TAP_DHCP_TLS_FRAME_IO");
+        }
+
         public QuicAdmissionV3Lab Admission => transport.Admission;
         public FrameBridgeBinding Binding { get; } = binding with { Session = Convert.ToHexString(transport.Admission.SessionId.Span) };
         public async ValueTask<byte[]?> ReadAsync(CancellationToken token)
         {
-            try { return await transport.ReadAsync(token) ?? throw new PasswordReconnectTransportClosedException(); }
+            try
+            {
+                var frame = await transport.ReadAsync(token) ?? throw new PasswordReconnectTransportClosedException();
+                Interlocked.Add(ref bytesRead, frame.Length);
+                return frame;
+            }
             catch (EndOfStreamException error) { throw new PasswordReconnectTransportClosedException(error); }
             catch (IOException error) when (error.InnerException is SocketException socket && PasswordReconnectIntent.SocketFailure(socket))
             { throw new PasswordReconnectTransportClosedException(error); }
@@ -203,7 +256,11 @@ internal static class ActiveEthernetSession
         }
         public async ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken token)
         {
-            try { await transport.WriteAsync(frame, token); }
+            try
+            {
+                await transport.WriteAsync(frame, token);
+                Interlocked.Add(ref bytesWritten, frame.Length);
+            }
             catch (IOException error) when (error.InnerException is SocketException socket && PasswordReconnectIntent.SocketFailure(socket))
             { throw new PasswordReconnectTransportClosedException(error); }
             catch (SocketException error) when (PasswordReconnectIntent.SocketFailure(error))
@@ -214,10 +271,19 @@ internal static class ActiveEthernetSession
         internal string Kind => transport.Kind;
     }
 
-    internal static async Task RunAsync(L3ActiveProfile p, Guid interfaceId, DirectoryCredential? credentials,
+    // Preserve the entry point used by already-built native TLS qualification tools.
+    internal static Task RunAsync(L3ActiveProfile p, Guid interfaceId, DirectoryCredential? credentials,
         X509Certificate2 root, X509Certificate2? client, CandidateVpnRevocation? fresh,
         IPAddress local, HttpConnectProxy? proxy, VerifiedLabL3Authorization? labAuthorization,
-        Action<bool> ready, Action<string?>? transportStatus, CancellationToken stop, Action? reconnectAuthorization = null)
+        Action<bool> ready, Action<string?>? transportStatus, CancellationToken stop, Action? reconnectAuthorization = null) =>
+        RunObservedAsync(p, interfaceId, credentials, root, client, fresh, local, proxy, labAuthorization,
+            ready, transportStatus, stop, reconnectAuthorization, null);
+
+    internal static async Task RunObservedAsync(L3ActiveProfile p, Guid interfaceId, DirectoryCredential? credentials,
+        X509Certificate2 root, X509Certificate2? client, CandidateVpnRevocation? fresh,
+        IPAddress local, HttpConnectProxy? proxy, VerifiedLabL3Authorization? labAuthorization,
+        Action<bool> ready, Action<string?>? transportStatus, CancellationToken stop, Action? reconnectAuthorization,
+        Action<VpnSessionObservation>? observe)
     {
         if (interfaceId == Guid.Empty || p.WssEndpoint is not null || p.NetworkAccessEndpoint is not null ||
             p.DnsServers is { Length: > 0 })
@@ -268,7 +334,7 @@ internal static class ActiveEthernetSession
         if (tap is not null)
         {
             await RunTapAsync(p.Hub, p, tap.Binding, Connect, Watch, ready, transportStatus,
-                () => !ActiveTransportBinding.IsAssigned(physicalBinding, p.AdapterName), stop, reconnectAuthorization);
+                () => !ActiveTransportBinding.IsAssigned(physicalBinding, p.AdapterName), stop, reconnectAuthorization, observe);
             return;
         }
 
@@ -324,7 +390,8 @@ internal static class ActiveEthernetSession
     }
 
     internal static async Task RunDirectTapAsync(string hub, TapWindows6Binding tap,
-        IActiveTransport transport, Action<bool> ready, Action<string?> transportStatus, CancellationToken stop)
+        IActiveTransport transport, Action<bool> ready, Action<string?> transportStatus, CancellationToken stop,
+        Action<VpnSessionObservation> observe)
     {
         await using var device = TapWindows6NativeDevice.OpenApproved(tap);
         await RunTapFramesAsync(hub, null, tap, device, transport, async (bound, cancellation) =>
@@ -334,13 +401,13 @@ internal static class ActiveEthernetSession
                 await bound.Revalidate(null, cancellation);
                 await Task.Delay(TimeSpan.FromSeconds(5), cancellation);
             }
-        }, ready, transportStatus, stop);
+        }, ready, transportStatus, stop, observe: observe);
     }
 
     private static async Task RunTapAsync(string hub, L3ActiveProfile? profile, TapWindows6Binding tap,
         Func<CancellationToken, Task<IActiveTransport>> connect, Func<BoundTransport, CancellationToken, Task> watchTransport,
         Action<bool> ready, Action<string?>? transportStatus, Func<bool> physicalUnavailable, CancellationToken stop,
-        Action? reconnectAuthorization)
+        Action? reconnectAuthorization, Action<VpnSessionObservation>? observe)
     {
         if (profile is not null && !string.Equals(tap.MacHex, profile.LocalMac, StringComparison.OrdinalIgnoreCase))
             throw new AuthenticationException("MAC de l’adaptateur TAP différente du profil autorisé");
@@ -354,14 +421,37 @@ internal static class ActiveEthernetSession
             // through media teardown, including profiles that do not use DHCP.
             using var journal = OpenEmptyTapJournal(tap.InterfaceId);
             connected = await ConnectAfterTapJournalCheckAsync(journal, () => connect(stop));
-            await RunTapFramesAsync(hub, profile, tap, device, connected, watchTransport, ready, transportStatus, stop, reconnectAuthorization, physicalUnavailable, journal);
+            await RunTapFramesAsync(hub, profile, tap, device, connected, watchTransport, ready, transportStatus, stop, reconnectAuthorization, physicalUnavailable, journal, observe);
         }, () => connected is null ? ValueTask.CompletedTask : connected.DisposeAsync(), device.DisposeAsync, physicalUnavailable, stop);
+    }
+
+    internal static string? StaticTapAddress(IEnumerable<(IPAddress Address, PrefixOrigin Origin)> unicast)
+    {
+        var addresses = unicast.Where(item => item.Address.AddressFamily == AddressFamily.InterNetwork).Take(2).ToArray();
+        if (addresses.Length != 1 || addresses[0].Origin != PrefixOrigin.Manual) return null;
+        var address = addresses[0].Address;
+        var bytes = address.GetAddressBytes();
+        return bytes[0] is > 0 and < 224 and not 127 && !(bytes[0] == 169 && bytes[1] == 254) ? address.ToString() : null;
+    }
+
+    private static (uint Index, string Address)? ReadStaticTap(TapWindows6Binding tap)
+    {
+        var adapter = NetworkInterface.GetAllNetworkInterfaces().SingleOrDefault(n =>
+            Guid.TryParse(n.Id, out var guid) && guid == tap.InterfaceId);
+        if (adapter is null || adapter.OperationalStatus != OperationalStatus.Up ||
+            !string.Equals(Convert.ToHexString(adapter.GetPhysicalAddress().GetAddressBytes()), tap.MacHex, StringComparison.OrdinalIgnoreCase))
+            return null;
+        var properties = adapter.GetIPProperties();
+        if (properties.GetIPv4Properties() is not { Index: > 0, IsDhcpEnabled: false } ipv4) return null;
+        string? address = StaticTapAddress(properties.UnicastAddresses.Select(a => (a.Address, a.PrefixOrigin)));
+        return address is null ? null : ((uint)ipv4.Index, address);
     }
 
     private static async Task RunTapFramesAsync(string hub, L3ActiveProfile? profile, TapWindows6Binding tap,
         TapWindows6NativeDevice device, IActiveTransport connected, Func<BoundTransport, CancellationToken, Task> watchTransport,
         Action<bool> ready, Action<string?>? transportStatus, CancellationToken stop, Action? reconnectAuthorization = null,
-        Func<bool>? physicalUnavailable = null, TapDhcpProtectedJournal? reservedJournal = null)
+        Func<bool>? physicalUnavailable = null, TapDhcpProtectedJournal? reservedJournal = null,
+        Action<VpnSessionObservation>? observe = null)
     {
         byte[] mac = Convert.FromHexString(tap.MacHex);
         string organization = profile?.Organization ?? connected.Admission.Organization;
@@ -383,7 +473,7 @@ internal static class ActiveEthernetSession
         }
         Task watch = watchTransport(transport, lifetime.Token);
         Task? frames = null;
-        Task? dhcpMonitor = null;
+        Task? tapMonitor = null;
         Task? physicalWatch = physicalUnavailable is null ? null : WatchPhysicalBindingAsync(physicalUnavailable, physicalLifetime.Token, TimeSpan.FromMilliseconds(250));
         Task activationWatch = FirstWatchAsync(watch, physicalWatch);
         Task watchCancellation = CancelOnWatchTermination(activationWatch, lifetime);
@@ -434,22 +524,50 @@ internal static class ActiveEthernetSession
                 {
                     await Task.Delay(250, lifetime.Token).ConfigureAwait(false);
                     await dhcpObservationGate.WaitAsync(lifetime.Token).ConfigureAwait(false);
-                    try { await dhcp!.ObserveAsync(DateTimeOffset.UtcNow, lifetime.Token).ConfigureAwait(false); }
+                    try
+                    {
+                        await dhcp!.ObserveAsync(DateTimeOffset.UtcNow, lifetime.Token).ConfigureAwait(false);
+                        if (observe is not null && frames is { IsCompleted: false } &&
+                            transport.ObserveDhcp(dhcp, profile?.Id ?? "direct-ethernet") is { } sample)
+                        {
+                            RequireTapWatch(activationWatch, lifetime.Token);
+                            observe(sample);
+                        }
+                    }
                     finally { dhcpObservationGate.Release(); }
                 }
             }
-            if (dhcp is not null) dhcpMonitor = MonitorDhcp();
+            async Task MonitorStaticTap()
+            {
+                while (true)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(1), lifetime.Token).ConfigureAwait(false);
+                    if (frames is not { IsCompleted: false }) continue;
+                    VpnSessionObservation? sample;
+                    try { sample = transport.ObserveStatic(tap, profile?.Id ?? "direct-ethernet", ReadStaticTap); }
+                    catch (Exception error) when (error is System.ComponentModel.Win32Exception or IOException or InvalidDataException)
+                    {
+                        // Transient route observation failures age out in SessionStatus.
+                        continue;
+                    }
+                    if (sample is null) continue;
+                    RequireTapWatch(activationWatch, lifetime.Token);
+                    observe!(sample);
+                }
+            }
+            if (dhcp is not null) tapMonitor = MonitorDhcp();
+            else if (observe is not null) tapMonitor = MonitorStaticTap();
             frames = TapWindows6QuicBridgeLab.RunBoundAsync(transport.Binding, device.Frames, mac, transport,
                 Authorized, lifetime.Token);
-            await AwaitTapReadinessAsync(frames, activationWatch, dhcpMonitor,
+            await AwaitTapReadinessAsync(frames, activationWatch, tapMonitor,
                 dhcp is null ? null : dhcp.WaitForLeaseAttributionAsync,
                 dhcp is null ? null : () => dhcp.IsLeaseAttributed,
                 () => { _ = Authorized(); reconnectAuthorization?.Invoke(); },
-                () => PublishTapReadinessAsync(dhcpObservationGate, dhcp is not null, activationWatch, frames, dhcpMonitor,
+                () => PublishTapReadinessAsync(dhcpObservationGate, dhcp is not null, activationWatch, frames, tapMonitor,
                     dhcp is null ? null : () => dhcp.IsLeaseAttributed,
                     () => { _ = Authorized(); reconnectAuthorization?.Invoke(); },
                     () => transportStatus?.Invoke(transport.Kind), () => ready(true), lifetime.Token), lifetime.Token).ConfigureAwait(false);
-            await await Task.WhenAny(new[] { frames, activationWatch, dhcpMonitor }.Where(task => task is not null).Cast<Task>());
+            await await Task.WhenAny(new[] { frames, activationWatch, tapMonitor }.Where(task => task is not null).Cast<Task>());
         }
         catch (OperationCanceledException) when (!stop.IsCancellationRequested && activationWatch.IsFaulted)
         {
@@ -465,7 +583,7 @@ internal static class ActiveEthernetSession
                 try { lifetime.Cancel(); } catch (Exception error) { failures.Add(error); }
                 try { ready(false); } catch (Exception error) { failures.Add(error); }
                 try { transportStatus?.Invoke(null); } catch (Exception error) { failures.Add(error); }
-                await failures.DrainAsync(new[] { frames, watch, activationWatch, watchCancellation, dhcpMonitor }.Where(task => task is not null).Cast<Task>().ToArray());
+                await failures.DrainAsync(new[] { frames, watch, activationWatch, watchCancellation, tapMonitor }.Where(task => task is not null).Cast<Task>().ToArray());
                 if (!mediaAttempted && preparedJournal is not null && dhcpBackend is not null)
                 {
                     try { await AbortTapPreparationAsync(preparedJournal, dhcpBackend, tap, dhcpIndex, admission.SessionId).ConfigureAwait(false); }

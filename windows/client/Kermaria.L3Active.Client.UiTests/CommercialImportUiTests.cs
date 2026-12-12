@@ -25,6 +25,50 @@ internal static class CommercialImportUiTests
         ((Task)Call(dialog, "VerifyAsync")!).GetAwaiter().GetResult();
         dialog.ShowDialog();
     }
+    internal static void RunProxy()
+    {
+        int checks = 0;
+        void Check(bool ok) { checks++; if (!ok) throw new Exception($"Import CONNECT WPF check {checks} failed"); }
+        var proxy = new CommercialProfileHttpProxy("192.0.2.42", 8080);
+        const string pin = "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC";
+        var review = new CommercialProfileImportReview(new string('A', 64), DateTimeOffset.UtcNow.AddMinutes(1), "fixture",
+            "LAB_ONLY", "vpn.example.test", "org", "hub", "DirectoryPassword", true, "CN=LAB_ONLY root",
+            new string('B', 64), pin, new string('D', 64), "http://crl.example.test/root.crl",
+            Endpoints: [new("192.0.2.20", 443, pin)], HttpProxy: proxy);
+        var requests = new List<CommercialProfileImportInput>();
+        var dialog = new CommercialProfileImportWindow((operation, input) =>
+        {
+            input.Validate(operation);
+            requests.Add(input);
+            return Task.FromResult(input.SupportsHttpProxyReview
+                ? new Response(1, "ACTIVE_CANDIDATE", "Idle", "import_reviewed", null, ImportReview: review)
+                : new Response(1, "ACTIVE_CANDIDATE", "Idle", "import_refused", null, ImportError: "http_proxy_review_required"));
+        });
+        try
+        {
+            Get<TextBox>(dialog, "file").Text = @"C:\fixture.json";
+            var field = Get<TextBox>(dialog, "httpProxy");
+            field.Text = "proxy.example.test:8080";
+            ((Task)Call(dialog, "VerifyAsync")!).GetAwaiter().GetResult();
+            Check(requests.Count == 0);
+            field.Text = "192.0.2.43:8080";
+            ((Task)Call(dialog, "VerifyAsync")!).GetAwaiter().GetResult();
+            Check(requests is [{ HttpProxy.Address: "192.0.2.43" }] && Get<StackPanel>(dialog, "reviewPanel").Visibility == Visibility.Collapsed);
+            field.Text = "192.0.2.42:8080";
+            ((Task)Call(dialog, "VerifyAsync")!).GetAwaiter().GetResult();
+            Check(requests.Count == 2 && requests[1].HttpProxy == proxy && !field.IsEnabled && !Get<Button>(dialog, "import").IsEnabled);
+            Check(Get<TextBlock>(dialog, "summary").Text.Contains("192.0.2.42:8080") &&
+                Get<TextBlock>(dialog, "fingerprints").Text.Contains("192.0.2.20:443"));
+            Call(dialog, "ResetReview");
+            field.Clear();
+            ((Task)Call(dialog, "VerifyAsync")!).GetAwaiter().GetResult();
+            Check(requests.Count == 4 && !requests[2].SupportsHttpProxyReview && requests[3].SupportsHttpProxyReview &&
+                !field.IsEnabled && Get<TextBlock>(dialog, "summary").Text.Contains("192.0.2.42:8080"));
+            Console.WriteLine($"PASS : {checks} WPF CONNECT import checks; injected service, no window shown, no IPC.");
+        }
+        finally { dialog.Close(); }
+    }
+
     internal static void Run(Window owner)
     {
         int checks = 0; var calls = new List<string>(); bool refuse = true;

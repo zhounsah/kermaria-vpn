@@ -1,14 +1,10 @@
-using Microsoft.Win32.SafeHandles;
-using Windows.Win32;
-using Windows.Win32.Storage.FileSystem;
-
 namespace Kermaria.NativeVpn.Ras;
 
 // Les handles sont acquis de la racine vers la feuille, sans partage DELETE,
 // puis conservés jusqu'à la disparition confirmée de la connexion RAS.
 internal sealed class RasProfileLease : IDisposable
 {
-    private readonly List<SafeFileHandle> directories = [];
+    private RasPhonebookDirectories? directories;
     private FileStream? phonebook;
 
     internal static RasProfileLease Open(RasConfiguration c, CancellationToken token)
@@ -17,20 +13,7 @@ internal sealed class RasProfileLease : IDisposable
         try
         {
             string path = Path.GetFullPath(c.PhonebookPath);
-            string? dir = Path.GetDirectoryName(path);
-            var chain = new Stack<string>();
-            while (dir is not null) { chain.Push(dir); dir = Path.GetDirectoryName(dir); }
-            while (chain.TryPop(out var component))
-            {
-                token.ThrowIfCancellationRequested();
-                var handle = PInvoke.CreateFile(component, 0, FILE_SHARE_MODE.FILE_SHARE_READ | FILE_SHARE_MODE.FILE_SHARE_WRITE,
-                    null, FILE_CREATION_DISPOSITION.OPEN_EXISTING,
-                    FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAGS_AND_ATTRIBUTES.FILE_FLAG_OPEN_REPARSE_POINT, null!);
-                if (handle.IsInvalid) { handle.Dispose(); throw new IOException("Impossible de verrouiller un ancêtre du PBK."); }
-                lease.directories.Add(handle);
-                if ((File.GetAttributes(component) & FileAttributes.ReparsePoint) != 0)
-                    throw new IOException("Point de réanalyse interdit dans le chemin du PBK.");
-            }
+            lease.directories = RasPhonebookDirectories.Open(path, token);
             if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
                 throw new IOException("Point de réanalyse interdit pour le PBK.");
             lease.phonebook = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -65,9 +48,7 @@ internal sealed class RasProfileLease : IDisposable
 
     public void Dispose()
     {
-        phonebook?.Dispose();
-        phonebook = null;
-        for (int i = directories.Count - 1; i >= 0; i--) directories[i].Dispose();
-        directories.Clear();
+        try { phonebook?.Dispose(); phonebook = null; }
+        finally { directories?.Dispose(); directories = null; }
     }
 }

@@ -42,6 +42,37 @@ Reject(() => NativeGatewayMsiCleanup.Validate(cleanupIntent, cleanupReceipt with
 Check(NativeGatewayMsiCleanup.AllAbsent(new WfpPolicyStatus(false, false, [new WfpObjectStatus(cleanupFilter, false, false)])), "nettoyage MSI accepte les objets enregistrés tous absents");
 Check(!NativeGatewayMsiCleanup.AllAbsent(new WfpPolicyStatus(false, false, [new WfpObjectStatus(cleanupFilter, true, false)])), "nettoyage MSI refuse une absence partielle");
 var cfg=Fixture.Config();HostConfiguration.Validate(cfg);Check(true,"configuration des sous-blocs et réservations");
+var gatePlan = new Kermaria.NativeGateway.Transport.RrasTransportPlan(Environment.MachineName, cfg.ServerMachineId,
+    cfg.Hub, cfg.RasPoolPrefix, cfg.RasGatewayIp, 500, 1701, cfg.ServerCertificateThumbprint, cfg.BorrowedNatName, cfg.BorrowedNatPrefix);
+var gateRole = new HostRoleOwnershipFile("kermaria-native-host-role-owner-v1", cfg.Mode, cfg.ServerMachineId,
+    cfg.Organization, cfg.Hub, "fixture-owner", 1, "fixture-ike", "fixture-l2tp");
+var gateOptions = WindowsHostTransport.CreateGateOptions(cfg, gatePlan, gateRole);
+Check(gateOptions.PrivateStateRoot == cfg.StateRoot && gateOptions.OwnershipId == gateRole.OwnershipId &&
+    gateOptions.MaxNativeLeases == 1, "reçu du rôle exclusif lié au répertoire privé de la passerelle");
+var wireGuardOnly = cfg with { EnabledProtocols = ["wireguard"] };
+HostConfiguration.Validate(wireGuardOnly);
+await using (var dedicated = new WindowsHostTransport(wireGuardOnly, _ => { }, _ => { }, () => { }))
+{
+    var dial = Fixture.Context(new FixtureClock(), Guid.NewGuid());
+    dedicated.ValidateOpenContext(dial);
+    Check(true, "WireGuard seul construit le fournisseur sans fichier de rôle RRAS");
+    Reject(() => dedicated.ValidateOpenContext(dial with { Protocol = "ikev2" }), "IKEv2 refusé sur le fournisseur WireGuard seul");
+    Reject(() => dedicated.ValidateOpenContext(dial with { Protocol = "l2tp_ipsec" }), "PPP refusé sur le fournisseur WireGuard seul");
+}
+var mixed = cfg with { EnabledProtocols = ["wireguard", "ikev2"] };
+Check(!HostConfiguration.UsesRras(wireGuardOnly) && HostConfiguration.UsesRras(mixed) &&
+    HostConfiguration.UsesRras(cfg), "seul le provisionnement WireGuard dédié écarte le rôle historique");
+int baselineCount = HostConfiguration.Plan(wireGuardOnly).Baseline.Count;
+Check(PersistentHostAdmission.AcceptFilterCount(wireGuardOnly, baselineCount, baselineCount) &&
+    PersistentHostAdmission.AcceptFilterCount(wireGuardOnly, baselineCount, baselineCount + 2),
+    "WireGuard relit la baseline dédiée ou le reçu antérieur complet");
+Check(!PersistentHostAdmission.AcceptFilterCount(wireGuardOnly, baselineCount, baselineCount - 1) &&
+    !PersistentHostAdmission.AcceptFilterCount(wireGuardOnly, baselineCount, baselineCount + 1) &&
+    !PersistentHostAdmission.AcceptFilterCount(wireGuardOnly, baselineCount, baselineCount + 3),
+    "WireGuard refuse les reçus de taille partielle ou inattendue");
+Check(PersistentHostAdmission.AcceptFilterCount(mixed, baselineCount, baselineCount + 2) &&
+    !PersistentHostAdmission.AcceptFilterCount(mixed, baselineCount, baselineCount),
+    "le rôle mixte exige toujours les filtres IPv6 PPP");
 var ikeOnly = cfg with { EnabledProtocols = ["ikev2"] };
 HostConfiguration.Validate(ikeOnly);
 var parsedIkeOnly = StrictJson.Read<NativeGatewayRuntimeConfig>(JsonSerializer.SerializeToUtf8Bytes(ikeOnly, ManagedNativeContract.Json));
@@ -162,6 +193,46 @@ fenceLedger.Lease(ikeContext.LeaseId, ikeContext.ClientId, "closed");
 Reject(() => fenceLedger.ReserveIkev2Generation(ikeContext.LeaseId), "génération d'un bail fermé non réutilisable");
 
 var clock=new FixtureClock();var events=new ConcurrentQueue<string>();var policy=new FixtureAdmission(events);var provider=new FixtureTransport(cfg,clock,events);
+var wgLedger = new HostLedger(new MemoryStore(), HostConfiguration.StateDigest(wireGuardOnly));
+var wgProvider = new FixtureTransport(wireGuardOnly, clock, new());
+await using (var wgHost = new HostCoordinator(wireGuardOnly, wgLedger, new FixtureAdmission(new()), wgProvider, clock, (_, _) => { }))
+{
+    var status = Reply(await wgHost.HandleAsync(new("protocols", Guid.NewGuid(), Guid.Empty), false, default));
+    Check(status.ProtocolSelection is { Provisioned: ["wireguard"], Enabled: ["wireguard"] },
+        "la passerelle dédiée publie uniquement WireGuard");
+    var disable = new NativeBackendRequest("set-protocols", Guid.NewGuid(), Guid.Empty, ExpectedProtocolRevision: 1, EnabledProtocols: []);
+    var disabled = Reply(await wgHost.HandleAsync(disable, true, default));
+    Check(disabled.ProtocolSelection is { Revision: 2, Enabled: [] }, "retrait de WireGuard relu sur le courtier");
+    var wgContext = Fixture.Context(clock, Guid.NewGuid()) with { DnsServers = ["192.168.77.53"] };
+    var refusal = Reply(await wgHost.HandleAsync(new("open", Guid.NewGuid(), wgContext.LeaseId, wgContext), true, default));
+    Check(refusal.State == "native-protocol-disabled" && wgProvider.Opens == 0, "aucun stage après désactivation");
+    var enable = disable with { RequestId = Guid.NewGuid(), ExpectedProtocolRevision = 2, EnabledProtocols = ["wireguard"] };
+    var enabled = Reply(await wgHost.HandleAsync(enable, true, default));
+    Check(enabled.ProtocolSelection is { Revision: 3, Enabled: ["wireguard"] }, "réactivation WireGuard relue sur le courtier");
+    foreach (string[] invalidDns in new string[][]
+    {
+        ["192.168.78.53"], ["192.168.77.53", "192.168.77.53"], ["192.168.77.053"], ["::1"],
+        Enumerable.Range(1, 9).Select(i => $"192.168.77.{i}").ToArray()
+    })
+    {
+        var denied = wgContext with { LeaseId = Guid.NewGuid(), DnsServers = invalidDns };
+        var rejected = Reply(await wgHost.HandleAsync(new("open", Guid.NewGuid(), denied.LeaseId, denied), true, default));
+        Check(!rejected.Success && wgProvider.Opens == 0 && wgLedger.Unclosed.Length == 0,
+            "refus du DNS non autorisé avant création de la carte");
+    }
+    var opened = Reply(await wgHost.HandleAsync(new("open", Guid.NewGuid(), wgContext.LeaseId, wgContext), true, default));
+    Check(opened.State == "staged" && wgProvider.OpenedProtocol == "wireguard", "WireGuard autorisé atteint le fournisseur");
+    var active = wgContext with { ExpiresAt = clock.GetUtcNow().AddSeconds(50) };
+    var confirm = new NativeBackendRequest("confirm", Guid.NewGuid(), active.LeaseId, active,
+        wireGuardOnly.WireGuardFirstClientIp, wireGuardOnly.WireGuardGatewayIp);
+    Check(Reply(await wgHost.HandleAsync(confirm, true, default)).Success, "DNS dans les préfixes conservé à la confirmation");
+    var altered = active with { DnsServers = ["192.168.77.54"], ExpiresAt = active.ExpiresAt.AddSeconds(5) };
+    var renew = confirm with { RequestId = Guid.NewGuid(), Operation = "renew", Context = altered };
+    Check(!Reply(await wgHost.HandleAsync(renew, true, default)).Success && wgProvider.Renews == 0,
+        "un changement DNS exige un nouveau bail");
+    var closed = Reply(await wgHost.HandleAsync(new("close", Guid.NewGuid(), wgContext.LeaseId), true, default));
+    Check(closed.Success && wgProvider.Closes == 1 && wgLedger.IsClosed(wgContext.LeaseId), "bail dédié fermé et journalisé");
+}
 var windowsStore = new MemoryStore();
 var windowsLedger = new HostLedger(windowsStore, HostConfiguration.StateDigest(windowsIpsec));
 await using (var windowsHost = new HostCoordinator(windowsIpsec, windowsLedger, new FixtureAdmission(new()),

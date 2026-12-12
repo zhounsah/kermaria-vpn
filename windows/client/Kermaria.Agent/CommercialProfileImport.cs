@@ -54,7 +54,7 @@ internal sealed class CommercialProfileImport(ICommercialProfileImportStore stor
         var p = document.Profiles[0];
         if (!L3ActiveProfiles.ValidId(p.Organization) || !L3ActiveProfiles.ValidId(p.Hub) ||
             !CandidateVpnRevocation.ValidScope(p.DeploymentScope) || p.Authentication is not ("DirectoryPassword" or "CommercialCertificate") ||
-            p.Protocol != VpnProtocols.Kermaria || p.LabAuthorization is not null || p.WssEndpoint is not null || p.HttpProxy is not null ||
+            p.Protocol != VpnProtocols.Kermaria || p.LabAuthorization is not null || p.WssEndpoint is not null ||
             p.WindowsAuthenticationEndpoint is not null || p.NetworkAccessEndpoint is not null || p.DnsServers is { Length: > 0 } ||
             !Text(p.ServerName, 253) || Uri.CheckHostName(p.ServerName) != UriHostNameType.Dns || !Text(p.AdapterName, 127) ||
             (!Ip(p.TransportLocalIp) && !(p.AutomaticTransportBinding && p.TransportLocalIp == "0.0.0.0")) ||
@@ -62,8 +62,8 @@ internal sealed class CommercialProfileImport(ICommercialProfileImportStore stor
             (p.RevocationListUrl is not null && !CommercialProfileImportInput.ValidCrlUrl(p.RevocationListUrl)) ||
             p.Vlan is < 1 or > 4094 || p.Revision == 0 || !Mac(p.LocalMac) || !Digest(p.RootSha256) || !Digest(p.TlsServerCertificateSha256) ||
             (p.Authentication == "CommercialCertificate" ? !Digest(p.ClientSha256) : p.ClientSha256 != "" && !Digest(p.ClientSha256)))
-            throw new InvalidDataException("Profil commercial TLS direct invalide.");
-        _ = ActiveTlsSelection.ProfileEndpoints(p);
+            throw new InvalidDataException("Profil commercial TLS/TCP invalide.");
+        ValidateHttpProxy(p, ActiveTlsSelection.ProfileEndpoints(p));
         if (p.EthernetDhcp) L3ActiveSession.ValidateAddressingLayer(p, 2);
         else
         {
@@ -79,21 +79,44 @@ internal sealed class CommercialProfileImport(ICommercialProfileImportStore stor
         return p;
     }
 
-    internal CommercialProfileImportReview Review(byte[] source, string? crlUrl, string actor, bool supportsEndpointPins = false, bool supportsEndpointPinSets = false)
+    private static void ValidateHttpProxy(L3ActiveProfile profile, ActiveTlsEndpoint[] endpoints)
+    {
+        if (profile.HttpProxy is not { } configured) return;
+        var proxy = new CommercialProfileHttpProxy(configured.Address, configured.Port);
+        if (!proxy.IsValid() || proxy.Address == profile.TransportLocalIp || proxy.Address == profile.LocalIp || proxy.Address == profile.PeerIp ||
+            endpoints.Any(endpoint => endpoint.Port == proxy.Port && IPAddress.Parse(endpoint.Address).ToString() == proxy.Address))
+            throw new InvalidDataException("Proxy HTTP CONNECT incompatible avec les adresses du profil.");
+    }
+
+    internal CommercialProfileImportReview Review(byte[] source, string? crlUrl, string actor,
+        bool supportsEndpointPins = false, bool supportsEndpointPinSets = false, bool supportsHttpProxyReview = false,
+        CommercialProfileHttpProxy? httpProxy = null)
     {
         lock (gate)
         {
             foreach (var expired in pending.Where(pair => pair.Value.Review.ExpiresAt <= Now).Select(pair => pair.Key).ToArray()) pending.Remove(expired);
             if (pending.Count >= 32) throw new CommercialProfileImportException("import_unavailable");
             var profile = Validate(source);
+            if ((profile.HttpProxy is not null || httpProxy is not null) && !supportsHttpProxyReview)
+                throw new CommercialProfileImportException("http_proxy_review_required");
             var endpoints = ActiveTlsSelection.ProfileEndpoints(profile);
+            if (httpProxy is not null)
+            {
+                var configured = new ActiveHttpProxy(httpProxy.Address, httpProxy.Port);
+                if (profile.HttpProxy is not null && profile.HttpProxy != configured)
+                    throw new CommercialProfileImportException("http_proxy_conflict");
+                profile = profile with { HttpProxy = configured };
+                ValidateHttpProxy(profile, endpoints);
+            }
+            var proxyReview = profile.HttpProxy is { } proxy ? new CommercialProfileHttpProxy(proxy.Address, proxy.Port) : null;
             var serverPin = profile.TlsServerCertificateSha256!;
             CommercialProfileEndpointReview[]? targetReview = null;
             bool hasPinSets = endpoints.Any(endpoint => endpoint.AdditionalServerCertificateSha256 is not null);
             if (hasPinSets && !supportsEndpointPinSets) throw new CommercialProfileImportException("endpoint_pin_set_review_required");
-            if (hasPinSets || endpoints.Any(endpoint => endpoint.ServerCertificateSha256 is not null))
+            bool hasEndpointPins = hasPinSets || endpoints.Any(endpoint => endpoint.ServerCertificateSha256 is not null);
+            if (hasEndpointPins && !supportsEndpointPins) throw new CommercialProfileImportException("endpoint_review_required");
+            if (hasEndpointPins || proxyReview is not null)
             {
-                if (!supportsEndpointPins) throw new CommercialProfileImportException("endpoint_review_required");
                 targetReview = endpoints.Select(endpoint => new CommercialProfileEndpointReview(
                     IPAddress.Parse(endpoint.Address).ToString(), endpoint.Port, endpoint.ServerCertificateSha256 ?? serverPin,
                     endpoint.AdditionalServerCertificateSha256?.ToArray())).ToArray();
@@ -110,7 +133,7 @@ internal sealed class CommercialProfileImport(ICommercialProfileImportStore stor
                 : null;
             var review = new CommercialProfileImportReview(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), Now.AddMinutes(2),
                 profile.Id, profile.DisplayName, profile.ServerName, profile.Organization, profile.Hub, profile.Authentication!, profile.EthernetDhcp,
-                root.Subject, profile.RootSha256, serverPin, InstalledPolicy.Hash(profile), crlUrl!, targetReview, clientReview);
+                root.Subject, profile.RootSha256, serverPin, InstalledPolicy.Hash(profile), crlUrl!, targetReview, clientReview, proxyReview);
             pending.Add(review.Token, new(actor, review, profile, State(current)));
             return review;
         }

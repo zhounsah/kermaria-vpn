@@ -178,6 +178,8 @@ pub struct Hub {
     ports: BTreeMap<PortId, Port>,
     acl: BTreeSet<(PortId, PortId)>,
     fdb: BTreeMap<(VlanId, Mac), FdbEntry>,
+    // Lower bound on last_seen_ms, conservative after refresh or removal.
+    oldest_seen_ms: u64,
     reserved: BTreeMap<(VlanId, Mac), PortId>,
     rate: BTreeMap<PortId, (u64, u32)>,
     unicast_rate: BTreeMap<PortId, (u64, u32)>,
@@ -191,6 +193,7 @@ impl Hub {
             ports: BTreeMap::new(),
             acl: BTreeSet::new(),
             fdb: BTreeMap::new(),
+            oldest_seen_ms: u64::MAX,
             reserved: BTreeMap::new(),
             rate: BTreeMap::new(),
             unicast_rate: BTreeMap::new(),
@@ -241,6 +244,7 @@ impl Hub {
     }
     pub fn clear_fdb(&mut self) {
         self.fdb.clear();
+        self.oldest_seen_ms = u64::MAX;
     }
     /// Supprime uniquement les adresses apprises sur ce port, sans toucher aux ACL.
     pub fn forget_port(&mut self, id: PortId) -> Result<usize, Error> {
@@ -409,8 +413,19 @@ impl Hub {
             return Err(Error::RateLimited);
         }
         rate.1 += 1;
-        self.fdb
-            .retain(|_, entry| now_ms.saturating_sub(entry.last_seen_ms) < self.limits.aging_ms);
+        // Ingress time is monotonic. A refresh can only postpone expiration,
+        // so an early scan is safe and an entry can never outlive its deadline.
+        if now_ms.saturating_sub(self.oldest_seen_ms) >= self.limits.aging_ms {
+            let mut oldest = u64::MAX;
+            self.fdb.retain(|_, entry| {
+                if now_ms.saturating_sub(entry.last_seen_ms) >= self.limits.aging_ms {
+                    return false;
+                }
+                oldest = oldest.min(entry.last_seen_ms);
+                true
+            });
+            self.oldest_seen_ms = oldest;
+        }
         if !(routed && reserved.is_some()) {
             let learn = if let Some(old) = self.fdb.get(&source_key) {
                 if old.port != ingress
@@ -433,6 +448,7 @@ impl Hub {
                 true
             };
             if learn {
+                self.oldest_seen_ms = self.oldest_seen_ms.min(now_ms);
                 self.fdb.insert(
                     source_key,
                     FdbEntry {
@@ -451,18 +467,24 @@ impl Hub {
             target
         };
         let mut deliveries = Vec::new();
-        for (&id, output) in &self.ports {
+        let mut deliver = |id: PortId, output: &Port| {
             if id == ingress || !output.enabled || !self.acl.contains(&(ingress, id)) {
-                continue;
-            }
-            if target.is_some_and(|id_target| id != id_target) {
-                continue;
+                return;
             }
             if let Some(tagged) = egress_tagged(&output.vlan, vlan) {
                 deliveries.push(Delivery {
                     port: id,
                     frame: rewrite_vlan(frame, info.vlan.is_some(), vlan, tagged),
                 });
+            }
+        };
+        if let Some(id) = target {
+            if let Some(output) = self.ports.get(&id) {
+                deliver(id, output);
+            }
+        } else {
+            for (&id, output) in &self.ports {
+                deliver(id, output);
             }
         }
         Ok(deliveries)
@@ -769,6 +791,46 @@ mod tests {
         h.forward(1, &frame(3, [255; 6], 0x0806), 111).unwrap();
         assert_eq!(h.fdb()[0].mac, mac(3));
     }
+    #[test]
+    fn aging_handles_refresh_expiry_and_known_unicast_without_flooding() {
+        let mut h = Hub::new(Limits {
+            max_fdb: 3,
+            aging_ms: 100,
+            ..Limits::default()
+        });
+        for port in 1..=4 {
+            h.attach_port(port, Port::access(PortKind::Client, 7)).unwrap();
+        }
+        h.allow(1, 2).unwrap();
+        h.allow(1, 3).unwrap();
+        let to_first = frame(2, mac(1), 0x0800);
+        let to_second = frame(1, mac(2), 0x0800);
+        let flood = frame(3, [255; 6], 0x0806);
+        h.forward(2, &to_first, 0).unwrap();
+        h.forward(3, &flood, 30).unwrap();
+        h.forward(2, &to_first, 75).unwrap();
+        for now in [99, 100, 129] {
+            let delivered = h.forward(1, &to_second, now).unwrap();
+            assert_eq!(delivered.len(), 1);
+            assert_eq!(delivered[0].port, 2);
+            assert_eq!(h.fdb().len(), 3);
+        }
+        h.forward(4, &frame(4, mac(2), 0x0800), 130).unwrap();
+        assert_eq!(h.fdb().iter().map(|e| e.mac).collect::<Vec<_>>(), [mac(1), mac(2), mac(4)]);
+        h.deny(1, 2);
+        assert!(h.forward(1, &to_second, 174).unwrap().is_empty());
+        h.allow(1, 2).unwrap();
+        let delivered = h.forward(1, &to_second, 175).unwrap();
+        assert_eq!(delivered.iter().map(|d| d.port).collect::<Vec<_>>(), [2, 3]);
+        assert_eq!(h.fdb().len(), 2);
+        h.forget_port(4).unwrap();
+        h.clear_fdb();
+        h.forward(2, &to_first, u64::MAX - 100).unwrap();
+        assert_eq!(h.forward(1, &to_second, u64::MAX - 1).unwrap().len(), 1);
+        assert_eq!(h.forward(1, &to_second, u64::MAX).unwrap().len(), 2);
+        assert_eq!(h.fdb().len(), 1);
+    }
+
     #[test]
     fn rate_guard_and_source_allowlist() {
         let mut h = Hub::new(Limits::default());

@@ -7,7 +7,7 @@ using Kermaria.ManagedAdapters;
 
 internal static class WssProfileTests
 {
-    static void Check(bool value) { if (!value) throw new Exception("Contrat profil WSS violé"); }
+    static void Check(bool value, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0) { if (!value) throw new Exception($"Contrat profil WSS violé à la ligne {line}"); }
     static void Reject(Action action)
     {
         try { action(); } catch (Exception e) when (e is InvalidDataException or AuthenticationException or UnauthorizedAccessException) { return; }
@@ -16,9 +16,9 @@ internal static class WssProfileTests
     internal static async Task Run()
     {
         var legacy = new L3ActiveProfile("lab-profile", "LAB_ONLY", "020000000001", "020000000002", "192.0.2.1", "192.0.2.2", 1, 10, 1, "LAB_ONLY", "192.0.2.3", "192.0.2.4", 4433, "vpn.example", "lab", "hub", new string('A', 64), new string('B', 64));
-        Check(InstalledPolicy.Hash(legacy) == "FA42193BDF1FF5F03415B9EFB4F74BCFF9B0C16874B88E272AB29868FA48F43A");
+        Check(InstalledPolicy.Hash(legacy) == "72265E0923A147E3AAC9585BBE1C4CD0F558661AC3F4D071E7DC740A15AD5ED8");
         Check(!JsonSerializer.Serialize(legacy).Contains("WssEndpoint"));
-        Check(InstalledPolicy.Hash(legacy with { HttpProxy = new("10.88.0.99", 8080) }) == "A24D6352F43EDF67A1C9287E85DC279A6A14D4AA1BC7947C12740FBC7585A0B8");
+        Check(InstalledPolicy.Hash(legacy with { HttpProxy = new("10.88.0.99", 8080) }) == "51D1AB1E74A8490874B83D2FA6502AE454484F0DE75E0566A042A9BF52EEA25A");
         Check(JsonSerializer.Deserialize<L3ActiveProfile>(JsonSerializer.Serialize(legacy))!.WssEndpoint is null);
         Check(WssDataTransport.ProfileEndpoint(legacy with { Protocol = VpnProtocols.WireGuard, TransportRemotePort = 51820 }) is null);
         var profile = legacy with { WssEndpoint = new Uri("wss://vpn.example/kermaria/data/v1"), TlsEndpoints = [new("10.80.0.1", 443), new("10.80.0.2", 443)] };

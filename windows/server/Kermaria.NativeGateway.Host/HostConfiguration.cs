@@ -17,6 +17,13 @@ internal static class HostConfiguration
         var config = StrictJson.Read<NativeGatewayRuntimeConfig>(File.ReadAllBytes(path)); Validate(config); return config;
     }
     internal static NativePolicyPlan Plan(NativeGatewayRuntimeConfig c) => new([Ipv4Prefix.Parse(c.RasPoolPrefix), Ipv4Prefix.Parse(c.WireGuardPoolPrefix)], c.ExistingReservations.Select(Ipv4Prefix.Parse), [Ipv4Prefix.Parse(c.RasGatewayIp + "/32"), Ipv4Prefix.Parse(c.WireGuardGatewayIp + "/32")]);
+    // A Web selection on a mixed host does not change the provisioned transport.
+    internal static bool WireGuardOnly(NativeGatewayRuntimeConfig config) =>
+        config.WindowsIpsecRegistrationSha256 is null && config.EnabledProtocols is ["wireguard"];
+
+    internal static bool UsesRras(NativeGatewayRuntimeConfig config) =>
+        config.WindowsIpsecRegistrationSha256 is null && !WireGuardOnly(config);
+
     internal static bool AllowsProtocol(NativeGatewayRuntimeConfig config, string protocol) =>
         ManagedNativeContract.Protocol(protocol) &&
         (config.EnabledProtocols is null || config.EnabledProtocols.Contains(protocol, StringComparer.Ordinal));

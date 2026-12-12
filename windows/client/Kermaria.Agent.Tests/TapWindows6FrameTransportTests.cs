@@ -1,7 +1,22 @@
-﻿using Kermaria.Agent;
+using Kermaria.Agent;
 
 internal static class TapWindows6FrameTransportTests
 {
+    private sealed class ReadProbe : MemoryStream
+    {
+        internal Memory<byte> Scratch { get; private set; }
+        internal byte[] Frame { get; set; } = [];
+        internal Action? AfterCopy { get; set; }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken stop = default)
+        {
+            Scratch = buffer;
+            Frame.CopyTo(buffer);
+            AfterCopy?.Invoke();
+            return ValueTask.FromResult(Frame.Length);
+        }
+    }
+
     internal static async Task RunAsync()
     {
         int passed = 0;
@@ -49,6 +64,43 @@ internal static class TapWindows6FrameTransportTests
             catch (UnauthorizedAccessException) { passed++; }
         }
         authorized = true;
+        // Keep a reference to the stream's scratch area to observe safe reuse
+        // after successful, short, cancelled, failed and revoked reads.
+        var probe = new ReadProbe { Frame = Frame(0x0800, 1514) };
+        await using (var transport = new TapWindows6FrameTransport(probe, () => authorized))
+        {
+            var first = await transport.ReceiveAsync(CancellationToken.None);
+            var scratch = probe.Scratch;
+            Check(scratch.Length == TapWindows6FrameTransport.MaxFrameLength + 1);
+            Check(scratch.Span.IndexOfAnyExcept((byte)0) < 0);
+            probe.Frame = arp;
+            var second = await transport.ReceiveAsync(CancellationToken.None);
+            Check(probe.Scratch.Equals(scratch));
+            Check(first.SequenceEqual(Frame(0x0800, 1514)) && second.SequenceEqual(arp));
+
+            foreach (var invalid in new[] { arp[..13], Frame(0x0800, TapWindows6FrameTransport.MaxFrameLength + 1) })
+            {
+                probe.Frame = invalid;
+                try { await transport.ReceiveAsync(CancellationToken.None); throw new Exception("Invalid TAP length accepted"); }
+                catch (InvalidDataException) { passed++; }
+                Check(scratch.Span.IndexOfAnyExcept((byte)0) < 0);
+            }
+            probe.Frame = arp;
+            foreach (var error in new Exception[] { new IOException(), new OperationCanceledException() })
+            {
+                probe.AfterCopy = () => throw error;
+                try { await transport.ReceiveAsync(CancellationToken.None); throw new Exception("Read failure ignored"); }
+                catch (Exception actual) when (ReferenceEquals(error, actual)) { passed++; }
+                Check(scratch.Span.IndexOfAnyExcept((byte)0) < 0);
+            }
+            probe.AfterCopy = () => authorized = false;
+            try { await transport.ReceiveAsync(CancellationToken.None); throw new Exception("Revoked during read"); }
+            catch (UnauthorizedAccessException) { passed++; }
+            Check(scratch.Span.IndexOfAnyExcept((byte)0) < 0);
+            authorized = true;
+            probe.AfterCopy = null;
+            Check((await transport.ReceiveAsync(CancellationToken.None)).SequenceEqual(arp));
+        }
         var written = new MemoryStream();
         await using (var transport = new TapWindows6FrameTransport(written, () => authorized))
         {

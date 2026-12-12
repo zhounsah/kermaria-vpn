@@ -26,7 +26,12 @@ public static class CommercialSessionsApi
     internal sealed record EngineLocalPolicy(int Version, string Mode, string Source, string Organization, string? Hub,
         string PolicyRevision, string PolicySha256, LocalPolicyGrant[] Grants);
     private sealed record EngineAck(string Mode, string Organization, string Id, string Result);
-    private sealed record StatusPort(uint Id, string State);
+    internal sealed record DeliveryQueueCounters(string PolicyRevision, string Full, string Closed)
+    {
+        internal bool Valid() => PolicyRevision != "0" && DecimalCounter(PolicyRevision) &&
+            DecimalCounter(Full) && DecimalCounter(Closed);
+    }
+    private sealed record StatusPort(uint Id, string State, DeliveryQueueCounters? DeliveryQueue = null);
     private sealed record StatusCounters(string Received, string ReceivedBytes, string Forwarded, string ForwardedBytes, string Dropped, string RateLimited, string MacFlaps);
     private sealed record StatusHub(string Id, StatusPort[] Ports, StatusCounters Counters);
     private sealed record StatusSession(string HubId, uint PortId, string State, string Transport, string ListenerId);
@@ -37,6 +42,8 @@ public static class CommercialSessionsApi
         public string? OversizedCaptureRejections { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? IngressRateLimitRejections { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public DeliveryQueueCounters? DeliveryQueue { get; init; }
     }
     internal sealed record BridgeTrunkStatus(ushort[] AllowedVlans, ushort? NativeVlan);
     internal sealed record StatusBridge(string HubId, uint PortId, string InterfaceId, string State, BridgeCounters? Counters = null,
@@ -282,15 +289,15 @@ public static class CommercialSessionsApi
     }
     private static bool DecimalCounter(string? x) => ulong.TryParse(x, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n.ToString(CultureInfo.InvariantCulture) == x;
     internal static async Task<bool> ObserveBoundTlsListeners(string organization, int controlPort, string tokenFile,
-        IPEndPoint[] expected, CancellationToken cancellation)
-        => await ReadBoundTlsListeners(organization, controlPort, tokenFile, expected, cancellation) is not null;
+        IPEndPoint[] expected, IReadOnlySet<int> wssPorts, CancellationToken cancellation)
+        => await ReadBoundTlsListeners(organization, controlPort, tokenFile, expected, wssPorts, cancellation) is not null;
 
     internal static async Task<ObservedTlsListeners?> ReadBoundTlsListeners(string organization, int controlPort, string tokenFile,
-        IPEndPoint[] expected, CancellationToken cancellation)
+        IPEndPoint[] expected, IReadOnlySet<int> wssPorts, CancellationToken cancellation)
     {
         if (!ProductConfiguration.Id(organization) || controlPort is < 1 or > 65535 || expected.Length is < 1 or > 32)
             throw new InvalidDataException("Exact TLS listener scope required");
-        return await FetchRuntime(new Connection(controlPort, tokenFile), organization, listeners: true, cancellation, expected) as ObservedTlsListeners;
+        return await FetchRuntime(new Connection(controlPort, tokenFile), organization, listeners: true, cancellation, expected, wssPorts) as ObservedTlsListeners;
     }
 
     internal static async Task<string?> AppendTlsListener(string organization, int controlPort, string controlTokenFile,
@@ -346,7 +353,7 @@ public static class CommercialSessionsApi
     }
 
     private static async Task<object?> FetchRuntime(Connection connection, string org, bool listeners, CancellationToken cancellation,
-        IPEndPoint[]? expectedTls = null)
+        IPEndPoint[]? expectedTls = null, IReadOnlySet<int>? wssPorts = null)
     {
         try {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation); deadline.CancelAfter(TimeSpan.FromSeconds(2));
@@ -356,11 +363,11 @@ public static class CommercialSessionsApi
             if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > 262144) return null;
             await using var stream = await response.Content.ReadAsStreamAsync(deadline.Token);
             byte[] bytes = await ReadBounded(stream, 262144, deadline.Token);
-            return ParseRuntimeCore(bytes, org, listeners, expectedTls);
+            return ParseRuntimeCore(bytes, org, listeners, expectedTls, wssPorts);
         } catch (Exception e) when (StorageFailure(e) || e is HttpRequestException or JsonException or OperationCanceledException or ArgumentException) { return null; }
     }
     private static object? ParseRuntime(byte[] bytes, string org, bool listeners) => ParseRuntimeCore(bytes, org, listeners, null);
-    private static object? ParseRuntimeCore(byte[] bytes, string org, bool listeners, IPEndPoint[]? expectedTls)
+    private static object? ParseRuntimeCore(byte[] bytes, string org, bool listeners, IPEndPoint[]? expectedTls, IReadOnlySet<int>? wssPorts = null)
     {
             using var json = JsonDocument.Parse(bytes); ConfigurationStore.Unique(json.RootElement);
             if (listeners) {
@@ -370,16 +377,28 @@ public static class CommercialSessionsApi
                 if (v.Listeners.Any(x => x is null || !ValidId(x.Id) || !ValidListenerId(x.InstanceId) || x.Type is not ("tls_tcp" or "quic_udp" or "wss_data") || !IPAddress.TryParse(x.Bind, out _) || x.Port is < 1 or > 65535 || (x.State is not ("listening" or "draining" or "disabled")&&!(v.Mode=="COMMERCIAL"&&x.State=="stopped")) || x.LastError is { Length: > 1024 } || !ValidListenerMetrics(x)) || v.Listeners.Select(x=>x.InstanceId).Distinct(StringComparer.Ordinal).Count()!=v.Listeners.Length) return null;
                 if (expectedTls is not null)
                 {
-                    var live = v.Listeners.Where(listener => listener.Type == "tls_tcp" && listener.State == "listening").ToArray();
-                    return v.Mode == "COMMERCIAL" && live.Length == expectedTls.Length && expectedTls.All(endpoint =>
-                        live.Count(listener => listener.Port == endpoint.Port && IPAddress.Parse(listener.Bind).Equals(endpoint.Address)) == 1)
-                        ? new ObservedTlsListeners(v.Revision, v.HotAddAvailable) : null;
+                    if (v.Mode != "COMMERCIAL" || v.Listeners.Length != expectedTls.Length ||
+                        v.Configuration.Listeners.Length != expectedTls.Length || expectedTls.Length == 0 ||
+                        wssPorts?.Contains(expectedTls[0].Port) == true ||
+                        wssPorts?.Any(port => !expectedTls.Any(endpoint => endpoint.Port == port)) == true) return null;
+                    foreach (var endpoint in expectedTls)
+                    {
+                        string type = wssPorts?.Contains(endpoint.Port) == true ? "wss_data" : "tls_tcp";
+                        var configured = v.Configuration.Listeners.Where(spec => spec.Enabled && spec.Type == type &&
+                            spec.Port == endpoint.Port && IPAddress.Parse(spec.Bind).Equals(endpoint.Address)).ToArray();
+                        if (configured.Length != 1 || v.Listeners.Count(live =>
+                            live.Id == configured[0].Id && live.State == "listening" && live.Type == type &&
+                            live.Port == endpoint.Port && IPAddress.Parse(live.Bind).Equals(endpoint.Address)) != 1)
+                            return null;
+                    }
+                    return new ObservedTlsListeners(v.Revision, v.HotAddAvailable);
                 }
                 return new { revision = v.Revision.ToString(CultureInfo.InvariantCulture), listeners = v.Listeners.Select(x => new { x.Id, x.InstanceId, x.Type, x.Bind, x.Port, x.State, metricsUnavailable=x.MetricsUnavailable??[], activeSessions = x.ActiveSessions?.ToString(CultureInfo.InvariantCulture), framesSent = x.FramesSent?.ToString(CultureInfo.InvariantCulture), framesReceived = x.FramesReceived?.ToString(CultureInfo.InvariantCulture), bytesSent = x.BytesSent?.ToString(CultureInfo.InvariantCulture), bytesReceived = x.BytesReceived?.ToString(CultureInfo.InvariantCulture) }).ToArray() };
             }
             var s = json.Deserialize<StatusSnapshot>(RuntimeJson);
             if (s is null || s.Version != 2 || !ValidMode(s.Mode) || s.Organization != org || s.EngineState != "available" || s.Hubs is null || s.Hubs.Length > 256 || s.Sessions is null || s.Sessions.Length > 256 || s.LocalPorts is null || s.LocalPorts.Length > 256) return null;
-            if (s.Hubs.Any(h => h is null || !ValidId(h.Id) || h.Ports is null || h.Ports.Length > 256 || h.Counters is null || new[]{h.Counters.Received,h.Counters.ReceivedBytes,h.Counters.Forwarded,h.Counters.ForwardedBytes,h.Counters.Dropped,h.Counters.RateLimited,h.Counters.MacFlaps}.Any(x=>!DecimalCounter(x)) || h.Ports.Any(p => p is null || p.Id == 0 || p.State is not ("connected" or "disconnected")) || h.Ports.Select(p=>p.Id).Distinct().Count()!=h.Ports.Length) || s.Hubs.Select(h=>h.Id).Distinct(StringComparer.Ordinal).Count()!=s.Hubs.Length) return null;
+            if (s.Hubs.Any(h => h is null || !ValidId(h.Id) || h.Ports is null || h.Ports.Length > 256 || h.Counters is null || new[]{h.Counters.Received,h.Counters.ReceivedBytes,h.Counters.Forwarded,h.Counters.ForwardedBytes,h.Counters.Dropped,h.Counters.RateLimited,h.Counters.MacFlaps}.Any(x=>!DecimalCounter(x)) || h.Ports.Any(p => p is null || p.Id == 0 || p.State is not ("connected" or "disconnected") ||
+                        p.DeliveryQueue is { } queue && (s.Mode != "COMMERCIAL" || !queue.Valid())) || h.Ports.Select(p=>p.Id).Distinct().Count()!=h.Ports.Length) || s.Hubs.Select(h=>h.Id).Distinct(StringComparer.Ordinal).Count()!=s.Hubs.Length) return null;
             if (s.Sessions.Any(x => x is null || !ValidId(x.HubId) || x.PortId == 0 || x.State is not ("connected" or "admitted") || x.Transport is not ("tls_tcp" or "quic_udp" or "wss_data") || !ValidListenerId(x.ListenerId)) || s.LocalPorts.Any(x => x is null || !ValidId(x.HubId) || x.PortId == 0 || x.Type != "local_wintun")) return null;
             if (s.Bridges is { } bridges && (s.Mode != "COMMERCIAL" || bridges.Length > 16 ||
                 bridges.Any(b => b is null || !ValidId(b.HubId) || b.PortId == 0 ||
@@ -393,10 +412,13 @@ public static class CommercialSessionsApi
                     b.Counters is { } counts && (counts.PolicyRevision == "0" || !DecimalCounter(counts.PolicyRevision)
                         || !DecimalCounter(counts.CapturedFrames) || !DecimalCounter(counts.InjectedFrames)
                         || counts.OversizedCaptureRejections is { } oversized && !DecimalCounter(oversized)
-                        || counts.IngressRateLimitRejections is { } rateLimited && !DecimalCounter(rateLimited))) ||
+                        || counts.IngressRateLimitRejections is { } rateLimited && !DecimalCounter(rateLimited)
+                        || counts.DeliveryQueue is { } queue && (!queue.Valid() || queue.PolicyRevision != counts.PolicyRevision))) ||
                 bridges.Select(b => b.InterfaceId).Distinct(StringComparer.Ordinal).Count() != bridges.Length)) return null;
             return new PortRuntime(
-                s.Hubs.Select(h => new { h.Id, ports = h.Ports.Select(p => new { p.Id, admission = p.State == "connected" ? "admitted" : "not_admitted" }).ToArray() }).ToArray(),
+                s.Hubs.Select(h => new { h.Id, ports = h.Ports.Select(p => new {
+                    p.Id, admission = p.State == "connected" ? "admitted" : "not_admitted", p.DeliveryQueue
+                }).ToArray() }).ToArray(),
                 s.Bridges, "engine_policy_admission_not_connectivity");
     }
     internal static async Task<RuntimeOrganization[]> ReadAdministrationRuntime(ConfigurationStore store, string directory, bool listeners, CancellationToken cancellation)
