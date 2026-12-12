@@ -1,0 +1,44 @@
+{
+  "packageChecksOnly": true,
+  "candidates": [
+    {
+      "role": "Server",
+      "package": "Kermaria-VPN-Server-1.0.76-x64.msi",
+      "version": "1.0.76",
+      "scope": "Recette-interne",
+      "commit": "bb7c5f2c059fe11926e671a2153912d84e8889b1",
+      "msiSHA256": "5E358FC6386AFDF15DF6D46236C11F52C4FB66852CF2D9BAAC544727687702BE",
+      "signature": "Valid",
+      "chain": "Online / ExcludeRoot / NoFlag",
+      "cabinetFiles": 2396,
+      "mappingSHA256": "1364C1B3D57766AC19D6B85B1AA1B8BE62D41BF4BEA074DB83B502929454AFA1",
+      "provenanceSHA256": "8F2C4F4D6EBBBD86CAE1A8F450350B5C0FC48B4E8BF98E621BFCB6807FA8BCF9"
+    },
+    {
+      "role": "Server",
+      "package": "Kermaria-VPN-Server-1.0.77-x64-LAB-OPENVPN.msi",
+      "version": "1.0.77",
+      "scope": "LAB-OpenVPN",
+      "commit": "b25c66e5c958e0dfffda4b4a89c99dc8d73abc1c",
+      "msiSHA256": "0161D1F015BA5F6BFA266A761D8E25B42EE4B96831620344C6A111D0D9EA5A36",
+      "signature": "Valid",
+      "chain": "Online / ExcludeRoot / NoFlag",
+      "cabinetFiles": 2396,
+      "mappingSHA256": "3489C63A52F41DF2C2BFD9461FC05048E74F9B71AC0439C43AF9059CF253FC45",
+      "provenanceSHA256": "DCF83ACE71109D5E6556A6746508B5E21A85648C6F70924DF48A87E7B4F98C05"
+    },
+    {
+      "role": "Client",
+      "package": "Kermaria-VPN-Client-1.0.28-x64-LAB-OPENVPN.msi",
+      "version": "1.0.28",
+      "scope": "LAB-OpenVPN",
+      "commit": "b25c66e5c958e0dfffda4b4a89c99dc8d73abc1c",
+      "msiSHA256": "DACD37F214FFCFF6404450502201B750314823697DCB9292C36B331DC35024A8",
+      "signature": "Valid",
+      "chain": "Online / ExcludeRoot / NoFlag",
+      "cabinetFiles": 1119,
+      "mappingSHA256": "AE3D0EC61AE0DE56ECAA72E8553F0A85E966ED0D9B93E66E871F0E5D52C0C0ED",
+      "provenanceSHA256": "A60C2421785F93DC01CFF23B0E8ABE940F5C0221AB0149220320B5C39664287F"
+    }
+  ]
+}

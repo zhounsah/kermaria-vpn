@@ -165,7 +165,7 @@
     <section class="snapshot" aria-labelledby="titre">
       <div class="intro">
         <div><h1 id="titre">Tableau d’avancement</h1><p>Recette du lundi 14 décembre après-midi. Résultats Windows du 12 décembre, sur des instances et des trajets de laboratoire identifiés.</p></div>
-        <div class="release"><strong>Serveur 1.0.74 · client 1.0.26</strong><p>GO de recette LAB pour le transit L3 sur route signée seule. L2 sur 1.0.73/1.0.25. Préproduction en 1.0.69/r6. <strong>NO-GO production.</strong></p></div>
+        <div class="release"><strong>Serveur 1.0.75 · client 1.0.27</strong><p>Transit L3 direct vérifié sur une route signée /32, sans DNS. L2 Npcap vérifié sur 1.0.73/1.0.25. Préproduction en 1.0.69/r6. <strong>NO-GO production.</strong></p></div>
       </div>
       <dl class="metrics">
         <div class="metric"><dt>Validé dans le périmètre</dt><dd>4</dd></div>
@@ -187,8 +187,23 @@
     </section>
     <section class="work" id="campagne-20261212-maxwell" aria-labelledby="campagne-1212-titre">
       <h2 id="campagne-1212-titre">Recette Windows · scénarios et limites</h2>
+      <details class="references" id="recette-lundi">
+        <summary>Lundi 14 décembre · parcours opérateur pour un ou plusieurs clients</summary>
+        <div class="notes">
+          <p>Choisir les appareils et un serveur autorisés. Relever les services et le réseau avant l’essai. Sur une instance partagée, différer la mise à niveau si le retour limité au produit et la conservation des révocations ne sont pas démontrés.</p>
+          <ol>
+            <li>Vérifier sur chaque poste le MSI signé, le profil attribué, les certificats, les listes de révocation et les droits en vigueur. Comparer la révision chargée par le moteur avec celle du profil. En cas d’écart, réexporter le profil après application et refaire la revue.</li>
+            <li>Pour le premier essai L3, utiliser TLS/TCP direct et une seule destination autorisée, sans DNS signé. Approuver à l’import l’empreinte publique du signataire obtenue séparément. Pour L2, contrôler le TAP et le bail DHCP sur le segment attribué.</li>
+            <li>Après ON, contrôler le transport réel et la route source. Initier un transfert dans chaque sens, comparer les SHA-256 et essayer une destination interdite. Arrêter en cas de route imprévue ou de contrôle de confiance en échec.</li>
+            <li>Après OFF, vérifier le retour à l’état <code>Idle</code> et comparer les adresses, routes, règles DNS et connexions à l’état initial. Chaque appareil reçoit son propre profil et ses droits.</li>
+          </ol>
+          <p>Fiche complète dans le dépôt privé, sous <code>docs/RECETTE_OPERATEUR_20261214.md</code>. Les profils et secrets restent gérés par l’administrateur.</p>
+        </div>
+      </details>
       <ul>
-        <li><strong>Candidats 1.0.75 et 1.0.27.</strong> Le commit <code>373aceea</code> intègre le quota signé entre pairs L2 et le contrôle de propriété des routes Wintun. Signatures vérifiées en ligne et 2 396 fichiers serveur et 1 118 fichiers client contrôlés dans les MSI. Leurs essais sur Windows sont suivis séparément.</li>
+        <li><strong>Candidats 1.0.75 et 1.0.27.</strong> Le commit <code>373aceea</code> intègre le quota signé entre pairs L2 et le contrôle de propriété des routes Wintun. Signatures vérifiées en ligne et 2 396 fichiers serveur et 1 118 fichiers client contrôlés dans les MSI. Les mises à niveau ont réussi sur Windows. Avec les profils r5 approuvés et un pair TAP 1.0.25 au second hub, 1 Mio par sens a été reçu avec les SHA-256 attendus. Après OFF, aucune adresse, route de test ou connexion du tunnel ne subsiste.</li>
+        <li>Le serveur 1.0.76 signé apporte un réglage facultatif de débit pour les deux étapes de la route déjà autorisée. La publication doit désigner le pair exact et le sens choisi. Le gain sous Windows reste à mesurer.</li>
+        <li>La variante OpenVPN Community de laboratoire 1.0.77/1.0.28 a passé les contrôles de signature et d’extraction. Elle partage la famille d’installation des paquets standard. La réserver à un banc dédié et ne pas l’utiliser pour le parcours TLS de lundi.</li>
         <li>Le serveur 1.0.73 et les deux clients 1.0.25 sont signés et installés sur le LAB privé. Vérification des SHA-256 et de 2 396 fichiers serveur et 1 118 fichiers par client. Les versions et empreintes exactes figurent dans la fiche opérateur du dépôt.</li>
         <li>Sur le TAP, TLS/TCP L2 Password, bail DHCP et transferts initiés dans les deux sens sont observés sur le LAN virtuel isolé avec Npcap. La CLI met fin à la session et les sockets sont libérées. GO de recette LAB pour cette cellule.</li>
         <li>À 16 Mbit/s offerts en UDP sur 60 s, le quota pont signé fait passer LAN vers TAP de 9,519 à 16,000 Mbit/s, avec 40,123 % puis 0 % de pertes. Le quota sujet fait passer TAP vers LAN de 9,385 à 15,997 Mbit/s, avec 40,702 % puis 0 % de pertes. Les deux quotas ordinaires sont observés en retour. La carte et le trunk physiques restent à qualifier.</li>
@@ -359,7 +374,7 @@
           <tr id="l3" data-domain="Réseau et transport" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>L3 Windows avec Wintun et routage</strong><small>Réseau et transport · NET-03 · G2</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le serveur 1.0.74 et le client 1.0.26 ont routé les deux sens vers le TAP 1.0.25 au second hub. Route /32 retirée à la révocation et réseau restitué après OFF. <a class="source" href="#campagne-20261212-maxwell">Recette du 12 décembre</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Les couples 1.0.74/1.0.26 puis 1.0.75/1.0.27 ont routé les deux sens vers le TAP 1.0.25 du second hub. Retrait à la révocation vérifié sur le premier couple et restitution après OFF sur les deux. <a class="source" href="#campagne-20261212-maxwell">Recette du 12 décembre</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Le DNS signé est refusé avant mutation. Prouver la restitution de la seule règle détenue, l’expiration native et les admissions AD.</td>
           </tr>
           <tr id="dhcp" data-domain="Réseau et transport" data-status="partiel" role="row">
@@ -383,7 +398,7 @@
           <tr id="interop" data-domain="Protocoles VPN" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Interopérabilité OpenVPN et SSTP</strong><small>Protocoles VPN · P1 · G8 · OPS-02</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>OpenVPN Community avec trafic et confirmation mTLS dans le TUN sur un banc Linux. Contrôles de profil et de projection SSTP sur composants Windows. <a class="source" href="#campagne-20261212-maxwell">Recette du 12 décembre</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>OpenVPN Community avec trafic et confirmation mTLS sur un banc Linux. MSI de laboratoire Windows 1.0.77/1.0.28 signés. Les contrôles SSTP portent sur les composants. <a class="source" href="#campagne-20261212-maxwell">Recette du 12 décembre</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Prouver les droits WFP et le trafic Community commercial sous Windows, puis le lien entre EAP, la session SSTP et l’interface.</td>
           </tr>
           <tr id="site" data-domain="Protocoles VPN" data-status="partiel" role="row">
@@ -569,7 +584,7 @@
     <details class="references">
       <summary>Sources et lecture des états</summary>
       <div class="notes">
-        <p>Photographie documentaire de <b>main</b> après les correctifs du serveur <code>ff8cfacc</code> et du client <code>9891957e</code>. Les nombres comptent les chantiers du tableau. Une validation couvre la version et l’environnement cités sur la ligne. Les preuves historiques sont indiquées comme telles. La décision de mise en production et la recette complète V1 restent ouvertes.</p>
+        <p>État du 12 décembre 2026 établi à partir de <b>main</b> et des reçus Windows. Les numéros de version décrivent chaque scénario séparément. Les nombres comptent les chantiers du tableau. Une validation couvre la version et l’environnement cités sur la ligne. Les preuves historiques sont indiquées comme telles. La décision de mise en production et la recette complète V1 restent ouvertes.</p>
         <p><b>À qualifier</b> signale une capacité ou un paquet disponible dont la recette cible reste à faire. <b>Partiel</b> signale une preuve limitée. <b>Bloqué</b> indique un prérequis non levé. Le compteur « Partiel ou en cours » inclut les blocages.</p>
         <ul><li><a href="context/PROJECT_STATE.md">État du projet</a></li><li><a href="context/CONFORMANCE_PLAN.md">Plan de conformité</a></li><li><a href="context/NATIVE_GATEWAY_REPLACEMENT.md">Dossier IPsec Windows</a></li><li><a href="PLAN_AVANCEMENT_KERMARIA_VPN.md">Plan d’avancement G0–G8</a></li><li><a href="SUIVI_MISSION_V1.md">Suivi de la mission V1</a></li><li><a href="context/DECISIONS.md">Registre des décisions</a></li><li><a href="PLAN_ADAPTATEURS_GERES.md">Plan des adaptateurs gérés</a></li><li><a href="PERIMETRE_L2_ET_REPRISE_20261118.md">Périmètre L2</a></li><li><a href="context/ACCEPTANCE_TESTS.md">Critères de recette</a></li><li><a href="context/REQUIREMENTS.md">Exigences du produit</a></li></ul>
       </div>

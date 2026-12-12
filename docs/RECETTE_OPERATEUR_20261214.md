@@ -2,6 +2,12 @@
 
 Cette fiche s’applique à un serveur choisi par l’administrateur et à un ou plusieurs clients Windows compatibles. Un autre client compatible peut être utilisé avec son propre profil, ses droits explicites et son adaptateur vérifié. Les paramètres du site et les reçus de validation des machines restent dans la remise privée de l’opérateur.
 
+## Choix du premier essai
+
+Pour une route privée sans DNS de suffixe, commencer en TLS/TCP direct. Le serveur 1.0.75 et le client Wintun 1.0.27 ont été vérifiés avec un pair TAP 1.0.25 sur un second hub routé. L’ancien profil du pair n’a pas fonctionné après la mise à niveau. Vérifier la révision et, si nécessaire, réexporter et approuver le profil courant. Ne pas recopier le profil ni l’identité d’un autre appareil.
+
+Pour Ethernet avec DHCP sur le pont Npcap, choisir le scénario L2 du tableau de verdicts. Les serveurs et clients de la variante **LAB-OPENVPN** utilisent la même famille MSI que les paquets standard. Les réserver à leur propre banc isolé, sans les installer sur le parcours TLS.
+
 ## Candidats installés et vérifiés
 
 | Paquet | SHA-256 du MSI | Contrôle d’installation |
