@@ -45,3 +45,45 @@ Rejouer les quatre étapes à niveau de trafic comparable. `Native` utilise le t
 Le débit utile vient du récepteur. Les retransmissions viennent du compteur de l’émetteur lorsqu’il est exposé. Les données ICMP donnent min, médiane, p95 par rang supérieur et nombre de réponses. La valeur sous 1 ms est représentée par 0 ms dans le calcul et comptée explicitement. La sonde IPv4 DF cherche le plus grand écho observé sous son plafond. Le résultat est une borne observée, avec des causes d’échec possibles autres que la fragmentation. L’option `-DfCeiling` adapte le plafond au scénario. Employer `-SkipIcmp` uniquement si la mesure n’est pas réalisable et conserver le motif dans le reçu.
 
 Le scénario documente les sessions du moteur réellement observées. Quatre flux iperf d’un poste constituent une seule charge multi-flux et se distinguent d’un essai multi-client. Pour approcher la saturation réelle des files, corréler les compteurs d’admission, de files pleines et de rejets d’offload à la même session et aux fenêtres de charge. Lire les relevés au travers du contrôle autorisé du protocole et vérifier que les identités ou générations de compteurs concordent. Un code de succès du lanceur démontre la mesure. L’autorisation, la révocation, l’isolement, les refus et les conditions de retour du service restent des preuves distinctes.
+
+## CPU, mémoire et compteurs de transport
+
+Sur chaque poste à observer, lancer en parallèle du test un collecteur local par rôle. Synchroniser les horloges et relever tout décalage. Sélectionner les PID des processus réellement chargés (client, moteur, pair, proxy) et les index de leurs cartes. Utiliser un fichier neuf par rôle, préparé hors du futur dossier de mesure. Le collecteur s’arrête à la durée demandée. Par défaut, 24 charges de 15 secondes avec une seconde écartée, puis deux charges de 180 secondes demandent au moins 746 secondes. Ajouter une marge couvrant les prévols et la fermeture.
+
+```powershell
+$sample = @{
+    Role = 'Server'
+    ProcessId = @($enginePid)
+    InterfaceIndex = @($lanIndex, $transportIndex)
+    OutputPath = $resourceFile
+    SampleGuestCpu = $true
+    SampleTcpV4 = $true
+    Seconds = 900
+    IntervalSeconds = 2
+}
+& .\lab\protocol-performance\Measure-VpnPerformanceResources.ps1 @sample
+```
+
+Placer ensuite les fichiers `resources-Client.jsonl`, `resources-Server.jsonl`, `resources-Peer.jsonl` et éventuellement `resources-Proxy.jsonl` dans le dossier du passage. Les PID sont liés à leur heure de création. Les interfaces sont relues par index et GUID. Utiliser une fenêtre dédiée par série et relancer la collecte après redémarrage du moteur. Le CPU processus est exprimé en pourcentage d’un cœur, avec 100 par cœur pleinement utilisé. Les maxima de mémoire sont des échantillons, en octets. Le compteur `systemTcpV4SegmentsResentDelta` couvre toute la machine pendant la fenêtre observée. La valeur de retransmission du flux iperf reste absente quand le portage ne la fournit pas. Le compteur système peut inclure le transport VPN extérieur ou d’autres échanges.
+
+Pour rattacher les relevés de files et de pont obtenus par les interfaces officielles à une série, fournir facultativement un `queues.json` avec deux objets `before` et `after`. Chacun contient l’instant `utc` ISO 8601 avec décalage, le même identifiant opaque `instance` (processus, démarrage, politique, pont et session stables), et `counters`, dictionnaire de compteurs cumulés entiers. Réserver ces champs aux mesures réellement disponibles. Le pont expose notamment `capturedFrames`, `injectedFrames`, et selon version `oversizedCaptureRejections` et `ingressRateLimitRejections`. Conserver les événements de file séparément des compteurs de quota. L’agrégateur vérifie le périmètre temporel et l’identité de l’instance puis rend `null` pour tout compteur décroissant.
+
+## Matrice JSON et CSV
+
+```powershell
+python -B .\lab\protocol-performance\compare_vpn_performance.py $native $softEther $before $after --output $json --csv $csv
+```
+
+Python 3.11 ou plus récent, bibliothèque standard. Chaque argument positionnel désigne un dossier de série. Les sorties doivent être neuves. Un dossier échoué ou une incohérence avec un résultat brut arrête le calcul. Une étape indisponible peut être omise. Elle figure alors dans `missingStages`. Les charges avec durées, fenêtres omises, nombres de répétitions, outils ou paramètres différents sont séparées. La comparaison Kermaria avant/après exige le même moteur logique, les mêmes adresses, port et MTU. Distinguer les versions dans les reçus. L’identité de scénario certifie que les opérateurs ont vérifié le trajet de référence et les machines, y compris si l’adresse de mesure change pour le natif ou SoftEther.
+
+La cible de débit est la médiane mesurée de SoftEther quand le trajet est comparable. Examiner en plus la dispersion, les pertes et la gigue UDP, les latences, la charge des processus, les retransmissions et les pertes de files. Un ratio de 1 représente la parité de débit. L’outil donne ces indicateurs par cellule. Le verdict global demande les contrôles de session et la validation du trajet. L’endurance utilise les intervalles récepteur d’au moins 0,9 s hors échauffement. Les intervalles en sens aller demandent un pair en mode JSON. Les fenêtres de ressources sont alignées sur les instants UTC du processus iperf, en écartant la durée d’échauffement initiale. Un échantillon ne suffit pas à calculer un delta.
+
+## Vérification locale
+
+Le témoin intégré vérifie les empreintes Speed8, réserve un port compatible TCP et UDP sur la boucle locale, lance le pair et le collecteur, puis vérifie la fermeture de l’écoute. Il couvre un flux TCP et une charge UDP à 10 Mbit/s dans chaque sens. Il produit une série `Loopback`, réservée au contrôle de l’outil.
+
+```powershell
+$local = & .\lab\protocol-performance\Test-VpnPerformanceLoopback.ps1 -IperfPath $iperf -OutputDirectory $privateTemp -Passes 3
+python -B .\lab\protocol-performance\compare_vpn_performance.py $local --output $localJson --csv $localCsv
+python -B -m unittest discover -s lab/protocol-performance -v
+```

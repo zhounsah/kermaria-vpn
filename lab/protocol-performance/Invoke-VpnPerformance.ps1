@@ -15,8 +15,8 @@ param(
     [ValidateRange(1,10)][int]$Passes = 3,
     [ValidateRange(3,120)][int]$Seconds = 15,
     [ValidateRange(0,10)][int]$OmitSeconds = 1,
-    [ValidateRange(1,16)][int[]]$TcpStreams = @(1,4),
-    [ValidateRange(1,10000)][int[]]$UdpMbps = @(10,50),
+    [ValidateNotNullOrEmpty()][ValidateRange(1,16)][int[]]$TcpStreams = @(1,4),
+    [ValidateNotNullOrEmpty()][ValidateRange(1,10000)][int[]]$UdpMbps = @(10,50),
     [ValidateRange(64,8192)][int]$UdpPayloadBytes = 1200,
     [ValidateRange(0,1800)][int]$EnduranceSeconds = 0,
     [ValidateRange(3,100)][int]$PingCount = 20,
@@ -150,13 +150,15 @@ function Invoke-IperfCell([string]$Load, [int]$Pass, [string]$Direction, [int]$D
     try {
         $null = $process.Handle
         if (-not $process.WaitForExit(($Duration + $OmitSeconds + 20) * 1000)) {
-            if (-not $process.HasExited) { $process.Kill(); $null = $process.WaitForExit(3000) }
             throw "iperf timed out for $name."
         }
         if ($null -eq $process.ExitCode -or $process.ExitCode -ne 0) {
             throw "iperf failed for $name (exit $($process.ExitCode))."
         }
-    } finally { $process.Dispose() }
+    } finally {
+        if (-not $process.HasExited) { $process.Kill(); $null = $process.WaitForExit(3000) }
+        $process.Dispose()
+    }
     $ended = [DateTimeOffset]::UtcNow
     Assert-AttestedRoute $initialRoute
     $data = Get-Content -LiteralPath $raw -Raw | ConvertFrom-Json
@@ -170,11 +172,12 @@ function Invoke-IperfCell([string]$Load, [int]$Pass, [string]$Direction, [int]$D
             $_.remote_host -ne $PeerAddress -or $_.remote_port -ne $Port }).Count -ne 0) {
         throw "Unattested iperf result for $name."
     }
+    # In iperf 3.22 TCP both sum objects can identify the local sender. Use the named summaries.
     $tx = $data.end.sum_sent
     $rx = $data.end.sum_received
     if ($null -eq $rx.bits_per_second -or $tx.bytes -le 0 -or $rx.seconds -lt ($Duration * 0.9) -or
         ($Load -ne 'udp' -and $rx.bytes -le 0) -or
-        ($Load -eq 'udp' -and ($test.blksize -ne $UdpPayloadBytes -or
+        ($Load -eq 'udp' -and ($test.blksize -ne $UdpPayloadBytes -or $test.target_bitrate -ne ($OfferedMbps * 1000000L) -or
             $null -eq $rx.jitter_ms -or $null -eq $rx.lost_percent -or $rx.packets -le 0))) {
         throw "Incomplete receiver result for $name."
     }
@@ -205,6 +208,7 @@ function Invoke-IperfCell([string]$Load, [int]$Pass, [string]$Direction, [int]$D
     }
 }
 
+$Stage = @('Native','SoftEther','Before','After','Loopback') | Where-Object { $_ -eq $Stage }
 $sourceIp = ConvertTo-Ipv4Literal $SourceAddress
 $peerIp = ConvertTo-Ipv4Literal $PeerAddress
 $loopbackSource = [System.Net.IPAddress]::IsLoopback($sourceIp)
@@ -252,7 +256,7 @@ $manifest = [ordered]@{
     route = $initialRoute
     iperfVersion = $version[0]
     iperfSha256 = $IperfSha256.ToUpperInvariant()
-    cygwinSha256 = $CygwinSha256
+    cygwinSha256 = $CygwinSha256.ToUpperInvariant()
     passes = $Passes
     seconds = $Seconds
     omitSeconds = $OmitSeconds
