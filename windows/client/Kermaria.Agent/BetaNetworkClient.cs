@@ -119,7 +119,11 @@ internal sealed class BetaNetworkClient : IDisposable
     internal byte[] Decode(byte[] frame){lock(gate){Check();return codec.DecodeIncoming(frame);}}
     private void ReleaseRoutes(){lock(gate){try{routes?.Dispose();routes=null;}catch{Quarantine();throw;}}}
     private void Quarantine(){if(!File.Exists(quarantinePath)){using var f=new FileStream(quarantinePath,FileMode.CreateNew,FileAccess.Write,FileShare.Read,4096,FileOptions.WriteThrough);f.Write("network_cleanup_uncertain"u8);f.Flush(true);}}
-    public void Dispose(){ReleaseRoutes();http.Dispose();}
+    public void Dispose()
+    {
+        try { ReleaseRoutes(); }
+        finally { http.Dispose(); }
+    }
     private sealed class RouteLease(BetaNetworkClient owner):IDisposable{public void Dispose()=>owner.ReleaseRoutes();}
     private static IPAddress RequireIpv4Endpoint(Uri endpoint) =>
         IPAddress.TryParse(endpoint.Host, out var address) && address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork

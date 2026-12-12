@@ -1400,14 +1400,14 @@ impl Server {
         use kvp_transport_quic::directory_tls::Admission;
         use ring::rand::SecureRandom;
         let Some(observed) = self.state.lock().expect("state lock").commercial_listener.clone() else { return; };
-        let _listener_guard = CommercialListenerGuard(observed.live.clone());
+        let listener_guard = CommercialListenerGuard(observed.live.clone());
         let Some(mut source) = self.source.take() else { return; };
         self.state.lock().expect("state lock").certificate_authority_sha256 = Some(certificate_endpoint.authority_sha256().to_owned());
         // Only the organization explicitly supplied by the caller and bound to
         // both the verified source and active policy may resolve an omitted ID.
         let policy_organization = scoped_directory_organization(
             policy_organization, &source.organization, &self.policy.policy().organization_id);
-        rate_limit_audit::start(&self.state, &observed.live);
+        let rate_audit = rate_limit_audit::start(&self.state);
         ethernet_bridge::start(&self.state, &observed.live);
         let mut pending = tokio::task::JoinSet::new();
         for _ in 0..PENDING_ADMISSIONS_PER_ENDPOINT {
@@ -1417,7 +1417,7 @@ impl Server {
         for _ in 0..PENDING_ADMISSIONS_PER_ENDPOINT {
             spawn_certificate_accept(&mut certificate_pending, certificate_endpoint.clone(), peers.clone());
         }
-        let _admission_guard = CommercialListenerGuard::activate(&observed.admission_loop);
+        let admission_guard = CommercialListenerGuard::activate(&observed.admission_loop);
         let local_recheck_task = local_session_access::start(self.state.clone(), broker.clone());
         // Bounded process-local replay cache. A restart clears it: replay across
         // connections is still constrained by fresh TLS 1.3 keys, disabled
@@ -1645,7 +1645,10 @@ impl Server {
         local_recheck_task.abort();
         pending.abort_all();
         certificate_pending.abort_all();
+        drop(admission_guard);
+        drop(listener_guard);
         self.state.lock().expect("state lock").sessions.clear();
+        rate_limit_audit::finish(rate_audit, &self.state).await;
     }
 
     /// Commercial KVP4. The broker authenticates only; an exact signed subject
@@ -1655,19 +1658,19 @@ impl Server {
         use kvp_transport_quic::directory_tls::Admission;
         use ring::rand::SecureRandom;
         let Some(observed) = self.state.lock().expect("state lock").commercial_listener.clone() else { return; };
-        let _listener_guard = CommercialListenerGuard(observed.live.clone());
+        let listener_guard = CommercialListenerGuard(observed.live.clone());
         let Some(mut source) = self.source.take() else { return; };
         // Only the organization explicitly supplied by the caller and bound to
         // both the verified source and active policy may resolve an omitted ID.
         let policy_organization = scoped_directory_organization(
             policy_organization, &source.organization, &self.policy.policy().organization_id);
-        rate_limit_audit::start(&self.state, &observed.live);
+        let rate_audit = rate_limit_audit::start(&self.state);
         ethernet_bridge::start(&self.state, &observed.live);
         let mut pending = tokio::task::JoinSet::new();
         for _ in 0..PENDING_ADMISSIONS_PER_ENDPOINT {
             spawn_directory_accept(&mut pending, endpoint.clone(), broker.clone(), peers.clone(), policy_organization.clone(), self.state.clone());
         }
-        let _admission_guard = CommercialListenerGuard::activate(&observed.admission_loop);
+        let admission_guard = CommercialListenerGuard::activate(&observed.admission_loop);
         let local_recheck_task = local_session_access::start(self.state.clone(), broker.clone());
         // Bounded process-local replay cache. A restart clears it: replay across
         // connections is still constrained by fresh TLS 1.3 keys, disabled
@@ -1812,7 +1815,10 @@ impl Server {
         }
         local_recheck_task.abort();
         pending.abort_all();
+        drop(admission_guard);
+        drop(listener_guard);
         self.state.lock().expect("state lock").sessions.clear();
+        rate_limit_audit::finish(rate_audit, &self.state).await;
     }
 
     /// Certificate-only commercial KVP5. A verified TLS certificate and an explicit
@@ -1822,16 +1828,16 @@ impl Server {
         use kvp_transport_quic::certificate_tls::Admission;
         use ring::rand::SecureRandom;
         let Some(observed) = self.state.lock().expect("state lock").commercial_listener.clone() else { return; };
-        let _listener_guard = CommercialListenerGuard(observed.live.clone());
+        let listener_guard = CommercialListenerGuard(observed.live.clone());
         let Some(mut source) = self.source.take() else { return; };
         self.state.lock().expect("state lock").certificate_authority_sha256 = Some(endpoint.authority_sha256().to_owned());
-        rate_limit_audit::start(&self.state, &observed.live);
+        let rate_audit = rate_limit_audit::start(&self.state);
         ethernet_bridge::start(&self.state, &observed.live);
         let mut pending = tokio::task::JoinSet::new();
         for _ in 0..PENDING_ADMISSIONS_PER_ENDPOINT {
             spawn_certificate_accept(&mut pending, endpoint.clone(), peers.clone());
         }
-        let _admission_guard = CommercialListenerGuard::activate(&observed.admission_loop);
+        let admission_guard = CommercialListenerGuard::activate(&observed.admission_loop);
         // Bounded process-local replay cache. A restart clears it: replay across
         // connections is still constrained by fresh TLS 1.3 keys, disabled
         // early data/resumption and a fresh session ID; this is not a durable journal.
@@ -1951,7 +1957,10 @@ impl Server {
             });
         }
         pending.abort_all();
+        drop(admission_guard);
+        drop(listener_guard);
         self.state.lock().expect("state lock").sessions.clear();
+        rate_limit_audit::finish(rate_audit, &self.state).await;
     }
 
     pub async fn run(mut self, shutdown: impl Future<Output = ()>) {
@@ -2856,6 +2865,40 @@ async fn serve_session(
 #[cfg(test)]
 mod generation_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn graceful_stop_emits_quota_window_before_first_periodic_report() {
+        let server = Server::new_commercial(signed_bridge_quota_policy(None).unwrap()).unwrap();
+        let (sent, received) = std::sync::mpsc::channel();
+        let reporter = rate_limit_audit::start_writer(&server.state, Duration::from_secs(30), move |record| {
+            sent.send(record).unwrap();
+        }).unwrap();
+        server.state.lock().unwrap().rate_limit_audit.record(5, ("org".into(), "hub".into(), 7), Some(42));
+        rate_limit_audit::finish(Some(reporter), &server.state).await;
+        drop(server);
+        let final_window = received.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert_eq!(final_window["policy_revision"], "5");
+        assert_eq!(final_window["port_id"], 7);
+        assert_eq!(final_window["window_refused_count"], "1");
+        assert_eq!(final_window["last_refusal_unix_ms"], 42);
+    }
+
+    #[tokio::test]
+    async fn graceful_stop_does_not_wait_indefinitely_for_a_stalled_audit_sink() {
+        let server = Server::new_commercial(signed_bridge_quota_policy(None).unwrap()).unwrap();
+        let (entered, observed) = std::sync::mpsc::channel();
+        let (resume, paused) = std::sync::mpsc::channel();
+        let reporter = rate_limit_audit::start_writer(&server.state, Duration::from_secs(30), move |_| {
+            entered.send(()).unwrap();
+            let _ = paused.recv_timeout(Duration::from_secs(5));
+        }).unwrap();
+        server.state.lock().unwrap().rate_limit_audit.record(5, ("org".into(), "hub".into(), 7), Some(42));
+        tokio::time::timeout(Duration::from_secs(2),
+            rate_limit_audit::finish(Some(reporter), &server.state))
+            .await.expect("shutdown must not wait until a stalled writer is released");
+        observed.recv_timeout(Duration::from_secs(2)).unwrap();
+        resume.send(()).unwrap();
+    }
 
     #[test]
     fn stalled_rate_audit_writer_preserves_other_ports_and_new_revisions() {

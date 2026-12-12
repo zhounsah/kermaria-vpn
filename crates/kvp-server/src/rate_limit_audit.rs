@@ -1,17 +1,16 @@
 use std::{
     collections::BTreeMap,
     io::Write,
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc, Mutex,
-    },
+    sync::{mpsc, Arc, Mutex},
     thread,
     time::Duration,
 };
+use tokio::sync::oneshot;
 
 use super::{event, event_record, AuditMode, Key, State};
 
 const REPORT_INTERVAL: Duration = Duration::from_secs(1);
+const FINAL_REPORT_GRACE: Duration = Duration::from_millis(250);
 // Bound the backlog if the audit sink stops draining, including during policy changes.
 const MAX_PENDING_WINDOWS: usize = 4096;
 
@@ -32,7 +31,7 @@ struct Window {
 pub(super) struct RateLimitAudit {
     revision: u64,
     ports: BTreeMap<Key, PortCount>,
-    pending: BTreeMap<(u64, Key), Window>,
+    pending: PendingWindows,
     omitted: u64,
 }
 
@@ -80,32 +79,80 @@ impl RateLimitAudit {
     }
 }
 
-pub(super) fn start(state: &Arc<Mutex<State>>, live: &Arc<AtomicBool>) {
-    let state = Arc::downgrade(state);
-    let live = live.clone();
-    let worker = thread::Builder::new().name("kvp-rate-audit".into()).spawn(move || {
-        loop {
-            thread::sleep(REPORT_INTERVAL);
-            let Some(state) = state.upgrade() else { break };
-            report(&state, |record| {
-                let _ = writeln!(std::io::stderr(), "{record}");
-            });
-            if !live.load(Ordering::Acquire) {
-                break;
-            }
+type PendingWindows = BTreeMap<(u64, Key), Window>;
+
+struct Batch {
+    windows: PendingWindows,
+    omitted: u64,
+}
+
+pub(super) struct Reporter {
+    final_batch: mpsc::SyncSender<Batch>,
+    done: oneshot::Receiver<()>,
+}
+
+pub(super) fn start(state: &Arc<Mutex<State>>) -> Option<Reporter> {
+    match start_writer(state, REPORT_INTERVAL, |record| {
+        let _ = writeln!(std::io::stderr(), "{record}");
+    }) {
+        Ok(reporter) => Some(reporter),
+        Err(_) => {
+            event(AuditMode::Commercial, "rate_limit_audit_unavailable", "", "", 0);
+            None
         }
-    });
-    if worker.is_err() {
-        event(AuditMode::Commercial, "rate_limit_audit_unavailable", "", "", 0);
     }
 }
 
-pub(super) fn report(state: &Mutex<State>, mut emit: impl FnMut(serde_json::Value)) {
-    let (windows, omitted) = {
-        let mut state = state.lock().expect("state lock");
-        let audit = &mut state.rate_limit_audit;
-        (std::mem::take(&mut audit.pending), std::mem::take(&mut audit.omitted))
-    };
+pub(super) fn start_writer(
+    state: &Arc<Mutex<State>>,
+    interval: Duration,
+    mut emit: impl FnMut(serde_json::Value) + Send + 'static,
+) -> std::io::Result<Reporter> {
+    let state = Arc::downgrade(state);
+    let (final_batch, stop) = mpsc::sync_channel(1);
+    let (completed, done) = oneshot::channel();
+    thread::Builder::new().name("kvp-rate-audit".into()).spawn(move || {
+        loop {
+            match stop.recv_timeout(interval) {
+                Ok(batch) => {
+                    emit_batch(batch, &mut emit);
+                    break;
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    let Some(state) = state.upgrade() else { break };
+                    report(&state, &mut emit);
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        }
+        let _ = completed.send(());
+    })?;
+    Ok(Reporter { final_batch, done })
+}
+
+pub(super) async fn finish(reporter: Option<Reporter>, state: &Mutex<State>) {
+    let Some(reporter) = reporter else { return };
+    // The final batch owns the pending windows. The writer no longer needs to
+    // upgrade its weak reference once the engine has fenced its producers.
+    if reporter.final_batch.try_send(take_batch(state)).is_ok() {
+        let _ = tokio::time::timeout(FINAL_REPORT_GRACE, reporter.done).await;
+    }
+}
+
+fn take_batch(state: &Mutex<State>) -> Batch {
+    let mut state = state.lock().expect("state lock");
+    let audit = &mut state.rate_limit_audit;
+    Batch {
+        windows: std::mem::take(&mut audit.pending),
+        omitted: std::mem::take(&mut audit.omitted),
+    }
+}
+
+pub(super) fn report(state: &Mutex<State>, emit: impl FnMut(serde_json::Value)) {
+    emit_batch(take_batch(state), emit);
+}
+
+fn emit_batch(Batch { windows, omitted }: Batch, mut emit: impl FnMut(serde_json::Value)) {
     for ((revision, (org, hub, port)), window) in windows {
         let mut record = event_record(AuditMode::Commercial, "frame_refused", &org, &hub, port);
         record["reason"] = "rate_limited".into();

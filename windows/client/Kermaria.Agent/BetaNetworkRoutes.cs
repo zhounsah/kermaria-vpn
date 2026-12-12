@@ -195,7 +195,8 @@ internal sealed class BetaNetworkRoutes : IDisposable
             // failure; disposed means no more mutations, not proven rollback.
             if (disposed)
             {
-                if (disposalFailure is not null) throw disposalFailure;
+                if (disposalFailure is { } failure)
+                    throw new AggregateException(failure.Message, failure.InnerExceptions);
                 return;
             }
             disposed = true;
