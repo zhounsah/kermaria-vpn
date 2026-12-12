@@ -11,6 +11,10 @@ Commandes exécutées depuis le worktree :
 
 Le compte local de la fixture n’est pas élevé. L’essai distinct de création d’un stockage d’autorité via `/api/v1/policy-authoring/authorities/prepare` s’est arrêté sur `Fresh machine storage requires an elevated administrator or LocalSystem` dans `StorageSecurity.EnsurePrivateDirectory`. Aucune signature API ni application sur service installé n’est attribuée à cet essai. La recette native réutilise l’autorité déjà provisionnée, dans le périmètre et avec le canal de Maxwell.
 
+## Révision partagée des comptes locaux
+
+Le reçu natif de préparation r9 s’est arrêté après création des hubs, avec configuration révision 2 et moteur r8. La garde du harnais exigeait une révision de comptes « 0 » dans chaque hub vide. La révision retournée par `LocalHubAccounts.View` est celle du snapshot global. Le test HTTP étendu crée le compte du premier hub et relit le second encore vide, déjà à la révision 1. Le second PUT avec `If-Match: 0` rend 409. Avec la révision relue il réussit. Les deux vues exposent ensuite la révision 2 et conservent leurs SID et droits respectifs. Le hash de la politique est calculé avec ces sujets réellement attribués par l’API.
+
 ## Séquence sur le banc autorisé
 
 1. Relire `GET /api/v1/configuration`. Ajouter la seule entrée de hub nécessaire à la fixture par `PUT /api/v1/configuration`, motif et `If-Match` sur la révision relue. Garder la même organisation. Lire et conserver les autres objets.

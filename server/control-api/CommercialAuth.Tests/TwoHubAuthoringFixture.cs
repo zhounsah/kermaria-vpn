@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
@@ -43,6 +44,7 @@ internal static class TwoHubAuthoringFixture
 
         const string org = "fixture-org", ingress = "ingress", tap = "tap", administrator = "fixture-admin";
         string[] organizations = [org, "fixture-ad-two", "fixture-ad-three"];
+        string l3Subject, tapSubject;
         await using var control = CommercialControl.Build(["--data-dir", data, "--admin-token-file", tokenFile,
             "--administrator-id", administrator, "--management-url", "http://127.0.0.1:0"]);
         await control.StartAsync();
@@ -64,6 +66,7 @@ internal static class TwoHubAuthoringFixture
                 observed.Hubs.Any(hub => hub.OrganizationId != org))
                 throw new InvalidDataException("Adding the second hub did not preserve the first hub and organization.");
             await VerifyDirectorySources(client, organizations);
+            (l3Subject, tapSubject) = await VerifyAccountRevision(client, org, ingress, tap);
         }
         await control.StopAsync();
 
@@ -89,9 +92,8 @@ internal static class TwoHubAuthoringFixture
         await author.StartAsync();
         using var authorClient = Client(author, token);
         int[] m1 = [2,0,0,0,0,1], m2 = [2,0,0,0,0,2];
-        const string subject = "local:0123456789abcdef0123456789abcdef";
         ulong now = checked((ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-        var network = new Policy.SubjectNetwork(ingress, 1, subject,
+        var network = new Policy.SubjectNetwork(ingress, 1, l3Subject,
             [new("10.72.1.2/32", "10.72.0.1")], [new("fixture.test", ["10.72.1.2"])]);
         var policy = new Policy.Policy(2, false, org, 1, now, now + 600, 4, 8, [],
             [new(org, ingress, 1, 100), new(org, ingress, 100, 1), new(org, tap, 2, 200), new(org, tap, 200, 2)], [],
@@ -99,8 +101,8 @@ internal static class TwoHubAuthoringFixture
                 new("a", ingress, 100, 10, "10.72.0.1", "10.72.0.0", 30, [2,0,0,0,1,1], 1500, [new("10.72.0.2", m1)]),
                 new("b", tap, 200, 10, "10.72.1.1", "10.72.1.0", 29, [2,0,0,0,1,2], 1500, [new("10.72.1.2", m2)])
             ], [new("a", "b"), new("b", "a")], SubjectNetworks: [network]),
-            [new(org, subject, ingress, 1, 10, m1, ["l3"]),
-             new(org, "local:1123456789abcdef0123456789abcdef", tap, 2, 10, m2, ["l2"])],
+            [new(org, l3Subject, ingress, 1, 10, m1, ["l3"]),
+             new(org, tapSubject, tap, 2, 10, m2, ["l2"])],
             EthernetSegments: [new(tap, 10, null)]);
         string firstHash = await HashPolicy(authorClient, policy);
         string secondHash = await HashPolicy(authorClient, policy with
@@ -110,7 +112,7 @@ internal static class TwoHubAuthoringFixture
         if (firstHash == secondHash || cliCalls != 2)
             throw new InvalidDataException("Changing the DNS suffix did not change the Rust policy digest.");
         await author.StopAsync();
-        Console.WriteLine("PASS configuration and authoring APIs: two hubs, three isolated AD sources, and the Rust digest for interfaces, permits, routes and DNS.");
+        Console.WriteLine("PASS configuration and authoring APIs: two hubs, shared account CAS with isolated subjects, three AD sources, and the Rust routing/DNS digest.");
     }
 
     private static HttpClient Client(WebApplication app, string token)
@@ -158,6 +160,53 @@ internal static class TwoHubAuthoringFixture
             if (JsonSerializer.Deserialize<DirectoryAuthentication>(result, Json) != (source with { Revision = 1 }))
                 throw new InvalidDataException("A directory source was returned outside its own organization scope.");
         }
+    }
+
+    private static async Task<(string L3, string Tap)> VerifyAccountRevision(HttpClient client, string organization, string ingress, string tap)
+    {
+        string Route(string hub) => $"/api/v1/local-hub-accounts/{organization}/{hub}";
+
+        async Task<LocalHubAccountsView> Read(string hub) =>
+            JsonSerializer.Deserialize<LocalHubAccountsView>(await client.GetByteArrayAsync(Route(hub)), Json) ??
+                throw new InvalidDataException("Account view missing.");
+
+        async Task<HttpResponseMessage> Add(string hub, string revision, string mode)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Put, Route(hub))
+            {
+                Content = Body(new
+                {
+                    groups = Array.Empty<object>(),
+                    accounts = new[] { new
+                    {
+                        username = "fixture-" + mode, enabled = true, groupIds = Array.Empty<string>(), allowModes = new[] { mode },
+                        denyModes = Array.Empty<string>(), password = Guid.NewGuid().ToString("N")
+                    } }
+                })
+            };
+            request.Headers.TryAddWithoutValidation("If-Match", revision);
+            request.Headers.Add("X-Change-Reason", "Isolated fixture subject");
+            return await client.SendAsync(request);
+        }
+
+        var first = await Read(ingress);
+        using (var response = await Add(ingress, first.Revision, "l3")) response.EnsureSuccessStatusCode();
+        var untouched = await Read(tap);
+        if (first.Revision != "0" || untouched.Revision != "1" || untouched.Accounts.Length != 0 || untouched.Groups.Length != 0)
+            throw new InvalidDataException("An empty hub must expose the current shared revision, not the initial revision.");
+        using (var stale = await Add(tap, "0", "l2"))
+            if (stale.StatusCode != HttpStatusCode.Conflict)
+                throw new InvalidDataException("An account write accepted the obsolete revision of an empty hub.");
+        using (var response = await Add(tap, untouched.Revision, "l2")) response.EnsureSuccessStatusCode();
+        var l3 = await Read(ingress);
+        var l2 = await Read(tap);
+        var firstSubject = l3.Accounts.Single();
+        var secondSubject = l2.Accounts.Single();
+        if (l3.Revision != "2" || l2.Revision != "2" ||
+            firstSubject.SubjectId == secondSubject.SubjectId ||
+            firstSubject.AllowModes is not ["l3"] || secondSubject.AllowModes is not ["l2"])
+            throw new InvalidDataException("The shared revision leaked one hub's account into the other.");
+        return (firstSubject.SubjectId, secondSubject.SubjectId);
     }
 
     private static async Task<string> HashPolicy(HttpClient client, Policy.Policy policy)
