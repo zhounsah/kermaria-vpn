@@ -1,6 +1,7 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <?ifndef PackageName ?><?define PackageName="Kermaria VPN" ?><?endif ?>
   <Package Name="$(var.PackageName)" Manufacturer="Kermaria" Version="$(var.MsiVersion)" UpgradeCode="765DFBBE-AB8C-4849-BB07-126909B0BE96" Scope="perMachine" Language="1036">
+    <?ifdef OpenVpnCommunityCandidate ?><Property Id="KERMARIA_LAB_OPENVPN_CANDIDATE" Value="1" /><?endif ?>
     <Upgrade Id="1AA3B8BD-0FA4-4AB2-9192-E25A26BC2128"><UpgradeVersion Minimum="0.0.0" IncludeMinimum="yes" OnlyDetect="no" Property="LEGACYPASSIVEPRODUCTS" /></Upgrade>
     <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="Une version plus récente est déjà installée." />
     <CustomAction Id="ConfigureKermariaRecovery" FileRef="HostExe" ExeCommand="--configure-recovery" Execute="deferred" Impersonate="no" Return="check" />
