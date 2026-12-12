@@ -30,6 +30,27 @@ pub struct StatusConfig {
 struct PortStatus {
     id: u32,
     state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    delivery_queue: Option<DeliveryQueueStatus>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DeliveryQueueStatus {
+    policy_revision: String,
+    full: String,
+    closed: String,
+}
+
+impl DeliveryQueueStatus {
+    fn read(engine: &State, key: &crate::Key) -> Self {
+        let counts = engine.delivery_rejections.get(key).copied().unwrap_or_default();
+        Self {
+            policy_revision: engine.policy.revision.to_string(),
+            full: counts.full.to_string(),
+            closed: counts.closed.to_string(),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -114,6 +135,7 @@ struct BridgeCounters {
     injected_frames: String,
     oversized_capture_rejections: String,
     ingress_rate_limit_rejections: String,
+    delivery_queue: DeliveryQueueStatus,
 }
 
 #[derive(Serialize)]
@@ -1594,8 +1616,10 @@ async fn status(
         }
         let key = (organization.to_owned(), hub.to_owned(), id);
         let connected = engine.sessions.get(&key).is_some_and(|session| session.is_admitted_now());
+        let delivery_queue = (source.mode == "COMMERCIAL").then(|| DeliveryQueueStatus::read(&engine, &key));
         hubs.entry(key.1).or_default().push(PortStatus {
             id,
+            delivery_queue,
             state: if connected { "connected" } else { "disconnected" },
         });
     };
@@ -1685,6 +1709,7 @@ async fn status(
                 injected_frames: counters.injected_frames.to_string(),
                 oversized_capture_rejections: counters.oversized_capture_rejections.to_string(),
                 ingress_rate_limit_rejections: counters.ingress_rate_limit_rejections.to_string(),
+                delivery_queue: DeliveryQueueStatus::read(&engine, &key),
             });
             Some(BridgeStatus {
                 hub_id: key.1, port_id: key.2, vlan_id: segment.vlan_id, interface_id: bridge.interface_id.clone(),
@@ -2434,9 +2459,13 @@ mod tests {
         assert_eq!(value["hubs"][0]["id"], "hub-a");
         assert_eq!(value["hubs"][0]["ports"][0]["id"], 1);
         assert_eq!(value["hubs"][0]["ports"][0]["state"], "disconnected");
+        assert_eq!(value["hubs"][0]["ports"][0]["deliveryQueue"], serde_json::json!({
+            "policyRevision":"1", "full":"0", "closed":"0"
+        }));
         assert_eq!(value["bridges"][0]["counters"], serde_json::json!({
             "policyRevision":"1", "capturedFrames":"8", "injectedFrames":"3",
-            "oversizedCaptureRejections":"18446744073709551615", "ingressRateLimitRejections":"7"
+            "oversizedCaptureRejections":"18446744073709551615", "ingressRateLimitRejections":"7",
+            "deliveryQueue":{"policyRevision":"1", "full":"0", "closed":"0"}
         }));
         server.install_commercial_policy(revoked, &observed).unwrap();
         assert!(server.state.lock().unwrap().fabric.hub("org-a", "org-a", "hub-a").is_err());
@@ -3689,6 +3718,7 @@ mod tests {
             router: None,
             bridge_senders: BTreeMap::new(),
             bridge_counters: BTreeMap::new(),
+            delivery_rejections: BTreeMap::new(),
             certificate_authority_sha256: None,
             provider_runs: BTreeMap::new(),
             listeners: None,

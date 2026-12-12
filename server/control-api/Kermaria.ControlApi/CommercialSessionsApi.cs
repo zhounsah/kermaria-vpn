@@ -26,7 +26,12 @@ public static class CommercialSessionsApi
     internal sealed record EngineLocalPolicy(int Version, string Mode, string Source, string Organization, string? Hub,
         string PolicyRevision, string PolicySha256, LocalPolicyGrant[] Grants);
     private sealed record EngineAck(string Mode, string Organization, string Id, string Result);
-    private sealed record StatusPort(uint Id, string State);
+    internal sealed record DeliveryQueueCounters(string PolicyRevision, string Full, string Closed)
+    {
+        internal bool Valid() => PolicyRevision != "0" && DecimalCounter(PolicyRevision) &&
+            DecimalCounter(Full) && DecimalCounter(Closed);
+    }
+    private sealed record StatusPort(uint Id, string State, DeliveryQueueCounters? DeliveryQueue = null);
     private sealed record StatusCounters(string Received, string ReceivedBytes, string Forwarded, string ForwardedBytes, string Dropped, string RateLimited, string MacFlaps);
     private sealed record StatusHub(string Id, StatusPort[] Ports, StatusCounters Counters);
     private sealed record StatusSession(string HubId, uint PortId, string State, string Transport, string ListenerId);
@@ -37,6 +42,8 @@ public static class CommercialSessionsApi
         public string? OversizedCaptureRejections { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? IngressRateLimitRejections { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public DeliveryQueueCounters? DeliveryQueue { get; init; }
     }
     internal sealed record BridgeTrunkStatus(ushort[] AllowedVlans, ushort? NativeVlan);
     internal sealed record StatusBridge(string HubId, uint PortId, string InterfaceId, string State, BridgeCounters? Counters = null,
@@ -379,7 +386,8 @@ public static class CommercialSessionsApi
             }
             var s = json.Deserialize<StatusSnapshot>(RuntimeJson);
             if (s is null || s.Version != 2 || !ValidMode(s.Mode) || s.Organization != org || s.EngineState != "available" || s.Hubs is null || s.Hubs.Length > 256 || s.Sessions is null || s.Sessions.Length > 256 || s.LocalPorts is null || s.LocalPorts.Length > 256) return null;
-            if (s.Hubs.Any(h => h is null || !ValidId(h.Id) || h.Ports is null || h.Ports.Length > 256 || h.Counters is null || new[]{h.Counters.Received,h.Counters.ReceivedBytes,h.Counters.Forwarded,h.Counters.ForwardedBytes,h.Counters.Dropped,h.Counters.RateLimited,h.Counters.MacFlaps}.Any(x=>!DecimalCounter(x)) || h.Ports.Any(p => p is null || p.Id == 0 || p.State is not ("connected" or "disconnected")) || h.Ports.Select(p=>p.Id).Distinct().Count()!=h.Ports.Length) || s.Hubs.Select(h=>h.Id).Distinct(StringComparer.Ordinal).Count()!=s.Hubs.Length) return null;
+            if (s.Hubs.Any(h => h is null || !ValidId(h.Id) || h.Ports is null || h.Ports.Length > 256 || h.Counters is null || new[]{h.Counters.Received,h.Counters.ReceivedBytes,h.Counters.Forwarded,h.Counters.ForwardedBytes,h.Counters.Dropped,h.Counters.RateLimited,h.Counters.MacFlaps}.Any(x=>!DecimalCounter(x)) || h.Ports.Any(p => p is null || p.Id == 0 || p.State is not ("connected" or "disconnected") ||
+                        p.DeliveryQueue is { } queue && (s.Mode != "COMMERCIAL" || !queue.Valid())) || h.Ports.Select(p=>p.Id).Distinct().Count()!=h.Ports.Length) || s.Hubs.Select(h=>h.Id).Distinct(StringComparer.Ordinal).Count()!=s.Hubs.Length) return null;
             if (s.Sessions.Any(x => x is null || !ValidId(x.HubId) || x.PortId == 0 || x.State is not ("connected" or "admitted") || x.Transport is not ("tls_tcp" or "quic_udp" or "wss_data") || !ValidListenerId(x.ListenerId)) || s.LocalPorts.Any(x => x is null || !ValidId(x.HubId) || x.PortId == 0 || x.Type != "local_wintun")) return null;
             if (s.Bridges is { } bridges && (s.Mode != "COMMERCIAL" || bridges.Length > 16 ||
                 bridges.Any(b => b is null || !ValidId(b.HubId) || b.PortId == 0 ||
@@ -393,10 +401,13 @@ public static class CommercialSessionsApi
                     b.Counters is { } counts && (counts.PolicyRevision == "0" || !DecimalCounter(counts.PolicyRevision)
                         || !DecimalCounter(counts.CapturedFrames) || !DecimalCounter(counts.InjectedFrames)
                         || counts.OversizedCaptureRejections is { } oversized && !DecimalCounter(oversized)
-                        || counts.IngressRateLimitRejections is { } rateLimited && !DecimalCounter(rateLimited))) ||
+                        || counts.IngressRateLimitRejections is { } rateLimited && !DecimalCounter(rateLimited)
+                        || counts.DeliveryQueue is { } queue && (!queue.Valid() || queue.PolicyRevision != counts.PolicyRevision))) ||
                 bridges.Select(b => b.InterfaceId).Distinct(StringComparer.Ordinal).Count() != bridges.Length)) return null;
             return new PortRuntime(
-                s.Hubs.Select(h => new { h.Id, ports = h.Ports.Select(p => new { p.Id, admission = p.State == "connected" ? "admitted" : "not_admitted" }).ToArray() }).ToArray(),
+                s.Hubs.Select(h => new { h.Id, ports = h.Ports.Select(p => new {
+                    p.Id, admission = p.State == "connected" ? "admitted" : "not_admitted", p.DeliveryQueue
+                }).ToArray() }).ToArray(),
                 s.Bridges, "engine_policy_admission_not_connectivity");
     }
     internal static async Task<RuntimeOrganization[]> ReadAdministrationRuntime(ConfigurationStore store, string directory, bool listeners, CancellationToken cancellation)

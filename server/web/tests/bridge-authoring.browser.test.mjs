@@ -44,7 +44,8 @@ test("bridge authoring reviews the exact selection and waits for engine observat
       const bridges = [{ hubId: "hub", portId: 8, vlanId: 20, interfaceId: "22222222-2222-4222-8222-222222222222",
         state: "idle", counters: null }];
       if (observed) bridges.push({ hubId: "hub", portId: 9, vlanId: 10, interfaceId: adapter, state: "open",
-        counters: { policyRevision: "5", capturedFrames: "0", injectedFrames: "0", oversizedCaptureRejections: "131" } });
+        counters: { policyRevision: "5", capturedFrames: "0", injectedFrames: "0", oversizedCaptureRejections: "131",
+          deliveryQueue: { policyRevision: "5", full: "31", closed: "7" } } });
       data = { available: true, source: "engine_status", organizations: [{ organizationId: "org", state: "observed", data: { bridges } }] };
     }
     else throw new Error(`Unexpected route ${path}`);
@@ -71,5 +72,9 @@ test("bridge authoring reviews the exact selection and waits for engine observat
   await page.getByText("Pont ouvert par le moteur pour la politique attendue.").waitFor({ timeout: 8000 });
   await page.getByRole("button", { name: "Actualiser", exact: true }).click();
   await page.getByText("Captures hors limite refusées 131", { exact: false }).waitFor();
+  await page.getByText("Rejets vers le pont, file pleine 31", { exact: false }).waitFor();
+  await page.getByText("Rejets vers le pont, file fermée 7", { exact: false }).waitFor();
+  assert.equal(await page.title(), "Bridge test");
+  assert.equal(await page.locator("vite-error-overlay").count(), 0);
   assert.deepEqual(errors, []);
 });

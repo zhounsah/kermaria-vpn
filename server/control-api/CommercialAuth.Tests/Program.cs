@@ -612,6 +612,31 @@ try{
      parseRuntime.Invoke(null, [BridgeStatusWire("open", bridgeInterface, BridgeRejections("7", "18446744073709551616")), "qa-org", false]) is not null)
      throw new InvalidOperationException("Overflowing bridge rejection counter accepted");
  results.Add(new{name="wire bridge counters preserve precision and reject overflow",kind="wire_fixture",accepted=true});
+ object QueueCounters(string full, string closed) => new { policyRevision="5", full, closed };
+ object? QueuedPorts(object counters) => parseRuntime.Invoke(null, [JsonSerializer.SerializeToUtf8Bytes(new {
+     version=2, mode="COMMERCIAL", organization="qa-org", engineState="available",
+     hubs=new[] { new { id="qa-hub", ports=new[] { new { id=1, state="connected", deliveryQueue=counters } },
+         counters=new { received="1", receivedBytes="60", forwarded="1", forwardedBytes="60", dropped="0", rateLimited="0", macFlaps="0" } } },
+     sessions=Array.Empty<object>(), localPorts=Array.Empty<object>()
+ }), "qa-org", false]);
+ var queuedPorts = QueuedPorts(QueueCounters(rawCount, "2")) ?? throw new InvalidOperationException("Port queue counters refused");
+ using (var json = JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(queuedPorts, new JsonSerializerOptions(JsonSerializerDefaults.Web))))
+ {
+     var port = json.RootElement.GetProperty("hubs")[0].GetProperty("ports")[0];
+     if (port.GetProperty("admission").GetString() != "admitted" ||
+         port.GetProperty("deliveryQueue").GetProperty("full").GetString() != rawCount ||
+         port.GetProperty("deliveryQueue").GetProperty("closed").GetString() != "2")
+         throw new InvalidOperationException("Port queue information lost");
+ }
+ object? QueuedBridge(object queue) => parseRuntime.Invoke(null, [BridgeStatusWire("open", bridgeInterface,
+     new { bridgeCounters.policyRevision, bridgeCounters.capturedFrames, bridgeCounters.injectedFrames, deliveryQueue=queue }), "qa-org", false]);
+ if (QueuedPorts(QueueCounters("18446744073709551616", "2")) is not null ||
+     QueuedPorts(QueueCounters("5", "-1")) is not null ||
+     QueuedBridge(QueueCounters("2", rawCount)) is null ||
+     QueuedBridge(QueueCounters("2", "18446744073709551616")) is not null ||
+     QueuedBridge(new { policyRevision="4", full="1", closed="2" }) is not null)
+     throw new InvalidOperationException("Invalid queue counter handling");
+ results.Add(new { name="wire full and closed queue counters for admitted port and bridge", kind="wire_fixture", accepted=true });
  object? Trunk(int[] vlans, int? native) => parseRuntime.Invoke(null, [BridgeStatusWire("open", bridgeInterface, bridgeCounters, 7,
      new { allowedVlans=vlans, nativeVlan=native }), "qa-org", false]);
  var observedTrunk = Trunk([7, 8], null) ?? throw new InvalidOperationException("A valid tagged-only trunk was refused");
