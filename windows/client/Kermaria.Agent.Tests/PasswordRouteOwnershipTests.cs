@@ -48,7 +48,7 @@ internal static class PasswordRouteOwnershipTests
         foreach (var effect in new[] { Effect.FailWithRoute, Effect.FailObservation })
         {
             var api = new RouteApi { Next = effect, FailingDestination = SecondDestination };
-            using var routes = Owner(api);
+            var routes = Owner(api);
             ExpectFailedApply(routes, [First, Second]);
             bool refused = false;
             try { routes.Dispose(); }
@@ -71,7 +71,7 @@ internal static class PasswordRouteOwnershipTests
 
         {
             var api = new RouteApi { Next = Effect.FailWithRoute, FailingDestination = SecondDestination };
-            using var routes = Owner(api);
+            var routes = Owner(api);
             ExpectFailedApply(routes, [Second]);
             var replacement = api.Routes[0];
             replacement.NextHop++;
