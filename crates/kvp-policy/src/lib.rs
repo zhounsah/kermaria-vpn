@@ -740,6 +740,12 @@ mod enrollment_proposal_tests {
         }
         let mut bad = doc.clone(); bad["peer_unicast_quotas"][0]["to_port"] = json!(3);
         assert!(verify(&bad).is_err()); // no rule for 1 -> 3
+        let mut bad = doc.clone(); bad["peer_unicast_quotas"] = json!(null);
+        assert!(verify(&bad).is_err());
+        let mut bad = doc.clone(); bad["peer_unicast_quotas"][0]["hub_id"] = json!("other-hub");
+        assert!(verify(&bad).is_err());
+        let mut bad = doc.clone(); bad["peer_unicast_quotas"][0]["to_port"] = json!(1);
+        assert!(verify(&bad).is_err());
         let mut bad = doc.clone(); bad["peer_unicast_quotas"].as_array_mut().unwrap().push(doc["peer_unicast_quotas"][0].clone());
         assert!(verify(&bad).is_err());
         let mut bad = doc.clone(); bad["subject_bindings"][1]["vlan_id"] = json!(11);
