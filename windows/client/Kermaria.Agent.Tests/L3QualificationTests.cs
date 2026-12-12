@@ -110,7 +110,26 @@ internal static class L3QualificationTests
         var failed = status.Read("Faulted");
         if (failed.DisconnectReason != "signed_dns_restitution_unavailable" || failed.Observation is not null)
             throw new InvalidOperationException("Signed DNS refusal was not reported by the session");
-        Console.WriteLine("PASS signed DNS: native provider refuses before mutation and reports unavailable restitution");
+
+        L3ActiveSession.RequirePasswordDnsJournalClear(null);
+        var dns = new SplitDns("lab.invalid", ["10.253.0.2"]);
+        var previous = new NetworkJournal(
+            new("test-profile", Guid.NewGuid(), Guid.NewGuid().ToString("D"), 1, ["10.253.0.2/32"], [dns], [], [dns]),
+            [new(Guid.NewGuid(), "dns", dns.Suffix, dns.Servers[0])]);
+        var retry = new ActiveSessionStatus("test-profile", "Kermaria", "test-org", "test-hub", null);
+        try
+        {
+            L3ActiveSession.RequirePasswordDnsJournalClear(previous);
+            throw new InvalidOperationException("Signed networking accepted a pending DNS journal");
+        }
+        catch (PasswordDnsReconciliationRequiredException error)
+        {
+            retry.End(error, cancelled: false);
+        }
+        failed = retry.Read("Faulted");
+        if (failed.DisconnectReason != "signed_dns_restitution_pending" || failed.Observation is not null)
+            throw new InvalidOperationException("The pending DNS journal refusal was not reported by the session");
+        Console.WriteLine("PASS signed DNS: provider and pending journal refuse before mutation with distinct reasons");
     }
 
     private static void VerifyPairRouteAndInterface()

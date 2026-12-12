@@ -52,6 +52,7 @@ internal sealed class ActiveSessionStatus(string profileId, string protocol, str
                 AggregateException => "cleanup_unconfirmed",
                 TapDhcpCleanupException cleanup => cleanup.Code,
                 NrptReversibleWritesUnavailableException => "signed_dns_restitution_unavailable",
+                PasswordDnsReconciliationRequiredException => "signed_dns_restitution_pending",
                 // AuthenticationException also covers TLS chain and protocol
                 // failures. It does not prove that the account was revoked.
                 AuthenticationException => "authentication_or_security_failure",
