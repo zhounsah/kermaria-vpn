@@ -15,6 +15,8 @@ public interface IL2tpIpsecEvidenceSource { L2tpIpsecSnapshot Read(); }
 public sealed record RrasL2tpNativePortPolicy(string DeviceType, string MediaName, string DeviceName);
 public sealed record L2tpStrongSwanTransport(string LocalIp, string RemoteIp, uint InboundSpi, uint OutboundSpi);
 public sealed record L2tpWfpTransportBinding(ulong SaContextId, L2tpStrongSwanTransport Transport, uint Cipher, DateTimeOffset ObservedAt);
+public enum L2tpWfpCorrelationStatus { Matched, NoMatchingContext, MultipleMatchingContexts, IncompleteContext, TransportMismatch }
+public sealed record L2tpWfpCorrelation(L2tpWfpCorrelationStatus Status, L2tpWfpTransportBinding? Binding);
 
 // Read-only diagnostics: these fields describe enumerated SA contexts, not the
 // security association used by any particular datagram or outgoing packet.
@@ -33,7 +35,12 @@ public sealed class WindowsL2tpIpsecEvidenceSource : IL2tpIpsecEvidenceSource
 
     /// <summary>Correlate the authenticated and already scoped strongSwan CHILD_SA with its Windows kernel transport.</summary>
     /// <remarks>The expected tuple and SPIs must come from the protected VICI lease, never from received UDP.</remarks>
-    public L2tpWfpTransportBinding? ReadStrongSwanTransport(L2tpStrongSwanTransport expected)
+    public L2tpWfpTransportBinding? ReadStrongSwanTransport(L2tpStrongSwanTransport expected) =>
+        AssessStrongSwanTransport(expected).Binding;
+
+    /// <summary>Report why a lease-scoped SA inventory correlation was accepted or refused.</summary>
+    /// <remarks>A match is not evidence that a specific datagram used this SA.</remarks>
+    public L2tpWfpCorrelation AssessStrongSwanTransport(L2tpStrongSwanTransport expected)
     {
         ArgumentNullException.ThrowIfNull(expected);
         if (!OperatingSystem.IsWindowsVersionAtLeast(6, 1) || !Environment.Is64BitProcess)
@@ -110,13 +117,13 @@ public sealed class WindowsL2tpIpsecEvidenceSource : IL2tpIpsecEvidenceSource
     }
 
     [SupportedOSPlatform("windows6.1")]
-    private static unsafe L2tpWfpTransportBinding? ReadStrongSwanWindows(L2tpStrongSwanTransport expected)
+    private static unsafe L2tpWfpCorrelation ReadStrongSwanWindows(L2tpStrongSwanTransport expected)
     {
         FWPM_ENGINE_HANDLE engine = default;
         Check(PInvoke.FwpmEngineOpen0(default(PCWSTR), 10, null, null, &engine), "Read StrongSwan IPsec transport");
         try
         {
-            return MatchStrongSwanTransport(ReadTransportContexts(engine).Contexts, expected, DateTimeOffset.UtcNow);
+            return AssessStrongSwanContexts(ReadTransportContexts(engine).Contexts, expected, DateTimeOffset.UtcNow);
         }
         finally { PInvoke.FwpmEngineClose0(engine); }
     }
@@ -124,16 +131,22 @@ public sealed class WindowsL2tpIpsecEvidenceSource : IL2tpIpsecEvidenceSource
     // The existing one-lease ingress deliberately refuses even distinct SPIs
     // when multiple kernel contexts overlap its endpoint tuple.
     internal static L2tpWfpTransportBinding? MatchStrongSwanTransport(IEnumerable<TransportContext> rows,
+        L2tpStrongSwanTransport expected, DateTimeOffset observedAt) =>
+        AssessStrongSwanContexts(rows, expected, observedAt).Binding;
+
+    internal static L2tpWfpCorrelation AssessStrongSwanContexts(IEnumerable<TransportContext> rows,
         L2tpStrongSwanTransport expected, DateTimeOffset observedAt)
     {
         var matchingTuple = rows.Where(c => MatchesEndpoint(c.Inbound, expected) || MatchesEndpoint(c.Outbound, expected)).ToArray();
-        if (matchingTuple.Length != 1) return null;
+        if (matchingTuple.Length == 0) return new(L2tpWfpCorrelationStatus.NoMatchingContext, null);
+        if (matchingTuple.Length != 1) return new(L2tpWfpCorrelationStatus.MultipleMatchingContexts, null);
         var match = matchingTuple[0];
-        if (match.Inbound is not { Cipher: uint cipher, ExactL2tp: true } inbound || match.Outbound is not { ExactL2tp: true } outbound ||
-            inbound.Local != expected.LocalIp || inbound.Remote != expected.RemoteIp ||
+        if (match.Inbound is not { Cipher: uint cipher, ExactL2tp: true } inbound || match.Outbound is not { ExactL2tp: true } outbound)
+            return new(L2tpWfpCorrelationStatus.IncompleteContext, null);
+        if (inbound.Local != expected.LocalIp || inbound.Remote != expected.RemoteIp ||
             !SameTransport(inbound, outbound) || inbound.Spi != expected.InboundSpi || outbound.Spi != expected.OutboundSpi)
-            return null;
-        return new(match.Id, expected, cipher, observedAt);
+            return new(L2tpWfpCorrelationStatus.TransportMismatch, null);
+        return new(L2tpWfpCorrelationStatus.Matched, new(match.Id, expected, cipher, observedAt));
     }
 
     [SupportedOSPlatform("windows6.1")]

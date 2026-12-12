@@ -93,7 +93,12 @@ function Read-Ledger([string]$PhaseName, [string]$LeaseHash, [string]$PeerHash, 
 }
 function Read-Peer($Adapter, [byte[]]$PeerAddress) {
     try { return [WireGuardRecipeNative]::Read($LibraryPath,$LibrarySha256,$Adapter.Name,[uint32]$Adapter.ifIndex,$PeerAddress) }
-    catch { Fail 'wireguard_peer_unavailable_or_mismatch' }
+    catch {
+        $cause = $_.Exception
+        if ($cause -is [Management.Automation.MethodInvocationException] -and $null -ne $cause.InnerException) { $cause = $cause.InnerException }
+        if ($cause -is [WireGuardRecipeNative+ObservationException]) { Fail $cause.Code }
+        Fail 'wireguard_observation_failed'
+    }
 }
 function Write-Receipt($Value) {
     $full = [IO.Path]::GetFullPath($OutputPath)

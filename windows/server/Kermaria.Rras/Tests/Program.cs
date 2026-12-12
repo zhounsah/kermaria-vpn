@@ -5,15 +5,10 @@ using Windows.Win32.Foundation;
 using Windows.Win32.NetworkManagement.Rras;
 using Kermaria.Rras;
 
-if (args is ["--read-native-sstp"])
+if (args is ["--read-native-sstp"] or ["--read-native-sstp-details"])
 {
     var sstpObservation = new WindowsRrasSstpProjectionReader().Read();
-    Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
-    {
-        state = sstpObservation.Status.ToString(),
-        error = sstpObservation.ErrorCode,
-        completeSstpEapIpv4 = sstpObservation.Sessions.Count
-    }));
+    Console.WriteLine(SstpOperatorOutput.Format(sstpObservation, args[0] == "--read-native-sstp-details"));
     return;
 }
 

@@ -54,8 +54,9 @@ internal sealed class WindowsL2tpIngressLease : IDisposable
             throw new ArgumentException("A usable assigned client IPv4 address is required.", nameof(assignedClientAddress));
         authorization.Check();
         var source = new WindowsL2tpIpsecEvidenceSource();
-        var match = source.ReadStrongSwanTransport(expected)
-            ?? throw new UnauthorizedAccessException("The expected L2TP IPsec transport is absent or ambiguous.");
+        var assessment = source.AssessStrongSwanTransport(expected);
+        var match = assessment.Binding
+            ?? throw CorrelationFailure(leaseId, assessment.Status.ToString());
         var socket = WindowsWfpBackend.OpenL2tpIngress(IPAddress.Parse(expected.LocalIp),
             IPAddress.Parse(expected.RemoteIp), authorization);
         var lease = new WindowsL2tpIngressLease(leaseId, socket, source, match, authorization, time, expiresAt, assigned);
@@ -195,9 +196,19 @@ internal sealed class WindowsL2tpIngressLease : IDisposable
         ObjectDisposedException.ThrowIf(Volatile.Read(ref closed) != 0, this);
         if (!IsOpen) throw new UnauthorizedAccessException("L2TP lease expired.");
         authorization.Check();
-        var current = evidence.ReadStrongSwanTransport(binding.Transport);
-        if (current is null || current.SaContextId != binding.SaContextId || current.Cipher != binding.Cipher)
-            throw new UnauthorizedAccessException("Windows IPsec no longer confirms the L2TP lease.");
+        var assessment = evidence.AssessStrongSwanTransport(binding.Transport);
+        var current = assessment.Binding;
+        if (current is null)
+            throw CorrelationFailure(LeaseId, assessment.Status.ToString());
+        if (current.SaContextId != binding.SaContextId || current.Cipher != binding.Cipher)
+            throw CorrelationFailure(LeaseId, "BindingChanged");
+    }
+
+    private static UnauthorizedAccessException CorrelationFailure(Guid leaseId, string reason)
+    {
+        // The broker returns a generic error; retain the bounded, non-secret reason in its audit stream.
+        HostAudit.Log.Resource("l2tp.ipsec.correlation." + reason, leaseId.ToString("D"), 0);
+        return new UnauthorizedAccessException($"Windows IPsec does not confirm the L2TP lease: {reason}.");
     }
 
     public void Dispose()
