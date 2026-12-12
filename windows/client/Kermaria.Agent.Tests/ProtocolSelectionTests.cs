@@ -14,7 +14,11 @@ internal static class ProtocolSelectionTests
         }
         string nonce = new('A', 64), forwardedNonce = new('B', 64);
         var catalog = VpnProtocols.Catalog();
-        Check(catalog.Length == 4 && catalog.Select(p => p.Id).Distinct().Count() == 4);
+        string[] expected = [VpnProtocols.Kermaria, VpnProtocols.Ikev2, VpnProtocols.L2tpIpsec, VpnProtocols.WireGuard];
+#if KVP_OPENVPN_CANDIDATE
+        expected = [.. expected, VpnProtocols.OpenVpn];
+#endif
+        Check(catalog.Select(protocol => protocol.Id).SequenceEqual(expected));
         foreach (var configured in catalog.Select(p => p.Id))
         {
             foreach (var requested in catalog.Select(p => p.Id))
@@ -91,6 +95,6 @@ internal static class ProtocolSelectionTests
         catch (UnauthorizedAccessException) { }
         try { InstalledPolicy.RequireDecision(legacyProfile with { Protocol = VpnProtocols.WireGuard }, proof, proof.CheckedAt); throw new Exception("Changement de protocole non lié à la politique"); }
         catch (UnauthorizedAccessException) { }
-        Console.WriteLine("PASS : matrice des 16 choix, profil faisant autorité, conservation IPC, refus inconnus/doublons/null, compatibilité historique et absence de repli (tests locaux, aucun tunnel natif).");
+        Console.WriteLine("PASS : matrice des protocoles compilés, profil faisant autorité, conservation IPC, refus inconnus/doublons/null et absence de repli (tests locaux, aucun tunnel natif).");
     }
 }

@@ -20,7 +20,7 @@ internal static class ProtocolAvailability
         bool openVpnActive = session is { State: "Connected", RequestedProtocol: "openvpn", Observation: { } live } &&
             live.Protocol == "openvpn" && now - session.UpdatedAt < TimeSpan.FromSeconds(3) &&
             live.AuthorizationExpiresAt > now;
-        return VpnProtocols.Catalog().Select(p =>
+        return VpnProtocols.Catalog().Where(p => p.Id != VpnProtocols.OpenVpn).Select(p =>
         {
             // Presence is deliberately weaker than a verified DLL load or dial.
             bool payload = p.Id switch
