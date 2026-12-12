@@ -125,3 +125,7 @@ La fixture TAP utilise une nouvelle session PowerShell 7.4+ et compile en mémoi
 ```
 
 Ces profils isolent les coûts de traitement local. La mesure du débit VPN utilise le lanceur et le pair sur le trajet effectivement configuré.
+
+### Coût du fabric TLS et WSS
+
+`Measure-WssFabricCost.ps1` réemploie le serveur et les pairs de la fixture signée de `ssl_tls_fabric`. Il compile une copie privée du test et produit le CSV de 18 fenêtres directionnelles sur la boucle IPv4. La charge garde une seule trame en vol par direction. Le profil WSS avec TCP_NODELAY ne modifie que les sockets clientes de la fixture. [Résultats et commande](../../docs/evidence/campagne-20261212/robert/PERFORMANCE-MULTIPROTOCOLE.md)
