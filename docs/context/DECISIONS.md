@@ -1,6 +1,16 @@
 # Registre des décisions
 
-## Arbitrage actif du propriétaire du 11 décembre 2026
+## Mandat actif du 12 décembre 2026
+
+Le propriétaire réintègre IPsec et PPP à la campagne. Cette décision remplace la suspension du 11 décembre, son échéance et l’ordre de priorité associé. La campagne se termine le 12 décembre à 21 h 45, heure de Paris. Les preuves datées conservent leur portée.
+
+- **P0.** TLS 1.3/TCP en L2 et L3, WSS, traversée HTTP CONNECT, admission, sessions, révocation, reconnexion et performances sur chaque protocole actif. Comparer les trajets équivalents sans VPN, avec SoftEther lorsque disponible et avec les versions Kermaria avant et après correction.
+- **P1.** OpenVPN, WireGuard et SSTP côté serveur et client, ainsi que l’installation, la maintenance et les modes du client Windows.
+- **P2.** IKEv1 et IKEv2 site à site, IKEv2 d’accès distant, L2TP/IPsec et PPP. Les travaux indépendants peuvent avancer en parallèle. La HA suit la stabilisation des fonctions principales ou se poursuit sur des ressources indépendantes.
+
+QUIC reste suspendu et son code est conservé. Maxwell coordonne seul les bancs et SRV-25. Le plafond du LAB reste fixé à 24 Gio. Préserver SRV-24, AD de production et les services exploités. La décision de mise en production appartient au propriétaire.
+
+## Arbitrage du propriétaire du 11 décembre 2026
 
 - **P0 SSL-VPN TLS 1.3/TCP.** Qualifier sur SRV-25 et les bancs existants les parcours L2 TAP-Windows6 et L3 Wintun, Password, Active Directory et certificats. Exercer hubs, VLAN, ACL et isolation, trafic dans les deux sens, OFF, reconnexion, stabilité et endurance. Préserver SRV-24 et les services VPN exploités.
 - **P0 performances.** Pour chaque protocole actif, mesurer débit utile TCP et UDP selon le transport, dans les deux sens, latence, pertes, CPU et RAM. Comparer un trajet natif sans VPN et, quand le même trajet est disponible, SoftEther. Qualifier les limites sur plusieurs volumes, MTU, niveaux de charge et durées. Un transfert de 1 Mio établit l’intégrité du trajet. La qualification de débit demande des mesures longues et reproductibles. Examiner Npcap, RSC, LSO, files et tailles de trames. Vérifier la sécurité après correction.
