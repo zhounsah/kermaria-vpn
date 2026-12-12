@@ -41,6 +41,7 @@ Reject(() => NativeGatewayMsiCleanup.Validate(cleanupIntent, cleanupReceipt with
 Reject(() => NativeGatewayMsiCleanup.Validate(cleanupIntent, cleanupReceipt with { Receipt = cleanupReceipt.Receipt with { Filters = [cleanupReceipt.Receipt.Filters[0] with { SecurityFingerprint = "" }] } }), "nettoyage MSI refuse une empreinte de sécurité absente");
 Check(NativeGatewayMsiCleanup.AllAbsent(new WfpPolicyStatus(false, false, [new WfpObjectStatus(cleanupFilter, false, false)])), "nettoyage MSI accepte les objets enregistrés tous absents");
 Check(!NativeGatewayMsiCleanup.AllAbsent(new WfpPolicyStatus(false, false, [new WfpObjectStatus(cleanupFilter, true, false)])), "nettoyage MSI refuse une absence partielle");
+checks += HostPeerRouteTests.Run();
 var cfg=Fixture.Config();HostConfiguration.Validate(cfg);Check(true,"configuration des sous-blocs et réservations");
 var gatePlan = new Kermaria.NativeGateway.Transport.RrasTransportPlan(Environment.MachineName, cfg.ServerMachineId,
     cfg.Hub, cfg.RasPoolPrefix, cfg.RasGatewayIp, 500, 1701, cfg.ServerCertificateThumbprint, cfg.BorrowedNatName, cfg.BorrowedNatPrefix);
