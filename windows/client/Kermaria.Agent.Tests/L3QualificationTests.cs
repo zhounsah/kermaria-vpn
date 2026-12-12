@@ -32,6 +32,11 @@ internal static class L3QualificationTests
 
     private static async Task Main()
     {
+        PasswordRouteOwnershipTests.Run();
+        await CleanupFailureTests.Run();
+        await PasswordReconnectTests.Run();
+        await PasswordReconnectRouteTests.Run();
+        await WintunStopLifecycleTests.Run();
         VerifyPairRouteAndInterface();
         VerifySignedDnsProviderRefusal();
         foreach (bool cancelDuringDecode in new[] { false, true })
