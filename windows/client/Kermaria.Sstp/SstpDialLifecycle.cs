@@ -33,9 +33,20 @@ internal readonly record struct DialNotice(uint State, uint Error);
 internal readonly record struct DialStatus(uint Error, uint State, uint ConnectionError);
 internal readonly record struct DialProjection(uint Error, bool IsPpp, uint Ipv4Error, uint ClientIpv4)
 {
+    // Raw RAS projection observations. None proves the principal, transport, or server TLS identity.
+    internal uint? ServerIpv4 { get; init; }
+    internal uint Ipv6Error { get; init; }
+    internal uint CcpError { get; init; }
+    internal uint ClientAuthenticationProtocol { get; init; }
+    internal uint? ClientAuthenticationData { get; init; }
+    internal uint ServerAuthenticationProtocol { get; init; }
+    internal uint? ServerAuthenticationData { get; init; }
     internal uint EapTypeId { get; init; }
-    internal bool EapAuthenticated { get; init; }
+    internal uint? ServerEapTypeId { get; init; }
+    internal bool ClientUsesEap => ClientAuthenticationProtocol ==
+        (uint)Windows.Win32.NetworkManagement.Rras.RASPPP_PROJECTION_INFO_SERVER_AUTH_PROTOCOL.RASLCPAP_EAP;
     internal bool Multilink { get; init; }
+    public override string ToString() => "DialProjection [masquée]";
 }
 
 // Implementations are a trust boundary, not a collection of claims accepted from a public caller.
@@ -245,7 +256,7 @@ internal sealed partial class SstpDialLifecycle
                         Set(SstpLifecyclePhase.Verifying, SstpLifecycleReason.None);
                         var projection = native.Projection(handle);
                         var sample = projection.Error == 0 && projection.IsPpp && projection.Ipv4Error == 0 &&
-                            projection.EapAuthenticated && projection.EapTypeId == approved.EapTypeId && !projection.Multilink &&
+                            projection.ClientUsesEap && projection.EapTypeId == approved.EapTypeId && !projection.Multilink &&
                             PrivateIpv4Prefix.IsPrivateCanonical(projection.ClientIpv4, 32)
                             ? evidence.Observe(lease, handle, projection) : null;
                         var after = native.Status(handle);
