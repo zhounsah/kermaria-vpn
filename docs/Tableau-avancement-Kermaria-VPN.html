@@ -151,6 +151,17 @@
       th, td { padding: .35rem .35rem; }
       tr, .snapshot { break-inside: avoid; }
     }
+    .routed { margin: 1.2rem 0 1.5rem; border-block: 1px solid var(--line); padding-block: 1.1rem; }
+    .routed h3 { margin: 0 0 .45rem; line-height: 1.3; font-size: 1.12rem; }
+    .routed p { margin: .45rem 0; max-width: 100ch; font-size: .9rem; color: var(--muted); }
+    .routed dl { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .65rem; margin: .9rem 0; }
+    .routed dl > div { background: #f0f5fa; padding: .8rem 1rem; border-radius: .35rem; }
+    .routed dl > div:nth-child(2) { background: #e4f4ef; border-left: .25rem solid #216951; }
+    .routed dt { font-weight: 720; font-size: .94rem; }
+    .routed dd { font-variant-numeric: tabular-nums; margin: .7rem 0 0; font-size: .88rem; }
+    .routed dd span { display: block; color: var(--muted); font-size: .81rem; }
+    @media screen and (max-width: 830px) { .routed dl { grid-template-columns: 1fr; } }
+    @media print { .routed { break-inside: avoid; } }
   </style>
 </head>
 <body>
@@ -165,7 +176,7 @@
     <section class="snapshot" aria-labelledby="titre">
       <div class="intro">
         <div><h1 id="titre">Tableau d’avancement</h1><p>Recette du lundi 14 décembre après-midi. Résultats Windows du 12 décembre, sur des instances et des trajets de laboratoire identifiés.</p></div>
-        <div class="release"><strong>Serveur 1.0.75 · client 1.0.27</strong><p>Transit L3 direct vérifié sur une route signée /32, sans DNS. L2 Npcap vérifié sur 1.0.73/1.0.25. Préproduction en 1.0.69/r6. <strong>NO-GO production.</strong></p></div>
+        <div class="release"><strong>MSI 1.0.78 serveur · 1.0.29 client</strong><p>Versions signées pour la recette interne. La dernière mesure comparative publiée concerne le serveur 1.0.76. Préproduction en 1.0.69/r6. <strong>NO-GO production.</strong></p></div>
       </div>
       <dl class="metrics">
         <div class="metric"><dt>Validé dans le périmètre</dt><dd>4</dd></div>
@@ -187,6 +198,30 @@
     </section>
     <section class="work" id="campagne-20261212-maxwell" aria-labelledby="campagne-1212-titre">
       <h2 id="campagne-1212-titre">Recette Windows · scénarios et limites</h2>
+      <p id="paire-standard"><strong>Recette interne du 12 décembre.</strong> Les deux installateurs x64 proviennent de <code>93eb69d7</code>. Le serveur 1.0.78 a été mis à niveau depuis 1.0.74. Les 2 396 fichiers installés correspondent au MSI signé. Les 1 118 fichiers du client 1.0.29 installé ont également été vérifiés. À 22 h 48, le moteur 1.0.78 était arrêté avec le code 1067. La publication r5 était intacte, mais son application par le moteur restait à établir avant toute connexion. Les tables MSI confirment les valeurs <code>EMPTY</code> et <code>DENY</code>. Le démarrage de la gestion est automatique. L’installation du moteur reste une action de l’administrateur.</p>
+      <section class="routed" aria-labelledby="titre-udp-l3">
+        <h3 id="titre-udp-l3">TLS/TCP routé · effet du quota sur le débit UDP reçu</h3>
+        <p>Serveur 1.0.76, client Wintun 1.0.27 et client TAP 1.0.25. À chaque étape, un flux UDP de 16 Mbit/s par sens, mesuré séparément pendant 60 s, avec une charge utile de 1 200 octets par datagramme.</p>
+        <dl>
+          <div>
+            <dt>A1 · Quota ordinaire · r5</dt>
+            <dd><span>TAP → Wintun</span><b>9,534 Mbit/s</b> · 40,413 % de pertes</dd>
+            <dd><span>Wintun → TAP</span><b>9,554 Mbit/s</b> · 40,584 % de pertes</dd>
+          </div>
+          <div>
+            <dt>B · Quota signé · r6</dt>
+            <dd><span>TAP → Wintun</span><b>16,000 Mbit/s</b> · 0,003 % de pertes</dd>
+            <dd><span>Wintun → TAP</span><b>15,927 Mbit/s</b> · 0,461 % de pertes</dd>
+          </div>
+          <div>
+            <dt>A2 · Après retrait · r7</dt>
+            <dd><span>TAP → Wintun</span><b>9,520 Mbit/s</b> · 40,486 % de pertes</dd>
+            <dd><span>Wintun → TAP</span><b>9,549 Mbit/s</b> · 39,757 % de pertes</dd>
+          </div>
+        </dl>
+        <p>Le réglage signé autorise 2 000 trames par seconde dans chaque sens sur cette seule paire. Les deux hubs ont enregistré zéro refus de quota pendant B. Il reste 3 pertes vers Wintun et 461 au retour. Après retrait, le débit revient à moins de 0,015 Mbit/s de la mesure initiale.</p>
+        <p>Mesures sur le réseau virtuel du laboratoire. Le gain TCP, l’endurance et la comparaison avec SoftEther sur un trajet physique équivalent restent à établir. La latence avant charge en L3 sur 1.0.74 donne une médiane de 1 ms et un p95 de 3 ms vers Wintun et de 2 ms au retour, sur huit réponses par sens.</p>
+      </section>
       <details class="references" id="recette-lundi">
         <summary>Lundi 14 décembre · parcours opérateur pour un ou plusieurs clients</summary>
         <div class="notes">
@@ -202,17 +237,18 @@
       </details>
       <ul>
         <li><strong>Candidats 1.0.75 et 1.0.27.</strong> Le commit <code>373aceea</code> intègre le quota signé entre pairs L2 et le contrôle de propriété des routes Wintun. Signatures vérifiées en ligne et 2 396 fichiers serveur et 1 118 fichiers client contrôlés dans les MSI. Les mises à niveau ont réussi sur Windows. Avec les profils r5 approuvés et un pair TAP 1.0.25 au second hub, 1 Mio par sens a été reçu avec les SHA-256 attendus. Après OFF, aucune adresse, route de test ou connexion du tunnel ne subsiste.</li>
-        <li>Le serveur 1.0.76 signé apporte un réglage facultatif de débit pour les deux étapes de la route déjà autorisée. La publication doit désigner le pair exact et le sens choisi. Le gain sous Windows reste à mesurer.</li>
-        <li>La variante OpenVPN Community de laboratoire 1.0.77/1.0.28 a passé les contrôles de signature et d’extraction. Elle partage la famille d’installation des paquets standard. La réserver à un banc dédié et ne pas l’utiliser pour le parcours TLS de lundi.</li>
+        <li>Sur le serveur 1.0.76, l’application puis le retrait du quota signé ont préservé le témoin TAP. Après OFF, Wintun a restitué la configuration de ce trajet. Pour cette série, le TAP a été arrêté proprement depuis son hôte. Le serveur a retrouvé zéro session. Le bail DHCP final et le OFF du TAP par CLI restent à observer sur ce couple.</li>
+        <li>La variante OpenVPN Community de laboratoire 1.0.77/1.0.28 a passé les contrôles de signature et d’extraction. La référence Linux du retour OpenVPN a cumulé 4 441 retransmissions TCP sur quatre flux en 3 s. Les mesures suivantes distinguent chaque flux et les compteurs de réception UDP. Elle partage la famille d’installation des paquets standard. La réserver à un banc dédié et ne pas l’utiliser pour le parcours TLS de lundi.</li>
         <li>Le serveur 1.0.73 et les deux clients 1.0.25 sont signés et installés sur le LAB privé. Vérification des SHA-256 et de 2 396 fichiers serveur et 1 118 fichiers par client. Les versions et empreintes exactes figurent dans la fiche opérateur du dépôt.</li>
         <li>Sur le TAP, TLS/TCP L2 Password, bail DHCP et transferts initiés dans les deux sens sont observés sur le LAN virtuel isolé avec Npcap. La CLI met fin à la session et les sockets sont libérées. GO de recette LAB pour cette cellule.</li>
         <li>À 16 Mbit/s offerts en UDP sur 60 s, le quota pont signé fait passer LAN vers TAP de 9,519 à 16,000 Mbit/s, avec 40,123 % puis 0 % de pertes. Le quota sujet fait passer TAP vers LAN de 9,385 à 15,997 Mbit/s, avec 40,702 % puis 0 % de pertes. Les deux quotas ordinaires sont observés en retour. La carte et le trunk physiques restent à qualifier.</li>
         <li>La session témoin est préservée lors du retrait ciblé du droit Password L2 sur 1.0.72. Le moteur refuse la réadmission du compte retiré. En TCP du LAN vers le TAP, les trois étapes restent entre 1,03 et 1,05 Mbit/s.</li>
         <li>Le serveur signé 1.0.74, Wintun 1.0.26 et le TAP 1.0.25 au second hub routé transfèrent 1 Mio dans chaque sens avec SHA-256 concordant. La route /32 et le refus hors route sont observés. Une révision retire la session L3 et sa route. Le témoin L2 garde son socket et sa génération. OFF confirmé.</li>
         <li>Deux essais TCP isolés de 60 s sur le pont virtuel au quota ordinaire ont donné 2,460 Mbit/s à MSS 1 460 et 0,853 Mbit/s à MSS 1 200. Aucun refus de quota sur ces fenêtres. Le MSS réduit n’a pas rétabli le débit.</li>
-        <li>Après réadmission sur le trajet routé, les fenêtres de 60 s donnent 10,860 et 10,470 Mbit/s en TCP. Pour 16 Mbit/s offerts en UDP, le débit reçu est de 9,534 et 9,512 Mbit/s, avec environ 40 % de pertes. Les quotas signés du pont L2 ne s’appliquent pas à cette route.</li>
+        <li>Sur le serveur 1.0.74 au quota ordinaire, le trajet routé donne 10,860 et 10,470 Mbit/s en TCP sur 60 s. À 16 Mbit/s offerts en UDP, le débit reçu est de 9,534 et 9,512 Mbit/s. La série 1.0.76 isole l’effet du quota propre à la route.</li>
+        <li>Sur le banc logiciel local, une coupure WSS via CONNECT a été suivie d’une nouvelle admission L2 sur le même moteur. Le trafic a repris dans les deux sens et la session témoin TLS est restée active. La reconnexion automatique du client installé reste à vérifier.</li>
         <li>WSS direct, WSS via HTTP CONNECT et TLS/TCP via HTTP CONNECT passent sur la route L3 signée seule. Dans les deux essais CONNECT 200, le proxy ouvre un amont unique et 1 Mio est reçu par sens. Le refus WSS 407 laisse zéro amont et aucun socket direct ni route Wintun observés. Le témoin TLS L2 garde sa génération, son socket et son PID.</li>
-        <li>Le profil avec DNS signé est refusé avec <code>signed_dns_restitution_unavailable</code> avant toute écriture locale DNS. NO-GO pour le DNS signé tant que la restitution conditionnelle Windows reste indisponible.</li>
+        <li>Le client Wintun 1.0.26 refuse le profil DNS signé et renvoie <code>signed_dns_restitution_unavailable</code> avant toute écriture locale DNS. NO-GO pour le DNS signé tant que la restitution conditionnelle Windows reste indisponible.</li>
         <li>Le couple historique 1.0.71/1.0.23 a transféré 1 Mio par sens en WSS direct et via CONNECT. Le refus 407 a préservé le témoin TLS sans ouvrir de connexion amont. Les essais entre logiciels de référence sont distincts des sessions admises par les fournisseurs Windows du produit. Le 802.1Q physique, la référence SoftEther sur trajet équivalent et le retour produit après commit MSI restent à démontrer.</li>
         <li>La recette du lundi suit la fiche générique <code>docs/RECETTE_OPERATEUR_20261214.md</code> sur le serveur et les clients validés par l’administrateur. La confiance, les droits et les profils sont relus avant ON. Les prérequis locaux particuliers figurent dans la remise privée.</li>
       </ul>
@@ -236,7 +272,7 @@
           <tr id="livraison-serveur" data-domain="Livraison" data-status="valide" role="row">
             <th scope="row" role="rowheader"><strong>MSI serveur de recette interne</strong><small>Livraison · Installation en LAB · 12 déc. 2026</small></th>
             <td role="cell"><span class="badge valide">Validé dans le périmètre</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Les MSI 1.0.73 et 1.0.74 sont signés et installés sur les VM privées. Les 2 396 fichiers du serveur 1.0.74 concordent avec le manifeste. <a class="source" href="#campagne-20261212-maxwell">Recette du 12 décembre</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le serveur 1.0.78 a été mis à niveau depuis 1.0.74. Les 2 396 fichiers installés correspondent au MSI signé. Le retour après une installation réussie reste à démontrer au niveau du produit. <a class="source" href="#campagne-20261212-maxwell">Recette du 12 décembre</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier la mise à niveau sur l’instance de préproduction après démonstration du retour produit avec les droits courants.</td>
           </tr>
           <tr id="ecoutes" data-domain="Réseau et transport" data-status="valide" role="row">
@@ -266,7 +302,7 @@
           <tr id="client-msi" data-domain="Livraison" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>MSI client Windows</strong><small>Livraison · Recette interne · 12 déc. 2026</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>La 1.0.22 conserve les deux profils de la fixture. La 1.0.24 passe l’inspection IPC et OFF. Sur 1.0.26, les 1 118 fichiers concordent et Wintun transporte le trafic. <a class="source" href="#campagne-20261212-maxwell">Recette du 12 décembre</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Les 1 118 fichiers du client 1.0.29 installé ont également été vérifiés. L’échange Wintun sur route signée a été mesuré avec le client 1.0.27. <a class="source" href="#campagne-20261212-maxwell">Recette du 12 décembre</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Rejouer les profils administrés, le démarrage avant session et le cycle complet sur le dernier candidat.</td>
           </tr>
           <tr id="desinstallation" data-domain="Livraison" data-status="partiel" role="row">
@@ -398,7 +434,7 @@
           <tr id="interop" data-domain="Protocoles VPN" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Interopérabilité OpenVPN et SSTP</strong><small>Protocoles VPN · P1 · G8 · OPS-02</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>OpenVPN Community avec trafic et confirmation mTLS sur un banc Linux. MSI de laboratoire Windows 1.0.77/1.0.28 signés. Les contrôles SSTP portent sur les composants. <a class="source" href="#campagne-20261212-maxwell">Recette du 12 décembre</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>OpenVPN Community a transféré des données sous Linux. Sur Windows, les MSI LAB 1.0.77/1.0.28 sont signés et les contrôles de provisionnement refusent les plans incomplets sur fixtures. SSTP reste au stade des composants. <a class="source" href="#campagne-20261212-maxwell">Recette du 12 décembre</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Prouver les droits WFP et le trafic Community commercial sous Windows, puis le lien entre EAP, la session SSTP et l’interface.</td>
           </tr>
           <tr id="site" data-domain="Protocoles VPN" data-status="partiel" role="row">
@@ -464,7 +500,7 @@
           <tr id="perf" data-domain="Exploitation et disponibilité" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Débit, MTU, charge et stabilité</strong><small>Exploitation et disponibilité · NET-04 · PERF-01</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Sur 60 s à 16 Mbit/s offerts, chaque quota signé a ramené les pertes UDP proches de 40 % à zéro dans le sens autorisé. Le TCP du LAN vers le TAP est resté à 1,03–1,05 Mbit/s. <a class="source" href="#campagne-20261212-maxwell">Recette du 12 décembre</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>À 16 Mbit/s UDP offerts, le quota signé ramène les pertes du trajet routé à 0,003 % et 0,461 %. Sur le pont L2, les pertes tombent à zéro dans le sens autorisé. Le TCP du LAN vers le TAP reste à 1,03–1,05 Mbit/s. <a class="source" href="#campagne-20261212-maxwell">Recette du 12 décembre</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Isoler le coût de capture, mesurer les flux concurrents et comparer au témoin SoftEther sur un trajet équivalent.</td>
           </tr>
           <tr id="supervision" data-domain="Exploitation et disponibilité" data-status="partiel" role="row">

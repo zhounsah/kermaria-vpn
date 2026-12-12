@@ -1,0 +1,127 @@
+{
+  "scope": "RECETTE_INTERNE",
+  "nativeInstallationClaimedByThisCheck": false,
+  "includedCommits": [
+    "530140f7",
+    "cbeb8bb1",
+    "bb7c5f2c",
+    "fa8d58d4",
+    "8b0e722f",
+    "df034dac",
+    "5e74464f",
+    "89c78a92",
+    "9b5385f9",
+    "b70bd6a5"
+  ],
+  "packages": [
+    {
+      "Role": "Server",
+      "Version": "1.0.78",
+      "Source": "93eb69d7928130637576729e8263d1fa27cd111a",
+      "Sha256": "C4A525CAA4D3FDC6F2FC9056171F16D76127C31E4C68EAF3F3B9D43FAED3B000",
+      "Files": 2396,
+      "Signature": "Valid",
+      "Chain": "Online / ExcludeRoot / NoFlag",
+      "package": "Kermaria-VPN-Server-1.0.78-x64.msi",
+      "manifestFileSha256": "9FDEFD13CFAB3EE0DCBD1829D453E050F8FC16CF02299F25D6C99D050CACDBEA",
+      "fileMapSha256": "7ABE36AD21AD58571582DA448F0DFB3F75D5ECE3CBD124246AC581ED263CFBA4",
+      "images": {
+        "host/Kermaria.ServerProduction.Host.exe": "63B7CB8BC85C18ECB86E5A2BA2F312D1EA54FB037F7DB6CB4779CA511F4AF88B",
+        "api/Kermaria.ControlApi.dll": "3A3B9F4F88D802095563B5F5AF804490DE698D8C7EAE22F3715E204E792CE33F",
+        "engine/kvp-server-production.exe": "A773DC88597D949ADE0F9318D167E4A89DC2FDB592C64F34F56FB8FA208FF659"
+      }
+    },
+    {
+      "Role": "Client",
+      "Version": "1.0.29",
+      "Source": "93eb69d7928130637576729e8263d1fa27cd111a",
+      "Sha256": "70BC9BF9684A2479BDD2A03B5CCA1FE5BE66700C3B10C1CCF844287D1CF55BF7",
+      "Files": 1118,
+      "Signature": "Valid",
+      "Chain": "Online / ExcludeRoot / NoFlag",
+      "package": "Kermaria-VPN-Client-1.0.29-x64.msi",
+      "manifestFileSha256": "DBADE913BC54F3FBE8A7F3B49E753642FD123401E7AB5B46C9958E7B778F2650",
+      "fileMapSha256": "DE22188DFC11559CF5A024DF149037EE45B43BFDE2D6544663FAAABCE6130DC7",
+      "images": {
+        "host/Kermaria.ServiceHost.exe": "E534330D65361F68BA57CF6CBFA7BBEB16F589C89BF9090F7D3D3AC776547018",
+        "service/Kermaria.Agent.dll": "09C11DB8DE0D6B622897BD2A94DC3FB90B889EE6B95FA2296D70FD338C174DF3",
+        "service/wintun.dll": "E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE",
+        "host/Kermaria.Agent.exe": "ABBCCA90DC2F70321A779BE4377F3B62558827827F767D777B0D4F6371BEF0AD",
+        "host/Kermaria.ServiceHost.dll": "CEFB7362BF03F87B1547F7EE81AC3D4A4BF365AD1D731104269733D30B8C0A46",
+        "Kermaria.L3Active.Client.exe": "F7ED15403FCFB689C868CF56F6068F73550A333465EE88344AC064E99BB968EE",
+        "service/wireguard.dll": "B1B85E072C45D81358BE29D94C599DC76652F912BE8C0F0A41E2D5D89A6461D3",
+        "host/Kermaria.Agent.dll": "09C11DB8DE0D6B622897BD2A94DC3FB90B889EE6B95FA2296D70FD338C174DF3",
+        "Kermaria.L3Active.Client.dll": "4913AD0ED9B543D84B72DD3C0E846DD56FC1EF68482F0511A3052434384A7BC3",
+        "service/Kermaria.Agent.exe": "ABBCCA90DC2F70321A779BE4377F3B62558827827F767D777B0D4F6371BEF0AD"
+      }
+    }
+  ],
+  "installerTables": [
+    {
+      "version": "1.0.78",
+      "files": 2396,
+      "cabinetCount": 5,
+      "neutralMode": "EMPTY",
+      "admissionDefault": "DENY",
+      "autoStartWithWait": [
+        "KermariaVpnServerManagement"
+      ],
+      "offlineRestartPolicy": true,
+      "downgradeBlocked": true
+    },
+    {
+      "version": "1.0.29",
+      "files": 1118,
+      "cabinetCount": 3,
+      "neutralMode": "EMPTY",
+      "admissionDefault": "DENY",
+      "autoStartWithWait": [
+        "KermariaVpnClientPolicy",
+        "KermariaVpnClientService",
+        "KermariaVpnClientTrayManager",
+        "KermariaVpnClientTunnel"
+      ],
+      "offlineRestartPolicy": true,
+      "downgradeBlocked": true
+    }
+  ],
+  "serverPermissionsBinding": {
+    "Schema": "kermaria-server-msi-permissions-v1",
+    "Version": "1.0.78",
+    "MsiSha256": "C4A525CAA4D3FDC6F2FC9056171F16D76127C31E4C68EAF3F3B9D43FAED3B000",
+    "Access": "MSIDBOPEN_READONLY",
+    "Lock": {
+      "LockObject": "SERVERFOLDER",
+      "Table": "CreateFolder",
+      "Sddl": "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)"
+    },
+    "Folder": {
+      "Directory": "SERVERFOLDER",
+      "Component": "ServerRootSecurity"
+    },
+    "Component": {
+      "Component": "ServerRootSecurity",
+      "Directory": "SERVERFOLDER"
+    },
+    "Feature": {
+      "Feature": "Main",
+      "Component": "ServerRootSecurity"
+    },
+    "Actions": [
+      {
+        "Action": "InstallInitialize",
+        "Sequence": "1500"
+      },
+      {
+        "Action": "CreateFolders",
+        "Sequence": "3700"
+      },
+      {
+        "Action": "InstallFinalize",
+        "Sequence": "6600"
+      }
+    ],
+    "Verdict": "PASS",
+    "NativeAclObserved": false
+  }
+}

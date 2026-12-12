@@ -1,5 +1,13 @@
 # État du projet — 12 décembre 2026
 
+## Candidats standard 1.0.78 et 1.0.29
+
+Le serveur 1.0.78 a été mis à niveau depuis 1.0.74. Les 2 396 fichiers installés correspondent au MSI signé. Les 1 118 fichiers du client 1.0.29 installé ont également été vérifiés. À 22 h 48, le moteur 1.0.78 était arrêté avec le code 1067. La publication r5 était intacte, mais son application par le moteur restait à établir avant toute connexion. Le couple provient de `93eb69d7`. Les contrôles des deux MSI couvrent la signature, la concordance des fichiers et les tables de services. Le programme de mise à jour client est désactivé sur le paquet vierge. Le moteur serveur requiert l’action explicite de l’administrateur. [Empreintes et contrôles](../evidence/campagne-20261212/candidats-1078-1029.json)
+
+Sur le même serveur 1.0.76 et les mêmes postes de laboratoire, les mesures UDP de 60 s à 16 Mbit/s offerts donnent 9,534 → 16,000 → 9,520 Mbit/s du TAP vers Wintun et 9,554 → 15,927 → 9,549 Mbit/s au retour. Le régime intermédiaire applique un quota signé de 2 000 trames/s par sens à la seule paire autorisée. Les compteurs de quota restent stables. Les 3 et 461 pertes mesurées pendant cette phase restent sans attribution individuelle. Le témoin TAP a conservé sa génération, puis le client Wintun a restitué son réseau. [Mesures et limites](../evidence/campagne-20261212/maxwell/p0-modes/RECETTE.md)
+
+**NO-GO production.** La recette reste limitée à chaque combinaison de versions et de transports éprouvée. Le retour après mise à niveau réussie, les trois sources AD en trafic réel, le DNS signé réversible, le trunk physique et les fournisseurs natifs Windows restent ouverts. La variante OpenVPN Community relève du laboratoire séparé.
+
 ## Recette du 14 décembre · preuves de la campagne du 12
 
 Les scénarios de laboratoire ci-dessous ont transféré des données sur Windows. Leur reproduction sur un autre site exige un contrôle préalable de la confiance, des droits et du trajet. En L2, le serveur 1.0.73 et le client 1.0.25 ont utilisé le vrai TAP, DHCP et Npcap sur LAN virtuel. En L3, le serveur 1.0.74, Wintun 1.0.26 et le pair TAP 1.0.25 ont transféré 1 Mio dans chaque sens sur la route signée /32, avec retrait ciblé, continuité du témoin L2, réadmission puis OFF vérifiés. WSS direct, WSS via HTTP CONNECT et TLS/TCP via HTTP CONNECT sont également observés sur cette route. Le refus WSS 407 ne crée aucun amont et laisse le témoin L2 admis. Le prévol de lundi relit le certificat, les listes de révocation, la politique chargée et les profils attribués. [Fiche opérateur](../RECETTE_OPERATEUR_20261214.md) · [Preuves Windows](../evidence/campagne-20261212/maxwell/p0-modes/RECETTE.md)
