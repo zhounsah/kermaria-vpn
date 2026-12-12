@@ -240,6 +240,7 @@ fn replay_control_journal(bytes: &[u8], organization: &str) -> std::io::Result<C
                     | "port.change"
                     | "provider.plan"
                     | "provider.hold"
+                    | "provider.openvpn-stop"
                     | "admission.change"
             )
             || !super::valid_id(&p.id)
@@ -252,7 +253,7 @@ fn replay_control_journal(bytes: &[u8], organization: &str) -> std::io::Result<C
                 && !p.target.as_deref().is_some_and(valid_session_target))
             || (matches!(
                 p.action.as_str(),
-                "hub.create" | "hub.delete" | "provider.hold"
+                "hub.create" | "hub.delete" | "provider.hold" | "provider.openvpn-stop"
             ) && p.target.is_some())
             || (p.action == "enrollment.request"
                 && !p.target.as_ref().is_some_and(|s| {
@@ -314,7 +315,7 @@ fn replay_control_journal(bytes: &[u8], organization: &str) -> std::io::Result<C
                 "hub.delete" => hubs.remove(&p.id),
                 "session.disconnect" => true,
                 "provider.hold" => held_providers.insert(p.id.clone()),
-                "enrollment.request" | "port.change" | "provider.plan" | "admission.change" => true,
+                "enrollment.request" | "port.change" | "provider.plan" | "provider.openvpn-stop" | "admission.change" => true,
                 _ => false,
             })
             || keys
@@ -724,7 +725,7 @@ impl ControlStore {
         }
         if !matches!(
             action,
-            "hub.create" | "hub.delete" | "session.disconnect" | "provider.plan" | "provider.hold"
+            "hub.create" | "hub.delete" | "session.disconnect" | "provider.plan" | "provider.hold" | "provider.openvpn-stop"
         ) || (action == "hub.create" && self.hubs.contains(&request.id))
             || (action == "hub.delete" && !self.hubs.contains(&request.id))
             || (action == "provider.hold" && self.held_providers.contains(&request.id))

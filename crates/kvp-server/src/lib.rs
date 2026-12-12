@@ -33,6 +33,8 @@ pub mod listeners;
 #[cfg(target_os = "linux")]
 pub mod machine_owner_lab;
 pub mod policy_authority_lab;
+#[cfg(all(windows, feature = "lab-tools"))]
+pub mod openvpn_binding;
 mod provider_authority;
 pub mod provider_runtime;
 mod router;
@@ -996,6 +998,12 @@ impl Server {
         entry.append = Some(listeners::CommercialListenerAppend { path, sockets, validate: Arc::new(validate) });
         Ok(())
     }
+    /// Compose the existing Community controller with this engine in the Windows lab.
+    #[cfg(all(windows, feature = "lab-tools"))]
+    pub fn openvpn_community_lab(&self) -> std::io::Result<openvpn_binding::CommunityLab> {
+        openvpn_binding::CommunityLab::new(&self.state)
+    }
+
     /// Consultation Rust opt-in de la liaison WG/mTLS ; aucune admission ni
     /// modification OS. Aucune nouvelle route HTTP n'est exposée.
     pub fn wireguard_binding_monitor(
