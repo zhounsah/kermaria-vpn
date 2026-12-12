@@ -128,7 +128,7 @@ internal sealed class HostCoordinator : IAsyncDisposable
             entry.OpenVpnStageSecretSha256 = OpenVpnPeerEvidence.StageSecretDigest(opened.Stage.SecretMaterial);
         ledger.Lease(context.LeaseId, context.ClientId, "staged", context, entry.Stage);
         var proof = await transport.ObserveAsync(entry.Holder, opened.Stage.AssignedClientIp, token);
-        if (proof is not null) { ValidateProof(entry, proof, authenticated: false); entry.Proof = proof; entry.ProofAt = clock.GetTimestamp(); ledger.Lease(context.LeaseId, context.ClientId, "staged", context, entry.Stage, proof); InstallBootstrap(entry); }
+        if (proof is not null) { ValidateProof(entry, proof, authenticated: false); entry.Proof = proof; entry.ProofAt = clock.GetTimestamp(); ledger.Lease(context.LeaseId, context.ClientId, "staged", context, entry.Stage, proof); await InstallBootstrapAsync(entry, token); }
         return new(true, "staged", opened.Stage);
         }
         catch { CryptographicOperations.ZeroMemory(opened.Stage.SecretMaterial); throw; }
@@ -196,12 +196,26 @@ internal sealed class HostCoordinator : IAsyncDisposable
         if(errors.Count!=0)throw new AggregateException(errors);
         return new(true, "prepared-shutdown");
     }
-    private void InstallBootstrap(Entry entry)
+    private async Task InstallBootstrapAsync(Entry entry, CancellationToken token)
     {
         var proof = entry.Proof ?? throw new UnauthorizedAccessException("Aucune liaison crypto native.");
         var lifetime = Lifetime(entry); if (lifetime > TimeSpan.FromSeconds(55)) lifetime = TimeSpan.FromSeconds(55);
         entry.Bootstrap = admission.Bootstrap(proof, Authorization(entry, false), lifetime);
         entry.BootstrapAt = clock.GetTimestamp();
+        if (entry.Context.Protocol == "openvpn")
+        {
+            if (transport is not IOpenVpnBootstrapTransport managed) throw new UnauthorizedAccessException("Bootstrap Community non raccordé.");
+            void VerifyBootstrap()
+            {
+                CheckLive(entry);
+                if (entry.Bootstrap is null) throw new UnauthorizedAccessException("Bootstrap Community perdu.");
+                admission.EnsureLease(entry.Bootstrap);
+                checkInterface(proof.InterfaceLuid, proof.InterfaceGuid);
+            }
+            VerifyBootstrap();
+            await managed.AcknowledgeBootstrapAsync(entry.Holder!, proof, VerifyBootstrap, token);
+            VerifyBootstrap();
+        }
     }
     private HostPeerAuthorization Authorization(Entry entry, bool fullGrant) => new(entry.Context.ClientCertificateSha256,
         () => { CheckLive(entry); if (fullGrant && !entry.Active) throw new UnauthorizedAccessException("Confirmation mTLS manquante."); },
@@ -237,7 +251,7 @@ internal sealed class HostCoordinator : IAsyncDisposable
                             if(newProof)ledger.Lease(entry.Context.LeaseId,entry.Context.ClientId,entry.Active?"active":"staged",entry.Context,entry.Stage,proof);
                             if(entry.Active) { if(entry.Permit is null) throw new UnauthorizedAccessException("Permission active absente."); admission.EnsureLease(entry.Permit); }
                             else if(entry.Bootstrap is not null) { try { admission.EnsureLease(entry.Bootstrap); } catch { Interlocked.Exchange(ref entry.Bootstrap,null)?.Dispose(); } }
-                            if (!entry.Active && (entry.Bootstrap is null || proof.Authenticated && clock.GetElapsedTime(entry.BootstrapAt) > TimeSpan.FromSeconds(40))) { CloseAdmission(entry); InstallBootstrap(entry); }
+                            if (!entry.Active && (entry.Bootstrap is null || proof.Authenticated && clock.GetElapsedTime(entry.BootstrapAt) > TimeSpan.FromSeconds(40))) { CloseAdmission(entry); await InstallBootstrapAsync(entry, stop.Token); }
                         }
                         catch (Exception error) when (error is not OperationCanceledException)
                         {
@@ -270,7 +284,10 @@ internal sealed class HostCoordinator : IAsyncDisposable
     {
         var now = clock.GetUtcNow();
         if (c.LeaseId == Guid.Empty || c.MachineId == Guid.Empty || c.Organization != config.Organization ||
-            c.Hub != config.Hub || !ManagedNativeContract.Id(c.ClientId) || !ManagedNativeContract.Protocol(c.Protocol) ||
+            c.Hub != config.Hub || !ManagedNativeContract.Id(c.ClientId) ||
+            !(ManagedNativeContract.Protocol(c.Protocol) ||
+                c.Protocol == "openvpn" && transport is IOpenVpnBootstrapTransport &&
+                provisionedProtocols.Contains(c.Protocol, StringComparer.Ordinal)) ||
             !ManagedNativeContract.Sid(c.SubjectSid) || !ManagedNativeContract.Hash(c.ClientCertificateSha256) ||
             c.PolicyRevision <= 0 || c.ExpiresAt.Offset != TimeSpan.Zero || c.ExpiresAt <= now || c.ExpiresAt - now > max)
             throw new UnauthorizedAccessException("Contexte Host hors portée.");

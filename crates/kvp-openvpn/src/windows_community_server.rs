@@ -226,7 +226,7 @@ impl HeldWindowsCommunityServer {
         admission: &mut SinglePeerAdmission,
         deadline: Instant,
         stage_credentials: impl FnMut(StageCredentialField, &str) -> bool,
-        check_current_stage: impl FnOnce(&PendingPeer, Ipv4Addr) -> io::Result<()>,
+        check_current_stage: impl FnOnce(&PendingPeer, Ipv4Addr, u32, u64) -> io::Result<()>,
     ) -> io::Result<WindowsCommunityPeerSample> {
         let assigned = admission.assigned_ip();
         let mask = u32::MAX << (32 - self.prefix);
@@ -257,7 +257,7 @@ impl HeldWindowsCommunityServer {
         admission: &mut SinglePeerAdmission,
         deadline: Instant,
         stage_credentials: impl FnMut(StageCredentialField, &str) -> bool,
-        check_current_stage: impl FnOnce(&PendingPeer, Ipv4Addr) -> io::Result<()>,
+        check_current_stage: impl FnOnce(&PendingPeer, Ipv4Addr, u32, u64) -> io::Result<()>,
     ) -> io::Result<EstablishedPeer> {
         check_deadline(deadline)?;
         observe_peer(&self.stream, self.child.pid(), || {
@@ -289,7 +289,11 @@ impl HeldWindowsCommunityServer {
             self.child.identity(self.package.path())
         })?;
         let assigned = admission.assigned_ip();
-        if !admission.respond(peer, &mut self.stream, check_current_stage)? {
+        let pid = self.child.pid();
+        let creation = self.child.observed_creation_time(self.package.path())?;
+        if !admission.respond(peer, &mut self.stream, |pending, assigned| {
+            check_current_stage(pending, assigned, pid, creation)
+        })? {
             return Err(refused());
         }
         let mut reader = BufReader::with_capacity(

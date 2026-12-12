@@ -52,6 +52,9 @@ mod windows_community_process;
 #[cfg(all(windows, feature = "community-runtime"))]
 pub mod windows_community_server;
 
+#[cfg(all(windows, feature = "community-worker"))]
+pub mod windows_peer_worker;
+
 #[cfg(all(windows, feature = "lab-probe"))]
 pub mod windows_community_held;
 

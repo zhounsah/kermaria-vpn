@@ -25,6 +25,13 @@ public interface INativeHostTransport : IAsyncDisposable
     Task RenewAsync(object holder, NativeBackendContext activeContext, NativeHostCryptoBinding binding, CancellationToken token);
     Task CloseAsync(object holder, CancellationToken token);
 }
+// The Community process must remain held at client-auth until the Host
+// has checked the actual bootstrap filter for this exact lease/interface.
+internal interface IOpenVpnBootstrapTransport
+{
+    Task AcknowledgeBootstrapAsync(object holder, NativeHostCryptoBinding proof,
+        Action verifyEffectiveBootstrap, CancellationToken token);
+}
 internal interface IHostAdmission : IDisposable
 {
     void EnsureIntact();
