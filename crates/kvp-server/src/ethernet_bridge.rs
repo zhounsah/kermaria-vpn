@@ -26,6 +26,52 @@ enum CaptureLength {
 }
 
 #[cfg(any(windows, test))]
+enum Captured {
+    Empty,
+    Invalid,
+    Oversized,
+    Frame(Vec<u8>),
+}
+
+#[cfg(any(windows, test))]
+#[derive(Debug, PartialEq, Eq)]
+enum CapturePause {
+    Continue,
+    Idle,
+    Yield,
+}
+
+#[cfg(any(windows, test))]
+const REJECTED_RECORDS_PER_YIELD: u8 = 64;
+
+#[cfg(any(windows, test))]
+impl Captured {
+    fn pause(&self, pending_injection: bool, rejected_records: &mut u8) -> CapturePause {
+        match self {
+            Self::Invalid | Self::Oversized => {
+                // A failed size or format check consumed a capture record.
+                // Revisit the receive queue promptly, with a periodic yield.
+                *rejected_records += 1;
+                if *rejected_records >= REJECTED_RECORDS_PER_YIELD {
+                    *rejected_records = 0;
+                    CapturePause::Yield
+                } else {
+                    CapturePause::Continue
+                }
+            }
+            Self::Empty | Self::Frame(_) => {
+                *rejected_records = 0;
+                if matches!(self, Self::Empty) && !pending_injection {
+                    CapturePause::Idle
+                } else {
+                    CapturePause::Continue
+                }
+            }
+        }
+    }
+}
+
+#[cfg(any(windows, test))]
 fn capture_length(captured: u32, wire: u32, trunk: bool) -> CaptureLength {
     let limit = if trunk {
         CAPTURE_TRUNK_FRAME_LIMIT
@@ -227,12 +273,6 @@ mod windows {
     type CaptureNext =
         unsafe extern "C" fn(Handle, *mut *const PacketHeader, *mut *const u8) -> c_int;
 
-    enum Captured {
-        Empty,
-        Oversized,
-        Frame(Vec<u8>),
-    }
-
     struct Capture {
         handle: Handle,
         next: CaptureNext,
@@ -323,7 +363,7 @@ mod windows {
                     let header = unsafe { &*header };
                     let len = match capture_length(header.captured_length, header.wire_length, trunk) {
                         CaptureLength::Frame(len) => len,
-                        CaptureLength::Invalid => return Ok(Captured::Empty),
+                        CaptureLength::Invalid => return Ok(Captured::Invalid),
                         CaptureLength::Oversized => return Ok(Captured::Oversized),
                     };
                     // Npcap owns the buffer until the next read on this handle.
@@ -376,10 +416,11 @@ mod windows {
         };
         event(AuditMode::Commercial, "bridge_open", &key.0, &key.1, key.2);
         let mut oversized_reported = false;
+        let mut rejected_records = 0;
         let result = (|| loop {
             let captured = capture.read(trunk)?;
             let outgoing = incoming.try_recv().ok();
-            let idle = !matches!(&captured, Captured::Frame(_)) && outgoing.is_none();
+            let pause = captured.pause(outgoing.is_some(), &mut rejected_records);
             {
                 let mut shared = state.lock().expect("state lock");
                 if !current(&shared) {
@@ -431,8 +472,10 @@ mod windows {
                     }
                 }
             }
-            if idle {
-                thread::sleep(Duration::from_millis(1));
+            match pause {
+                CapturePause::Continue => (),
+                CapturePause::Idle => thread::sleep(Duration::from_millis(1)),
+                CapturePause::Yield => thread::yield_now(),
             }
         })();
         let mut shared = state.lock().expect("state lock");
@@ -455,7 +498,25 @@ mod windows {
 
 #[cfg(test)]
 mod capture_tests {
-    use super::{capture_length, valid_full_trunk_frame, CaptureLength};
+    use super::{capture_length, valid_full_trunk_frame, CaptureLength, Captured, CapturePause, REJECTED_RECORDS_PER_YIELD};
+
+    #[test]
+    fn rejected_capture_records_are_work_and_yield_periodically() {
+        let mut streak = 0;
+        assert_eq!(Captured::Empty.pause(false, &mut streak), CapturePause::Idle);
+        assert_eq!(Captured::Empty.pause(true, &mut streak), CapturePause::Continue);
+        for i in 1..=REJECTED_RECORDS_PER_YIELD {
+            let record = if i % 2 == 0 { Captured::Invalid } else { Captured::Oversized };
+            let expected = if i == REJECTED_RECORDS_PER_YIELD { CapturePause::Yield } else { CapturePause::Continue };
+            assert_eq!(record.pause(false, &mut streak), expected);
+        }
+        assert_eq!(streak, 0);
+        assert_eq!(Captured::Oversized.pause(false, &mut streak), CapturePause::Continue);
+        let frame = Captured::Frame(vec![0; 60]);
+        assert_eq!(frame.pause(false, &mut streak), CapturePause::Continue);
+        assert_eq!(streak, 0);
+        assert_eq!(Captured::Empty.pause(false, &mut streak), CapturePause::Idle);
+    }
 
     #[test]
     fn capture_keeps_the_ethernet_bounds_and_requires_complete_frames() {
