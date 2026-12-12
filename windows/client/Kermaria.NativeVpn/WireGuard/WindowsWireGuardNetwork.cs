@@ -166,17 +166,31 @@ internal static class WindowsWireGuardNetwork
             lock (Routes)
             {
                 if (disposed) return;
-                disposed = true;
                 var errors = new List<Exception>();
                 try { CheckInterface(); }
                 catch (Exception error) { throw new InvalidOperationException("Retour arrière refusé : identité de l'interface modifiée.", error); }
                 for (int i = Routes.Count - 1; i >= 0; i--)
-                    try { native.DeleteOwnedRoute(Routes[i]); } catch (Exception error) { errors.Add(error); }
+                {
+                    try
+                    {
+                        native.DeleteOwnedRoute(Routes[i]);
+                        Routes.RemoveAt(i);
+                    }
+                    catch (Exception error) { errors.Add(error); }
+                }
                 // A failed route removal may indicate an external change. Avoid further
                 // indirect routing changes from removing the address in that case.
                 if (errors.Count == 0 && Address is { } address)
-                    try { native.DeleteOwnedAddress(address); } catch (Exception error) { errors.Add(error); }
+                {
+                    try
+                    {
+                        native.DeleteOwnedAddress(address);
+                        Address = null;
+                    }
+                    catch (Exception error) { errors.Add(error); }
+                }
                 if (errors.Count != 0) throw new AggregateException("Retour arrière réseau incomplet.", errors);
+                disposed = true;
             }
         }
     }

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
@@ -173,6 +174,8 @@ public static class WindowsWireGuardEngine
     {
         private readonly object gate = new();
         private bool disposed;
+        private ExceptionDispatchInfo? cleanupFailure;
+
         public Task<NativeObservation> ObserveAsync(CancellationToken cancellationToken)
         {
             lock (gate)
@@ -196,17 +199,35 @@ public static class WindowsWireGuardEngine
         {
             lock (gate)
             {
-                if (disposed) return ValueTask.CompletedTask;
+                if (disposed)
+                {
+                    cleanupFailure?.Throw();
+                    return ValueTask.CompletedTask;
+                }
                 disposed = true;
                 try
                 {
-                    bool down = api.SetState(adapter, 0);
-                    int error = down ? 0 : Marshal.GetLastPInvokeError();
-                    try { network.Dispose(); }
-                    finally { api.Close(adapter); }
-                    if (!down) throw new Win32Exception(error, "Désactivation de la carte WireGuard impossible.");
+                    try
+                    {
+                        bool down = api.SetState(adapter, 0);
+                        int error = down ? 0 : Marshal.GetLastPInvokeError();
+                        try { network.Dispose(); }
+                        finally { api.Close(adapter); }
+                        if (!down) throw new Win32Exception(error, "Désactivation de la carte WireGuard impossible.");
+                    }
+                    finally
+                    {
+                        CryptographicOperations.ZeroMemory(expectedPeer);
+                        library.Dispose();
+                    }
                 }
-                finally { CryptographicOperations.ZeroMemory(expectedPeer); library.Dispose(); }
+                catch (Exception error)
+                {
+                    // The native handle is gone. A retry cannot attest to cleanup
+                    // or use the old interface identity to delete more resources.
+                    cleanupFailure = ExceptionDispatchInfo.Capture(error);
+                    throw;
+                }
                 return ValueTask.CompletedTask;
             }
         }

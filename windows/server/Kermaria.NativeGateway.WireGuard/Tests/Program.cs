@@ -56,6 +56,27 @@ await using(var backend=new WireGuardSinglePeerBackend(options,_=>{},retryNat,(c
     retryNat.Present=false;for(int i=0;i<100 && retrySession.Closes==0;i++)await Task.Delay(20);
     bool denied=false;try{await backend.StageAsync(Context(),new("10.254.87.3"),default);}catch(InvalidOperationException){denied=true;}Check(denied,"nettoyage ambigu interdit nouveau pair");
     retrySession.FailClose=false;await backend.StopAsync(context.LeaseId,default);Check(retrySession.Closes==2,"arrêt réessaie propriétaire après erreur");
+
+    retryNat.Present = true;
+    var explicitClose = Context();
+    var nextStage = await backend.StageAsync(explicitClose, new("10.254.87.2"), default);
+    CryptographicOperations.ZeroMemory(nextStage.SecretMaterial);
+    retrySession.FailClose = true;
+    try
+    {
+        await backend.StopAsync(explicitClose.LeaseId, default);
+        throw new Exception("arrêt incomplet déclaré réussi");
+    }
+    catch (IOException) { }
+    try
+    {
+        await backend.RenewAsync(explicitClose with { ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(60) }, default);
+        throw new Exception("bail en retrait renouvelé");
+    }
+    catch (InvalidOperationException) { }
+    retrySession.FailClose = false;
+    await backend.StopAsync(explicitClose.LeaseId, default);
+    Check(retrySession.Closes == 4, "seul le bail propriétaire peut réessayer après un arrêt incomplet");
 }
 Console.WriteLine($"PASS {checks} contrôles : NSec réel et cycle simulé ; aucun pilote, NAT ou réseau modifié.");
 sealed class FakeNat : IBorrowedNativeNat { public volatile bool Present=true;public void EnsurePresent(){if(!Present)throw new InvalidOperationException("NAT disparu");} }
