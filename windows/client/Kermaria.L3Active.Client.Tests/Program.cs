@@ -74,7 +74,28 @@ Reject(()=>ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_
 Console.WriteLine("PASS : cinq services Running ne deviennent pas Connected ; santé distincte et cohérente avec le tunnel (fixtures).");
 
 var catalog = Kermaria.ServiceProtocol.VpnProtocols.Catalog();
-Check(catalog.Select(p => p.Id).SequenceEqual(new[] { "kermaria", "ikev2", "l2tp_ipsec", "wireguard" }));
+string[] expectedProtocols = ["kermaria", "ikev2", "l2tp_ipsec", "wireguard"];
+string communityStatus = JsonSerializer.Serialize(new Response(1, "ACTIVE_CANDIDATE", "Connected",
+    "accepted", null, Transport: "openvpn"));
+#if KVP_OPENVPN_CANDIDATE
+expectedProtocols = [.. expectedProtocols, "openvpn"];
+var openVpnProfile = new ClientProfile("fixture-openvpn", "Community", "vpn.example", "lab", null, [],
+    Authentication: "Kerberos", Protocol: "openvpn", Hub: "fixture");
+var emptyCandidate = info with { Protocols = catalog };
+Check(ConnectionSelection.Choices(emptyCandidate).Length == 0);
+var configuredCandidate = emptyCandidate with { Profiles = [openVpnProfile] };
+Check(ConnectionSelection.Choices(configuredCandidate).Single().Profile == openVpnProfile);
+Check(!ConnectionSelection.CanChooseLayer(openVpnProfile));
+Check(ConnectionSelection.CanStart(openVpnProfile));
+Check(HubSelection.CanConnect(configuredCandidate, "lab/fixture", "fixture-openvpn", "openvpn"));
+Check(ActiveProtocol.Parse(communityStatus, "Status").Transport == "openvpn");
+#else
+Reject(() => ActiveProtocol.Request("Connect", nonce, "fixture-openvpn", "openvpn"));
+Reject(() => ActiveProtocol.Parse(communityStatus, "Status"));
+#endif
+Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1, "ACTIVE_CANDIDATE", "Connecting",
+    "accepted", null, Transport: "openvpn")), "Status"));
+Check(catalog.Select(p => p.Id).SequenceEqual(expectedProtocols));
 foreach (var protocol in catalog)
 {
     using var request = JsonDocument.Parse(ActiveProtocol.Request("Connect", nonce, "lab-profile", protocol.Id));
@@ -104,7 +125,7 @@ foreach (string decision in new[] { "invalid_protocol", "protocol_mismatch", "un
     Check(refused.State != "Connected" && ActiveProtocol.ResultLabel(decision).Length > 10);
 }
 Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1,"ACTIVE_CANDIDATE","Connected","accepted",null,Transport:"pptp")),"Status"));
-Console.WriteLine("PASS : sélection explicite des quatre protocoles, filtrage par profil, refus des capacités fictives et messages français (fixtures, sans réseau).");
+Console.WriteLine("PASS : sélection explicite des protocoles compilés, filtrage par profil, refus des capacités fictives et messages français (fixtures, sans réseau).");
 
 var enrollmentBundle = new Kermaria.ManagedAdapters.ManagedEnrollmentBundle("kermaria-managed-enrollment-v1", "LAB_ONLY",
     new("org-lab", "client", Guid.NewGuid()), "wss://127.0.0.1:5089" + Kermaria.ManagedAdapters.ManagementChannel.Path,

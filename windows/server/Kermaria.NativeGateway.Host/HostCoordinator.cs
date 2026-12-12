@@ -334,7 +334,8 @@ internal sealed class HostCoordinator : IAsyncDisposable
     }
     private static bool Same(NativeBackendContext a, NativeBackendContext b) => a.LeaseId == b.LeaseId && a.Organization == b.Organization && a.ClientId == b.ClientId && a.Hub == b.Hub && a.Protocol == b.Protocol && a.MachineId == b.MachineId && a.SubjectSid == b.SubjectSid && a.ClientCertificateSha256 == b.ClientCertificateSha256 && a.PolicyRevision == b.PolicyRevision && a.TransportClientIp == b.TransportClientIp && a.AllowedPrefixes.SequenceEqual(b.AllowedPrefixes) && a.DnsServers.SequenceEqual(b.DnsServers);
     private string[] EnabledProtocols() => ledger.Protocols?.Enabled ??
-        (config.WindowsIpsecRegistrationSha256 is null ? provisionedProtocols : []);
+        (config.WindowsIpsecRegistrationSha256 is null && config.OpenVpnRegistrationSha256 is null
+            ? provisionedProtocols : []);
 
     private NativeBackendReply ProtocolStatus()
     {

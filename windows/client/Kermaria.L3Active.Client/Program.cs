@@ -78,7 +78,17 @@ internal sealed partial class ActiveWindow : Window
     ClientInfo? info;
     ManagedAdapterInventory? managedInventory;
     string? actualTransport;
-    string TransportLabel => currentState=="Connected" ? actualTransport switch {"quic_udp"=>"QUIC/UDP","tls_tcp"=>"TLS/TCP","wss_data"=>"WSS données","ikev2"=>"IKEv2","l2tp_ipsec"=>"L2TP/IPsec","wireguard"=>"WireGuard",_=>"Non communiqué par le service"}:"Non applicable";
+    string TransportLabel => currentState == "Connected" ? actualTransport switch
+    {
+        "quic_udp" => "QUIC/UDP",
+        "tls_tcp" => "TLS/TCP",
+        "wss_data" => "WSS données",
+        "ikev2" => "IKEv2",
+        "l2tp_ipsec" => "L2TP/IPsec",
+        "wireguard" => "WireGuard",
+        "openvpn" => "OpenVPN",
+        _ => "Non communiqué par le service"
+    } : "Non applicable";
     string currentState = "Unavailable", page = "Connexion", message = "";
     readonly ConnectionSelection connection = new();
     int selectedLayer = 3;
