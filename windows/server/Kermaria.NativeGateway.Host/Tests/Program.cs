@@ -51,7 +51,16 @@ Check(gateOptions.PrivateStateRoot == cfg.StateRoot && gateOptions.OwnershipId =
     gateOptions.MaxNativeLeases == 1, "reçu du rôle exclusif lié au répertoire privé de la passerelle");
 var wireGuardOnly = cfg with { EnabledProtocols = ["wireguard"] };
 HostConfiguration.Validate(wireGuardOnly);
-await using (var dedicated = new WindowsHostTransport(wireGuardOnly, _ => { }, _ => { }, () => { }))
+var minimalWireGuard = wireGuardOnly with { RasPoolPrefix = "", RasGatewayIp = "", RasFirstClientIp = "", RasLastClientIp = "" };
+HostConfiguration.Validate(minimalWireGuard);
+Check(HostConfiguration.Plan(minimalWireGuard).Pools.SequenceEqual([Ipv4Prefix.Parse(cfg.WireGuardPoolPrefix)]) &&
+    HostConfiguration.Plan(minimalWireGuard).Baseline.Count == 3, "la baseline WireGuard seule ne nécessite aucun pool RAS");
+Check(HostConfiguration.Plan(wireGuardOnly).Pools.Count == 2, "le pool RAS explicite d'une configuration existante reste couvert");
+Reject(() => HostConfiguration.Validate(minimalWireGuard with { RasGatewayIp = cfg.RasGatewayIp }),
+    "un bloc RAS incomplet reste refusé");
+Reject(() => HostConfiguration.Validate(minimalWireGuard with { EnabledProtocols = ["ikev2", "wireguard"] }),
+    "un fournisseur RAS activé exige son bloc d'adresses");
+await using (var dedicated = new WindowsHostTransport(minimalWireGuard, _ => { }, _ => { }, () => { }))
 {
     var dial = Fixture.Context(new FixtureClock(), Guid.NewGuid());
     dedicated.ValidateOpenContext(dial);
@@ -86,6 +95,19 @@ var windowsIpsec = cfg with { PhysicalAddress = "192.168.55.10", EnabledProtocol
 HostConfiguration.Validate(windowsIpsec);
 HostConfiguration.Validate(windowsIpsec with { EnabledProtocols = ["ikev2"] });
 Check(true, "fournisseur IKEv2 Windows dédié autorisé par la configuration privée");
+var minimalIpsec = windowsIpsec with
+{
+    WireGuardPoolPrefix = "", WireGuardGatewayIp = "", WireGuardFirstClientIp = "", WireGuardLastClientIp = "",
+    WireGuardListenPort = 0, WireGuardLibraryPath = "", WireGuardLibrarySha256 = ""
+};
+HostConfiguration.Validate(minimalIpsec);
+HostConfiguration.Validate(minimalIpsec with { EnabledProtocols = ["ikev2"] });
+Check(HostConfiguration.Plan(minimalIpsec).Pools.SequenceEqual([Ipv4Prefix.Parse(cfg.RasPoolPrefix)]) &&
+    HostConfiguration.Plan(minimalIpsec).Baseline.Count == 3, "IPsec dédié prépare sa baseline sans WireGuard");
+Reject(() => HostConfiguration.Validate(minimalIpsec with { WireGuardListenPort = cfg.WireGuardListenPort }),
+    "configuration WireGuard partielle refusée");
+Reject(() => HostConfiguration.Validate(minimalIpsec with { EnabledProtocols = null, WindowsIpsecRegistrationSha256 = null }),
+    "le format historique exige toujours le fournisseur WireGuard complet");
 Reject(() => HostConfiguration.Validate(windowsIpsec with { EnabledProtocols = ["l2tp_ipsec", "ikev2"] }), "partage du fournisseur IPsec dédié refusé");
 Reject(() => HostConfiguration.Validate(windowsIpsec with { PhysicalAddress = "203.0.113.1" }), "fournisseur IPsec Windows limité à une adresse privée");
 var controllerProof = new WindowsIpsecToolReply("established", 1, 2, 3, 4);
