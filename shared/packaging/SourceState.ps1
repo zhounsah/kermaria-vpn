@@ -3,15 +3,23 @@
 function Get-KermariaSourceState {
     param([Parameter(Mandatory)][string]$RepositoryRoot,
           [Parameter(Mandatory)][string]$ExpectedCommit,
-          [Parameter(Mandatory)][string[]]$SourcePaths)
+          [Parameter(Mandatory)][string[]]$SourcePaths,
+          [switch]$AllowDetachedMainCommit)
     $head=(& git -C $RepositoryRoot rev-parse HEAD).Trim()
     if($LASTEXITCODE -ne 0 -or $head -cne $ExpectedCommit){throw 'SourceCommit mismatch.'}
-    $branch=(& git -C $RepositoryRoot branch --show-current).Trim()
-    if($LASTEXITCODE -ne 0 -or $branch -cne 'main'){throw 'Release builds must use the official main branch.'}
+    $branch=((& git -C $RepositoryRoot branch --show-current) -join '').Trim()
+    if($LASTEXITCODE -ne 0){throw 'Cannot determine release branch.'}
+    $detachedRecipe=$AllowDetachedMainCommit -and $branch -eq ''
+    if($detachedRecipe){
+        & git -C $RepositoryRoot merge-base --is-ancestor $head refs/heads/main
+        if($LASTEXITCODE -ne 0){throw 'The detached LAB commit must be integrated into main.'}
+        $branch='detached-main'
+    }elseif($branch -cne 'main'){throw 'Release builds must use the official main branch.'}
     $product=@(& git -C $RepositoryRoot status --porcelain=v1 --untracked-files=all -- @SourcePaths)
     if($LASTEXITCODE -ne 0 -or $product.Count){throw 'Committed, clean product inputs required; unrelated WIP is preserved.'}
     $global=@(& git -C $RepositoryRoot -c core.quotepath=false status --porcelain=v1 --untracked-files=all)
     if($LASTEXITCODE -ne 0){throw 'Cannot inventory unrelated user WIP.'}
+    if($detachedRecipe -and $global.Count){throw 'The detached LAB checkout must be clean.'}
     $snapshot=@($global|Sort-Object|ForEach-Object{
         $relative=$_.Substring(3)
         if($relative.StartsWith('"')){$relative=$relative|ConvertFrom-Json}

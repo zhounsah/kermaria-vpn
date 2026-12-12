@@ -14,7 +14,7 @@ param([Parameter(Mandatory)][string]$Bundle,[Parameter(Mandatory)][string]$Expec
  [string]$LabWixUiExtension,[string]$LabWixUtilExtension)
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
-$branch=(& git -C $root branch --show-current).Trim()
+$branch=((& git -C $root branch --show-current) -join '').Trim()
 if($LabSsl -and $LabIpsec){throw 'Choose exactly one LAB purpose.'}
 if($OpenVpnCommunityCandidate -and ($Publish -or $LabSsl -or $LabIpsec -or $CargoCacheDirectory)){
  throw 'Choose the standalone OpenVPN Community candidate with an isolated Cargo directory and no publication.'
@@ -46,7 +46,9 @@ if($LabSsl){
     $SourceCommit -or $SignTool -or $LabWixUiExtension -or $LabWixUtilExtension){
   throw 'IPsec LAB requires its dedicated branch, reserved version, build ID and no SSL or official publication options'
  }
-}elseif($branch -cne 'main' -or $SourceCommit -or $LabBuildId -or $SignTool -or $LabWixUiExtension -or $LabWixUtilExtension){throw 'Main required'}
+}elseif($branch -cne 'main' -or ($SourceCommit -and -not $OpenVpnCommunityCandidate) -or $LabBuildId -or $SignTool -or $LabWixUiExtension -or $LabWixUtilExtension){
+ throw 'Main required'
+}
 $sourcePaths=@('crates','shared/WindowsBootIdentity.cs','shared/Kermaria.Configuration','shared/Kermaria.NetworkAccess','shared/packaging',
  'shared/production-migration/Guard','server/pki/Kermaria.Crl','server/ssl-tls-service-host/Protection.cs','server/ssl-tls-service-host/Job.cs',
  'server/control-api/Kermaria.CommercialHost','server/control-api/Kermaria.ControlApi','server/control-api/prod-standby-package',
@@ -63,6 +65,7 @@ if($LabSsl){
 }
 if(@(& git -C $root status --porcelain -- $sourcePaths).Count){throw 'Commit the release sources before building; unrelated WIP is preserved'}
 $buildSourceCommit=(& git -C $root rev-parse HEAD).Trim()
+if($OpenVpnCommunityCandidate -and $SourceCommit -cne $buildSourceCommit){throw 'The OpenVPN Community server requires the exact main SourceCommit.'}
 if($LabSsl){
  . (Join-Path $root 'shared/packaging/SourceState.ps1')
  $initialLab=Get-KermariaSslLabSourceState -RepositoryRoot $root -ExpectedCommit $SourceCommit -SourcePaths $sourcePaths
@@ -368,8 +371,8 @@ if($LabSsl){
  $packageWxs=$generated
 }
 $out=Join-Path $work $(if($OpenVpnCommunityCandidate){"Kermaria-VPN-Server-$ProductVersion-x64-LAB-OPENVPN.msi"}elseif($LabSsl){"Kermaria-VPN-Server-$ProductVersion-x64-LAB-SSL.msi"}elseif($LabIpsec){"Kermaria-VPN-Server-$ProductVersion-LAB-IPSEC-$LabBuildId-x64.msi"}else{"Kermaria-VPN-Server-$ProductVersion-x64.msi"})
-$uiExtension=if($LabSsl){$LabWixUiExtension}else{'WixToolset.UI.wixext'}
-$utilExtension=if($LabSsl){$LabWixUtilExtension}else{'WixToolset.Util.wixext'}
+$uiExtension=if($LabSsl){$LabWixUiExtension}elseif($OpenVpnCommunityCandidate){'WixToolset.UI.wixext/5.0.2'}else{'WixToolset.UI.wixext'}
+$utilExtension=if($LabSsl){$LabWixUtilExtension}elseif($OpenVpnCommunityCandidate){'WixToolset.Util.wixext/5.0.2'}else{'WixToolset.Util.wixext'}
 $wixArgs=@('build',$packageWxs,(Join-Path $work 'Payload.wxs'),'-arch','x64','-ext',$uiExtension,'-ext',$utilExtension,'-culture','fr-FR',
  '-d',"PayloadDir=$payload",'-d',"MsiVersion=$ProductVersion",'-d',"MaintenanceExe=$maintenanceExe",
  '-d',"ManifestSha256=$manifestHash",'-d',"ManifestSignatureSha256=$manifestSignatureHash",'-d',"ManagementSha256=$managementHash")
@@ -436,6 +439,7 @@ if($LabIpsec){$provenance['deliveryScope']='LAB_IPSEC_ONLY';$provenance['labBuil
 if($OpenVpnCommunityCandidate){
  $provenance['deliveryScope']='LAB_OPENVPN_ONLY_NOT_PUBLISHED'
  $provenance['publicationPerformed']=$false
+ $provenance['manifestSignatureSha256']=$manifestSignatureHash
 }
 if($LabSsl){
  $provenance['deliveryScope']='LAB_SSL_ONLY_NOT_PUBLISHED';$provenance['labBuildId']=$LabBuildId
@@ -466,6 +470,17 @@ if($LabSsl){
 }
 if($LabSsl){$provenance|ConvertTo-Json -Depth 8|Set-Content (Join-Path $work 'provenance.json')}
 else{$provenance|ConvertTo-Json -Depth 5|Set-Content (Join-Path $work 'provenance.json')}
+if($OpenVpnCommunityCandidate){
+ $extract=Join-Path $work 'msi-inspection'
+ & $WixExe msi decompile $out -o (Join-Path $work 'msi-inspection.wxs') -x $extract
+ if($LASTEXITCODE -ne 0){throw 'OpenVPN Community server MSI extraction failed.'}
+ & python -B (Join-Path $root 'shared/packaging/Test-OpenVpnMsiExtraction.py') server $work $ProductVersion $buildSourceCommit
+ if($LASTEXITCODE -ne 0){throw 'OpenVPN Community server MSI extraction verification failed.'}
+ & git -C $root diff --quiet $buildSourceCommit -- $sourcePaths
+ if($LASTEXITCODE -ne 0 -or @(& git -C $root status --porcelain -- $sourcePaths).Count){
+  throw 'Server sources changed during OpenVPN Community inspection.'
+ }
+}
 if($LabSsl){
  $lastLab=Get-KermariaSslLabSourceState -RepositoryRoot $root -ExpectedCommit $SourceCommit -SourcePaths $sourcePaths
  if($lastLab.unrelatedWipSha256 -cne $initialLab.unrelatedWipSha256 -or

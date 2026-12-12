@@ -27,6 +27,9 @@
     <Launch Condition="Installed OR WIX_UPGRADE_DETECTED OR NOT KERMARIA_SERVER_DATA_EXISTS OR KERMARIA_REUSE_DATA = 1" Message="Des données serveur existent. Leur reprise explicite exige KERMARIA_REUSE_DATA=1 ; aucune donnée n'est supprimée." />
     <Property Id="InstallationMode" Value="EMPTY" />
     <Property Id="VpnAdmissionDefault" Value="DENY" />
+    <?if $(var.KermariaLabTarget) = "OPENVPN" ?>
+    <Property Id="KERMARIA_LAB_OPENVPN_CANDIDATE" Value="1" />
+    <?endif ?>
     <MediaTemplate EmbedCab="yes" />
     <Binary Id="ServerMsiMaintenance" SourceFile="$(var.MaintenanceExe)" />
     <CustomAction Id="RejectFullServerUninstallWithoutRollback" Error="La désinstallation complète exige le retour arrière de Windows Installer." />
