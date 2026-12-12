@@ -100,6 +100,14 @@ pub enum PortKind {
     Router,
     Cascade,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PeerQuotaBasis { Learned, Reserved }
+
+struct PeerQuotaState {
+    limit: u32,
+    basis: PeerQuotaBasis,
+    window: Option<(u64, u32)>,
+}
 #[derive(Debug, Clone)]
 pub struct Port {
     pub kind: PortKind,
@@ -184,7 +192,9 @@ pub struct Hub {
     rate: BTreeMap<PortId, (u64, u32)>,
     unicast_rate: BTreeMap<PortId, (u64, u32)>,
     // Directional, independently accounted pairs; never creates an ACL.
-    peer_unicast_rate: BTreeMap<(PortId, PortId), (u32, u64, u32)>,
+    peer_unicast_rate: BTreeMap<(PortId, PortId), PeerQuotaState>,
+    peer_learning_ports: BTreeSet<PortId>,
+    peer_learned_generation: BTreeMap<PortId, Option<[u8; 16]>>,
     limits: Limits,
     last_time_ms: u64,
     stats: Stats,
@@ -200,6 +210,8 @@ impl Hub {
             rate: BTreeMap::new(),
             unicast_rate: BTreeMap::new(),
             peer_unicast_rate: BTreeMap::new(),
+            peer_learning_ports: BTreeSet::new(),
+            peer_learned_generation: BTreeMap::new(),
             limits,
             last_time_ms: 0,
             stats: Stats::default(),
@@ -224,6 +236,8 @@ impl Hub {
         self.rate.remove(&id);
         self.unicast_rate.remove(&id);
         self.peer_unicast_rate.retain(|&(from, to), _| from != id && to != id);
+        self.refresh_peer_learning_ports();
+        self.peer_learned_generation.remove(&id);
         Ok(())
     }
     pub fn allow(&mut self, from: PortId, to: PortId) -> Result<(), Error> {
@@ -235,13 +249,22 @@ impl Hub {
     }
     pub fn deny(&mut self, from: PortId, to: PortId) {
         self.acl.remove(&(from, to));
+        self.peer_unicast_rate.remove(&(from, to));
+        self.refresh_peer_learning_ports();
+    }
+    fn refresh_peer_learning_ports(&mut self) {
+        self.peer_learning_ports = self.peer_unicast_rate.iter()
+            .filter_map(|(&(_, to), quota)| (quota.basis == PeerQuotaBasis::Learned).then_some(to))
+            .collect();
+        self.peer_learned_generation.retain(|port, _| self.peer_learning_ports.contains(port));
     }
     /// Configure an existing permitted client pair without granting access.
     /// The caller must install this only from validated, signed policy.
-    pub fn set_peer_unicast_quota(&mut self, from: PortId, to: PortId, limit: u32) -> Result<(), Error> {
+    pub fn set_peer_unicast_quota(&mut self, from: PortId, to: PortId, limit: u32, basis: PeerQuotaBasis) -> Result<(), Error> {
         if from == to || !(1..=65536).contains(&limit)
             || !self.acl.contains(&(from, to))
             || !self.ports.get(&from).is_some_and(|p| p.kind == PortKind::Client)
+            || self.ports.get(&from).is_some_and(|p| p.max_unicast_frames_per_second.is_some() && !p.unicast_quota_bridge_only)
             || !self.ports.get(&to).is_some_and(|p| p.kind == PortKind::Client)
             || !self.ports.get(&from).zip(self.ports.get(&to)).is_some_and(|(a, b)|
                 matches!((&a.vlan, &b.vlan), (VlanPolicy::Access(x), VlanPolicy::Access(y)) if x == y))
@@ -250,7 +273,11 @@ impl Hub {
         {
             return Err(Error::GuardDenied);
         }
-        self.peer_unicast_rate.insert((from, to), (limit, 0, 0));
+        self.peer_unicast_rate.insert((from, to), PeerQuotaState { limit, basis, window: None });
+        if basis == PeerQuotaBasis::Learned {
+            self.peer_learning_ports.insert(to);
+            self.peer_learned_generation.entry(to).or_insert(None);
+        }
         Ok(())
     }
     /// True only when no virtual port is attached.
@@ -265,6 +292,7 @@ impl Hub {
     }
     pub fn clear_fdb(&mut self) {
         self.fdb.clear();
+        for generation in self.peer_learned_generation.values_mut() { *generation = None; }
         self.oldest_seen_ms = u64::MAX;
     }
     /// Supprime uniquement les adresses apprises sur ce port, sans toucher aux ACL.
@@ -274,6 +302,7 @@ impl Hub {
         }
         let before = self.fdb.len();
         self.fdb.retain(|_, entry| entry.port != id);
+        if let Some(generation) = self.peer_learned_generation.get_mut(&id) { *generation = None; }
         Ok(before - self.fdb.len())
     }
     pub fn port(&self, id: PortId) -> Option<&Port> {
@@ -299,7 +328,7 @@ impl Hub {
         frame: &[u8],
         now_ms: u64,
     ) -> Result<Vec<Delivery>, Error> {
-        self.forward_accounted(ingress, frame, now_ms, false, None, None)
+        self.forward_accounted(ingress, frame, now_ms, false, None, None, None)
     }
     /// Only a live, admitted VPN destination can use the bridge's separate
     /// unicast quota. The caller checks admission in the same dispatch.
@@ -310,19 +339,20 @@ impl Hub {
         now_ms: u64,
         admitted_destination: impl Fn(PortId) -> bool,
     ) -> Result<Vec<Delivery>, Error> {
-        self.forward_accounted(ingress, frame, now_ms, false, Some(&admitted_destination), None)
+        self.forward_accounted(ingress, frame, now_ms, false, Some(&admitted_destination), None, None)
     }
 
-    /// Eligible peer quotas require reserved destination and two live L2 sessions.
+    /// Eligible peer quotas require signed MACs and two live L2 sessions.
     /// The caller checks both admissions under the same lock as dispatch.
     pub fn forward_peer(
         &mut self,
         ingress: PortId,
         frame: &[u8],
         now_ms: u64,
-        admitted: impl Fn(PortId) -> bool,
+        ingress_generation: [u8; 16],
+        admitted: impl Fn(PortId) -> Option<[u8; 16]>,
     ) -> Result<Vec<Delivery>, Error> {
-        self.forward_accounted(ingress, frame, now_ms, false, None, Some(&admitted))
+        self.forward_accounted(ingress, frame, now_ms, false, None, Some(ingress_generation), Some(&admitted))
     }
 
     /// A routed session with a reserved MAC has a static destination and
@@ -333,7 +363,7 @@ impl Hub {
         frame: &[u8],
         now_ms: u64,
     ) -> Result<Vec<Delivery>, Error> {
-        self.forward_accounted(ingress, frame, now_ms, true, None, None)
+        self.forward_accounted(ingress, frame, now_ms, true, None, None, None)
     }
     fn forward_accounted(
         &mut self,
@@ -342,11 +372,12 @@ impl Hub {
         now_ms: u64,
         routed: bool,
         bridge_admitted: Option<&dyn Fn(PortId) -> bool>,
-        peer_admitted: Option<&dyn Fn(PortId) -> bool>,
+        peer_generation: Option<[u8; 16]>,
+        peer_admitted: Option<&dyn Fn(PortId) -> Option<[u8; 16]>>,
     ) -> Result<Vec<Delivery>, Error> {
         self.stats.received = self.stats.received.saturating_add(1);
         self.stats.received_bytes = self.stats.received_bytes.saturating_add(frame.len() as u64);
-        let result = self.forward_inner(ingress, frame, now_ms, routed, bridge_admitted, peer_admitted);
+        let result = self.forward_inner(ingress, frame, now_ms, routed, bridge_admitted, peer_generation, peer_admitted);
         match &result {
             Ok(deliveries) => {
                 self.stats.forwarded = self.stats.forwarded.saturating_add(deliveries.len() as u64);
@@ -376,7 +407,8 @@ impl Hub {
         now_ms: u64,
         routed: bool,
         bridge_admitted: Option<&dyn Fn(PortId) -> bool>,
-        peer_admitted: Option<&dyn Fn(PortId) -> bool>,
+        peer_generation: Option<[u8; 16]>,
+        peer_admitted: Option<&dyn Fn(PortId) -> Option<[u8; 16]>>,
     ) -> Result<Vec<Delivery>, Error> {
         if now_ms < self.last_time_ms {
             return Err(Error::TimeWentBackwards);
@@ -435,22 +467,38 @@ impl Hub {
                         || reserved_destination == Some(target)
                             && bridge_admitted.is_some_and(|admitted| admitted(target)))
             });
-        let peer_target = target.filter(|&target| {
-            port.kind == PortKind::Client
-                && target != ingress
-                && reserved == Some(&ingress)
-                && reserved_destination == Some(target)
-                && self.acl.contains(&(ingress, target))
-                && self.ports.get(&target).is_some_and(|output| output.kind == PortKind::Client
-                    && output.enabled && egress_tagged(&output.vlan, vlan).is_some())
-                && peer_admitted.is_some_and(|admitted| admitted(ingress) && admitted(target))
-                && self.peer_unicast_rate.contains_key(&(ingress, target))
-        });
+        let peer_target = if !known_unicast && peer_admitted.is_some() && !self.peer_unicast_rate.is_empty() {
+            target.filter(|&target| {
+                let Some(quota) = self.peer_unicast_rate.get(&(ingress, target)) else { return false };
+                if port.kind != PortKind::Client || target == ingress
+                    || !self.acl.contains(&(ingress, target))
+                    || !port.allowed_sources.as_ref().is_some_and(|macs| macs.len() == 1 && macs.contains(&info.source))
+                { return false; }
+                let Some(output) = self.ports.get(&target) else { return false };
+                if output.kind != PortKind::Client || !output.enabled
+                    || egress_tagged(&output.vlan, vlan).is_none()
+                    || !output.allowed_sources.as_ref().is_some_and(|macs| macs.len() == 1 && macs.contains(&info.destination))
+                { return false; }
+                let known = match quota.basis {
+                    PeerQuotaBasis::Reserved => reserved == Some(&ingress) && reserved_destination == Some(target),
+                    PeerQuotaBasis::Learned => self.fdb.get(&destination_key).is_some_and(|entry|
+                        entry.port == target && now_ms.saturating_sub(entry.last_seen_ms) < self.limits.aging_ms),
+                };
+                known && peer_admitted.is_some_and(|admitted| {
+                    let Some(source_generation) = peer_generation else { return false };
+                    if admitted(ingress) != Some(source_generation) { return false; }
+                    let Some(target_generation) = admitted(target) else { return false };
+                    quota.basis == PeerQuotaBasis::Reserved
+                        || self.peer_learned_generation.get(&target) == Some(&Some(target_generation))
+                })
+            })
+        } else { None };
         if let Some(target) = peer_target {
             let rate = self.peer_unicast_rate.get_mut(&(ingress, target)).expect("pair exists");
-            if now_ms.saturating_sub(rate.1) >= 1000 { rate.1 = now_ms; rate.2 = 0; }
-            if rate.2 >= rate.0 { return Err(Error::RateLimited); }
-            rate.2 += 1;
+            let window = rate.window.get_or_insert((now_ms, 0));
+            if now_ms.saturating_sub(window.0) >= 1000 { *window = (now_ms, 0); }
+            if window.1 >= rate.limit { return Err(Error::RateLimited); }
+            window.1 += 1;
         } else {
             let (rates, rate_limit) = if known_unicast {
                 (&mut self.unicast_rate, unicast_limit.unwrap())
@@ -511,6 +559,12 @@ impl Hub {
                         last_seen_ms: now_ms,
                     },
                 );
+                if self.peer_learning_ports.contains(&ingress)
+                    && self.ports.get(&ingress).and_then(|p| p.allowed_sources.as_ref())
+                        .is_some_and(|macs| macs.len() == 1 && macs.contains(&info.source))
+                {
+                    if let Some(known) = self.peer_learned_generation.get_mut(&ingress) { *known = peer_generation; }
+                }
             }
         }
         // A frame to its own source MAC never floods when the source is new.
@@ -1071,13 +1125,13 @@ mod peer_quota_tests {
         h
     }
     fn send(h: &mut Hub, from: u8, to: Mac, now: u64) -> Result<Vec<Delivery>, Error> {
-        h.forward_peer(from.into(), &frame(from, to), now, |_| true)
+        h.forward_peer(from.into(), &frame(from, to), now, [from; 16], |id| Some([id as u8; 16]))
     }
     #[test]
     fn directional_pairs_have_independent_exact_limits_and_ordinary_bucket() {
         let mut h = hub();
-        h.set_peer_unicast_quota(1, 2, 1200).unwrap();
-        h.set_peer_unicast_quota(1, 3, 1100).unwrap();
+        h.set_peer_unicast_quota(1, 2, 1200, PeerQuotaBasis::Reserved).unwrap();
+        h.set_peer_unicast_quota(1, 3, 1100, PeerQuotaBasis::Reserved).unwrap();
         for _ in 0..1200 { assert_eq!(send(&mut h, 1, mac(2), 1).unwrap()[0].port, 2); }
         assert_eq!(send(&mut h, 1, mac(2), 1), Err(Error::RateLimited));
         for _ in 0..1100 { assert_eq!(send(&mut h, 1, mac(3), 1).unwrap()[0].port, 3); }
@@ -1090,7 +1144,7 @@ mod peer_quota_tests {
         }
         assert_eq!(send(&mut h, 1, mac(99), 1), Err(Error::RateLimited));
         assert_eq!(send(&mut h, 1, mac(2), 1001).unwrap()[0].port, 2);
-        h.set_peer_unicast_quota(2, 1, 1200).unwrap();
+        h.set_peer_unicast_quota(2, 1, 1200, PeerQuotaBasis::Reserved).unwrap();
         for _ in 0..1200 { assert_eq!(send(&mut h, 2, mac(1), 1001).unwrap()[0].port, 1); }
         assert_eq!(send(&mut h, 2, mac(1), 1001), Err(Error::RateLimited));
     }
@@ -1099,14 +1153,14 @@ mod peer_quota_tests {
     fn requires_admission_reservation_acl_and_matching_vlan() {
         for missing in [1, 2] {
             let mut h = hub();
-            h.set_peer_unicast_quota(1, 2, 1200).unwrap();
+            h.set_peer_unicast_quota(1, 2, 1200, PeerQuotaBasis::Reserved).unwrap();
             for _ in 0..1000 {
-                h.forward_peer(1, &frame(1, mac(2)), 1, |id| id != missing).unwrap();
+                h.forward_peer(1, &frame(1, mac(2)), 1, [1; 16], |id| (id != missing).then_some([id as u8; 16])).unwrap();
             }
-            assert_eq!(h.forward_peer(1, &frame(1, mac(2)), 1, |id| id != missing), Err(Error::RateLimited));
+            assert_eq!(h.forward_peer(1, &frame(1, mac(2)), 1, [1; 16], |id| (id != missing).then_some([id as u8; 16])), Err(Error::RateLimited));
         }
         let mut h = hub();
-        h.set_peer_unicast_quota(1, 2, 1200).unwrap();
+        h.set_peer_unicast_quota(1, 2, 1200, PeerQuotaBasis::Reserved).unwrap();
         h.deny(1, 2);
         for _ in 0..1000 { assert!(send(&mut h, 1, mac(2), 1).unwrap().is_empty()); }
         assert_eq!(send(&mut h, 1, mac(2), 1), Err(Error::RateLimited));
@@ -1115,11 +1169,11 @@ mod peer_quota_tests {
         other_vlan.attach_port(2, Port::access(PortKind::Client, 8)).unwrap();
         other_vlan.allow(1, 2).unwrap();
         other_vlan.reserve_mac(8, mac(2), 2).unwrap();
-        assert_eq!(other_vlan.set_peer_unicast_quota(1, 2, 1200), Err(Error::GuardDenied));
+        assert_eq!(other_vlan.set_peer_unicast_quota(1, 2, 1200, PeerQuotaBasis::Reserved), Err(Error::GuardDenied));
         for _ in 0..1000 { assert!(send(&mut other_vlan, 1, mac(2), 1).unwrap().is_empty()); }
         assert_eq!(send(&mut other_vlan, 1, mac(2), 1), Err(Error::RateLimited));
         assert_eq!(send(&mut h, 9, mac(2), 1001), Err(Error::UnknownPort));
-        assert_eq!(h.forward_peer(1, &frame(2, mac(2)), 1001, |_| true), Err(Error::MacSpoof));
+        assert_eq!(h.forward_peer(1, &frame(2, mac(2)), 1001, [1; 16], |id| Some([id as u8; 16])), Err(Error::MacSpoof));
     }
 
     #[test]
@@ -1127,7 +1181,7 @@ mod peer_quota_tests {
         let mut h = Hub::new(Limits { aging_ms: 10, ..Limits::default() });
         for id in 1..=2 { h.attach_port(id, Port::access(PortKind::Client, 7)).unwrap(); }
         h.allow(1, 2).unwrap();
-        h.set_peer_unicast_quota(1, 2, 1200).unwrap();
+        h.set_peer_unicast_quota(1, 2, 1200, PeerQuotaBasis::Reserved).unwrap();
         h.forward(2, &frame(2, [255; 6]), 0).unwrap();
         for _ in 0..1000 { send(&mut h, 1, mac(2), 1).unwrap(); }
         assert_eq!(send(&mut h, 1, mac(2), 1), Err(Error::RateLimited));
@@ -1144,10 +1198,14 @@ mod peer_quota_tests {
     #[test]
     fn both_source_and_destination_must_be_reserved() {
         let mut h = Hub::new(Limits::default());
-        for id in 1..=2 { h.attach_port(id, Port::access(PortKind::Client, 7)).unwrap(); }
+        for id in 1..=2 {
+            let mut p = Port::access(PortKind::Client, 7);
+            p.allowed_sources = Some([mac(id as u8)].into_iter().collect());
+            h.attach_port(id, p).unwrap();
+        }
         h.reserve_mac(7, mac(2), 2).unwrap();
         h.allow(1, 2).unwrap();
-        h.set_peer_unicast_quota(1, 2, 1200).unwrap();
+        h.set_peer_unicast_quota(1, 2, 1200, PeerQuotaBasis::Reserved).unwrap();
         for _ in 0..1000 { send(&mut h, 1, mac(2), 1).unwrap(); }
         assert_eq!(send(&mut h, 1, mac(2), 1), Err(Error::RateLimited));
         h.reserve_mac(7, mac(1), 1).unwrap();
@@ -1160,13 +1218,13 @@ mod peer_quota_tests {
         let mut h = hub();
         h.attach_port(4, Port::access(PortKind::Bridge, 7)).unwrap();
         h.allow(1, 4).unwrap();
-        assert_eq!(h.set_peer_unicast_quota(1, 4, 1200), Err(Error::GuardDenied));
-        assert_eq!(h.set_peer_unicast_quota(3, 2, 1200), Err(Error::GuardDenied));
-        assert_eq!(h.set_peer_unicast_quota(1, 2, 0), Err(Error::GuardDenied));
-        assert_eq!(h.set_peer_unicast_quota(1, 2, 65537), Err(Error::GuardDenied));
-        assert_eq!(h.set_peer_unicast_quota(1, 1, 1200), Err(Error::GuardDenied));
-        h.set_peer_unicast_quota(1, 2, 1200).unwrap();
-        assert_eq!(h.set_peer_unicast_quota(1, 2, 1200), Err(Error::GuardDenied));
+        assert_eq!(h.set_peer_unicast_quota(1, 4, 1200, PeerQuotaBasis::Reserved), Err(Error::GuardDenied));
+        assert_eq!(h.set_peer_unicast_quota(3, 2, 1200, PeerQuotaBasis::Reserved), Err(Error::GuardDenied));
+        assert_eq!(h.set_peer_unicast_quota(1, 2, 0, PeerQuotaBasis::Reserved), Err(Error::GuardDenied));
+        assert_eq!(h.set_peer_unicast_quota(1, 2, 65537, PeerQuotaBasis::Reserved), Err(Error::GuardDenied));
+        assert_eq!(h.set_peer_unicast_quota(1, 1, 1200, PeerQuotaBasis::Reserved), Err(Error::GuardDenied));
+        h.set_peer_unicast_quota(1, 2, 1200, PeerQuotaBasis::Reserved).unwrap();
+        assert_eq!(h.set_peer_unicast_quota(1, 2, 1200, PeerQuotaBasis::Reserved), Err(Error::GuardDenied));
     }
 
     #[test]
@@ -1177,7 +1235,7 @@ mod peer_quota_tests {
         h.attach_port(4, bridge).unwrap();
         h.allow(1, 4).unwrap();
         h.allow(4, 1).unwrap();
-        h.set_peer_unicast_quota(1, 2, 2).unwrap();
+        h.set_peer_unicast_quota(1, 2, 2, PeerQuotaBasis::Reserved).unwrap();
         h.forward(4, &frame(4, [255; 6]), 0).unwrap();
         for _ in 0..2 { assert_eq!(send(&mut h, 1, mac(2), 1).unwrap()[0].port, 2); }
         assert_eq!(send(&mut h, 1, mac(2), 1), Err(Error::RateLimited));
@@ -1192,11 +1250,88 @@ mod peer_quota_tests {
     #[test]
     fn destination_readmission_does_not_reset_the_pair_counter() {
         let mut h = hub();
-        h.set_peer_unicast_quota(1, 2, 2).unwrap();
+        h.set_peer_unicast_quota(1, 2, 2, PeerQuotaBasis::Reserved).unwrap();
         assert_eq!(send(&mut h, 1, mac(2), 1).unwrap()[0].port, 2);
-        assert_eq!(h.forward_peer(1, &frame(1, mac(2)), 1, |id| id != 2).unwrap()[0].port, 2);
+        assert_eq!(h.forward_peer(1, &frame(1, mac(2)), 1, [1; 16], |id| (id != 2).then_some([id as u8; 16])).unwrap()[0].port, 2);
         assert_eq!(send(&mut h, 1, mac(2), 1).unwrap()[0].port, 2);
         assert_eq!(send(&mut h, 1, mac(2), 1), Err(Error::RateLimited));
+    }
+
+    #[test]
+    fn learned_quota_waits_for_current_mac_and_relearning() {
+        let mut h = Hub::new(Limits { aging_ms: 100, ..Limits::default() });
+        for id in 1..=2 {
+            let mut p = Port::access(PortKind::Client, 7);
+            p.frames_per_second = 2;
+            p.allowed_sources = Some([mac(id as u8)].into_iter().collect());
+            h.attach_port(id, p).unwrap();
+        }
+        h.allow(1, 2).unwrap();
+        h.set_peer_unicast_quota(1, 2, 3, PeerQuotaBasis::Learned).unwrap();
+        for _ in 0..2 { send(&mut h, 1, mac(2), 1).unwrap(); }
+        assert_eq!(send(&mut h, 1, mac(2), 1), Err(Error::RateLimited));
+        send(&mut h, 2, [255; 6], 2).unwrap();
+        for _ in 0..3 { assert_eq!(send(&mut h, 1, mac(2), 2).unwrap()[0].port, 2); }
+        assert_eq!(send(&mut h, 1, mac(2), 2), Err(Error::RateLimited));
+        // Expiration and disconnection remove the learned association.
+        assert_eq!(send(&mut h, 1, mac(2), 102), Err(Error::RateLimited));
+        h.forget_port(2).unwrap();
+        for _ in 0..2 { send(&mut h, 1, mac(2), 1001).unwrap(); }
+        assert_eq!(send(&mut h, 1, mac(2), 1001), Err(Error::RateLimited));
+        send(&mut h, 2, [255; 6], 1001).unwrap();
+        for _ in 0..3 { assert_eq!(send(&mut h, 1, mac(2), 1002).unwrap()[0].port, 2); }
+        assert_eq!(send(&mut h, 1, mac(2), 1002), Err(Error::RateLimited));
+    }
+
+    #[test]
+    fn pair_window_begins_at_first_packet_and_deny_removes_opt_in() {
+        let mut h = hub();
+        h.set_peer_unicast_quota(1, 2, 2, PeerQuotaBasis::Reserved).unwrap();
+        send(&mut h, 1, mac(2), 999).unwrap();
+        send(&mut h, 1, mac(2), 1000).unwrap();
+        assert_eq!(send(&mut h, 1, mac(2), 1000), Err(Error::RateLimited));
+        send(&mut h, 1, mac(2), 1999).unwrap();
+        h.deny(1, 2);
+        h.allow(1, 2).unwrap();
+        for _ in 0..1000 { send(&mut h, 1, mac(2), 2000).unwrap(); }
+        assert_eq!(send(&mut h, 1, mac(2), 2000), Err(Error::RateLimited));
+    }
+
+    #[test]
+    fn fresh_fdb_from_previous_session_needs_relearning_by_new_generation() {
+        let mut h = Hub::new(Limits::default());
+        for id in 1..=2 {
+            let mut p = Port::access(PortKind::Client, 7);
+            p.frames_per_second = 2;
+            p.allowed_sources = Some([mac(id as u8)].into_iter().collect());
+            h.attach_port(id, p).unwrap();
+        }
+        h.allow(1, 2).unwrap();
+        h.set_peer_unicast_quota(1, 2, 3, PeerQuotaBasis::Learned).unwrap();
+        send(&mut h, 2, [255; 6], 1).unwrap();
+        send(&mut h, 1, mac(2), 1).unwrap();
+        let current = |id| Some(if id == 2 { [9; 16] } else { [1; 16] });
+        for _ in 0..2 { h.forward_peer(1, &frame(1, mac(2)), 1, [1; 16], current).unwrap(); }
+        assert_eq!(h.forward_peer(1, &frame(1, mac(2)), 1, [1; 16], current), Err(Error::RateLimited));
+        h.forward_peer(2, &frame(2, [255; 6]), 1, [9; 16], current).unwrap();
+        for _ in 0..2 { assert_eq!(h.forward_peer(1, &frame(1, mac(2)), 1, [1; 16], current).unwrap()[0].port, 2); }
+        assert_eq!(h.forward_peer(1, &frame(1, mac(2)), 1, [1; 16], current), Err(Error::RateLimited));
+    }
+
+    #[test]
+    fn absent_pair_never_checks_admission_and_existing_unicast_quota_wins() {
+        let mut h = hub();
+        assert_eq!(h.forward_peer(1, &frame(1, mac(2)), 1, [1; 16], |_| panic!("unexpected admission lookup")).unwrap()[0].port, 2);
+        let mut old = Hub::new(Limits::default());
+        let mut client = Port::access(PortKind::Client, 7);
+        client.max_unicast_frames_per_second = Some(3);
+        old.attach_port(1, client).unwrap();
+        old.attach_port(2, Port::access(PortKind::Client, 7)).unwrap();
+        old.allow(1, 2).unwrap();
+        assert_eq!(old.set_peer_unicast_quota(1, 2, 5, PeerQuotaBasis::Learned), Err(Error::GuardDenied));
+        old.forward(2, &frame(2, [255; 6]), 0).unwrap();
+        for _ in 0..3 { assert_eq!(old.forward_peer(1, &frame(1, mac(2)), 1, [1; 16], |_| panic!("unexpected admission lookup")).unwrap()[0].port, 2); }
+        assert_eq!(old.forward_peer(1, &frame(1, mac(2)), 1, [1; 16], |_| panic!("unexpected admission lookup")), Err(Error::RateLimited));
     }
 }
 
