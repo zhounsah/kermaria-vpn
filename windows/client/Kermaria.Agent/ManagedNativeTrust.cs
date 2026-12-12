@@ -20,8 +20,12 @@ internal static class ManagedNativeTrust
 
     internal static ManagedNativeSettings ReadProvisionedMetadata(L3ActiveProfile profile, ReadOnlyMemory<byte> bytes)
     {
-        using var doc = JsonDocument.Parse(bytes); PilotProfilesLab.ValidateUnique(doc.RootElement);
-        string Value(string name) => doc.RootElement.GetProperty(name).GetString() ?? throw new InvalidDataException("Paramètre géré absent");
+        using var doc = JsonDocument.Parse(bytes);
+        if (doc.RootElement.ValueKind != JsonValueKind.Object) throw new InvalidDataException("Métadonnées gérées invalides.");
+        PilotProfilesLab.ValidateUnique(doc.RootElement);
+        string Value(string name) => doc.RootElement.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.String &&
+            field.GetString() is { } value && !string.IsNullOrWhiteSpace(value)
+                ? value : throw new InvalidDataException($"Paramètre géré absent ou invalide: {name}.");
         if (Value("deploymentScope") != profile.DeploymentScope || !Value("clientCertificateSha256").Equals(profile.ClientSha256, StringComparison.OrdinalIgnoreCase))
             throw new AuthenticationException("Identités updater et VPN divergentes");
         string id = Value("clientId"), key = Value("metadataPublicKey");

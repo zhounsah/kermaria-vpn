@@ -5,6 +5,9 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Kermaria.Agent;
 using Kermaria.NetworkAccess;
+using System.Text.Json.Nodes;
+using Kermaria.NativeVpn;
+using static OpenVpnProvisioningInputs;
 
 internal static class OpenVpnProvisioningPreflight
 {
@@ -17,6 +20,12 @@ internal static class OpenVpnProvisioningPreflight
         try
         {
             if (!OperatingSystem.IsWindows()) throw new InvalidDataException();
+            if (args is ["--openvpn-incomplete-fixtures"])
+            {
+                step = "incomplete_fixtures";
+                RunIncompleteFixtures();
+                return 0;
+            }
             if (args is ["--openvpn-provisioning-fixtures", var worker, var expected] &&
                 ManagedNativeContract.Hash(expected))
             {
@@ -40,7 +49,7 @@ internal static class OpenVpnProvisioningPreflight
             step = "provider_plan";
             var plan = NativeClientProfiles.ReadJson<ManagedOpenVpnClientPlan>(
                 Path.Combine(root, "openvpn-provider-" + profile.Id + ".json"));
-            plan.Tap.Validate();
+            var (package, ca, crl) = RequirePlan(plan);
             step = "worker_pin";
             RequireExpectedPin(plan.WorkerSha256, expectedPin);
             step = "worker_path_or_content";
@@ -48,6 +57,12 @@ internal static class OpenVpnProvisioningPreflight
             // Hold the bounded file across the Agent's exact path, ACL and digest check.
             using var bounded = OpenBoundedWorker(plan.WorkerExecutable);
             using (ManagedOpenVpnClientRuntime.OpenVerifiedBinary(plan)) { }
+            step = "community_package";
+            VerifyPackagePins(package);
+            step = "server_ca";
+            VerifyCertificateFile(ca);
+            step = "server_crl";
+            VerifyCrlFile(crl);
             step = "worker_workspace";
             RequireLocal(plan.WorkRoot);
             var workRoot = new DirectoryInfo(plan.WorkRoot);
@@ -60,7 +75,8 @@ internal static class OpenVpnProvisioningPreflight
             {
                 role = "client", verdict = "PASS_LOCAL_PROVISIONING", workerSha256 = expectedPin.ToUpperInvariant(),
                 profileId = ManagedNativeContract.ProfileId(profile.Id, "openvpn"),
-                protectedPlan = true, kerberosMetadata = true, machineCertificate = true, nativeSessionQualified = false
+                protectedPlan = true, kerberosMetadata = true, machineCertificate = true,
+                communityPackagePins = true, publicPemParsed = true, nativeSessionQualified = false
             }));
             return 0;
         }
@@ -73,17 +89,13 @@ internal static class OpenVpnProvisioningPreflight
         }
     }
 
-    private static void RequireLocal(string path)
+    private static (CommunityWorkerPackage Package, CommunityWorkerPublicFile Ca, CommunityWorkerPublicFile Crl)
+        RequirePlan(ManagedOpenVpnClientPlan plan)
     {
-        if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal) ||
-            new DriveInfo(Path.GetPathRoot(path)!).DriveType != DriveType.Fixed)
+        if (plan.Tap is null || string.IsNullOrWhiteSpace(plan.WorkerExecutable) || string.IsNullOrWhiteSpace(plan.WorkRoot))
             throw new InvalidDataException();
-        var chain = new Stack<string>();
-        for (var item = new DirectoryInfo(Path.GetFullPath(path)); item is not null; item = item.Parent)
-            chain.Push(item.FullName);
-        foreach (var item in chain)
-            if ((File.GetAttributes(item) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException();
+        plan.Tap.Validate();
+        return (RequirePackage(plan.Package), RequirePublicFile(plan.ServerCa), RequirePublicFile(plan.ServerCrl));
     }
 
     private static L3ActiveProfile RequireManagedProfile(L3ActiveProfile? profile)
@@ -207,5 +219,58 @@ internal static class OpenVpnProvisioningPreflight
         using var publicOnly = X509CertificateLoader.LoadCertificate(machineCert.RawData);
         Reject(() => RequireMachineBinding(new(publicOnly), certificateHash, now.UtcDateTime));
         Console.WriteLine("PASS client OpenVPN : ACL, épingle, profil Kerberos, identité, origine, clé P-256 et certificat machine local.");
+    }
+
+    private static void RunIncompleteFixtures()
+    {
+        static void Reject(Action action)
+        {
+            try { action(); }
+            catch (Exception error) when (error is JsonException or InvalidDataException) { return; }
+            throw new InvalidOperationException("Un profil ou un plan client partiel a été accepté.");
+        }
+
+        string pin = new('A', 64);
+        var ca = new CommunityWorkerPublicFile(@"C:\Fixture\server-ca.pem", pin);
+        var crl = ca with { Path = @"C:\Fixture\server-crl.pem" };
+        var package = new CommunityWorkerPackage(@"C:\Fixture\openvpn.exe", pin, pin, pin, pin, pin);
+        var plan = new ManagedOpenVpnClientPlan(@"C:\Fixture\worker.exe", pin, package,
+            new TapWindows6Binding(Guid.NewGuid(), @"ROOT\FIXTURE\0001", "020000000001"), new('B', 40),
+            ca, crl, @"C:\Fixture\work");
+        _ = RequirePlan(plan);
+        foreach (string field in new[] { "tap", "package", "serverCa", "serverCrl" })
+        {
+            var json = JsonSerializer.SerializeToNode(plan, NativeGrantVerifier.Json)!.AsObject();
+            json[field] = null;
+            Reject(() => RequirePlan(json.Deserialize<ManagedOpenVpnClientPlan>(NativeGrantVerifier.Json)!));
+            json.Remove(field);
+            Reject(() => RequirePlan(json.Deserialize<ManagedOpenVpnClientPlan>(NativeGrantVerifier.Json)!));
+        }
+        Reject(() => RequirePlan(plan with { Package = package with { VcRuntimeSha256 = null! } }));
+        Reject(() => RequirePlan(plan with { ServerCa = ca with { Path = null! } }));
+        Reject(() => RequirePlan(plan with { ServerCrl = crl with { Sha256 = "" } }));
+
+        var profile = new L3ActiveProfile("fixture", "Fixture", "020000000001", "020000000002",
+            "10.10.2.10", "10.10.2.1", 1, 10, 1, "Fixture", "192.0.2.1", "192.0.2.2", 4433,
+            "vpn.example.test", "org", "hub", pin, pin, DeploymentScope: ManagedNativeContract.Mode,
+            WindowsAuthenticationEndpoint: "https://vpn.example.test:5090/api/v1/client/windows-network-grant?clientId=fixture");
+        using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var metadata = JsonSerializer.SerializeToNode(new
+        {
+            clientId = "fixture", deploymentScope = ManagedNativeContract.Mode, clientCertificateSha256 = pin,
+            metadataPublicKey = Convert.ToBase64String(signer.ExportSubjectPublicKeyInfo())
+        })!.AsObject();
+        _ = ManagedNativeTrust.ReadProvisionedMetadata(profile, JsonSerializer.SerializeToUtf8Bytes(metadata));
+        foreach (string field in new[] { "clientId", "deploymentScope", "clientCertificateSha256", "metadataPublicKey" })
+        {
+            var incomplete = metadata.DeepClone().AsObject();
+            incomplete[field] = null;
+            Reject(() => ManagedNativeTrust.ReadProvisionedMetadata(profile, JsonSerializer.SerializeToUtf8Bytes(incomplete)));
+            incomplete.Remove(field);
+            Reject(() => ManagedNativeTrust.ReadProvisionedMetadata(profile, JsonSerializer.SerializeToUtf8Bytes(incomplete)));
+            incomplete[field] = 123;
+            Reject(() => ManagedNativeTrust.ReadProvisionedMetadata(profile, JsonSerializer.SerializeToUtf8Bytes(incomplete)));
+        }
+        Console.WriteLine("PASS client Community : plans nuls ou incomplets, références partielles et métadonnées gérées invalides.");
     }
 }

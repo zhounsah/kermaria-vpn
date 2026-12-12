@@ -9,7 +9,7 @@ using Kermaria.NativeGateway.Host;
 using Kermaria.NativeGateway.Policy;
 using Kermaria.NetworkAccess;
 
-if (args.FirstOrDefault() is "--openvpn-provisioning" or "--openvpn-provisioning-fixtures")
+if (args.FirstOrDefault() is "--openvpn-provisioning" or "--openvpn-provisioning-fixtures" or "--openvpn-incomplete-fixtures")
 {
     Environment.ExitCode = OpenVpnProvisioningPreflight.Run(args);
     return;
