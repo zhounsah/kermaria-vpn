@@ -67,6 +67,19 @@ internal static class ConnectionSnapshotTests
         Reject(() => InstalledPolicy.RequireSnapshot(profile with { Authentication = "CommercialCertificate" }, null));
         Check(ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1, "ACTIVE_CANDIDATE", "Idle", "profile_changed", null)), "Connect").State == "Idle");
         Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(new Response(1, "ACTIVE_CANDIDATE", "Idle", "profile_changed", null)), "Status"));
+        var staleSnapshot = new VpnSessionSnapshot(VpnSessionContract.Schema, Guid.NewGuid(), "Faulted",
+            VpnProtocols.Kermaria, "p", null, DateTimeOffset.UtcNow, null, "profile_outdated");
+        var staleReply = new Response(1, "ACTIVE_CANDIDATE", "Faulted", "accepted", null, Session: staleSnapshot);
+        string? guidance = ActiveProtocol.StaleProfileMessage(ActiveProtocol.Parse(JsonSerializer.Serialize(staleReply), "SessionStatus"), "p");
+        Check(guidance == ActiveProtocol.StaleProfileMessageForDisplay());
+        Check(ActiveProtocol.StaleProfileMessage(staleReply, "other") is null);
+        Check(ActiveProtocol.StaleProfileMessage(staleReply, null) is null);
+        Check(ActiveProtocol.StaleProfileMessage(staleReply with { State = "Connecting" }, "p") is null);
+        Check(ActiveProtocol.StaleProfileMessage(staleReply with { Result = "access_denied" }, "p") is null);
+        Check(ActiveProtocol.StaleProfileMessage(staleReply with { Session = staleSnapshot with { State = "Connecting" } }, "p") is null);
+        Check(ActiveProtocol.StaleProfileMessage(staleReply with { Session = staleSnapshot with { DisconnectReason = "authentication_or_security_failure" } }, "p") is null);
+        Check(ActiveProtocol.StaleProfileMessage(staleReply with { Session = staleSnapshot with { DisconnectReason = "unknown" } }, "p") is null);
+        Check(guidance is not null && !guidance.Contains("org1") && !guidance.Contains("S-1-") && !guidance.Contains("fixture-secret"));
         Console.WriteLine($"PASS : {checks} UI/supervisor/agent snapshot checks, same-ID target replacement refused, no downgrade retry; fixtures without IPC or VPN.");
     }
 }
