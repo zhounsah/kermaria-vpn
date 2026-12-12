@@ -10,6 +10,8 @@ Cette fiche s’applique à un serveur choisi par l’administrateur et à un ou
 | Kermaria VPN Client 1.0.25 x64 | 5F5FA7E07E68D4B4185E2001A2CDE424D81C3E46162F82A21DB92E40A50EC89E | Code MSI 0 et 1 118 fichiers concordants sur chacun des deux clients |
 | Kermaria VPN Server 1.0.74 x64 | CD42A3B37E21A25D431E6627CDF3231CBC1672D2F350799A7B24BA78C5E9224C | Code MSI 0 et 2 396 fichiers concordants en mise à niveau et en installation neuve |
 | Kermaria VPN Client 1.0.26 x64 | FE3414482D59B3F49C016D66944E924EA93E3193D0D9893D62249A998E1A54C5 | Code MSI 0, 1 118 fichiers concordants et journal protégé vérifié après mise à niveau KEEP |
+| Kermaria VPN Server 1.0.75 x64 | A3146F84227E3065199F83B3B5FE3FAD6FB53176717B74AD0EE3DB069180C901 | Code MSI 0 et 2 396 fichiers concordants en mise à niveau |
+| Kermaria VPN Client 1.0.27 x64 | 5E8574DF7F0CFA9EBD14DB371AFEEDCF862C4A4F52DE691DCD2CBD7FA1F728EC | Code MSI 0, 1 118 fichiers concordants et profil réutilisé après mise à niveau KEEP |
 
 Le premier couple provient de `e4c2c2096dcc6e23806518a95dd7a9ba45681304`. Le serveur 1.0.74 provient de `aa2273c1cb08bbe77dbb290f31bb5cfd4127061b` et le client 1.0.26 de `2841010291848013054747001d7e096b92640bc9`. Paquets et preuves sous Releases, rubrique Recette-interne. L’empreinte du MSI, la signature Authenticode, la chaîne de révocation vérifiée en ligne et la correspondance des fichiers installés constituent quatre contrôles distincts. La lecture directe des tables Windows Installer est consignée à part des avertissements de décompilation.
 
@@ -23,6 +25,9 @@ Le premier couple provient de `e4c2c2096dcc6e23806518a95dd7a9ba45681304`. Le ser
 | `host/Kermaria.ServiceHost.exe` 1.0.26 | F82352670A6B80107214DB4744F2A24E1BDF679E5CB4473D9E0D05D2069CF16B |
 | `service/Kermaria.Agent.dll` 1.0.26 | 0CC6C463AAF15F033F485C68B748966E7CCD20BBF2FDBB0F46D7937842C9128F |
 | `service/wintun.dll` 1.0.26 | E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE |
+| `engine/kvp-server-production.exe` 1.0.75 | 86D8EEC86BB2530D8B55F8FA29DF70F5D82081295E1AC659C780CA878A514165 |
+| `host/Kermaria.ServiceHost.exe` 1.0.27 | 68B9BF990605B518919387BFCC02535FD0E369CA4665CFD85EE334D4544C86A9 |
+| `service/Kermaria.Agent.dll` 1.0.27 | 142192BF05B16950D27A916EB74D15F7C7483253C201A9DABCC0691F29FE212A |
 
 ## Prévol
 
@@ -48,6 +53,7 @@ En cas d’échec après installation, conserver le reçu, mettre les clients de
 | TLS/TCP L2, profil Password, TAP et DHCP sur pont Npcap en LAN virtuel isolé | **GO de recette LAB** avec le couple 1.0.73/1.0.25, sous réserve du prévol du site choisi. Admission, bail, transferts initiés successivement des deux côtés et OFF observés. |
 | CLI de contrôle | **GO de recette LAB** pour les commandes d’inspection et OFF éprouvées, avec les codes de refus vérifiés sur le client installé. |
 | TLS/TCP L3 Wintun, transit /32 signé sans DNS | **GO de recette LAB** avec le serveur 1.0.74, le client Wintun 1.0.26 et le pair TAP 1.0.25 au second hub routé. Deux transferts de 1 Mio vérifiés par empreinte. La destination hors du /32 reste sans route. Une nouvelle révision retire l’ancienne session L3 et sa route. Le témoin L2 garde son socket et sa génération. OFF ramène le client Wintun au repos. |
+| Rejeu TLS/TCP L3 Wintun sur le couple 1.0.75/1.0.27 | **GO de recette LAB** pour la route /32 seule, avec le pair TAP 1.0.25 au second hub. Transferts initiés et vérifiés dans les deux sens, destination hors droit sans route, OFF observé. Les deux MSI viennent de `373aceeadde9538a07fe24951a4ee57e5fbbdd64`. |
 | L3 Wintun avec DNS signé | **NO-GO pour ce scénario.** Le client installé rend `signed_dns_restitution_unavailable` avant création de l’adaptateur et avant toute écriture DNS. Le fournisseur Windows du parcours Wintun doit permettre de retirer uniquement la règle de la session, y compris face à une modification concurrente. Le client 1.0.26 réconcilie un ancien journal après preuve positive d’absence locale et effective. |
 | WSS direct L3 Wintun, route signée sans DNS | **GO de recette LAB** avec le serveur 1.0.74, Wintun 1.0.26 et le pair TAP 1.0.25. L’ajout de l’écoute conserve le témoin TLS. Après contrôle de l’accessibilité de l’écoute, 1 Mio est reçu dans chaque sens avec empreinte concordante. OFF est vérifié. |
 | WSS L3 via HTTP CONNECT, route signée sans DNS | **GO de recette LAB** avec le serveur 1.0.74, Wintun 1.0.26 et le pair TAP 1.0.25. Le CONNECT 200 ouvre un seul amont et livre 1 Mio dans chaque sens avec empreinte concordante. Le 407 n’ouvre aucun amont. Le client revient au repos et le témoin TLS reste admis. L’opérateur vérifie la destination et le proxy lors de la revue du profil. |
