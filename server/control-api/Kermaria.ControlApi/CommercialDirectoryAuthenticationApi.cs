@@ -164,7 +164,8 @@ public static class CommercialDirectoryAuthenticationApi
 
     internal static async Task<byte[]> VerifyPipeRequestCore(byte[] body, ConfigurationStore product, string dataRoot,
         Func<HaRoleLease?>? localAccountAuthority,
-        Func<RadiusHubProvider, string, string, Task<RadSecDecision>> radiusAuthenticate)
+        Func<RadiusHubProvider, string, string, Task<RadSecDecision>> radiusAuthenticate,
+        Func<DirectoryAuthentication, string, string, (string Principal, string Sid)?>? directoryAuthenticate = null)
     {
         static byte[] Denied()=>JsonSerializer.SerializeToUtf8Bytes(new{authenticated=false});
         try {
@@ -185,7 +186,8 @@ public static class CommercialDirectoryAuthenticationApi
             if (local && (!LocalHubAccounts.ValidUsername(localName) || login.Layer is not (2 or 3) ||
                 !configuration.Hubs.Any(hub => hub.Id == login.HubId && hub.OrganizationId == login.OrganizationId)))
                 return Denied();
-            var config = local ? null : new DirectoryAuthenticationStore(dataRoot).Read(login.OrganizationId);
+            var directoryStore = local ? null : new DirectoryAuthenticationStore(dataRoot);
+            var config = directoryStore?.Read(login.OrganizationId);
             if (!local && (config is not { Enabled: true } || !OperatingSystem.IsWindows())) return Denied();
             var accounts = local && !haManaged ? new LocalHubAccounts(dataRoot) : null;
             string mode = login.Layer == 2 ? "l2" : "l3";
@@ -227,8 +229,16 @@ public static class CommercialDirectoryAuthenticationApi
                         authenticated = true, principal = login.Username, subjectId = authentication.SubjectId, sessionEpoch = authentication.SessionEpoch
                     });
                 }
-                var identity=await Task.Run(()=>Authenticate(config!,login.Username,login.Password));
-                return identity is null || product.RequiresAuthority()?Denied():JsonSerializer.SerializeToUtf8Bytes(new{authenticated=true,principal=identity.Value.Principal,subjectId=identity.Value.Sid});
+                var identity=await Task.Run(()=>(directoryAuthenticate ?? Authenticate)(config!,login.Username,login.Password));
+                // LDAP can block during a source replacement or a broker repin.
+                // Recheck the proofs used by this attempt before returning its SID.
+                if (identity is null || product.RequiresAuthority() ||
+                    directoryStore!.Read(login.OrganizationId) != config || !VerifyToken(dataRoot, login.Token))
+                    return Denied();
+                return JsonSerializer.SerializeToUtf8Bytes(new
+                {
+                    authenticated = true, principal = identity.Value.Principal, subjectId = identity.Value.Sid
+                });
             }finally{Permits.Release();}
         }catch(Exception e)when(e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or ArgumentException or
             LdapException or DirectoryOperationException or System.Security.SecurityException or InvalidOperationException or

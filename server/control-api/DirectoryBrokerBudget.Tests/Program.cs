@@ -1,5 +1,11 @@
 using Kermaria.Configuration;
 
+if (args is ["--ad-login-source-fixture", var directoryLoginFixture])
+{
+    await DirectoryLoginSourceFixture.Run(directoryLoginFixture);
+    return;
+}
+
 if (args is ["--password-network-grant-fixture", var passwordGrantFixture])
 {
     PasswordNetworkGrantFixture.Run(passwordGrantFixture);

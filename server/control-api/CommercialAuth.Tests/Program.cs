@@ -9,6 +9,12 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using PolicyAuthoring = CommercialPolicyAuthoringApi;
 
+if (args is ["--two-hub-authoring", var fixtureAuthority])
+{
+    await TwoHubAuthoringFixture.Run(fixtureAuthority);
+    return;
+}
+
 if (args is ["--broker-log"])
 {
     await BrokerLogTests.Run();

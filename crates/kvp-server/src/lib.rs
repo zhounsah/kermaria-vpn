@@ -1567,9 +1567,9 @@ impl Server {
             tokio::spawn(async move {
                 let signed_grant = match password_network_grant::issue(&broker, network_grant.as_ref()).await {
                     Ok(grant) => grant,
-                    Err(()) => {
+                    Err(reason) => {
                         remove_session_generation(&mut state.lock().expect("state lock").sessions, &key, generation);
-                        event(AuditMode::Commercial, "password_network_grant_issuance_refused", &key.0, &key.1, key.2);
+                        password_network_grant::report_issuance_refusal(&key, reason);
                         return;
                     }
                 };
@@ -1734,9 +1734,9 @@ impl Server {
             tokio::spawn(async move {
                 let signed_grant = match password_network_grant::issue(&broker, network_grant.as_ref()).await {
                     Ok(grant) => grant,
-                    Err(()) => {
+                    Err(reason) => {
                         remove_session_generation(&mut state.lock().expect("state lock").sessions, &key, generation);
-                        event(AuditMode::Commercial, "password_network_grant_issuance_refused", &key.0, &key.1, key.2);
+                        password_network_grant::report_issuance_refusal(&key, reason);
                         return;
                     }
                 };

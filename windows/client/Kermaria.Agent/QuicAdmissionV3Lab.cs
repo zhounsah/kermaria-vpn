@@ -5,7 +5,6 @@ using System.IO;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Text;
-using Kermaria.NetworkAccess;
 
 namespace Kermaria.Agent;
 
@@ -15,7 +14,7 @@ internal sealed record DirectoryAdmissionIdentity(byte Layer, ImmutableArray<byt
 
 // Admission assertions from the authenticated transport. This does not
 // independently verify a signed network policy or grant.
-internal sealed class QuicAdmissionV3Lab
+internal sealed partial class QuicAdmissionV3Lab
 {
     private const int FixedResponseSize = 102;
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(5);
@@ -33,15 +32,6 @@ internal sealed class QuicAdmissionV3Lab
     internal ulong Revision { get; }
     internal ulong ExpiresAtUnixSeconds { get; }
     internal DirectoryAdmissionIdentity? DirectoryIdentity { get; }
-    internal PasswordNetworkGrant? PasswordGrant { get; private set; }
-
-    internal void AttachPasswordGrant(PasswordNetworkGrant grant)
-    {
-        if (DirectoryIdentity is not { Layer: 3 } || PasswordGrant is not null)
-            throw new AuthenticationException("Droit réseau Password inattendu");
-        PasswordGrant = grant;
-    }
-
     private QuicAdmissionV3Lab(byte[] mac, byte[] sessionId, ushort vlan, uint port,
         ulong revision, ulong expiresAt, long nowUnixSeconds, long timestamp, string organization, string hub,
         DirectoryAdmissionIdentity? directoryIdentity = null)

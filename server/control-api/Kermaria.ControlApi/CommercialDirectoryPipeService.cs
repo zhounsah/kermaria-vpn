@@ -111,11 +111,16 @@ public sealed class CommercialDirectoryPipeService(string root, ConfigurationSto
                 deadline.CancelAfter(TimeSpan.FromSeconds(2));
                 body = new byte[length];
                 await pipe.ReadExactlyAsync(body, deadline.Token);
-                byte[] response = PasswordNetworkGrantPipe.Issue(body, product, root, signPasswordGrant, TimeProvider.System);
-                if (response.Length == 0) return;
+                byte[] response = PasswordNetworkGrantPipe.Issue(body, product, root, signPasswordGrant, TimeProvider.System,
+                    out string decision);
+                if (response.Length == 0)
+                {
+                    try { logger?.LogWarning("Password network grant refused: {Decision}", decision); }
+                    catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException) { }
+                }
                 BinaryPrimitives.WriteUInt32BigEndian(size, (uint)response.Length);
                 await pipe.WriteAsync(size, deadline.Token);
-                await pipe.WriteAsync(response, deadline.Token);
+                if (response.Length != 0) await pipe.WriteAsync(response, deadline.Token);
                 await pipe.FlushAsync(deadline.Token);
                 return;
             }
