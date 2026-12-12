@@ -339,7 +339,7 @@ pub struct RouterConfig {
     pub subject_networks: Vec<SubjectNetwork>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct SubjectNetwork {
     pub hub_id: String,
@@ -2341,6 +2341,32 @@ impl VerifiedPolicy {
             (Ok(next), Ok(old)) => next == old,
             _ => false,
         }
+    }
+
+    /// Only the private routes and DNS of existing subjects may differ.
+    /// All topology, other permissions, quotas and bindings remain identical.
+    pub fn is_subject_network_only_successor(&self, previous: &Self, now: u64) -> bool {
+        let classify = || -> Option<bool> {
+            let next: SignedPolicyDocument = serde_json::from_slice(self.document()).ok()?;
+            let mut old: SignedPolicyDocument = serde_json::from_slice(previous.document()).ok()?;
+            if old.lab_only || next.lab_only || old.revision.checked_add(1) != Some(next.revision)
+                || now < old.issued_at || now >= old.expires_at || next.issued_at < old.issued_at
+                || next.issued_at > now || next.expires_at < old.expires_at
+            {
+                return Some(false);
+            }
+            let before = &mut old.router.as_mut()?.subject_networks;
+            let after = &next.router.as_ref()?.subject_networks;
+            if before == after {
+                return Some(false);
+            }
+            *before = after.clone();
+            old.revision = next.revision;
+            old.issued_at = next.issued_at;
+            old.expires_at = next.expires_at;
+            Some(serde_json::to_vec(&old).ok()? == serde_json::to_vec(&next).ok()?)
+        };
+        classify().unwrap_or(false)
     }
 
     /// A signed successor can retire a Password L2 port without replacing the

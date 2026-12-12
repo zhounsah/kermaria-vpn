@@ -27,6 +27,8 @@ pub mod directory_broker;
 mod identity_directory;
 mod local_session_access;
 mod password_network_grant;
+#[cfg(test)]
+mod password_network_transition_tests;
 pub mod enrollment;
 #[cfg(target_os = "linux")]
 pub mod global_resource_owner_lab;
@@ -795,7 +797,8 @@ impl PolicySource {
                 None => None,
             };
             let p = if let Some((_, policy)) = &candidate {
-                if policy.local_l2_withdrawal_of(&previous, now).is_none() {
+                if policy.local_l2_withdrawal_of(&previous, now).is_none()
+                    && !policy.is_subject_network_only_successor(&previous, now) {
                     return Err(kvp_policy::Error::Denied);
                 }
                 policy
@@ -803,8 +806,8 @@ impl PolicySource {
             let seen = format!("{}:{}", kvp_policy::fingerprint(p.document()), kvp_policy::fingerprint(p.signature()));
             if seen == self.verified_fingerprint { self.seen = seen; return Ok(None); }
             let mut store = self.store.lock().map_err(|_| kvp_policy::Error::Store)?;
-            let local_withdrawal = candidate.is_some();
-            if local_withdrawal && !store.matches_current_policy(previous.policy().revision, previous.document()) {
+            let local_withdrawal = candidate.as_ref().is_some_and(|(_, next)| next.local_l2_withdrawal_of(&previous, now).is_some());
+            if candidate.is_some() && !store.matches_current_policy(previous.policy().revision, previous.document()) {
                 return Err(kvp_policy::Error::Store);
             }
             let verified = VerifiedPolicy::verify_active_candidate_and_commit_checked_with_subjects(p.document(), p.signature(),
@@ -1246,7 +1249,12 @@ impl Server {
         let withdrawal = if update.local_withdrawal {
             Some(next.local_l2_withdrawal_of(&self.policy, now).ok_or(ServerError::InvalidPolicy)?)
         } else { None };
-        let preserve = withdrawal.is_some() || next.is_time_only_renewal_of(&self.policy, now);
+        let network_only = next.is_subject_network_only_successor(&self.policy, now);
+        let next_router = if network_only {
+            Some(router::RouterEngine::new_with_subjects(next.policy(), next.subject_bindings())
+                .map_err(|_| ServerError::InvalidPolicy)?.ok_or(ServerError::InvalidPolicy)?)
+        } else { None };
+        let preserve = withdrawal.is_some() || network_only || next.is_time_only_renewal_of(&self.policy, now);
         let replacement = if preserve {
             None
         } else {
@@ -1271,7 +1279,8 @@ impl Server {
             // publication preserves the existing fabric and other sessions.
             let superseded: Vec<_> = state.sessions.iter().filter(|(key, session)| {
                 matches!(session.identity, SessionIdentity::Directory { layer: 3, .. }) &&
-                    state.router.as_ref().is_some_and(|router| router.has_subject_network(&key.1, key.2))
+                    (state.router.as_ref().is_some_and(|router| router.has_subject_network(&key.1, key.2)) ||
+                        next_router.as_ref().is_some_and(|router| router.has_subject_network(&key.1, key.2)))
             }).map(|(key, session)| (key.clone(), session.generation)).collect();
             for (key, generation) in superseded {
                 if remove_session_generation(&mut state.sessions, &key, generation) {
@@ -1279,6 +1288,10 @@ impl Server {
                     event(AuditMode::Commercial, "password_network_grant_superseded", &key.0, &key.1, key.2);
                 }
             }
+        }
+        if let Some(router) = next_router {
+            state.router = Some(router);
+            event(AuditMode::Commercial, "password_network_policy_live_applied", &next.policy().organization_id, "", 0);
         }
         if let Some((mut fabric, grants, router)) = replacement {
             if let Some(control) = &state.control {

@@ -128,8 +128,8 @@ internal static class L3QualificationRouting
             TrustedRootDerBase64: Convert.ToBase64String(der));
         static byte[] Document(L3ActiveProfile p) => JsonSerializer.SerializeToUtf8Bytes(new L3ActiveProfileDocument("ACTIVE_CANDIDATE", [p]));
         _ = CommercialProfileImport.Validate(Document(profile));
-        Refuses(() => CommercialProfileImport.Validate(Document(profile with { DnsServers = ["10.254.0.53"] })), "Password DNS");
-        Refuses(() => CommercialProfileImport.Validate(Document(profile with { NetworkAccessEndpoint = "https://example.test/" })), "Password signed route grant endpoint");
-        Console.WriteLine("PASS fixture: bound router ARP, grant-prefix IPv4 framing and refusals; Password DNS and grant import remain blocked (not L3 qualification)");
+        Refuses(() => CommercialProfileImport.Validate(Document(profile with { DnsServers = ["10.254.0.53"] })), "unsigned DNS override in Password profile");
+        Refuses(() => CommercialProfileImport.Validate(Document(profile with { NetworkAccessEndpoint = "https://example.test/" })), "V1 certificate grant endpoint in Password profile");
+        Console.WriteLine("PASS routing fixtures: bound ARP and approved-prefix IPv4 framing; the legacy Password path refuses IPv4 outside the /30, unsigned DNS and the V1 certificate endpoint. Native Wintun/DNS were not exercised.");
     }
 }

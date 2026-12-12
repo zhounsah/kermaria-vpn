@@ -3,7 +3,8 @@ using System.Text.Json;
 using Kermaria.Configuration;
 using Kermaria.NetworkAccess;
 
-internal sealed class PasswordNetworkGrantSigner(string root, CommercialNativeBrokerHost? native, bool nativeConfigured)
+internal sealed class PasswordNetworkGrantSigner(string root, CommercialNativeBrokerHost? native, bool nativeConfigured,
+    Func<string, DateTimeOffset, NetworkGrantSigningIdentity>? openDedicated = null)
 {
     internal sealed record Settings(ulong Revision, string OrganizationId, string Source, string? CertificateSha256);
     internal sealed record Anchor(string SubjectPublicKeyInfo, string PublicKeySha256);
@@ -84,17 +85,20 @@ internal sealed class PasswordNetworkGrantSigner(string root, CommercialNativeBr
         return signed;
     }
 
-    private static SignedNetworkGrant SignDedicated(string pin, PasswordNetworkGrant grant, DateTimeOffset now)
+    private SignedNetworkGrant SignDedicated(string pin, PasswordNetworkGrant grant, DateTimeOffset now)
     {
-        using var signer = CommercialNativeBrokerHost.OpenGrantSigner(pin, now);
+        using var signer = OpenDedicated(pin, now);
         return PasswordNetworkGrantVerifier.Sign(grant, signer.Key, now);
     }
 
-    private static string ReadDedicatedPublicKey(string pin, DateTimeOffset now)
+    private string ReadDedicatedPublicKey(string pin, DateTimeOffset now)
     {
-        using var signer = CommercialNativeBrokerHost.OpenGrantSigner(pin, now);
+        using var signer = OpenDedicated(pin, now);
         return Convert.ToBase64String(signer.Key.ExportSubjectPublicKeyInfo());
     }
+
+    private NetworkGrantSigningIdentity OpenDedicated(string pin, DateTimeOffset now) =>
+        openDedicated is null ? CommercialNativeBrokerHost.OpenGrantSigner(pin, now) : openDedicated(pin, now);
 
     private string PathFor(string organization)
     {

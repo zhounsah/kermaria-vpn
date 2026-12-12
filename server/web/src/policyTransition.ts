@@ -1,6 +1,6 @@
 import { auditHeaders } from "./auditReason.ts";
 type RebindEndpoint={address:string;port:number;allowedPeers:string[];serverCertificateSha256:string};
-export type TransitionReview={reviewId:string;confirmationSha256:string;policyRevision:number;policySha256?:string;oldConfigSha256:string;newConfigSha256:string;directoryMigration?:boolean;organizationRebind?:boolean;rebindEndpoint?:RebindEndpoint|null;startWhenStopped?:boolean;serviceInterruptionRequired:true;applied:false;automaticRollbackAfterStart:false};
+export type TransitionReview={reviewId:string;confirmationSha256:string;policyRevision:number;policySha256?:string;oldConfigSha256:string;newConfigSha256:string;directoryMigration?:boolean;organizationRebind?:boolean;rebindEndpoint?:RebindEndpoint|null;startWhenStopped?:boolean;serviceInterruptionRequired:boolean;applied:false;automaticRollbackAfterStart:false};
 export type TransitionResult={policyRevision:number;policySha256?:string;serviceState?:"Running"|"Stopped";engineVerified:boolean;applicationState:"applied"|"pending";sessionInterruptionRequired?:boolean;vpnTrafficQualified:false;replayJournalsRestored:false};
 export type RecoveryOperation={operationId:string;startMayHaveBeenAttempted:boolean;manualReviewRequired:true;replayJournalsMustNotBeRestored:true};
 export type IndexedPolicyChangeRecovery={organizationId:string;authorityId:string;policyRevision:string;sessionsQuiesced:boolean};
@@ -9,7 +9,8 @@ export class TransitionRefused extends Error {constructor(readonly status:number
 const hash=(value:unknown):value is string=>typeof value==="string"&&/^[a-fA-F0-9]{64}$/.test(value);
 export function parseTransitionReview(value:unknown,expectedRevision:number,expectedDirectoryMigration=false,expectedOrganizationRebind=false,expectedStartWhenStopped=false):TransitionReview{
  if(!value||typeof value!=="object")throw new Error("invalid_review");const v=value as Record<string,unknown>;
- if(v.ok!==true||typeof v.reviewId!=="string"||!/^[a-f0-9]{32}$/.test(v.reviewId)||!hash(v.confirmationSha256)||!Number.isSafeInteger(v.policyRevision)||v.policyRevision!==expectedRevision||v.policySha256!==undefined&&!hash(v.policySha256)||!hash(v.oldConfigSha256)||!hash(v.newConfigSha256)||v.serviceInterruptionRequired!==true||v.applied!==false||v.automaticRollbackAfterStart!==false||
+ if(v.ok!==true||typeof v.reviewId!=="string"||!/^[a-f0-9]{32}$/.test(v.reviewId)||!hash(v.confirmationSha256)||!Number.isSafeInteger(v.policyRevision)||v.policyRevision!==expectedRevision||v.policySha256!==undefined&&!hash(v.policySha256)||!hash(v.oldConfigSha256)||!hash(v.newConfigSha256)||typeof v.serviceInterruptionRequired!=="boolean"||
+    ((expectedDirectoryMigration||expectedOrganizationRebind)&&v.serviceInterruptionRequired!==true)||v.applied!==false||v.automaticRollbackAfterStart!==false||
     v.directoryMigration!==undefined&&typeof v.directoryMigration!=="boolean"||(v.directoryMigration===true)!==expectedDirectoryMigration||v.organizationRebind!==undefined&&typeof v.organizationRebind!=="boolean"||(v.organizationRebind===true)!==expectedOrganizationRebind||
     v.startWhenStopped!==undefined&&typeof v.startWhenStopped!=="boolean"||(v.startWhenStopped===true)!==expectedStartWhenStopped)throw new Error("invalid_review");
  if(expectedOrganizationRebind){
@@ -115,7 +116,7 @@ export async function applyPublishedPolicy(target:PublishedPolicyTarget,token:st
   expectedPolicySha256:policySha256,startWhenStopped});
  const review=parseTransitionReview(preparation,revision,false,false,startWhenStopped);
  if(review.policySha256!==policySha256)throw new Error("engine_policy_changed");
- const applied=await transitionPost("confirm",token,reason,{reviewId:review.reviewId,confirmationSha256:review.confirmationSha256,acceptInterruption:true});
+ const applied=await transitionPost("confirm",token,reason,{reviewId:review.reviewId,confirmationSha256:review.confirmationSha256,acceptInterruption:review.serviceInterruptionRequired});
  const result=parseTransitionResult(applied,revision,policySha256);
  if(result.applicationState!=="applied")throw new Error("engine_policy_not_observed");
  return result;
