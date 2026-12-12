@@ -7,9 +7,29 @@ using Kermaria.ServiceProtocol;
 
 namespace Kermaria.Agent;
 
+// Created only after a successful authenticated L2 admission and binding check.
+internal sealed class StaleEthernetProfileException() : AuthenticationException("Profil Ethernet à renouveler");
+
 // Binds a selected Ethernet access adapter to a commercial TLS admission.
 internal static class ActiveEthernetSession
 {
+    internal static void RequireTapAdmission(QuicAdmissionV3Lab admission, L3ActiveProfile? profile,
+        string organization, string hub, byte[] mac)
+    {
+        if (!admission.MatchesAccess(organization, hub, profile?.Port ?? admission.Port, profile?.Vlan ?? admission.Vlan, mac))
+            throw new AuthenticationException("Admission TAP incohérente");
+        if (profile is null || admission.Revision == profile.Revision) return;
+        // A newer revision alone is actionable only for an authenticated L2
+        // Password admission. Never identify other binding or security errors.
+        if (admission.Revision > profile.Revision && profile.Authentication == "DirectoryPassword" &&
+            admission.DirectoryIdentity is { Layer: 2 })
+        {
+            _ = admission.LeaseTtlNow(SessionLeaseProtocolLab.MaximumTtl);
+            throw new StaleEthernetProfileException();
+        }
+        throw new AuthenticationException("Admission TAP incohérente");
+    }
+
     internal static Task CancelOnWatchTermination(Task watch, CancellationTokenSource lifetime) =>
         watch.ContinueWith(_ => lifetime.Cancel(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
@@ -465,9 +485,7 @@ internal static class ActiveEthernetSession
         var binding = new FrameBridgeBinding(tap.InterfaceId.ToString("N"), organization, hub, "pending", 1);
         var transport = new BoundTransport(connected, binding);
         var admission = transport.Admission;
-        if ((profile is not null && admission.Revision != profile.Revision) ||
-            !admission.MatchesAccess(organization, hub, profile?.Port ?? admission.Port, profile?.Vlan ?? admission.Vlan, mac))
-            throw new AuthenticationException("Admission TAP incohérente");
+        RequireTapAdmission(admission, profile, organization, hub, mac);
 
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stop);
         using var physicalLifetime = new CancellationTokenSource();

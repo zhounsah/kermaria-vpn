@@ -65,6 +65,32 @@ internal static class DirectoryLoginSourceFixture
             if (await Login(i, "present") != (true, $"S-1-5-21-{i + 1}-2-3-1001"))
                 throw new InvalidOperationException("A configured organization did not resolve its own directory subject.");
 
+        // Exercise the real broker boundary with distinct fixture identities so
+        // the per-identity budget does not disguise a refusal as rate limiting.
+        async Task<byte[]> Refused(string name, string suppliedToken, string hub,
+            Func<DirectoryAuthentication, string, string, (string Principal, string Sid)?> resolve)
+        {
+            byte[] request = JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                token = suppliedToken, organizationId = sources[0].OrganizationId, hubId = hub, layer = 2,
+                username = name + "@" + sources[0].Domain, password = "fixture-secret-never-returned"
+            });
+            try
+            {
+                return await CommercialDirectoryAuthenticationApi.VerifyPipeRequestCore(request, product, root, null,
+                    (_, _, _) => throw new InvalidOperationException("Unexpected RADIUS request"), resolve);
+            }
+            finally { CryptographicOperations.ZeroMemory(request); }
+        }
+        byte[] wrongPassword = await Refused("wrong-password", token, "hub-0", (_, _, _) => null);
+        byte[] unavailable = await Refused("directory-unavailable", token, "hub-0", (_, _, _) => throw new InvalidOperationException("fixture-secret-never-returned"));
+        byte[] wrongHub = await Refused("wrong-hub", token, "hub-1", (_, _, _) => throw new InvalidOperationException("unexpected directory call"));
+        byte[] wrongToken = await Refused("wrong-token", new string('0', 64), "hub-0", (_, _, _) => throw new InvalidOperationException("unexpected directory call"));
+        byte[] expected = "{\"authenticated\":false}"u8.ToArray();
+        if (!new[] { wrongPassword, unavailable, wrongHub, wrongToken }.All(reply => reply.AsSpan().SequenceEqual(expected)))
+            throw new InvalidOperationException("AD broker refusal was not uniform and redacted");
+        Console.WriteLine("PASS AD broker uniform refusals: credentials, unavailable source, wrong hub and broker proof (injected fixtures)");
+
         var sourceChange = await Login(0, "updated", () =>
             directory.Commit(sources[0] with { Host = "replacement.fixture.test" }, sources[0].Revision, "fixture", "replace source during login"));
         if (sourceChange.Allowed) throw new InvalidOperationException("AD login returned the old source identity after source replacement.");

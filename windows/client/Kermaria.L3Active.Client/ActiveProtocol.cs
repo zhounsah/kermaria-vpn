@@ -14,6 +14,18 @@ internal sealed record EthernetAdapter(Guid InterfaceGuid, int InterfaceIndex, s
 internal sealed record Response(int Version, string Mode, string State, string Result, Profile[]? Profiles, ClientInfo? Info = null, string? Transport = null, ManagedAdapterInventory? ManagedAdapters = null, ManagedOverrideReply? Override = null, EthernetAdapter[]? EthernetAdapters = null, CommercialProfileImportReview? ImportReview = null, string? ImportError = null, DirectServerIdentity? DirectServer = null, DateTimeOffset? ConnectedAt = null, VpnSessionSnapshot? Session = null);
 internal static class ActiveProtocol
 {
+    internal static string StaleProfileMessageForDisplay() => ClientLanguage.Text(
+        "La dernière tentative utilisait une ancienne version de ce profil VPN. Si ce n’est pas déjà fait, demandez un nouvel export officiel à votre administrateur et importez-le avant de réessayer.",
+        "The last attempt used an outdated version of this VPN profile. If you have not already done so, ask your administrator for a new official export and import it before trying again.");
+
+    internal static string? StaleProfileMessage(Response? reply, string? selectedProfileId)
+    {
+        if (string.IsNullOrEmpty(selectedProfileId) || reply is not
+            { Result: "accepted", State: "Faulted", Session: { State: "Faulted", Observation: null, DisconnectReason: "profile_outdated" } session } ||
+            !string.Equals(session.ProfileId, selectedProfileId, StringComparison.Ordinal)) return null;
+        return StaleProfileMessageForDisplay();
+    }
+
     internal static string Request(string operation, string challenge, string? profileId, string? protocol = null, ManagedOverrideInput? localOverride = null, ManagedAssignmentInput? assignment = null, ManagedTrafficModeInput? traffic = null, Kermaria.ManagedAdapters.ManagedEnrollmentBundle? enrollment = null, int? layer = null, string? username = null, byte[]? protectedPassword = null, Guid? ethernetAdapter = null, string? expectedProfileHash = null, CommercialProfileImportInput? profileImport = null, DirectEthernetConnection? direct = null)
     {
         if (challenge.Length != 64 || !challenge.All(Uri.IsHexDigit) || operation is not ("ReviewDirectEthernetServer" or "ConnectDirectEthernet" or "ReviewCommercialProfile" or "ImportCommercialProfile" or "EnrollManagedMachine" or "ListProfiles" or "Status" or "SessionStatus" or "Connect" or "Disconnect" or "ClientInfo" or "ManagedAdapters" or "EthernetAdapters" or "SuspendManagedConnection" or "ConnectManagedOverrideProfile" or "CancelManagedOverride" or "AssignManagedAdapter" or "SelectManagedTrafficMode")) throw new InvalidDataException("Requête invalide");
