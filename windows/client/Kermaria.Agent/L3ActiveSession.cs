@@ -220,7 +220,7 @@ internal static class L3ActiveSession
         Action<string?>? transportStatus = null, ManagedWintunBinding? managedAdapter = null,
         Action<Kermaria.ServiceProtocol.VpnSessionObservation>? observe = null, string? selectedProtocol = null,
         DirectoryCredential? directoryCredential = null, byte layer = 3, Guid? ethernetAdapter = null, string? expectedProfileHash = null,
-        Action? reconnectAuthorization = null, bool isAutomaticReconnect = false)
+        Action? reconnectAuthorization = null, bool isAutomaticReconnect = false, Action<string>? reportGrantStage = null)
     {
         var managed = ManagedNativeTemplates.Load().SingleOrDefault(p => p.Id == id);
         if ((managed is not null || NativeClientProfiles.Load().Any(p => p.Id == id)) && (directoryCredential is not null || layer != 3))
@@ -336,6 +336,11 @@ internal static class L3ActiveSession
             lip = binding; rip = path.RouteExclusion; targetIp = path.Target.Address;
             return result;
         }
+        void ReportGrantStage(string stage)
+        {
+            if (p.PasswordNetworkGrantSigningSpki is not null) reportGrantStage?.Invoke(stage);
+        }
+        ReportGrantStage("transport_and_grant");
         IActiveTransport connected = await WssDataTransport.SelectAsync(p, freshRevocation, proxy,
             (path, cancellation) => ConnectPath(path, null, cancellation),
             (uri, path, cancellation) => ConnectPath(path, uri, cancellation), stop);
@@ -355,6 +360,7 @@ internal static class L3ActiveSession
         var passwordGrant = a.PasswordGrant;
         if ((p.PasswordNetworkGrantSigningSpki is not null) != (passwordGrant is not null))
             throw new AuthenticationException("Droit réseau Password requis ou inattendu");
+        ReportGrantStage("dns_journal_preflight");
         using var dnsJournal = passwordGrant is null ? null
             : new ProtectedNetworkJournal(L3ActiveProfiles.DirectoryPath, "password-network-dns");
         if (dnsJournal?.Read() is not null)
@@ -378,6 +384,7 @@ internal static class L3ActiveSession
         CheckAdmission();
         if (passwordGrant is not null)
             codec = new IpOverEthernetAdapter(mac, peerMac, local, peer, passwordGrant.Routes);
+        ReportGrantStage("wintun_open");
         var device = WintunDevice.Load(Path.Combine(AppContext.BaseDirectory, "wintun.dll"), WintunDevice.OfficialAmd64Sha256);
         await WintunDevice.RunWithCleanupAsync(async () =>
         {
@@ -391,6 +398,7 @@ internal static class L3ActiveSession
         }
         device.Start();
         CheckAdmission();
+        ReportGrantStage("wintun_pair");
         var ip = await WintunIpConfigActive.ConfigureAsync(device, local, peer, stop, network?.DnsServers());
         await WintunDevice.RunWithCleanupAsync(async () =>
         {
@@ -398,6 +406,7 @@ internal static class L3ActiveSession
         IDisposable? routes = network?.ApplyRoutes(device.GetInterfaceIndex(),rip);
         if (passwordGrant is not null)
         {
+            ReportGrantStage("signed_routes");
             passwordRoutes = new BetaNetworkRoutes(device.GetInterfaceIndex(), peer, rip, additionalEndpoints: [targetIp]);
             try { passwordRoutes.Apply(passwordGrant.Routes); routes = passwordRoutes; }
             catch (Exception failure)
@@ -422,6 +431,7 @@ internal static class L3ActiveSession
         NetworkChangeManager? scopedDns = null;
         if (dnsJournal is not null && passwordResolvers.Length != 0)
         {
+            ReportGrantStage("signed_dns");
             CheckAdmission();
             CheckPasswordResolverRoutes();
             var verifier = new WindowsIpv4RouteBackend(new WindowsRouteApi(), (identity, index) =>
@@ -431,7 +441,7 @@ internal static class L3ActiveSession
                     throw new InvalidDataException("Identité Wintun changée pendant la configuration DNS.");
             });
             scopedDns = new NetworkChangeManager(new NetworkBackendRouter(verifier,
-                new WindowsNrptBackend(new WindowsCimNrptApi(), "KermariaVPN-PasswordL3-")), dnsJournal);
+                new WindowsNrptBackend(new WindowsCimNrptApi(), "KermariaVPN-PasswordL3-")), dnsJournal, preflightBeforeApply: true);
             scopedDns.ApplyConnected(PasswordDnsChangeSet(p.Id, passwordGrant!, ownedId, ownedIndex));
         }
         await WintunDevice.RunWithCleanupAsync(async () =>
@@ -440,6 +450,7 @@ internal static class L3ActiveSession
         {
             await RevalidateTransportAsync(transport, freshRevocation, cancellation);
         }
+        ReportGrantStage("post_configuration_revocation");
         CheckAdmission(); await CheckTransportRevocation(stop);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(stop);
         async Task Tx()

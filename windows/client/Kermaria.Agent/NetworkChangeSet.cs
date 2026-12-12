@@ -32,7 +32,7 @@ internal interface INetworkJournal
     void Clear();
 }
 
-internal sealed class NetworkChangeManager(INetworkChangeBackend backend, INetworkJournal journal)
+internal sealed class NetworkChangeManager(INetworkChangeBackend backend, INetworkJournal journal, bool preflightBeforeApply = false)
 {
     private readonly object gate = new();
 
@@ -52,6 +52,13 @@ internal sealed class NetworkChangeManager(INetworkChangeBackend backend, INetwo
                         throw new InvalidOperationException("Propriété réseau non confirmée");
                 return;
             }
+            // The Password DNS path verifies that it can inspect the initial
+            // policy before it creates a journal. Keep the per-operation check
+            // as well, since external DNS policy can change after this read.
+            if (preflightBeforeApply)
+                foreach (var operation in desired)
+                    if (backend.Inspect(changeSet, operation) != NetworkObjectState.Absent)
+                        throw new InvalidOperationException("Conflit réseau préexistant");
             // Predeclare every operation. A backend must be able to recognize the
             // operation even if the service dies immediately after an OS mutation.
             var entry = new NetworkJournal(changeSet, desired);
@@ -69,10 +76,12 @@ internal sealed class NetworkChangeManager(INetworkChangeBackend backend, INetwo
                         throw new InvalidOperationException("Propriété réseau non confirmée");
                 }
             }
-            catch
+            catch (Exception error)
             {
                 // If reconciliation fails, preserve the journal and surface the failure.
-                RollbackCore(entry);
+                try { RollbackCore(entry); }
+                catch (Exception cleanup) when (preflightBeforeApply)
+                { throw new AggregateException("Application et restitution du DNS signées non confirmées", error, cleanup); }
                 throw;
             }
         }

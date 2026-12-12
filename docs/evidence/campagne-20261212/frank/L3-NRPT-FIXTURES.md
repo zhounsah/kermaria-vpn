@@ -5,3 +5,13 @@
 La propriété et son attachement ont été transférés dans la partie KVP4 du type d’admission. Le client commercial garde la même propriété interne et le même chemin de vérification. Les harnais qui lient seulement la source d’admission retrouvent leur compilation. Les profils et le protocole QUIC restent inchangés.
 
 Le rejeu `dotnet run --project windows/client/Kermaria.Client.Tests/Kermaria.Client.Tests.csproj -c Release -- --sprint11-2-network` donne un succès. Les tests exercent CIM NRPT, routes, propriété des règles, journal et restitution sur doubles. `dotnet run --project windows/client/Kermaria.Agent.Tests/L3QualificationTests.csproj -c Release` réussit avec le grant, le DNS signé, l’expiration au repos et les refus KVP4. Aucun changement de route, de règle NRPT ou de service Windows n’a été réalisé dans ce test. Les harnais WSS/CONNECT de l’orchestrateur restent hors du diff.
+
+## Prévol DNS avant journal et diagnostic des étapes
+
+Sur 1.0.74, le moteur a journalisé le grant admis et l’ouverture de session, puis le client est `Faulted` avec `InvalidOperationException`. Le code numérique ne permet pas d’attribuer l’échec à NRPT. Dans la fixture locale, une impossibilité d’inspection initiale du fournisseur NRPT entraînait pourtant la création d’un journal puis un échec du rollback, sans mutation Windows.
+
+Le parcours Password effectue désormais cette inspection avant d’écrire le journal. Le contrôle par opération et la restitution existante restent nécessaires si une mutation a pu commencer. Un échec de restitution conserve le journal et l’erreur de départ. Le mécanisme historique conserve son comportement.
+
+Le contrôle client enregistre des étapes fixes dans l’événement `password_l3_setup` du journal Application : transport/grant, prévol journal, adaptateur Wintun, paire, routes signées, DNS signé et revalidation finale. Aucun contenu du profil, DNS, adresse, secret ou exception n’est écrit par ces marqueurs.
+
+`--sprint11-2-network` a reproduit la création indue du journal avant correction et réussit après. `L3QualificationTests` réussit également. Ce diff n’est pas dans le client 1.0.25 signé déjà installé. Le défaut client natif reste à identifier.
