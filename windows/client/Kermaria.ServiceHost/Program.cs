@@ -3,6 +3,10 @@ using Kermaria.ServiceProtocol;
 using Microsoft.Extensions.Hosting.WindowsServices;
 using Kermaria.Agent;
 
+if(args.Length>0 && args[0]=="--client") {
+    Environment.ExitCode=await ClientOperatorCli.Run(args[1..],ClientOperatorCli.Exchange,ConsoleCredential.Read,Console.Out,Console.Error);
+    return;
+}
 if(args.SequenceEqual(new[]{"--inspect-empty-client"})) {
     using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(20));
     async Task<System.Text.Json.JsonDocument> Request(string operation,string? profile=null) {

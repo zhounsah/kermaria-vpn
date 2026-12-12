@@ -144,3 +144,4 @@ Check(continuations == 0, "continuation exécutée avant le refus");
 DriverPackage.ExecuteInstallPreflight(false, () => continuations++);
 Check(continuations == 1, "cas sans paquet non reconnu");
 Console.WriteLine("OK : prévol d’installation sans opération PnP ni réservation pour un paquet non pris en charge.");
+await ClientOperatorCliTests.Run();
