@@ -32,7 +32,19 @@ impl Drop for OwnedChild {
 /// Exécute exclusivement `--version`. Le code zéro observe une sortie normale,
 /// pas la version ni l'identité du binaire. Un délai ou un code non nul est une
 /// erreur. Aucun secret, fichier de configuration ou port n'est fourni à l'enfant.
-pub fn probe(config: &ProbeConfig<'_>, mut audit: impl FnMut(Event)) -> io::Result<()> {
+pub fn probe(config: &ProbeConfig<'_>, audit: impl FnMut(Event)) -> io::Result<()> {
+    run_version(config, None, audit)
+}
+pub(crate) fn probe_isolated(config: &ProbeConfig<'_>, audit: impl FnMut(Event)) -> io::Result<()> {
+    let system = crate::windows_image::system_directory()?;
+    run_version(config, Some(&system), audit)
+}
+
+fn run_version(
+    config: &ProbeConfig<'_>,
+    system: Option<&Path>,
+    mut audit: impl FnMut(Event),
+) -> io::Result<()> {
     if !config.executable.is_absolute()
         || config.timeout.is_zero()
         || config.timeout > Duration::from_secs(60)
@@ -42,13 +54,24 @@ pub fn probe(config: &ProbeConfig<'_>, mut audit: impl FnMut(Event)) -> io::Resu
             "invalid LAB_ONLY probe configuration",
         ));
     }
-    let child = Command::new(config.executable)
+    let mut command = Command::new(config.executable);
+    command
         .arg("--version")
         .creation_flags(CREATE_NO_WINDOW)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()?;
+        .stderr(Stdio::null());
+    if let Some(system) = system {
+        let root = system
+            .parent()
+            .ok_or_else(|| io::Error::other("system directory required"))?;
+        command
+            .env_clear()
+            .env("SystemRoot", root)
+            .env("PATH", system)
+            .current_dir(system);
+    }
+    let child = command.spawn()?;
     let mut child = OwnedChild(child);
     audit(Event::Started { pid: child.0.id() });
     let deadline = Instant::now() + config.timeout;

@@ -6,11 +6,27 @@ use std::ops::{Deref, DerefMut};
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::os::windows::io::AsRawHandle;
-use std::path::{Component, Path, Prefix};
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::time::Instant;
 
 fn denied(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::PermissionDenied, message)
+}
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn GetSystemDirectoryW(buffer: *mut u16, size: u32) -> u32;
+}
+
+pub(crate) fn system_directory() -> io::Result<PathBuf> {
+    let mut buffer = [0u16; 32768];
+    let size = unsafe { GetSystemDirectoryW(buffer.as_mut_ptr(), buffer.len() as u32) };
+    if size == 0 || size as usize >= buffer.len() {
+        return Err(io::Error::last_os_error());
+    }
+    let path = String::from_utf16(&buffer[..size as usize])
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid Windows system directory"))?;
+    Ok(PathBuf::from(path))
 }
 
 pub(crate) fn check_deadline(deadline: Instant) -> io::Result<()> {
