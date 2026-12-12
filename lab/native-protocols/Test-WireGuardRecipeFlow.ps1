@@ -100,6 +100,23 @@ $global:fixtureReceipts['active'].verdict = 'FAIL'
 Assert-FixtureRefusal 'Compare' 'receipt_invalid'
 $global:fixtureReceipts['active'].verdict = 'PASS'
 
+# An incomplete Active receipt must fail before Closed can bless its hash.
+$activeFixture = $global:fixtureReceipts['active']
+$originalHandshake = $activeFixture.first.handshakeUtc
+$activeFixture.first.Remove('handshakeUtc')
+Assert-FixtureRefusal 'Closed' 'handshake_missing_or_stale'
+
+# Even an already-linked receipt must have evidence fresh at capture time.
+$activeFixture.first.handshakeUtc = ([DateTimeOffset]$activeFixture.second.timestampUtc).AddSeconds(-181).ToString('o')
+$staleStream = [IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes(($activeFixture | ConvertTo-Json -Depth 8)))
+try { $global:fixtureReceipts['closed'].activeReceiptSha256 = (Get-FileHash -InputStream $staleStream -Algorithm SHA256).Hash }
+finally { $staleStream.Dispose() }
+Assert-FixtureRefusal 'Compare' 'handshake_missing_or_stale'
+$global:fixtureReceipts['closed'].activeReceiptSha256 = $expectedActiveHash
+$activeFixture.first.handshakeUtc = ([DateTimeOffset]$activeFixture.second.timestampUtc).AddSeconds(1).ToString('o')
+Assert-FixtureRefusal 'Closed' 'handshake_missing_or_stale'
+$activeFixture.first.handshakeUtc = $originalHandshake
+
 $global:fixtureNoTraffic = $true
 Assert-FixtureRefusal 'Active' 'bidirectional_counters_not_increasing'
 $global:fixtureNoTraffic = $false; $global:fixtureNoHandshake = $true

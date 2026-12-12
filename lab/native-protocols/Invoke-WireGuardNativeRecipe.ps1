@@ -87,6 +87,24 @@ function Read-ReceiptBytes([string]$Path) {
     try { return ,($reader.ReadBytes(16385)) }
     finally { $reader.Dispose() }
 }
+function Read-CaptureTime($Value) {
+    if ($Value -is [DateTimeOffset]) { return $Value }
+    if ($Value -is [DateTime] -and $Value.Kind -ne [DateTimeKind]::Unspecified) {
+        return [DateTimeOffset]$Value
+    }
+    $time = [DateTimeOffset]::MinValue
+    if ($Value -is [string] -and [DateTimeOffset]::TryParseExact(
+        $Value, 'o', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$time)) {
+        return $time
+    }
+    Fail 'handshake_missing_or_stale'
+}
+function Require-FreshHandshake($Handshake, [DateTimeOffset]$ObservedAt) {
+    $time = Read-CaptureTime $Handshake
+    if ($time -gt $ObservedAt -or ($ObservedAt - $time).TotalSeconds -gt 180) {
+        Fail 'handshake_missing_or_stale'
+    }
+}
 function Read-Receipt([string]$Path, [string]$ExpectedPhase) {
     $bytes = Read-ReceiptBytes $Path
     if ($bytes.Length -eq 0 -or $bytes.Length -gt 16384) { Fail 'receipt_size_invalid' }
@@ -95,6 +113,15 @@ function Read-Receipt([string]$Path, [string]$ExpectedPhase) {
     if ($r -isnot [System.Collections.IDictionary] -or $r['schema'] -cne 'kermaria-wg-recipe-v1' -or
         $r['phase'] -cne $ExpectedPhase -or $r['runId'] -cne $RunId.ToString('D') -or
         $r['verdict'] -cne 'PASS') { Fail 'receipt_invalid' }
+    if ($ExpectedPhase -eq 'Active') {
+        if ($r['first'] -isnot [System.Collections.IDictionary] -or $r['second'] -isnot [System.Collections.IDictionary]) {
+            Fail 'receipt_invalid'
+        }
+        # Freshness belongs to the capture, even when comparing archived receipts later.
+        $observedAt = Read-CaptureTime $r['second']['timestampUtc']
+        Require-FreshHandshake $r['first']['handshakeUtc'] $observedAt
+        Require-FreshHandshake $r['second']['handshakeUtc'] $observedAt
+    }
     # Hash the same bytes whose interface and lease the Closed phase verifies.
     return [pscustomobject]@{ Data=$r; Sha256=(Hash-Bytes $bytes) }
 }
@@ -172,8 +199,7 @@ try {
             if ($ledgerFirst.LeaseIdSha256 -cne $ledgerSecond.LeaseIdSha256) { Fail 'lease_changed' }
             if ($first.PeerSha256 -cne $second.PeerSha256 -or $first.DriverVersion -ne $second.DriverVersion) { Fail 'peer_or_driver_changed' }
             foreach ($sample in @($first,$second)) {
-                if ($null -eq $sample.LastHandshakeUtc -or $sample.LastHandshakeUtc -gt $t2.UtcDateTime -or
-                    ($t2.UtcDateTime - $sample.LastHandshakeUtc).TotalSeconds -gt 180) { Fail 'handshake_missing_or_stale' }
+                Require-FreshHandshake $sample.LastHandshakeUtc $t2
             }
             if ($second.Tx -le $first.Tx -or $second.Rx -le $first.Rx) { Fail 'bidirectional_counters_not_increasing' }
             if ((Read-Rras) -cne $rras -or (Read-HostState $HostPipe)) { Fail 'host_changed' }
