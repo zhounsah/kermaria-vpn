@@ -2,7 +2,12 @@
   <?ifndef KermariaLabTarget ?>
   <?define KermariaLabTarget = "OFF" ?>
   <?endif ?>
-  <Package Name="Kermaria VPN Server" Manufacturer="Kermaria" Version="$(var.MsiVersion)" UpgradeCode="88A3FB49-BA45-49C7-BDC6-5C981CC22D6B" Scope="perMachine" Language="1036">
+  <?if $(var.KermariaLabTarget) = "OPENVPN" ?>
+  <?define KermariaServerPackageName = "Kermaria VPN Server OpenVPN LAB ONLY" ?>
+  <?else ?>
+  <?define KermariaServerPackageName = "Kermaria VPN Server" ?>
+  <?endif ?>
+  <Package Name="$(var.KermariaServerPackageName)" Manufacturer="Kermaria" Version="$(var.MsiVersion)" UpgradeCode="88A3FB49-BA45-49C7-BDC6-5C981CC22D6B" Scope="perMachine" Language="1036">
     <MajorUpgrade DowngradeErrorMessage="Une version plus récente est déjà installée." Schedule="afterInstallExecute" />
     <Property Id="SERVERFOLDER" Secure="yes" />
     <Property Id="KERMARIA_SERVER_BUILD" Secure="yes"><RegistrySearch Id="ServerBuild" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" Bitness="always64" /></Property>

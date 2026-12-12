@@ -8,6 +8,7 @@ param([Parameter(Mandatory)][string]$Bundle,[Parameter(Mandatory)][string]$Expec
  [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$ExpectedBundleSignerCertificateSha256,
  [string[]]$ForbiddenReleaseMarker=@(),[string]$TimestampServer,
  [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$ProductVersion='1.0.11',[switch]$Publish,
+ [switch]$OpenVpnCommunityCandidate,
  [switch]$LabSsl,[switch]$LabIpsec,[ValidatePattern('^[0-9a-f]{40}$')][string]$SourceCommit,
  [ValidatePattern('^[a-z0-9][a-z0-9-]{5,43}$')][string]$LabBuildId,[string]$SignTool,
  [string]$LabWixUiExtension,[string]$LabWixUtilExtension)
@@ -15,6 +16,9 @@ $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $branch=(& git -C $root branch --show-current).Trim()
 if($LabSsl -and $LabIpsec){throw 'Choose exactly one LAB purpose.'}
+if($OpenVpnCommunityCandidate -and ($Publish -or $LabSsl -or $LabIpsec -or $CargoCacheDirectory)){
+ throw 'Choose the standalone OpenVPN Community candidate with an isolated Cargo directory and no publication.'
+}
 if($LabSsl){
  . (Join-Path $root 'lab/ssl-vpn-p0/LabServerGate.ps1')
  Assert-LabServerMode $branch $true ([bool]$Publish) $ProductVersion $SourceCommit ((& git -C $root rev-parse HEAD).Trim()) $LabBuildId
@@ -187,7 +191,7 @@ foreach($name in $siteIpsecNames){
   throw "Site IPsec staged hash mismatch: $name"
  }
 }
-$env:CARGO_TARGET_DIR=if($LabSsl){Join-Path $work 'cargo'}else{Join-Path $root '.codex/builds/cargo-commercial-server'}
+$env:CARGO_TARGET_DIR=if($LabSsl -or $OpenVpnCommunityCandidate){Join-Path $work 'cargo'}else{Join-Path $root '.codex/builds/cargo-commercial-server'}
 if($CargoCacheDirectory){
  $cache=[IO.Path]::GetFullPath($CargoCacheDirectory)
  if(-not $cache.StartsWith((Join-Path $root '.codex')+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Project-local Cargo cache required'}
@@ -195,7 +199,9 @@ if($CargoCacheDirectory){
 }
 Push-Location $root
 try{
- & "$env:USERPROFILE/.cargo/bin/cargo.exe" build -p kvp-server --bin kvp-server-production --bin kvp-commercial-authority --release --locked --offline
+ $engineArgs=@('build','-p','kvp-server','--bin','kvp-server-production','--bin','kvp-commercial-authority','--release','--locked','--offline')
+ if($OpenVpnCommunityCandidate){$engineArgs+=@('--features','community-worker')}
+ & "$env:USERPROFILE/.cargo/bin/cargo.exe" @engineArgs
  if($LASTEXITCODE){throw 'Server engine compilation failed'}
  & "$env:USERPROFILE/.cargo/bin/cargo.exe" build -p kvp-ipsec --bin kvp-ipsec --release --locked --offline
  if($LASTEXITCODE){throw 'Native IPsec lease helper compilation failed'}
@@ -215,7 +221,8 @@ $projects=@(
 )
 foreach($item in $projects){
  $artifacts=Join-Path $work ('build-'+$item[1].Replace('/','-'))
- & dotnet publish (Join-Path $root $item[0]) -c Release -r win-x64 --self-contained true --artifacts-path $artifacts -o (Join-Path $payload $item[1]) "-p:Version=$ProductVersion" -p:UseSharedCompilation=false
+ $candidateProject=$OpenVpnCommunityCandidate -and $item[1] -in @('api','native-gateway')
+ & dotnet publish (Join-Path $root $item[0]) -c Release -r win-x64 --self-contained true --artifacts-path $artifacts -o (Join-Path $payload $item[1]) "-p:Version=$ProductVersion" -p:UseSharedCompilation=false "-p:KermariaOpenVpnCommunityCandidate=$candidateProject"
  if($LASTEXITCODE){throw "Server publication failed for $($item[1])"}
 }
 $adminExe=Join-Path $payload 'admin/Kermaria.Server.Admin.exe'
@@ -313,6 +320,12 @@ $nativeGatewayManifest=[ordered]@{
  requiresManagedNativeBroker=$true
  wireGuardNtSha256=$wireGuardHash
 }
+if($OpenVpnCommunityCandidate){
+ $nativeGatewayManifest.protocols+='openvpn'
+ $nativeGatewayManifest['openVpnCommunityCandidate']=[ordered]@{
+  worker='engine/kvp-server-production.exe'; providerPackage='ADMINISTRATOR_PROVISIONED'
+ }
+}
 $siteIpsecManifest=[ordered]@{directory='site-to-site';activation='MANUAL';inputSha256=[ordered]@{}}
 foreach($name in $siteIpsecNames){$siteIpsecManifest.inputSha256[$name]=$SiteIpsecRuntimeSha256[$name].ToLowerInvariant()}
 $manifest=[ordered]@{schema='kermaria-server-production-candidate-v1';scope='PRODUCTION_TARGET_CANDIDATE';version='1.0.0';productVersion=$ProductVersion;sourceCommit=$buildSourceCommit;baseCrlAndGuardPayloadCommit=$ExpectedPayloadCommit;rebuiltHost=$true;configurationState='EMPTY';dataAdmissionDefault='DENY';defaultNetworkObjectsCreated=$false;nativeGateway=$nativeGatewayManifest;siteToSiteRuntime=$siteIpsecManifest;nativeRuntimeReady=$false;deployment='NO_GO';files=$files}
@@ -354,13 +367,14 @@ if($LabSsl){
  if($LASTEXITCODE -ne 0){throw 'SSL LAB WiX condition invalid.'}
  $packageWxs=$generated
 }
-$out=Join-Path $work $(if($LabSsl){"Kermaria-VPN-Server-$ProductVersion-x64-LAB-SSL.msi"}elseif($LabIpsec){"Kermaria-VPN-Server-$ProductVersion-LAB-IPSEC-$LabBuildId-x64.msi"}else{"Kermaria-VPN-Server-$ProductVersion-x64.msi"})
+$out=Join-Path $work $(if($OpenVpnCommunityCandidate){"Kermaria-VPN-Server-$ProductVersion-x64-LAB-OPENVPN.msi"}elseif($LabSsl){"Kermaria-VPN-Server-$ProductVersion-x64-LAB-SSL.msi"}elseif($LabIpsec){"Kermaria-VPN-Server-$ProductVersion-LAB-IPSEC-$LabBuildId-x64.msi"}else{"Kermaria-VPN-Server-$ProductVersion-x64.msi"})
 $uiExtension=if($LabSsl){$LabWixUiExtension}else{'WixToolset.UI.wixext'}
 $utilExtension=if($LabSsl){$LabWixUtilExtension}else{'WixToolset.Util.wixext'}
 $wixArgs=@('build',$packageWxs,(Join-Path $work 'Payload.wxs'),'-arch','x64','-ext',$uiExtension,'-ext',$utilExtension,'-culture','fr-FR',
  '-d',"PayloadDir=$payload",'-d',"MsiVersion=$ProductVersion",'-d',"MaintenanceExe=$maintenanceExe",
  '-d',"ManifestSha256=$manifestHash",'-d',"ManifestSignatureSha256=$manifestSignatureHash",'-d',"ManagementSha256=$managementHash")
 if($LabIpsec){$wixArgs+=@('-d','KermariaLabTarget=IPSEC')}
+if($OpenVpnCommunityCandidate){$wixArgs+=@('-d','KermariaLabTarget=OPENVPN')}
 $wixArgs+=@('-o',$out)
 & $WixExe @wixArgs
 if($LASTEXITCODE){throw 'Server MSI compilation failed'}
@@ -419,6 +433,10 @@ $provenance=[ordered]@{
  passwordOnCommandLine=$false;nativeGateway=$nativeGatewayManifest;siteToSiteRuntime=$siteIpsecManifest;nativeTestsPerformed=$false
 }
 if($LabIpsec){$provenance['deliveryScope']='LAB_IPSEC_ONLY';$provenance['labBuildId']=$LabBuildId;$provenance['sourceBranch']=$branch}
+if($OpenVpnCommunityCandidate){
+ $provenance['deliveryScope']='LAB_OPENVPN_ONLY_NOT_PUBLISHED'
+ $provenance['publicationPerformed']=$false
+}
 if($LabSsl){
  $provenance['deliveryScope']='LAB_SSL_ONLY_NOT_PUBLISHED';$provenance['labBuildId']=$LabBuildId
  $provenance['labOnly']=$true;$provenance['publicationPerformed']=$false;$provenance['productVersion']=$ProductVersion;$provenance['sourceCommit']=$buildSourceCommit
