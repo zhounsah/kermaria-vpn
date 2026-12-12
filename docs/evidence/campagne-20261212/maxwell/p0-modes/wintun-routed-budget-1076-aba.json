@@ -1,0 +1,155 @@
+{
+  "server": "1.0.76",
+  "wintunClient": "1.0.27",
+  "tapClient": "1.0.25",
+  "serverSource": "bb7c5f2c059fe11926e671a2153912d84e8889b1",
+  "clientSource": "373aceeadde9538a07fe24951a4ee57e5fbbdd64",
+  "topology": "Two routed hubs in the same private Windows LAB",
+  "nominalSeconds": 60,
+  "offeredMbps": 16,
+  "udpPayloadBytes": 1200,
+  "pairPrefixLength": 32,
+  "witnessContinued": true,
+  "budgetWithdrawn": true,
+  "measuredWithdrawalReference": true,
+  "nativeAdmission": {
+    "A1": {
+      "mode": "L3",
+      "routePrefixLength": 32,
+      "dnsRuleCount": 0,
+      "transport": "tls_tcp"
+    },
+    "B": {
+      "mode": "L3",
+      "routePrefixLength": 32,
+      "dnsRuleCount": 0,
+      "transport": "tls_tcp"
+    },
+    "A2": {
+      "mode": "L3",
+      "routePrefixLength": 32,
+      "dnsRuleCount": 0,
+      "transport": "tls_tcp"
+    }
+  },
+  "wintunOffVerified": true,
+  "series": [
+    {
+      "phase": "A1",
+      "revision": 5,
+      "policySha256": "824118340c182376fb4e866b1520798c4e7e10d1d387f59d2df71313b68cefb8",
+      "counterSnapshotAfterMeasurementSeconds": 68.717,
+      "counterSnapshotRecovery": false,
+      "scope": "Ordinary",
+      "flows": [
+        {
+          "from": "Tap",
+          "to": "Wintun",
+          "receiverMbps": 9.533688592568456,
+          "lossPercent": 40.413123937181155,
+          "jitterMs": 0.10826133717292125,
+          "receivedBytes": 71514000,
+          "receivedSeconds": 60.009512
+        },
+        {
+          "from": "Wintun",
+          "to": "Tap",
+          "receiverMbps": 9.55438241182145,
+          "lossPercent": 40.583535811060784,
+          "jitterMs": 0.0365626660202979,
+          "receivedBytes": 71660400,
+          "receivedSeconds": 60.00212
+        }
+      ],
+      "hubRateLimited": {
+        "fixture-p0-l3-1212": 40312,
+        "fixture-p0-tap-1212": 40394
+      }
+    },
+    {
+      "phase": "B",
+      "revision": 6,
+      "policySha256": "53996abeb1e0fd167d32b841e7618b2f750bdb004c0be2c9f47bc6d8f5c16bb2",
+      "counterSnapshotAfterMeasurementSeconds": 66.67,
+      "counterSnapshotRecovery": false,
+      "scope": "2000 pps per direction for the one pair",
+      "flows": [
+        {
+          "from": "Tap",
+          "to": "Wintun",
+          "receiverMbps": 16.000166931736356,
+          "lossPercent": 0.00300048007681229,
+          "jitterMs": 0.053986290490660976,
+          "receivedBytes": 120002400,
+          "receivedSeconds": 60.000574
+        },
+        {
+          "from": "Wintun",
+          "to": "Tap",
+          "receiverMbps": 15.927082075665854,
+          "lossPercent": 0.4611060543925103,
+          "jitterMs": 0.08720877123603357,
+          "receivedBytes": 119450400,
+          "receivedSeconds": 59.998636
+        }
+      ],
+      "hubRateLimited": {
+        "fixture-p0-l3-1212": 0,
+        "fixture-p0-tap-1212": 0
+      }
+    },
+    {
+      "phase": "A2",
+      "revision": 7,
+      "policySha256": "24efa91a9edfc7178c5024d20c78c0eced1169e485f90a38033279aedcf42c81",
+      "counterSnapshotAfterMeasurementSeconds": 157.198,
+      "counterSnapshotRecovery": true,
+      "scope": "Ordinary",
+      "flows": [
+        {
+          "from": "Tap",
+          "to": "Wintun",
+          "receiverMbps": 9.51957877514569,
+          "lossPercent": 40.48559514404856,
+          "jitterMs": 0.0585557192572785,
+          "receivedBytes": 71397600,
+          "receivedSeconds": 60.000638
+        },
+        {
+          "from": "Wintun",
+          "to": "Tap",
+          "receiverMbps": 9.54866663763178,
+          "lossPercent": 39.75715628813187,
+          "jitterMs": 0.1199666989750866,
+          "receivedBytes": 71775600,
+          "receivedSeconds": 60.134553
+        }
+      ],
+      "hubRateLimited": {
+        "fixture-p0-l3-1212": 40660,
+        "fixture-p0-tap-1212": 40458
+      }
+    }
+  ],
+  "privateReceiptSha256": {
+    "serverInstall": "6CFF95BE73C340C3A87962FE718DB1E4C9A85DCC33992943035F11A440CDC93B",
+    "clientInstall": "9C11078938B1FD85A8D708382550E6F7313C2949971152A6C7C0D82A8F82CBE1",
+    "apply": "06425D55F94DA8F423422569C0A80FB9507DB6ED73E9D74EFC39BE28C585AC68",
+    "withdraw": "5E1A0A739D246131CCAFAB1724DE93E63EAF1E0F14BDB25D69DE0C570F8A6B0B",
+    "firstBBeforeTraffic": "D65CF5B8FAB864EDBBB290A4B5419E5869AF181B41E0B330733ABC3B794EE6FC",
+    "beforeBOff": "8B3656066EA9818A1983F93F749B2307C545EF60C3117A1BAA15465ACEF9572D",
+    "A1Admission": "24D58D1FA8911052C108BC3B9AE1B63EEBD1E49896B313CA1209918BEC5F68ED",
+    "A1": "65BE10B8162AFB71D00DF5DBB771E81DA5C43BE58FF2E55BE0B760CA7A06330D",
+    "A1Before": "215FF1C34653C976D44BAAAA8D164B557DD05D9FB49BD607CCA52A05806968D9",
+    "A1After": "9A048978C962D75A144E8FFC74B54E00B89462B996F5BBD4304FDAE471AF3A38",
+    "BAdmission": "B7A68494701094B9BCA412EDD7A4E47CA21819B03EAC456134D9550EA75FD43A",
+    "B": "018E2C5667E667BE48429C8322B73CADF43146D5C7CC4635C90B55F1DB06CD9A",
+    "BBefore": "6C4D583322113674B94A9B99FAA5D07AD6C8F4F674BD2B5ED730753E3C83E65E",
+    "BAfter": "DCF87CCD60AEDCCCBFBE153A63F450F53A321F0494ECCA1D86E41D0FB5B9B840",
+    "A2Admission": "F9CF9C45CA3E8742AD1372D12D095B15B4F132E482FC70A4C5BAA872CA0BD13C",
+    "A2": "0ABA1FA7FD14457CFC538B58215DB8D1F6E9B5CB4291A2939FB4E692455C84B3",
+    "A2Before": "C952C592E91020499C9F8C877A485F471235E5F00E9F521099171AAF382EC4A6",
+    "A2After": "15F10EA69761563DD64B750B18E41472FDB02F730723F65B49C225A7996BA16C",
+    "wintunOff": "D68B0A25FA34DEFE63200546473EEF1B30D89E9B12E63A21F6944F7E53B7B515"
+  }
+}
