@@ -1,7 +1,14 @@
 """Inspect a built MSI offline; no installation or service operations."""
 import ctypes
 from ctypes import wintypes
-import sys
+import argparse
+from OpenVpnMsiContract import assert_client_variant
+
+parser = argparse.ArgumentParser()
+parser.add_argument('msi')
+parser.add_argument('version', nargs='?', default='1.0.0')
+parser.add_argument('--openvpn-community-candidate', action='store_true')
+args = parser.parse_args()
 
 msi = ctypes.WinDLL("msi", use_last_error=True)
 for name, types in {
@@ -22,7 +29,7 @@ def check(code):
 
 
 db = wintypes.UINT()
-check(msi.MsiOpenDatabaseW(sys.argv[1], None, ctypes.byref(db)))
+check(msi.MsiOpenDatabaseW(args.msi, None, ctypes.byref(db)))
 
 
 def rows(query, count):
@@ -61,9 +68,7 @@ try:
     assert props['InstallationMode'] == 'EMPTY'
     assert props['VpnAdmissionDefault'] == 'DENY'
     assert not {'KVPRECEIPT','KVPRECEIPTSHA256'} & set(props.get('SecureCustomProperties','').split(';'))
-    expected_version = sys.argv[2] if len(sys.argv) > 2 else '1.0.0'
-    assert props['ProductVersion'] == expected_version
-    assert props['ProductName'] == 'Kermaria VPN'
+    assert props['ProductVersion'] == args.version
     assert props['CandidateShippingState'] == 'NO_GO'
     assert props['UpgradeCode'].upper() == '{D708401E-830A-47A6-B8F0-C0B74B3935B4}'
     upgrades = rows('SELECT `UpgradeCode`, `Attributes`, `ActionProperty` FROM `Upgrade`', 3)
@@ -143,6 +148,7 @@ try:
     assert all([action] not in admin for action in ('ProductionGuardCheck', 'ProductionGuardRepair', 'ProductionGuardUninstall'))
     files = rows('SELECT `FileName` FROM `File`', 1)
     names = [row[0].split('|')[-1].lower() for row in files]
+    assert_client_variant(props, names, args.openvpn_community_candidate)
     assert 'wintun.dll' in names and not any('applylab' in x for x in names)
     assert not any('programdata' in x[0].lower() for x in rows('SELECT `DefaultDir` FROM `Directory`', 1))
     print('PASS: offline MSI identity, same-family upgrade, configuration choice and rollback sequence')

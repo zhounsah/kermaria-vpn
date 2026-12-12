@@ -4,7 +4,6 @@ param(
  [Parameter(Mandatory)][string]$WintunDirectory,
  [string]$WireGuardSdkDirectory,
  [switch]$LabOnly,
- [switch]$OpenVpnCommunityCandidate,
  [switch]$AllowDirtyCandidate,
  [switch]$QualificationRebootLabOnly,
  [ValidateSet('ScheduleReboot','ForceReboot')][string]$QualificationRebootAction='ScheduleReboot',
@@ -15,8 +14,6 @@ param(
  [switch]$CandidateRemoteSigning
 )
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'OpenVpnCandidate.ps1')
-Assert-OpenVpnPackagingMode -Candidate:$OpenVpnCommunityCandidate -LabOnly:$LabOnly -Reboot:$QualificationRebootLabOnly -Scope $DeploymentScope
 if ($CandidateRemoteSigning) { throw 'Remote signing is unavailable; an explicit owner signing certificate is required.' }
 if ($CertificatePath -notmatch '^Cert:\\(CurrentUser|LocalMachine)\\My\\[A-Fa-f0-9]{40}$') { throw 'An explicit code signing certificate in a Windows personal store is required.' }
 if ($LabOnly -and ($CandidateRemoteSigning -or $DeploymentScope -ne 'ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED')) { throw 'Le candidat LAB exige une signature locale et un scope non qualifié.' }
@@ -27,20 +24,17 @@ if ($QualificationRebootLabOnly -and $DeploymentScope -ne 'ACTIVE_CANDIDATE_UPDA
 if (-not $QualificationRebootLabOnly -and $QualificationRebootAction -ne 'ScheduleReboot') { throw 'ForceReboot exige QualificationRebootLabOnly.' }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $sourcePaths = @('windows/client/Kermaria.Agent', 'windows/client/Kermaria.NativeVpn', 'windows/client/Kermaria.ServiceHost', 'windows/client/Kermaria.L3Active.Client', 'windows/msi/active-l3', 'windows/msi/prod-standby/assets', 'windows/msi/prod-standby/fr-FR.wxl', 'windows/client/Kermaria.Update', 'windows/client/Kermaria.Update.Service', 'windows/client/Kermaria.Update.ApplyLab', 'server/pki/Kermaria.Crl','shared/Kermaria.NetworkAccess', 'shared/Kermaria.ManagedAdapters', 'shared/Kermaria.ServiceProtocol', 'shared/packaging/Test-LabEdition.ps1', 'server/control-api/prod-standby-package/Sign-Artifacts.ps1')
-if ($OpenVpnCommunityCandidate) { $sourcePaths += @('Directory.Build.props', 'crates/kvp-openvpn', 'crates/kvp-openvpn-readonly', 'crates/kvp-policy') }
 if ($QualificationRebootLabOnly) { $sourcePaths += 'windows/msi/v213-reboot-tests' }
-function Get-SourceInventory { @($sourcePaths | ForEach-Object { $item = Get-Item -LiteralPath (Join-Path $root $_); if ($item.PSIsContainer) { Get-ChildItem -LiteralPath $item.FullName -Recurse -File } else { $item } } | Where-Object { $_.FullName -notmatch '[\\/](target|obj|__pycache__)[\\/]' -and ($_.FullName -notmatch '[\\/]bin[\\/]' -or $_.FullName -match '[\\/]src[\\/]bin[\\/]') } | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } }) }
+function Get-SourceInventory { @($sourcePaths | ForEach-Object { Get-ChildItem (Join-Path $root $_) -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/](bin|obj|__pycache__)[\\/]' } } | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } }) }
 $initialCommit = (& git -C $root rev-parse HEAD)
 $initialSources = @(Get-SourceInventory)
 $trackedChanges = @(& git -C $root status --porcelain --untracked-files=no)
 if ($LASTEXITCODE -ne 0) { throw 'État Git inaccessible.' }
 $untrackedPaths = @('windows/client/Kermaria.Agent', 'windows/client/Kermaria.NativeVpn', 'windows/client/Kermaria.ServiceHost', 'windows/client/Kermaria.L3Active.Client', 'windows/msi/active-l3', 'windows/client/Kermaria.Update', 'windows/client/Kermaria.Update.Service', 'windows/client/Kermaria.Update.ApplyLab', 'shared/Kermaria.NetworkAccess', 'shared/Kermaria.ServiceProtocol')
-if ($OpenVpnCommunityCandidate) { $untrackedPaths += @('crates/kvp-openvpn', 'crates/kvp-openvpn-readonly', 'crates/kvp-policy') }
 if ($QualificationRebootLabOnly) { $untrackedPaths += 'windows/msi/v213-reboot-tests' }
 $untrackedProduct = @(& git -C $root ls-files --others --exclude-standard -- @untrackedPaths)
 if ($LASTEXITCODE -ne 0) { throw 'Inventaire Git inaccessible.' }
 if (($trackedChanges.Count -gt 0 -or $untrackedProduct.Count -gt 0) -and -not $AllowDirtyCandidate) { throw 'Sources suivies modifiées : construire un candidat explicite ou valider le commit avant le build final.' }
-Test-OpenVpnCompilationMode -Root $root -Candidate:$OpenVpnCommunityCandidate
 $wintun = (Resolve-Path $WintunDirectory).Path
 $dll = Join-Path $wintun 'bin/amd64/wintun.dll'
 $license = Join-Path $wintun 'LICENSE.txt'
@@ -62,7 +56,6 @@ if (Test-Path $output) { throw 'Répertoire de sortie neuf requis.' }
 New-Item -ItemType Directory $output | Out-Null
 $payload = Join-Path $output 'payload'
 if ($ArtifactsDirectory) { $artifacts = [IO.Path]::GetFullPath($ArtifactsDirectory); if (Test-Path $artifacts) { throw 'Répertoire artifacts neuf requis.' }; $publishArgs = @('--artifacts-path', $artifacts, '-p:UseSharedCompilation=false') } else { $publishArgs = @('-p:UseSharedCompilation=false') }
-$publishArgs += if ($OpenVpnCommunityCandidate) { '-p:KermariaOpenVpnCommunityCandidate=true' } else { '-p:KermariaOpenVpnCommunityCandidate=false' }
 & dotnet publish (Join-Path $root 'windows/client/Kermaria.L3Active.Client/Kermaria.L3Active.Client.csproj') -c Release -r win-x64 --self-contained true -p:Version=$ProductVersion -p:FileVersion="1.$ProductVersion" -p:AssemblyVersion="1.0.0.0" @publishArgs -o $payload
 if ($LASTEXITCODE -ne 0) { throw 'Publication WPF échouée.' }
 & dotnet publish (Join-Path $root 'windows/client/Kermaria.ServiceHost/Kermaria.ServiceHost.csproj') -c Release -r win-x64 --self-contained true -p:Version=$ProductVersion -p:FileVersion="1.$ProductVersion" -p:AssemblyVersion="1.0.0.0" @publishArgs -o (Join-Path $payload 'host')
@@ -80,8 +73,6 @@ Copy-Item -LiteralPath (Join-Path $root 'windows/client/Kermaria.NativeVpn/Ras/P
 Copy-Item -LiteralPath $wgDll -Destination (Join-Path $payload 'service/wireguard.dll')
 Copy-Item -LiteralPath $wgLicense -Destination (Join-Path $payload 'service/WireGuardNT-LICENSE.txt')
 if (-not (Test-Path -LiteralPath (Join-Path $payload 'service/Kermaria.NativeVpn.dll') -PathType Leaf)) { throw 'Moteurs natifs .NET absents du service.' }
-$openVpnBuild = $null
-if ($OpenVpnCommunityCandidate) { $openVpnBuild = Build-OpenVpnCandidateWorker -Root $root -Output $output -Payload $payload }
 if (@(Get-ChildItem -LiteralPath $payload -Recurse -File | Where-Object { $_.Name -match 'NativeLab|LAB_ONLY|\.(pfx|p12|key|pem)$|(^|[-_])private([-_.]|$)' }).Count -gt 0) { throw 'Artefact de laboratoire ou clé interdite dans le paquet.' }
 $sign = Join-Path $root 'server/control-api/prod-standby-package/Sign-Artifacts.ps1'
 $owned = @((Join-Path $payload 'Kermaria.L3Active.Client.exe'), (Join-Path $payload 'Kermaria.L3Active.Client.dll'), (Join-Path $payload 'service/Kermaria.Agent.exe'), (Join-Path $payload 'service/Kermaria.Agent.dll'), (Join-Path $payload 'updater/Kermaria.Update.Service.exe'), (Join-Path $payload 'updater/Kermaria.Update.Service.dll'), (Join-Path $payload 'updater/Kermaria.Update.dll'), (Join-Path $payload 'updater/ApplyLabHelper/Kermaria.Update.ApplyLab.exe'), (Join-Path $payload 'updater/ApplyLabHelper/Kermaria.Update.ApplyLab.dll'), (Join-Path $payload 'updater/ApplyLabHelper/Kermaria.Update.dll'))
@@ -90,8 +81,6 @@ $owned+=@(Get-ChildItem -LiteralPath $payload -Recurse -File -Filter 'Kermaria.C
 $owned+=@(Get-ChildItem -LiteralPath $payload -Recurse -File -Filter 'Kermaria.NetworkAccess.dll'|Select-Object -ExpandProperty FullName)
 $owned = @($owned | Select-Object -Unique)
 foreach($path in $owned){if([version]([Diagnostics.FileVersionInfo]::GetVersionInfo($path).FileVersion) -ne [version]("1.$ProductVersion")){throw 'Version de fichier non conforme à la convention croissante ; paquet refusé.'}}
-# Rust PE files need not have the managed FileVersion; Authenticode remains mandatory.
-if ($OpenVpnCommunityCandidate) { $owned += (Join-Path $payload 'service/kvp-openvpn-client-worker.exe') }
 $owned += $managedRasScript
 & $sign -CertificatePath $CertificatePath -ArtifactPath $owned|Out-Null
 & (Join-Path $root 'windows/client/Kermaria.Update.ApplyLab/New-HelperManifest.ps1') -PublishDirectory (Join-Path $payload 'updater/ApplyLabHelper')
@@ -100,7 +89,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Inventaire WiX échoué.' }
 $packageWxs = Join-Path $PSScriptRoot 'Package.wxs'
 $rebootInclude = $null
 $msiName = if ($LabOnly) { "Kermaria-VPN-Client-$ProductVersion-win-x64-LAB_ONLY.msi" } else { "Kermaria-VPN-$ProductVersion.msi" }
-if ($OpenVpnCommunityCandidate) { $msiName = "Kermaria-VPN-Client-$ProductVersion-win-x64-LAB-OPENVPN.msi" }
 if ($QualificationRebootLabOnly) {
     $rebootDir = Join-Path $root 'windows/msi/v213-reboot-tests'
     $rebootInclude = Join-Path $rebootDir ("Client{0}.wxi" -f $QualificationRebootAction)
@@ -110,8 +98,7 @@ if ($QualificationRebootLabOnly) {
 }
 $msi = Join-Path $output $msiName
 $wixArgs = @('build', $packageWxs, (Join-Path $PSScriptRoot 'ActiveWizard.wxs'), (Join-Path $output 'Payload.wxs'), '-ext', 'WixToolset.UI.wixext', '-loc', (Join-Path $root 'windows/msi/prod-standby/fr-FR.wxl'), '-culture', 'fr-FR', '-arch', 'x64', '-d', "MsiVersion=$ProductVersion", '-d', "PayloadDir=$payload", '-d', "UiAssetDirectory=$(Join-Path $root 'windows/msi/prod-standby/assets')")
-if ($LabOnly) { $wixArgs += @('-d', $(if ($OpenVpnCommunityCandidate) { 'PackageName=Kermaria VPN LAB ONLY OPENVPN' } else { 'PackageName=Kermaria VPN LAB ONLY' })) }
-if ($OpenVpnCommunityCandidate) { $wixArgs += @('-d', 'OpenVpnCommunityCandidate=1') }
+if ($LabOnly) { $wixArgs += @('-d', 'PackageName=Kermaria VPN LAB ONLY') }
 if ($QualificationRebootLabOnly) { $wixArgs += @('-d', "V213RebootInclude=$rebootInclude") }
 $wixArgs += @('-o', $msi)
 & $WixExe @wixArgs
@@ -128,14 +115,10 @@ $sourceFiles = @(Get-SourceInventory)
 if ((& git -C $root rev-parse HEAD) -cne $initialCommit -or (($initialSources | ConvertTo-Json -Depth 4 -Compress) -cne ($sourceFiles | ConvertTo-Json -Depth 4 -Compress))) { throw 'Sources modifiées pendant la construction : candidat refusé.' }
 $files = @(Get-ChildItem $payload -Recurse -File | Sort-Object FullName | ForEach-Object { [ordered]@{ path=[IO.Path]::GetRelativePath($payload,$_.FullName).Replace('\','/'); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash } })
 $qualification = if ($QualificationRebootLabOnly) { [ordered]@{ scope='LAB_ONLY'; scenario=$QualificationRebootAction; include_sha256=(Get-FileHash -LiteralPath $rebootInclude -Algorithm SHA256).Hash; generated_package_sha256=(Get-FileHash -LiteralPath $packageWxs -Algorithm SHA256).Hash } } else { $null }
-$buildManifest = [ordered]@{ schema=1; scope=$DeploymentScope; lab_only=[bool]$LabOnly; product_version=$ProductVersion; qualification_reboot=$qualification; source_commit=(& git -C $root rev-parse HEAD); source_worktree_dirty=(($trackedChanges.Count -gt 0) -or ($untrackedProduct.Count -gt 0)); tracked_source_dirty=($trackedChanges.Count -gt 0); source_files=$sourceFiles; msi=[IO.Path]::GetFileName($msi); msi_sha256=(Get-FileHash $msi -Algorithm SHA256).Hash; signer=$cert.Thumbprint; files=$files }
-if ($OpenVpnCommunityCandidate) { $buildManifest['openvpn_community_candidate']=$true; $buildManifest['openvpn_worker']=$openVpnBuild; $buildManifest['distribution']='NOT_PUBLISHED' }
-$buildManifest | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $output 'manifest.json') -Encoding utf8
+[ordered]@{ schema=1; scope=$DeploymentScope; lab_only=[bool]$LabOnly; product_version=$ProductVersion; qualification_reboot=$qualification; source_commit=(& git -C $root rev-parse HEAD); source_worktree_dirty=(($trackedChanges.Count -gt 0) -or ($untrackedProduct.Count -gt 0)); tracked_source_dirty=($trackedChanges.Count -gt 0); source_files=$sourceFiles; msi=[IO.Path]::GetFileName($msi); msi_sha256=(Get-FileHash $msi -Algorithm SHA256).Hash; signer=$cert.Thumbprint; files=$files } | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $output 'manifest.json') -Encoding utf8
 if ($LabOnly -and -not $QualificationRebootLabOnly) {
  Copy-Item -LiteralPath (Join-Path $output 'manifest.json') -Destination (Join-Path $output 'build-manifest.json')
- $editionManifest = [ordered]@{ schema='kermaria-lab-edition-v1'; scope='LAB_ONLY_NOT_PUBLISHED'; edition='client'; version=$ProductVersion; targetOS='windows-11-x64'; sourceCommit=$initialCommit; sourceDirty=(($trackedChanges.Count -gt 0) -or ($untrackedProduct.Count -gt 0)); transportPrimary='tls_tcp'; tlsMinimum='1.3'; protocolAdmission='KVP3'; package=$msiName; packageSha256=(Get-FileHash $msi -Algorithm SHA256).Hash; buildManifest='build-manifest.json'; buildManifestSha256=(Get-FileHash (Join-Path $output 'build-manifest.json') -Algorithm SHA256).Hash; signerThumbprint=$cert.Thumbprint; customNdisDriverIncluded=$false; profile='NotDistributed'; prerequisites=@('Windows 11 x64', 'approved client profile and signed policy provisioned separately', 'TLS 1.3 endpoint and trusted certificates', 'native lifecycle and VPN qualification required'); nativeVpnQualified=$false; nativeMsiLifecycleQualified=$false; publicationPerformed=$false }
- if ($OpenVpnCommunityCandidate) { $editionManifest['openVpnCommunityCandidate']=$true }
- $editionManifest | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $output 'edition-manifest.json') -Encoding utf8
+ [ordered]@{ schema='kermaria-lab-edition-v1'; scope='LAB_ONLY_NOT_PUBLISHED'; edition='client'; version=$ProductVersion; targetOS='windows-11-x64'; sourceCommit=$initialCommit; sourceDirty=(($trackedChanges.Count -gt 0) -or ($untrackedProduct.Count -gt 0)); transportPrimary='tls_tcp'; tlsMinimum='1.3'; protocolAdmission='KVP3'; package=$msiName; packageSha256=(Get-FileHash $msi -Algorithm SHA256).Hash; buildManifest='build-manifest.json'; buildManifestSha256=(Get-FileHash (Join-Path $output 'build-manifest.json') -Algorithm SHA256).Hash; signerThumbprint=$cert.Thumbprint; customNdisDriverIncluded=$false; profile='NotDistributed'; prerequisites=@('Windows 11 x64', 'approved client profile and signed policy provisioned separately', 'TLS 1.3 endpoint and trusted certificates', 'native lifecycle and VPN qualification required'); nativeVpnQualified=$false; nativeMsiLifecycleQualified=$false; publicationPerformed=$false } | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $output 'edition-manifest.json') -Encoding utf8
 }
 
-if ($LabOnly -and -not $QualificationRebootLabOnly) { & (Join-Path $PSScriptRoot 'Test-ClientEdition.ps1') -Directory $output -ExpectedVersion $ProductVersion -ExpectedCommit $initialCommit -OpenVpnCommunityCandidate:$OpenVpnCommunityCandidate }
+if ($LabOnly -and -not $QualificationRebootLabOnly) { & (Join-Path $PSScriptRoot 'Test-ClientEdition.ps1') -Directory $output -ExpectedVersion $ProductVersion -ExpectedCommit $initialCommit }

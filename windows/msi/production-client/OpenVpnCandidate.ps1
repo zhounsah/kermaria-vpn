@@ -1,9 +1,17 @@
 # Packaging helpers only. The worker is an owned source build, not Community itself.
 function Assert-OpenVpnPackagingMode {
- param([bool]$Candidate, [bool]$LabOnly, [bool]$Reboot, [string]$Scope)
- if ($Candidate -and (-not $LabOnly -or $Reboot -or $Scope -cne 'ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED')) {
-  throw 'OpenVPN Community candidate exige LabOnly, le scope non qualifié et aucune variante reboot.'
+ param([bool]$Candidate, [bool]$LabOnly, [bool]$SkipTests, [bool]$Reboot, [bool]$Dirty, [string]$Scope)
+ if ($Candidate -and ($LabOnly -or $SkipTests -or $Reboot -or $Dirty -or $Scope -cne 'ACTIVE_CANDIDATE_UPDATER_UNQUALIFIED')) {
+  throw 'OpenVPN LAB refuse SSL LabOnly, SkipTests, reboot, dirty et le scope préproduction.'
  }
+}
+
+function Invoke-OpenVpnMsiExtraction {
+ param([string]$WixExe, [string]$Msi, [string]$Output, [string]$ProductVersion, [string]$SourceCommit, [string]$Root)
+ & $WixExe msi decompile $Msi -o (Join-Path $Output 'msi-inspection.wxs') -x (Join-Path $Output 'msi-inspection')
+ if ($LASTEXITCODE -ne 0) { throw 'Extraction MSI OpenVPN LAB échouée.' }
+ & python -B (Join-Path $Root 'shared/packaging/Test-OpenVpnMsiExtraction.py') client $Output $ProductVersion $SourceCommit
+ if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $Output 'extraction-verification.json') -PathType Leaf)) { throw 'Vérification extraction OpenVPN LAB échouée.' }
 }
 
 function Test-OpenVpnCompilationMode {
