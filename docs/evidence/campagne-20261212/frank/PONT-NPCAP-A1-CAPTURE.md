@@ -35,3 +35,5 @@ Relecture des reçus P0 A1G r10 et B1G r11 à 15 h 53 Paris. Les deux orientatio
 | Files du pont pleines/fermées | 0/0 | 0/0 |
 
 Le changement signé du budget enlève ici le plafond UDP sans lever la limite du TCP. La comparaison écarte le quota d’entrée comme explication du débit TCP observé dans cette cellule. Le nombre d’indications rejetées reste agrégé sur les charges. Attribuer leur forme à un mécanisme précis exige la capture ou la mesure par fenêtre prévue par Robert. La comparaison est antérieure au correctif de cadence dans le binaire et ne mesure pas son effet.
+
+Dans le sens TAP vers LAN du même couple, le reçu B2G r13 donne 19,915 Mbit/s TCP et 15,997 Mbit/s UDP à 16 Mbit/s offerts, sans perte UDP. La référence A1G dans ce sens donne 10,508 Mbit/s TCP et 9,385 Mbit/s UDP, avec 40 682 pertes sur 99 412 datagrammes. Le compteur de quota d’entrée du pont concerne l’autre sens. Ses 772 refus sur l’intervalle B2G ne s’attribuent pas au budget d’entrée du sujet. Le retour au quota ordinaire a sa propre cellule. Les deux orientations et les deux quotas ne se substituent pas l’un à l’autre dans l’interprétation du trajet.
