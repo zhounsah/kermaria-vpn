@@ -8,4 +8,7 @@
     <DebugSymbols>false</DebugSymbols>
     <EmbedUntrackedSources>false</EmbedUntrackedSources>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(KermariaOpenVpnCommunityCandidate)' == 'true'">
+    <DefineConstants>$(DefineConstants);KVP_OPENVPN_CANDIDATE</DefineConstants>
+  </PropertyGroup>
 </Project>
