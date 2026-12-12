@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using Kermaria.Configuration;
@@ -67,6 +68,7 @@ internal static class TwoHubAuthoringFixture
                 throw new InvalidDataException("Adding the second hub did not preserve the first hub and organization.");
             await VerifyDirectorySources(client, organizations);
             (l3Subject, tapSubject) = await VerifyAccountRevision(client, org, ingress, tap);
+            await VerifyStaticTapCertificateSource(client, org, tap);
         }
         await control.StopAsync();
 
@@ -112,7 +114,7 @@ internal static class TwoHubAuthoringFixture
         if (firstHash == secondHash || cliCalls != 2)
             throw new InvalidDataException("Changing the DNS suffix did not change the Rust policy digest.");
         await author.StopAsync();
-        Console.WriteLine("PASS configuration and authoring APIs: two hubs, shared account CAS with isolated subjects, three AD sources, and the Rust routing/DNS digest.");
+        Console.WriteLine("PASS configuration and authoring APIs: two hubs, shared account CAS, three AD sources, static TAP public DER review, and Rust routing/DNS digest.");
     }
 
     private static HttpClient Client(WebApplication app, string token)
@@ -207,6 +209,38 @@ internal static class TwoHubAuthoringFixture
             firstSubject.AllowModes is not ["l3"] || secondSubject.AllowModes is not ["l2"])
             throw new InvalidDataException("The shared revision leaked one hub's account into the other.");
         return (firstSubject.SubjectId, secondSubject.SubjectId);
+    }
+
+    private static async Task VerifyStaticTapCertificateSource(HttpClient client, string organization, string tap)
+    {
+        using var rootKey = RSA.Create(2048);
+        var rootRequest = new CertificateRequest("CN=Isolated TAP fixture root", rootKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        rootRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        rootRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign, true));
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        using var root = rootRequest.CreateSelfSigned(now.AddDays(-1), now.AddDays(1));
+        using var leafKey = RSA.Create(2048);
+        var leafRequest = new CertificateRequest("CN=vpn.fixture.test", leafKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var leaf = leafRequest.Create(root, now.AddHours(-1), now.AddHours(1), [1, 2, 3]);
+        var profile = new Policy.ProfileInput("Fixture TAP", organization, tap, organization, "020000000002", "020000000102",
+            "10.72.1.2", "10.72.1.1", 2, 10, 9, "Fixture TAP", "192.0.2.3", "192.0.2.1", 443,
+            "vpn.fixture.test", null, null, null, false, "DirectoryPassword",
+            RootCertificateDerBase64: Convert.ToBase64String(root.RawData),
+            ServerCertificateDerBase64: Convert.ToBase64String(leaf.RawData), EmbedRoot: true, EthernetDhcp: false);
+        const string endpoint = "/api/v1/policy-authoring/profile/prepare";
+        var missingPaths = JsonSerializer.SerializeToNode(profile, Json)!.AsObject();
+        foreach (string field in new[] { "rootCertificatePath", "serverCertificatePath", "clientCertificatePath" })
+            missingPaths.Remove(field);
+        using (var request = Body(missingPaths))
+        using (var refused = await client.PostAsync(endpoint, request))
+            if (refused.StatusCode != HttpStatusCode.BadRequest)
+                throw new InvalidDataException("A legacy required field was accepted when omitted.");
+        using var acceptedBody = Body(profile);
+        using var accepted = await client.PostAsync(endpoint, acceptedBody);
+        accepted.EnsureSuccessStatusCode();
+        using var review = JsonDocument.Parse(await accepted.Content.ReadAsByteArrayAsync());
+        if (review.RootElement.GetProperty("confirmationSha256").GetString() is not { Length: 64 })
+            throw new InvalidDataException("The explicit null paths did not reach a real TAP profile review.");
     }
 
     private static async Task<string> HashPolicy(HttpClient client, Policy.Policy policy)

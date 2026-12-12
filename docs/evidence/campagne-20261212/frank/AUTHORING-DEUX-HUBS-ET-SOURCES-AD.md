@@ -15,6 +15,10 @@ Le compte local de la fixture n’est pas élevé. L’essai distinct de créati
 
 Le reçu natif de préparation r9 s’est arrêté après création des hubs, avec configuration révision 2 et moteur r8. La garde du harnais exigeait une révision de comptes « 0 » dans chaque hub vide. La révision retournée par `LocalHubAccounts.View` est celle du snapshot global. Le test HTTP étendu crée le compte du premier hub et relit le second encore vide, déjà à la révision 1. Le second PUT avec `If-Match: 0` rend 409. Avec la révision relue il réussit. Les deux vues exposent ensuite la révision 2 et conservent leurs SID et droits respectifs. Le hash de la politique est calculé avec ces sujets réellement attribués par l’API.
 
+## Revue du TAP statique avec DER publics
+
+Le reçu natif r10 a observé le refus L3 sans signataire, le signataire disponible après sélection et l’export L3. La revue TAP avancée a rendu HTTP 400. La fixture rejoue `/api/v1/policy-authoring/profile/prepare` avec la même structure de profil et des DER publics éphémères. En omettant les trois propriétés de chemin, elle reçoit 400. Avec `rootCertificatePath`, `serverCertificatePath` et `clientCertificatePath` explicitement nuls, elle reçoit 200 et le jeton de revue. Les trois propriétés sont nullables et restent des paramètres requis lors de la désérialisation. La CRL LAB autorisée entre dans la revue d’import côté client.
+
 ## Séquence sur le banc autorisé
 
 1. Relire `GET /api/v1/configuration`. Ajouter la seule entrée de hub nécessaire à la fixture par `PUT /api/v1/configuration`, motif et `If-Match` sur la révision relue. Garder la même organisation. Lire et conserver les autres objets.
