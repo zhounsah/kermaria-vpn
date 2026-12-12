@@ -1,0 +1,33 @@
+# Frank — AD TLS commercial : source et parcours opérateur
+
+12 décembre 2026, poste Windows, SDK .NET 10.0.405, base `65610a53`. Sous-lot local, aucune connexion à un annuaire ni intervention sur les services ou réseaux. Restauration des paquets depuis le cache déjà présent avec une source NuGet locale vide. Les identités et domaines des fixtures sont fictifs.
+
+## Écart reproduit et correction
+
+Le moteur peut demander plusieurs décisions au courtier dans un même lot. Chaque consultation AD vérifie déjà sa propre configuration, mais, si la source de l’organisation change entre deux consultations, la première décision peut être rendue avec la seconde alors qu’elles ne correspondent pas à la même révision. La fixture injectée change la source avant la seconde consultation : avant correction, elle échoue avec `stale AD batch accepted after organization source changed`. Après correction, le courtier compare la configuration de l’organisation au début et à la fin du lot et renvoie `available=false` si elle a changé. Il conserve les réponses positives et négatives lorsque la source est stable ; une modification de la source d’une autre organisation ne bloque pas ce lot. La désactivation entre consultations est également refusée.
+
+Cette comparaison ne rend pas atomique la réponse avec une modification ultérieure de l’annuaire et ne garantit pas la propagation d’une modification AD entre contrôleurs. La fermeture d’une session reste soumise au contrôle d’autorisation périodique et à la fenêtre de fraîcheur existante.
+
+## Vérifications locales
+
+- `DirectoryBrokerBudget.Tests --ad-batch-source-fixture <répertoire privé local>` : rouge sur la base, puis PASS après correction : décisions stables, changement d’une autre organisation, remplacement et désactivation de la source de l’organisation.
+- `DirectoryBrokerBudget.Tests --mixed-revocation-fixture <répertoire privé local>` : PASS, retrait Password/RADIUS pendant une attente AD injectée ; aucun service externe.
+- `CommercialAuth.Tests --ad-membership` : PASS, trois sources fictives par organisation, membre autorisé puis retiré et SID de groupe de domaine différent refusé, ainsi que les refus existants. Décisions injectées, sans LDAP.
+- `CommercialAuth.Tests --ad-search-completeness` : PASS, recherche complète, refus des réponses partielles, ambiguës, désactivées et des suffixes étrangers ; sans LDAP.
+- `Kermaria.Commercial.Tests --managed-policy-compilation` : PASS, projection des rattachements AD, des groupes, VLAN et retraits sur des politiques de fixture. Ce test n’observe pas un moteur en exploitation.
+
+Commandes exécutées depuis la racine du worktree : `dotnet run --project server/control-api/DirectoryBrokerBudget.Tests/DirectoryBrokerBudget.Tests.csproj --artifacts-path <cache-local> -p:RestoreSources=<dossier-local-vide> -- --ad-batch-source-fixture <répertoire-privé-local>` ; même commande avec `--mixed-revocation-fixture`, et projets `server/control-api/CommercialAuth.Tests/CommercialAuth.Tests.csproj` / `server/control-api/Kermaria.Commercial.Tests/Tests.csproj` avec les options ci-dessus. `git diff --check` est exécuté avant commit.
+
+## Séquence proposée à Maxwell
+
+1. Pour chaque domaine visé, sélectionner l’organisation correspondante, configurer et enregistrer avec motif et révision son unique source AD : hôte DNS, port LDAPS, suffixe et base de recherche. Vérifier la confiance TLS et les droits de lecture de l’identité effective du service dans le périmètre autorisé. L’enregistrement seul ne prouve ni connectivité ni admission.
+2. Dans le hub de cette organisation, rechercher le compte ou groupe de sécurité, rapprocher les SID attendus et enregistrer un rattachement explicite. Pour un groupe, sélectionner VLAN et L2, vérifier la liste des membres et les éventuels consentements de suivi et de pont physique. Un groupe peut nécessiter un consentement explicite et une autorité de renouvellement opérationnelle pour son suivi automatique ; le pont physique a ses propres contrôles. Les groupes gérés dans ce parcours sont L2 ; ne pas en déduire une autorisation L3.
+3. Appliquer les droits via le parcours de gestion et comparer la révision et l’empreinte publiées à celles observées du moteur ; attendre l’état `applied`. Exporter le profil correspondant. Une recherche, un enregistrement ou une compilation ne constituent pas une preuve d’application moteur.
+4. Sur un banc expressément autorisé, tester les trois domaines séparément : compte actif membre et droit appliqué, admission TLS et trafic ; refus pour compte désactivé, mot de passe erroné, utilisateur sans droit, retrait du groupe, mauvais suffixe ou groupe hors domaine ; vérifier le mode demandé. Relever côté moteur l’identité, la révision et les états, ainsi que le trafic effectif. Espacer les essais de la même identité d’au moins trois secondes pour ne pas confondre limitation du courtier et refus de droit.
+5. Pour le retrait, observer sur le contrôleur réellement consulté, puis mesurer dernier trafic, décision du courtier, fermeture de session et refus d’une nouvelle admission. En panne LDAPS, contrôler le refus de nouvelle admission et l’expiration de la fraîcheur, puis une nouvelle admission après rétablissement. Ne pas considérer le retrait dans l’annuaire ou la publication d’une révision comme preuve de fermeture effective.
+
+## Périmètre et preuves antérieures
+
+Une organisation dispose d’une seule configuration AD active : un hôte, un port, un suffixe et une base. Ce lot ne crée pas une configuration multidomaine dans une même organisation et ne modifie ni topologie ni confiance. Le contrat d’appartenance utilise utilisateur et groupe de même domaine SID ; groupe primaire seul et groupe de ressources inter-domaines via `foreignSecurityPrincipal` ne sont pas pris en charge par ce résolveur. Une exclusion AD prioritaire sur un autre droit positif n’est pas démontrée.
+
+Le [relevé P3](../../ssl-p3-ad-20261210/RELEVE.md) décrit le contrat et les anciens essais TLS avec décisions injectées, dont une fenêtre AD maximale de 10 secondes à partir du dernier contrôle positif. Le [reçu trois domaines](../../campagne-20261210/srv25-recette-1065-ldaps-three-domains.json) et le [relevé de recette](../../campagne-20261210/SRV25-RECETTE.md) décrivent les recherches et les décisions d’appartenance antérieurement observées sur trois domaines, ainsi que leurs limites. Ces reçus ne prouvent pas le parcours console jusqu’à la révision moteur, l’admission ni le trafic VPN sur les trois domaines ; aucun de ces scénarios natifs n’a été rejoué ici. Le MCP de contexte infrastructure n’a pas été consulté car tout accès infrastructure était interdit pour ce sous-lot.
