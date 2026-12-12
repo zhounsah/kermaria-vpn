@@ -1,5 +1,13 @@
 # État du projet — 12 décembre 2026
 
+## Recette du 14 décembre · preuves de la campagne du 12
+
+Les scénarios de laboratoire ci-dessous ont transféré des données sur Windows. Leur reproduction sur un autre site exige un contrôle préalable de la confiance, des droits et du trajet. En L2, le serveur 1.0.73 et le client 1.0.25 ont utilisé le vrai TAP, DHCP et Npcap sur LAN virtuel. En L3, le serveur 1.0.74, Wintun 1.0.26 et le pair TAP 1.0.25 ont transféré 1 Mio dans chaque sens sur la route signée /32, avec retrait ciblé, continuité du témoin L2, réadmission puis OFF vérifiés. WSS direct, WSS via HTTP CONNECT et TLS/TCP via HTTP CONNECT sont également observés sur cette route. Le refus WSS 407 ne crée aucun amont et laisse le témoin L2 admis. Le prévol de lundi relit le certificat, les listes de révocation, la politique chargée et les profils attribués. [Fiche opérateur](../RECETTE_OPERATEUR_20261214.md) · [Preuves Windows](../evidence/campagne-20261212/maxwell/p0-modes/RECETTE.md)
+
+Sur le pont Npcap, les deux quotas unicast signés ramènent les pertes UDP à zéro pour la charge testée de 16 Mbit/s dans le sens autorisé. Le retour au quota ordinaire est observé dans le moteur. En L3 routé au réglage ordinaire, les six fenêtres de 60 s donnent environ 10,5–10,9 Mbit/s en TCP et 9,5 Mbit/s reçus à 16 Mbit/s UDP offerts. Le banc virtuel et une comparaison sur réseau physique ont chacun leurs critères. [Matrice](../evidence/campagne-20261212/maxwell/MATRICE.md)
+
+Le fournisseur NRPT du client installé refuse le DNS signé avant écriture tant que le retrait conditionnel de la règle détenue reste indisponible. Le retour après installation MSI réussie reste à démontrer avec les données et le plancher des révocations conservés. Les limites des fournisseurs Windows et les prérequis locaux particuliers sont consignés dans les preuves et les reçus privés. **NO-GO production.**
+
 ## Campagne du 12 décembre
 
 La reprise reproduit le redémarrage lors du retrait Password L2 sur 1.0.71. Le MSI signé 1.0.72 installé en LAB applique le retrait éligible sans redémarrage. Le même PID, la même génération et le même socket restent observables pour le témoin, et la réadmission du compte retiré échoue. La r5 est relue intacte après un redémarrage séparé à vide. Le duo a retrouvé ses points d’origine à l’arrêt. Les deux mesures TCP lancées depuis leurs émetteurs passent autour de 9,98 Mbit/s sur le banc TAP. Les compteurs et les offres UDP confirment l’effet du quota ordinaire de trames. [Reproduction, correction et mesures](../evidence/campagne-20261212/maxwell/reprise/RECETTE.md)
