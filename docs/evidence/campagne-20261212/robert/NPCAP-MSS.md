@@ -15,3 +15,16 @@ Sur Windows PowerShell 5.1, deux processus et une connexion de boucle locale. Le
 Sur le seul sens LAN→TAP A1, exécuter `Receive` côté TAP, puis `Send` côté LAN avec `-Seconds 60 -SocketMtu 1240` et le même port TCP autorisé que l’A1. Examiner séparément ce cas au harnais TCP équivalent en charge de transfert, avec son propre chronométrage sans omission iperf. Le comparer qualitativement à la fenêtre initiale. Encadrer la seule mesure TCP par les relevés de pont, hub et files, avec mêmes identité, génération, PID, r8, socket TLS et route. Conserver le compte émetteur, l’heure, les octets et la durée du récepteur. Si les captures passives autorisées sont disponibles, identifier le flux et comparer segments IP et tailles remontées par Npcap.
 
 La cellule n’entre pas dans les médianes A/B/A du quota. Reprendre le plan A/B/A à paramètres identiques pour ses propres fenêtres. Un retour du débit couplé à la chute des hors-taille motive l’attribution au point de capture. Des hors-taille persistants avec MSS effectivement réduit demandent de relever l’indication précise. Si le débit reste bas et les hors-taille s’arrêtent, examiner une autre frontière. Le banc natif et la corrélation finale restent chez Maxwell.
+
+## Relecture des deux orientations A1
+
+Les deux séries de la r8 ont maintenant un reçu complet avec moteur et socket stables selon le manifeste de Maxwell. Les mêmes charges et tailles sont lancées depuis chacun des émetteurs du trajet virtuel. Les deltas ci-dessous couvrent TCP P1, UDP 4 et UDP 16 Mbit/s de chaque orientation. Les fenêtres TCP seules restent à instrumenter pour attribuer les rejets hors taille.
+
+| Sens | TCP P1 (Mbit/s) | UDP 4 Mbit/s reçu | UDP 16 Mbit/s reçu | Hors taille Npcap | Quota entrée Npcap | Quota hub |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| LAN → TAP | 1,031 | 3,999 | 9,574 | 989 | 40 681 | 40 681 |
+| TAP → LAN | 10,584 | 4,000 | 9,418 | 13 | 0 | 42 936 |
+
+La charge TCP est environ dix fois plus lente en LAN → TAP. Le quota du hub évolue dans les deux orientations. Dans le sens LAN → TAP, le delta correspond au compteur du pont. Dans le sens TAP → LAN, le compteur du pont reste à zéro et le hub compte les refus du chemin client. Les pertes de charge utile UDP restent lisibles à partir des octets livrés. À 1 200 octets, les deux fenêtres à 16 Mbit/s offrent environ 1 667 datagrammes/s et livrent 59 995 et 58 947 datagrammes comptabilisés. L’orientation TCP et l’écart de captures renforcent la priorité de l’essai sur la réception Npcap. La cause reste à confirmer avec la cellule MSS et ses deltas propres.
+
+Sources privées Maxwell `npcap-A1-r8.jsonl` et `npcap-A1-summary-r8.jsonl`. Lecture en local, et mandat du banc maintenu chez Maxwell.
