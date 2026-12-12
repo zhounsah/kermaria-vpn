@@ -1,0 +1,109 @@
+{
+  "SourceAmontNonAutorisee": {
+    "At": "2026-12-12T11:19:46.3357466+01:00",
+    "Receipt": "data-1.0.71-a9979bb709c34a6fa9674d216c79289d.json",
+    "ReceiptSha256": "D9DE95C3587839E2D32B2951A20BB5FFAEDF53DAB818223A42366E75D76D6DDC",
+    "Proxy": {
+      "At": "2026-12-12T11:19:57.945791+01:00",
+      "ExpectedAuthority": "10.245.244.1:24445",
+      "TcpPort": 25445,
+      "Matches": 1,
+      "Status": 200,
+      "UpstreamConnections": 1,
+      "RulesRemaining": 0,
+      "ListenersRemaining": 0,
+      "Error": null
+    },
+    "EngineSessions": null,
+    "B": "Faulted",
+    "Reason": "engine_failure",
+    "Traffic": null,
+    "EstablishedAfterOff": 0
+  },
+  "AdmissionConnect": {
+    "At": "2026-12-12T11:22:57.569881+01:00",
+    "Receipt": "data-1.0.71-e620dc03ceba46d3a8d63c753d19e4fa.json",
+    "ReceiptSha256": "F900043945717E7A14ACFA9A08E83DA4AB64C882C07C550E7564505FA4273879",
+    "Proxy": {
+      "At": "2026-12-12T11:23:09.6945716+01:00",
+      "ExpectedAuthority": "10.245.244.1:24445",
+      "TcpPort": 25445,
+      "Matches": 1,
+      "Status": 200,
+      "UpstreamConnections": 1,
+      "UpstreamSource": "10.245.244.3",
+      "RulesRemaining": 0,
+      "ListenersRemaining": 0,
+      "Error": null
+    },
+    "EngineSessions": [
+      {
+        "hubId": "ssl1066-test",
+        "portId": 3035239656,
+        "state": "admitted",
+        "transport": "tls_tcp"
+      },
+      {
+        "hubId": "ssl1066-test",
+        "portId": 4063569299,
+        "state": "admitted",
+        "transport": "wss_data"
+      }
+    ],
+    "B": "Connected",
+    "Reason": null,
+    "Traffic": [
+      {
+        "Node": "A",
+        "SentBytes": 1048576,
+        "ReceivedBytes": 1048576,
+        "SentSha256": "33A2026C45269CDE934F51F3B44703D6592718186A20C4111D7F086A0986A4F8",
+        "ReceivedSha256": "DEE7A231B001054C7081D4474024B158F75E6433393D6AF01CF3A26B5794E657",
+        "Verdict": "PASS"
+      },
+      {
+        "Node": "B",
+        "SentBytes": 1048576,
+        "ReceivedBytes": 1048576,
+        "SentSha256": "DEE7A231B001054C7081D4474024B158F75E6433393D6AF01CF3A26B5794E657",
+        "ReceivedSha256": "33A2026C45269CDE934F51F3B44703D6592718186A20C4111D7F086A0986A4F8",
+        "Verdict": "PASS"
+      }
+    ],
+    "EstablishedAfterOff": 0,
+    "Socket": {
+      "LocalAddress": "10.245.244.2",
+      "RemoteAddress": "10.245.244.1",
+      "RemotePort": 25445,
+      "OwningProcess": 1664
+    }
+  },
+  "Refus407": {
+    "At": "2026-12-12T11:24:25.5056561+01:00",
+    "Receipt": "data-1.0.71-22f38f0048f84f1682f4b811197429a7.json",
+    "ReceiptSha256": "58F9BA181662BAF0C263D3E3DE0F460F7DBDBC5663ACC9B5483787DC34F328D3",
+    "Proxy": {
+      "At": "2026-12-12T11:24:36.429588+01:00",
+      "ExpectedAuthority": "10.245.244.1:24445",
+      "TcpPort": 25445,
+      "Matches": 1,
+      "Status": 407,
+      "UpstreamConnections": 0,
+      "UpstreamSource": null,
+      "RulesRemaining": 0,
+      "ListenersRemaining": 0,
+      "Error": null
+    },
+    "EngineSessions": null,
+    "B": "Faulted",
+    "Reason": "engine_failure",
+    "Traffic": null,
+    "EstablishedAfterOff": 0,
+    "DirectSocketsB": 0,
+    "WitnessAtRefusal": {
+      "portId": 3035239656,
+      "transport": "tls_tcp",
+      "state": "admitted"
+    }
+  }
+}

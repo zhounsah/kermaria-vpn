@@ -1,0 +1,127 @@
+{
+  "Direct": {
+    "Receipt": "data-1.0.71-042feb59b4a6488ca8427966832bad40.json",
+    "ReceiptSha256": "ED23EFD14C4D256896DFB6E027E12A5610E4A9D5A5D4F577F93C7EF41018A149",
+    "Server": "1.0.71",
+    "Client": "1.0.23",
+    "Transport": "TLS/TCP",
+    "PolicyRevision": "2",
+    "PolicySha256": "21540db37073acd4f3ffcc5b99dade3f6992e96920040675e8521fbf3f70e921",
+    "EngineSha256": "D76DF69DF06AD67D2826FAA2B713EBCB4B644B1A06EB9F1E0C8AE53865CEB092",
+    "LiveSessions": [
+      {
+        "hubId": "ssl1066-test",
+        "portId": 3035239656,
+        "transport": "tls_tcp",
+        "state": "admitted"
+      },
+      {
+        "hubId": "ssl1066-test",
+        "portId": 4063569299,
+        "transport": "tls_tcp",
+        "state": "admitted"
+      }
+    ],
+    "Data": [
+      {
+        "Node": "A",
+        "SentBytes": 1048576,
+        "ReceivedBytes": 1048576,
+        "SentSha256": "33A2026C45269CDE934F51F3B44703D6592718186A20C4111D7F086A0986A4F8",
+        "ReceivedSha256": "DEE7A231B001054C7081D4474024B158F75E6433393D6AF01CF3A26B5794E657",
+        "ElapsedMilliseconds": 1326,
+        "Verdict": "PASS"
+      },
+      {
+        "Node": "B",
+        "SentBytes": 1048576,
+        "ReceivedBytes": 1048576,
+        "SentSha256": "DEE7A231B001054C7081D4474024B158F75E6433393D6AF01CF3A26B5794E657",
+        "ReceivedSha256": "33A2026C45269CDE934F51F3B44703D6592718186A20C4111D7F086A0986A4F8",
+        "ElapsedMilliseconds": 253,
+        "Verdict": "PASS"
+      }
+    ],
+    "Off": 0,
+    "AddressesAbsent": true,
+    "RoutesAbsent": true,
+    "Rules": 0,
+    "Performance": [
+      {
+        "load": "tcp",
+        "pass": 1,
+        "direction": "forward",
+        "receiverMbps": 10.15270034194799,
+        "receivedBytes": 20578304,
+        "receivedSeconds": 16.215039,
+        "tcpMssBytes": 1460
+      }
+    ],
+    "IperfReverseError": "warning: JSON size of data read does not correspond to offered length - expected 6983 bytes but received 1460; errno=0",
+    "WorkloadPass": false,
+    "WorkloadError": "iperf failed for tcp-1-reverse-p1-b0 (exit 1)."
+  },
+  "Wss": {
+    "Receipt": "data-1.0.71-573b030b4802401fa5971007a0002692.json",
+    "ReceiptSha256": "ACFDB376C1CFC6202786B26B755C4D666F60C5298B6ADD4FBE61D947719468D7",
+    "Server": "1.0.71",
+    "Client": "1.0.23",
+    "Transport": "WSS direct + TLS/TCP",
+    "PolicyRevision": "2",
+    "PolicySha256": "21540db37073acd4f3ffcc5b99dade3f6992e96920040675e8521fbf3f70e921",
+    "EngineSha256": "D76DF69DF06AD67D2826FAA2B713EBCB4B644B1A06EB9F1E0C8AE53865CEB092",
+    "LiveSessions": [
+      {
+        "hubId": "ssl1066-test",
+        "portId": 3035239656,
+        "transport": "tls_tcp",
+        "state": "admitted"
+      },
+      {
+        "hubId": "ssl1066-test",
+        "portId": 4063569299,
+        "transport": "wss_data",
+        "state": "admitted"
+      }
+    ],
+    "Data": [
+      {
+        "Node": "A",
+        "SentBytes": 1048576,
+        "ReceivedBytes": 1048576,
+        "SentSha256": "33A2026C45269CDE934F51F3B44703D6592718186A20C4111D7F086A0986A4F8",
+        "ReceivedSha256": "DEE7A231B001054C7081D4474024B158F75E6433393D6AF01CF3A26B5794E657",
+        "ElapsedMilliseconds": 1049,
+        "Verdict": "PASS"
+      },
+      {
+        "Node": "B",
+        "SentBytes": 1048576,
+        "ReceivedBytes": 1048576,
+        "SentSha256": "DEE7A231B001054C7081D4474024B158F75E6433393D6AF01CF3A26B5794E657",
+        "ReceivedSha256": "33A2026C45269CDE934F51F3B44703D6592718186A20C4111D7F086A0986A4F8",
+        "ElapsedMilliseconds": 135,
+        "Verdict": "PASS"
+      }
+    ],
+    "Off": 0,
+    "AddressesAbsent": true,
+    "RoutesAbsent": true,
+    "Rules": 0,
+    "Profile": {
+      "ExportSha256": "8EB49FF3E928E4CF2F54975872B6A548E38A89A20228A0D2A61519BDDDD7CAE3",
+      "DocumentSha256": "341545525E927A4CC57878820D43F402F5FDB6A02DA5BF4B916DBDD9C1F178B5",
+      "ListenerRevision": "2",
+      "Wss": "wss://ssl1066.fixture.invalid:24445/kermaria/data/v1",
+      "LoadedCertificateSha256": "64406DEED74A36AFD8A9EFFCF0A90722BD6F8D188B307CAFF280DBC28A9A3026",
+      "StaticFixture": true,
+      "Port": 4063569299
+    },
+    "WssSocket": {
+      "LocalAddress": "10.245.244.2",
+      "RemoteAddress": "10.245.244.1",
+      "RemotePort": 24445,
+      "OwningProcess": 1664
+    }
+  }
+}

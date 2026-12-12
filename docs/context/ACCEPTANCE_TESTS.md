@@ -6,9 +6,12 @@ Ce document définit des critères de validation, pas des résultats acquis. Cod
 |---|---|---|
 | AUTH-01 | Installation, création d'un hub, création d'un utilisateur Password depuis le Web, connexion d'un client neuf | Connexion autorisée selon ACL avec identifiant/mot de passe et certificat serveur validé ; aucun certificat client ni action dans politiques signées. |
 | AUTH-02 | Mauvais mot de passe, tentatives répétées, certificat serveur invalide | Échec ; protections contre tentatives ; aucune fuite de secret. |
-| AUTH-03 | Changer le mot de passe, désactiver le compte | Ancien mot de passe refusé ; nouvelles connexions bloquées après désactivation ; comportement des sessions actives conforme à la politique. |
+| AUTH-03 | Changer le mot de passe, désactiver le compte | Ancien mot de passe refusé ; nouvelles connexions bloquées après désactivation ; comportement des sessions actives conforme à la politique. Relever le maintien de la session témoin non visée et le PID moteur avant et après l’application. |
 | AUTH-04 | AD parent/enfant, groupes autorisés et non autorisés | Identités correctes, accès autorisé seulement aux membres prévus ; panne AD traitée sans accès indu. |
 | AUTH-05 | RADIUS et modes certificat | Authentification réelle par mode ; refus des certificats expirés, non approuvés, révoqués selon politique ; preuve de possession. |
+| TRANS-WSS | Sur le couple MSI signé, ouvrir une écoute WSS autorisée, exporter et importer le profil, puis exercer L2 et L3. | Certificat chargé, nom TLS, révocation, transport et révision concordent. Les transferts passent dans les deux sens. Exercer Password et mTLS séparément, puis fermeture et restitution. |
+| TRANS-CONNECT | Faire passer TLS/TCP et WSS par le proxy explicite du profil. Injecter un refus HTTP 407 sur le proxy de recette. | La demande vise la cible revue, l’amont aboutit en 200 et le trafic suit le tunnel admis. En 407, aucun amont, aucune session du client refusé et aucun repli direct. |
+| PERF-COMP | Mesurer sens, flux, charge UDP et endurance à réglages et topologie appariés. | Conserver durée et charge au récepteur, pertes, jitter, MTU, CPU, mémoire et motifs d’échec. Comparer les séries intégrales avec leurs témoins et distinguer le trajet TAP du pont physique. |
 | NET-01 | L2 Ethernet sur pilote officiel | ARP, trafic IPv4/IPv6, broadcast et multicast ; fonctionnement bidirectionnel et isolation. |
 | NET-02 | VLAN access et trunk, dont VLAN 61 en qualification | Captures des deux côtés confirmant les tags attendus ; VLAN non autorisé refusé ; pas de fuite inter-hubs. |
 | NET-03 | L3 Wintun | Échanges IP, routes et ACL conformes ; trafic refusé hors périmètre. |

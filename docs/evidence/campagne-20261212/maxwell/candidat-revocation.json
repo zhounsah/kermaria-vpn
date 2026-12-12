@@ -1,0 +1,95 @@
+{
+  "Receipt": "data-1.0.71-85ca5a80176643ce90a55d0b99453ace.json",
+  "Sha256": "2739C829585B37ED11532FB77AD319580F2FEA7705522EB94352CB624F21A03C",
+  "Server": "1.0.71",
+  "Client": "1.0.23",
+  "Reconnect": {
+    "Pass": true,
+    "CutAt": "2026-12-12T11:30:07.4206975+01:00",
+    "LinkRestored": "2026-12-12T11:30:10.5268918+01:00",
+    "FromLinkRestoreMilliseconds": 8294
+  },
+  "BidirectionalTrafficAfterReconnect": [
+    {
+      "Node": "A",
+      "SentBytes": 1048576,
+      "ReceivedBytes": 1048576,
+      "SentSha256": "33A2026C45269CDE934F51F3B44703D6592718186A20C4111D7F086A0986A4F8",
+      "ReceivedSha256": "DEE7A231B001054C7081D4474024B158F75E6433393D6AF01CF3A26B5794E657",
+      "Verdict": "PASS"
+    },
+    {
+      "Node": "B",
+      "SentBytes": 1048576,
+      "ReceivedBytes": 1048576,
+      "SentSha256": "DEE7A231B001054C7081D4474024B158F75E6433393D6AF01CF3A26B5794E657",
+      "ReceivedSha256": "33A2026C45269CDE934F51F3B44703D6592718186A20C4111D7F086A0986A4F8",
+      "Verdict": "PASS"
+    }
+  ],
+  "Withdrawal": {
+    "ModeRefusal": {
+      "Http": 409,
+      "Reason": "profile_access_not_applied",
+      "Requested": "l3",
+      "Granted": "l2"
+    },
+    "At": "2026-12-12T11:30:29.6376561+01:00",
+    "BeforePolicySha256": "21540db37073acd4f3ffcc5b99dade3f6992e96920040675e8521fbf3f70e921",
+    "PolicySha256": "6a61707ad5d8cdb49f3110cbd9a219a6d86031190c16ab206cfb375d6616dee6",
+    "PolicyRevision": "3",
+    "AccountRevision": "16",
+    "Port": 4063569299,
+    "Applied": true
+  },
+  "Before": {
+    "Pid": 3880,
+    "Established": 2,
+    "PolicyRevision": "2",
+    "Sessions": [
+      {
+        "hubId": "ssl1066-test",
+        "portId": 3035239656,
+        "state": "admitted",
+        "transport": "tls_tcp"
+      },
+      {
+        "hubId": "ssl1066-test",
+        "portId": 4063569299,
+        "state": "admitted",
+        "transport": "tls_tcp"
+      }
+    ]
+  },
+  "After": {
+    "At": "2026-12-12T11:31:05.2159778+01:00",
+    "Pid": 4820,
+    "Established": 0,
+    "PolicyRevision": "3",
+    "PolicySha256": "6a61707ad5d8cdb49f3110cbd9a219a6d86031190c16ab206cfb375d6616dee6",
+    "Sessions": []
+  },
+  "ContinuityPassed": false,
+  "BState": "Faulted",
+  "BReason": "engine_failure",
+  "ExportFollowup": {
+    "At": "2026-12-12T11:34:45.2347724+01:00",
+    "Revision": "3",
+    "Sha256": "6a61707ad5d8cdb49f3110cbd9a219a6d86031190c16ab206cfb375d6616dee6",
+    "Eligibility": [
+      {
+        "Enabled": true,
+        "Http": 400,
+        "Reason": "invalid_administrator_configuration"
+      },
+      {
+        "Enabled": false,
+        "Http": 400,
+        "Reason": "invalid_administrator_configuration"
+      }
+    ]
+  },
+  "BothIdle": true,
+  "AddressesAbsent": true,
+  "RoutesAbsent": true
+}

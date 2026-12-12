@@ -1,0 +1,37 @@
+{
+  "ReturnReceipt": "pair-Return-7d7b7ffe296c497d812acdebfbb92e90.json",
+  "ReturnSha256": "68AA354CA6B69542444F2CE142683259942FBDBFE4ADD7D6A421B3F3151616D6",
+  "OriginalCheckpoints": [
+    {
+      "Name": "KVP-SSL-MSI-FRESH",
+      "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+      "State": "Off",
+      "Parent": "d0fdce4c-3f76-4957-a56a-69e9eee1a5ab",
+      "Points": 18,
+      "Nics": 0,
+      "Generation": 2,
+      "SecureBoot": "On"
+    },
+    {
+      "Name": "KVP-SPEED8-CLIENT-20261110",
+      "Id": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+      "State": "Off",
+      "Parent": "e20557ef-45c2-4e0b-8697-b2780a326d4e",
+      "Points": 4,
+      "Nics": 1,
+      "Generation": 1,
+      "SecureBoot": "NotSupported"
+    }
+  ],
+  "Observed": {
+    "At": "2026-12-12T11:36:52.1895793+01:00",
+    "ActiveKvp": 3,
+    "MaxReservedGiB": 12,
+    "Windows11": {
+      "Name": "KVP-CLI-MSI-1210",
+      "State": "Off",
+      "Checkpoints": 3,
+      "AttachedNics": 0
+    }
+  }
+}

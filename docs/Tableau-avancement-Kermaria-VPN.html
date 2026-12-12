@@ -158,14 +158,14 @@
   <header>
     <div class="top wrap">
       <div class="product"><span class="monogram" aria-hidden="true">K</span>Kermaria VPN</div>
-      <div class="top-right"><span>Pause au <time datetime="2026-12-11">11 décembre 2026</time></span><button id="print" type="button" hidden>Imprimer</button></div>
+      <div class="top-right"><span>Recette du <time datetime="2026-12-12">12 décembre 2026</time></span><button id="print" type="button" hidden>Imprimer</button></div>
     </div>
   </header>
   <main class="wrap">
     <section class="snapshot" aria-labelledby="titre">
       <div class="intro">
-        <div><h1 id="titre">Tableau d’avancement</h1><p>Campagne en pause à la demande du propriétaire. La reprise garde les priorités SSL-VPN TLS 1.3 sur SRV‑25, performances et démarrage automatique en état neutre.</p></div>
-        <div class="release"><strong>Recette interne · serveur 1.0.69 et client 1.0.21</strong><p>Serveur installé sur SRV-25, politique r6 observée. Le trafic de recette SRV-25 reste ouvert. Production : NO-GO.</p></div>
+        <div><h1 id="titre">Tableau d’avancement</h1><p>Campagne du 12 décembre sur le couple signé intégré. Les preuves Windows, les références de performance et les limites sont relevées par scénario.</p></div>
+        <div class="release"><strong>Serveur 1.0.71 et client 1.0.23</strong><p>Installés sur le LAB privé. Préproduction SRV-25 en 1.0.69/r6. <strong>NO-GO production.</strong></p></div>
       </div>
       <dl class="metrics">
         <div class="metric"><dt>Validé dans le périmètre</dt><dd>4</dd></div>
@@ -177,13 +177,24 @@
     <section class="priorities" aria-labelledby="priorites">
       <h2 id="priorites">Priorités de recette</h2>
       <ul>
-        <li><a href="#tls">P0 · SSL-VPN sur SRV‑25</a><small>L2, L3, Password, AD, certificats, trafic, OFF et endurance</small></li>
+        <li><a href="#tls">P0 · TLS 1.3/TCP, WSS et CONNECT</a><small>L2, L3, admission, refus, reconnexion et restitution</small></li>
         <li><a href="#perf">P0 · Performances</a><small>TCP/UDP utile par sens, latence, pertes, CPU et RAM</small></li>
         <li><a href="#installation">P0 · Démarrage automatique</a><small>MSI serveur et client, neutralité, reboot, récupération et HVCI</small></li>
-        <li><a href="#interop">P1 · Protocoles et client Windows</a><small>OpenVPN, SSTP, WireGuard, WSS, HTTP CONNECT et Always On</small></li>
+        <li><a href="#interop">P1 · OpenVPN, SSTP et WireGuard</a><small>Fournisseurs commerciaux, admission et trafic installé</small></li>
         <li><a href="#ha">P2 · Haute disponibilité</a><small>Reprise après stabilisation des fonctions VPN principales</small></li>
-        <li><a href="#site">P3 · IPsec suspendu</a><small>Paquet 1.0.67, correctifs, bancs et preuves conservés</small></li>
+        <li><a href="#site">P2 · IPsec et PPP</a><small>IKEv1, IKEv2, accès distant, site à site et L2TP sous IPsec</small></li>
       </ul>
+    </section>
+    <section class="work" id="campagne-20261212-maxwell" aria-labelledby="campagne-1212-titre">
+      <h2 id="campagne-1212-titre">Qualification du couple intégré</h2>
+      <ul>
+        <li>Les MSI serveur 1.0.71 et client 1.0.23 de la source <code>3fd1b1a7</code> sont signés, vérifiés au cabinet et installés sur le duo Windows privé.</li>
+        <li>Le L2 direct, le WSS et le WSS via HTTP CONNECT livrent 1 Mio vérifié dans chaque sens. Le refus 407 laisse la session TLS témoin en service, sans amont ni repli direct du client refusé.</li>
+        <li>La reconnexion L2 après coupure privée reprend en 8,294 s. Le retrait du droit est appliqué en r3. Le moteur redémarre et ferme aussi la session témoin.</li>
+        <li>La référence TCP 1.0.68 donne 10,24 et 10,84 Mbit/s au récepteur. Les passages 1.0.69 et 1.0.70 sont incomplets. La mesure sur pont physique et la comparaison SoftEther restent ouvertes.</li>
+        <li>IPv4 L3 sur Wintun installé, la HA et les parcours P1/P2 commerciaux restent à qualifier. Les services de préproduction conservent leur état.</li>
+      </ul>
+      <p><a href="context/PROJECT_STATE.md">État du projet</a> · <a href="context/CONFORMANCE_PLAN.md">Plan de conformité</a> · <a href="context/ACCEPTANCE_TESTS.md">Critères de recette</a></p>
     </section>
     <section class="work" aria-labelledby="chantiers">
       <div class="work-header">

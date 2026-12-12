@@ -1,0 +1,23 @@
+{
+  "At": "2026-12-12T11:28:33.9847434+01:00",
+  "Version": "1.0.69",
+  "VersionMatches": true,
+  "Policy": {
+    "policyRevision": "6",
+    "policySha256": "cea7ddaa2a8d149c5c34076ac57347714b8018b75d47c39a84c2010ca78d369d",
+    "admissionLoopRunning": true,
+    "controlHealthy": true,
+    "policyTimeValid": true,
+    "listenerBound": true,
+    "policyExpiresAtUnix": "1797525332"
+  },
+  "EngineSha256": "7981FB8ED8238274E53F5D4660EF272F47F593244192166A1BA34EEA3EBFD34C",
+  "ServicesUnchanged": true,
+  "Established": 0,
+  "Bridges": [
+    {
+      "state": "open",
+      "vlanId": 61
+    }
+  ]
+}

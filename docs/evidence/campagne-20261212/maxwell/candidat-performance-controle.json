@@ -1,0 +1,21 @@
+{
+  "Run": "c79517d0ccc5421f83393ea9b25a1d55",
+  "Receipt": "data-1.0.71-e0464e502bfe4040b964f2d4bc76729a.json",
+  "ReceiptSha256": "C7705BB5DBA051C5614E616BB4FA043B46C9C6980002F86D6D5AD90D35513CEE",
+  "BenchmarkModification": "Removed optional --get-server-output only",
+  "Server": "1.0.71",
+  "Client": "1.0.23",
+  "Pass": false,
+  "Error": "iperf timed out for tcp-1-reverse-p1-b0.",
+  "Cells": [
+    {
+      "load": "tcp",
+      "pass": 1,
+      "direction": "forward",
+      "receiverMbps": 10.760327934024046,
+      "receivedBytes": 20185088,
+      "receivedSeconds": 15.007043
+    }
+  ],
+  "SessionCleanup": true
+}

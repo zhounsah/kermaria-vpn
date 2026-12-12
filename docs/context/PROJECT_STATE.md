@@ -1,4 +1,8 @@
-# État du projet — 27 novembre 2026
+# État du projet — 12 décembre 2026
+
+## Campagne du 12 décembre
+
+Les lots P0, P1/P2 et mesures ont été intégrés dans la révision 3fd1b1a7 sur main. Les MSI signés serveur 1.0.71 et client 1.0.23 ont été installés sur le duo Windows privé. Les transferts L2 directs, WSS et WSS via CONNECT passent dans les deux sens. HTTP 407 ferme la tentative sans amont et sans repli direct. La reconnexion privée reprend en 8,294 s. La révocation ciblée est appliquée en r3, avec redémarrage du moteur et fermeture de la session témoin non révoquée. Le duo a retrouvé ses points d’origine et la réserve finale du LAB est de 12 Gio. La comparaison de débit sur le pont physique, IPv4 L3 sur Wintun installé, la HA et les raccordements commerciaux P1/P2 restent ouverts. SRV-25 garde la 1.0.69 et la politique r6. **NO-GO production.** [Matrice et preuves](../evidence/campagne-20261212/maxwell/MATRICE.md)
 
 **12 décembre 2026 · WSS commercial sur sources FRANK.** Le client .NET traverse CONNECT, négocie TLS 1.3, passe les admissions KVP4 et KVP5 puis échange du trafic L2 ou IPv4 routé en boucle locale. Le mot de passe erroné et l’empreinte serveur divergente sont refusés. Les MSI initiaux précèdent le lot. Les interfaces Windows natives, la comparaison SoftEther, la HA et les routes/DNS signés du client Password restent ouverts. **NO-GO production.** [Recette et reçu](../evidence/campagne-20261212/frank/WSS-CLIENT-COMMERCIAL.md).
 
