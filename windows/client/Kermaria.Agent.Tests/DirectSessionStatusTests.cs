@@ -6,6 +6,15 @@ internal static class DirectSessionStatusTests
 {
     internal static async Task RunAsync()
     {
+        var unopened = new ActiveSessionStatus("direct-ethernet", VpnProtocols.Kermaria, "", "hub", "owner");
+        try
+        {
+            unopened.Observe(new(VpnProtocols.Kermaria, "tls_tcp", "direct-ethernet", "", "hub",
+                7, Guid.NewGuid().ToString(), "192.0.2.10", [], [], [], 60, 60, null,
+                DateTimeOffset.UtcNow.AddMinutes(1), 2, "LAB_ONLY"));
+            throw new Exception("Direct Ethernet evidence accepted before organization admission");
+        }
+        catch (AuthenticationException) { }
         ActiveSessionStatus? published = null;
         using var stop = new CancellationTokenSource();
         var denied = new AuthenticationException("fixture-secret-not-for-status");
@@ -48,7 +57,7 @@ internal static class DirectSessionStatusTests
         var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var admitted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var success = L3ActiveControlPipe.RunDirectWithStatusAsync("hub", "owner", value => active = value,
-            async bind => { bind("org"); admitted.SetResult(); await running.Task; }, CancellationToken.None);
+            async status => { status.BindDirectOrganization("org"); admitted.SetResult(); await running.Task; }, CancellationToken.None);
         await admitted.Task;
         var during = active?.Read("Connected") ?? throw new Exception("Status absent after admission");
         if (during.State != "Unverified" || during.Observation is not null || during.DisconnectReason is not null)

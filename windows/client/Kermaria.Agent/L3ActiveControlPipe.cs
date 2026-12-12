@@ -54,14 +54,14 @@ internal static class L3ActiveControlPipe
         return true;
     }
     internal static async Task RunDirectWithStatusAsync(string hub, string? subject,
-        Action<ActiveSessionStatus> publish, Func<Action<string>, Task> run, CancellationToken stop)
+        Action<ActiveSessionStatus> publish, Func<ActiveSessionStatus, Task> run, CancellationToken stop)
     {
         var status = new ActiveSessionStatus("direct-ethernet", VpnProtocols.Kermaria, "", hub, subject);
         publish(status);
         Exception? failure = null;
         try
         {
-            await run(status.BindDirectOrganization);
+            await run(status);
         }
         catch (Exception error) { failure = error; throw; }
         finally { status.End(failure, stop.IsCancellationRequested); }
@@ -253,8 +253,8 @@ internal static class L3ActiveControlPipe
                 try
                 {
                     await RunDirectWithStatusAsync(direct.Hub, subject, value => Volatile.Write(ref sessionStatus, value),
-                        admitted => DirectEthernetSession.RunAsync(direct, credential ?? throw new InvalidDataException("Compte VPN requis."),
-                            ready, value => Volatile.Write(ref actualTransport, value), admission => admitted(admission.Organization), token), token);
+                        directStatus => DirectEthernetSession.RunAsync(direct, credential ?? throw new InvalidDataException("Compte VPN requis."),
+                            ready, value => Volatile.Write(ref actualTransport, value), directStatus, token), token);
                 }
                 finally { Volatile.Write(ref actualTransport, null); }
                 return;

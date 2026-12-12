@@ -56,6 +56,18 @@ internal sealed class TapDhcpLeaseLifecycle(ITapDhcpBackend backend, ITapDhcpJou
     // and recheck authorization and this property before publishing readiness.
     internal bool IsLeaseAttributed => Volatile.Read(ref leaseAttributed) == 1;
 
+    // Called after ObserveAsync under the TAP owner's observation gate. Only
+    // the same session may report an owned lease, never the prepared baseline.
+    internal TapDhcpSnapshot? ReadAttributedLease(ReadOnlySpan<byte> admittedSession)
+    {
+        if (!IsLeaseAttributed || state is not { Phase: "owned", Lease: { } lease } current)
+            return null;
+        if (current.Session != Convert.ToHexString(admittedSession))
+            throw new InvalidDataException("tap_dhcp_session_changed");
+        return lease with { Dns = EffectiveIpv4Dns(lease.Dns), Routes = [.. lease.Routes],
+            Ipv6LinkLocal = lease.Ipv6LinkLocal?.ToArray() };
+    }
+
     internal async Task WaitForLeaseAttributionAsync(CancellationToken stop)
     {
         stop.ThrowIfCancellationRequested();
