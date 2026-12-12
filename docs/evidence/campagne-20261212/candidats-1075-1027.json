@@ -1,0 +1,105 @@
+{
+  "scope": "RECETTE_INTERNE",
+  "nativeInstallationClaimedByThisCheck": false,
+  "packages": [
+    {
+      "Role": "Server",
+      "Version": "1.0.75",
+      "Source": "373aceeadde9538a07fe24951a4ee57e5fbbdd64",
+      "Sha256": "A3146F84227E3065199F83B3B5FE3FAD6FB53176717B74AD0EE3DB069180C901",
+      "Files": 2396,
+      "Signature": "Valid",
+      "Chain": "Online / ExcludeRoot / NoFlag",
+      "package": "Kermaria-VPN-Server-1.0.75-x64.msi",
+      "manifestFileSha256": "E182F1F52D1A705C64D4B95A081258246083776F1B345C60DCF4A305BDAD6452",
+      "fileMapSha256": "BCA71A0204ACD0ECFAF09498759360792C1BA03689AA038237FD4ADB57271916",
+      "images": {
+        "host/Kermaria.ServerProduction.Host.exe": "20B779815BECFB63D0EA9562BFCC420481327B3DACCF5139BB45FBEDDACCFEFA",
+        "api/Kermaria.ControlApi.dll": "E3C9621265B2B709E032C38614BE0631BB0A077F58ED6D1F155CE1A39CCD9038",
+        "engine/kvp-server-production.exe": "86D8EEC86BB2530D8B55F8FA29DF70F5D82081295E1AC659C780CA878A514165"
+      }
+    },
+    {
+      "Role": "Client",
+      "Version": "1.0.27",
+      "Source": "373aceeadde9538a07fe24951a4ee57e5fbbdd64",
+      "Sha256": "5E8574DF7F0CFA9EBD14DB371AFEEDCF862C4A4F52DE691DCD2CBD7FA1F728EC",
+      "Files": 1118,
+      "Signature": "Valid",
+      "Chain": "Online / ExcludeRoot / NoFlag",
+      "package": "Kermaria-VPN-Client-1.0.27-x64.msi",
+      "manifestFileSha256": "C3B1722DDFEB94580A41D64EBBB9C82C3B2622084D691088A3247A03D3F6C66F",
+      "fileMapSha256": "80631B2C95915508231155C1B3D8DB50A5AF83786B8F3B53A617F1FCC29DCD72",
+      "images": {
+        "host/Kermaria.ServiceHost.exe": "68B9BF990605B518919387BFCC02535FD0E369CA4665CFD85EE334D4544C86A9",
+        "service/Kermaria.Agent.dll": "142192BF05B16950D27A916EB74D15F7C7483253C201A9DABCC0691F29FE212A",
+        "service/wintun.dll": "E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE"
+      }
+    }
+  ],
+  "installerTables": [
+    {
+      "package": "Kermaria-VPN-Server-1.0.75-x64.msi",
+      "version": "1.0.75",
+      "files": 2396,
+      "lockTable": true,
+      "locks": [
+        {
+          "row": "pme2Q2bYAYZwpVtudqOa5X1GMCs1zU",
+          "object": "SERVERFOLDER",
+          "table": "CreateFolder",
+          "tablePresent": true,
+          "expectedKeyMatches": 1,
+          "sddlSha256": "26efc6f844c2b73ab3b5c99e8c2e114cba8651483db037d5e910c6bb94966387",
+          "hasCondition": false
+        }
+      ]
+    },
+    {
+      "package": "Kermaria-VPN-Client-1.0.27-x64.msi",
+      "version": "1.0.27",
+      "files": 1118,
+      "lockTable": false,
+      "locks": []
+    }
+  ],
+  "serverPermissionsBinding": {
+    "Schema": "kermaria-server-msi-permissions-v1",
+    "Version": "1.0.75",
+    "MsiSha256": "A3146F84227E3065199F83B3B5FE3FAD6FB53176717B74AD0EE3DB069180C901",
+    "Access": "MSIDBOPEN_READONLY",
+    "Lock": {
+      "LockObject": "SERVERFOLDER",
+      "Table": "CreateFolder",
+      "Sddl": "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)"
+    },
+    "Folder": {
+      "Directory": "SERVERFOLDER",
+      "Component": "ServerRootSecurity"
+    },
+    "Component": {
+      "Component": "ServerRootSecurity",
+      "Directory": "SERVERFOLDER"
+    },
+    "Feature": {
+      "Feature": "Main",
+      "Component": "ServerRootSecurity"
+    },
+    "Actions": [
+      {
+        "Action": "InstallInitialize",
+        "Sequence": "1500"
+      },
+      {
+        "Action": "CreateFolders",
+        "Sequence": "3700"
+      },
+      {
+        "Action": "InstallFinalize",
+        "Sequence": "6600"
+      }
+    ],
+    "Verdict": "PASS",
+    "NativeAclObserved": false
+  }
+}
