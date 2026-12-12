@@ -71,14 +71,18 @@ internal sealed class BetaNetworkRoutes : IDisposable
     }
 
     internal void Apply(NetworkGrant grant)
+        => Apply(grant.AllowedPrefixes, grant.AllowInternetEgress);
+
+    // The caller must pass prefixes from a verified, session-bound grant.
+    internal void Apply(IReadOnlyCollection<string> prefixes, bool allowInternetEgress = false)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        var desired = grant.AllowedPrefixes.Select(NetworkGrantVerifier.Prefix)
-            .Concat(grant.AllowInternetEgress ? InternetIpv4.RoutingPrefixes : []).ToDictionary(prefix => prefix.ToString());
+        var desired = prefixes.Select(NetworkGrantVerifier.Prefix)
+            .Concat(allowInternetEgress ? InternetIpv4.RoutingPrefixes : []).ToDictionary(prefix => prefix.ToString());
         foreach (var endpoint in controlRoutes.Keys)
             if (desired.Values.Any(prefix => prefix.Contains(endpoint)))
                 ProtectEndpoint(endpoint);
-        internetEgress = grant.AllowInternetEgress;
+        internetEgress = allowInternetEgress;
         validation.Check(force: true);
 
         foreach (var (key, network) in desired.Where(item => !owned.ContainsKey(item.Key)))

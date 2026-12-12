@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
+using Kermaria.NetworkAccess;
 
 namespace Kermaria.Agent;
 
@@ -33,14 +34,22 @@ public sealed class IpOverEthernetAdapter
         ((packet[6] & 0x3f) != 0 || packet[7] != 0);
     private const int MaxIpLength = MaximumIpLength;
     private readonly byte[] localMac, peerMac, localIp, peerIp;
+    private readonly IPNetwork[] routedPrefixes;
 
     public IpOverEthernetAdapter(ReadOnlySpan<byte> localPolicyMac, ReadOnlySpan<byte> peerPolicyMac,
         IPAddress localPolicyIp, IPAddress peerPolicyIp)
+        : this(localPolicyMac, peerPolicyMac, localPolicyIp, peerPolicyIp, []) { }
+
+    // Prefixes are accepted only from an already verified grant. Ethernet still
+    // addresses the router; the IPv4 source/destination belongs to the prefix.
+    internal IpOverEthernetAdapter(ReadOnlySpan<byte> localPolicyMac, ReadOnlySpan<byte> peerPolicyMac,
+        IPAddress localPolicyIp, IPAddress peerPolicyIp, IReadOnlyCollection<string> prefixes)
     {
         localMac = ValidateMac(localPolicyMac, nameof(localPolicyMac));
         peerMac = ValidateMac(peerPolicyMac, nameof(peerPolicyMac));
         localIp = ValidateIp(localPolicyIp, nameof(localPolicyIp));
         peerIp = ValidateIp(peerPolicyIp, nameof(peerPolicyIp));
+        routedPrefixes = prefixes.Select(NetworkGrantVerifier.Prefix).ToArray();
         if (localMac.AsSpan().SequenceEqual(peerMac) || localIp.AsSpan().SequenceEqual(peerIp))
             throw new ArgumentException("Les identités locale et distante doivent être distinctes");
     }
@@ -48,7 +57,7 @@ public sealed class IpOverEthernetAdapter
     /// <summary>Lecture Wintun vers écriture KVP3 : retourne une nouvelle trame access sans FCS.</summary>
     public byte[] EncodePacket(ReadOnlySpan<byte> ipv4Packet)
     {
-        ValidatePacket(ipv4Packet, localIp, peerIp);
+        ValidatePacket(ipv4Packet, outgoing: true);
         byte[] frame = new byte[Math.Max(DriverProtocolLab.MinimumFrame, HeaderLength + ipv4Packet.Length)];
         peerMac.CopyTo(frame, 0);
         localMac.CopyTo(frame, 6);
@@ -72,16 +81,17 @@ public sealed class IpOverEthernetAdapter
         foreach (byte b in payload[length..])
             if (b != 0) throw new InvalidDataException("Bourrage Ethernet non nul");
         var packet = payload[..length];
-        ValidatePacket(packet, peerIp, localIp);
+        ValidatePacket(packet, outgoing: false);
         return packet.ToArray();
     }
 
-    private static void ValidatePacket(ReadOnlySpan<byte> packet, byte[] source, byte[] destination)
+    private void ValidatePacket(ReadOnlySpan<byte> packet, bool outgoing)
     {
         if (packet.Length is < IpHeaderLength or > MaxIpLength || packet[0] != 0x45 ||
             BinaryPrimitives.ReadUInt16BigEndian(packet.Slice(2, 2)) != packet.Length ||
             packet[8] == 0 || packet[9] == 0 ||
-            !packet.Slice(12, 4).SequenceEqual(source) || !packet.Slice(16, 4).SequenceEqual(destination))
+            !packet.Slice(outgoing ? 12 : 16, 4).SequenceEqual(localIp) ||
+            !AllowedRemote(packet.Slice(outgoing ? 16 : 12, 4)))
             throw new InvalidDataException("Paquet IPv4 ou adresses non autorisés");
         // Fragmentation IPv4 : un fragment est relayé tel quel, sans réassemblage.
         // Le codec ne conserve donc aucun état par datagramme — ni table, ni
@@ -112,6 +122,13 @@ public sealed class IpOverEthernetAdapter
             sum += BinaryPrimitives.ReadUInt16BigEndian(packet.Slice(i, 2));
         while (sum > 0xffff) sum = (sum & 0xffff) + (sum >> 16);
         if (sum != 0xffff) throw new InvalidDataException("Somme de contrôle IPv4 invalide");
+    }
+
+    private bool AllowedRemote(ReadOnlySpan<byte> address)
+    {
+        if (address.SequenceEqual(peerIp)) return true;
+        var ip = new IPAddress(address);
+        return routedPrefixes.Any(prefix => prefix.Contains(ip));
     }
 
     private static byte[] ValidateMac(ReadOnlySpan<byte> mac, string name)
