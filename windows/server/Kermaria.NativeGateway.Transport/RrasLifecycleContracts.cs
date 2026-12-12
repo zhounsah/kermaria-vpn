@@ -84,17 +84,10 @@ internal static class RrasTransportValidation
         if (c is null || c.LeaseId == Guid.Empty || c.MachineId == Guid.Empty || !ManagedNativeContract.Id(c.Organization) ||
             !ManagedNativeContract.Id(c.ClientId) || c.Hub != plan.HubId || c.Protocol is not ("ikev2" or "l2tp_ipsec") ||
             !ManagedNativeContract.Sid(c.SubjectSid) || !ManagedNativeContract.Hash(c.ClientCertificateSha256) || c.PolicyRevision <= 0 ||
-            c.ExpiresAt.Offset != TimeSpan.Zero || c.ExpiresAt <= now || c.ExpiresAt - now > TimeSpan.FromMinutes(3) ||
-            c.AllowedPrefixes is not { Length: > 0 and <= 128 } || c.DnsServers is not { Length: 0 } ||
-            c.AllowedPrefixes.Distinct(StringComparer.Ordinal).Count() != c.AllowedPrefixes.Length)
-            throw new InvalidDataException("Contexte RRAS natif invalide ou expiré ; DNS non transposé refusé.");
+            c.ExpiresAt.Offset != TimeSpan.Zero || c.ExpiresAt <= now || c.ExpiresAt - now > TimeSpan.FromMinutes(3))
+            throw new InvalidDataException("Contexte RRAS natif invalide ou expiré.");
         _ = ManagedNativeContract.Address(c.TransportClientIp);
-        var pool = NetworkGrantVerifier.Prefix(plan.ClientPool);
-        foreach (string prefix in c.AllowedPrefixes)
-        {
-            var p = NetworkGrantVerifier.Prefix(prefix);
-            if (p.Contains(pool.BaseAddress) || pool.Contains(p.BaseAddress)) throw new InvalidDataException("Droit recouvrant le pool RRAS.");
-        }
+        ManagedNativeContract.ValidateBackendRights(c, plan.ClientPool);
     }
     internal static bool UsableHost(string prefix, string ip)
     {

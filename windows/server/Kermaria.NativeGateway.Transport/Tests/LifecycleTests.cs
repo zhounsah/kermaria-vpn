@@ -15,6 +15,18 @@ internal static class LifecycleTests
         var lifecycle = new RrasLifecycle(plan, authority, platform, TimeProvider.System);
         var context = new NativeBackendContext(Guid.NewGuid(), "org", "client", "lab", "l2tp_ipsec", Guid.NewGuid(),
             "S-1-5-21-1-2-3-1001", new string('B', 64), 1, ["192.168.0.0/16"], [], DateTimeOffset.UtcNow.AddMinutes(1), "198.18.90.2");
+        foreach (var protocol in new[] { "ikev2", "l2tp_ipsec" })
+        {
+            var allowed = context with { Protocol = protocol, DnsServers = ["192.168.2.53"] };
+            RrasTransportValidation.Context(allowed, plan, DateTimeOffset.UtcNow);
+            Check(true, "signed DNS inside native grant");
+            try
+            {
+                RrasTransportValidation.Context(allowed with { DnsServers = ["10.20.1.1"] }, plan, DateTimeOffset.UtcNow);
+                throw new Exception("DNS outside native grant");
+            }
+            catch (InvalidDataException) { count++; }
+        }
         NativeBackendRequest Request(string op, NativeBackendContext? c = null, string? ip = null) => new(op, Guid.NewGuid(), context.LeaseId, c, ip, plan.GatewayIp);
         NativeBackendReply Handle(NativeBackendRequest r) => lifecycle.HandleAsync(r, CancellationToken.None).GetAwaiter().GetResult();
         try

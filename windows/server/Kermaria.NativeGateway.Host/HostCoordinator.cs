@@ -261,8 +261,13 @@ internal sealed class HostCoordinator : IAsyncDisposable
     private void ValidateContext(NativeBackendContext c, TimeSpan max)
     {
         var now = clock.GetUtcNow();
-        if (c.LeaseId == Guid.Empty || c.MachineId == Guid.Empty || c.Organization != config.Organization || c.Hub != config.Hub || !ManagedNativeContract.Id(c.ClientId) || !ManagedNativeContract.Protocol(c.Protocol) || !ManagedNativeContract.Sid(c.SubjectSid) || !ManagedNativeContract.Hash(c.ClientCertificateSha256) || c.PolicyRevision <= 0 || c.ExpiresAt.Offset != TimeSpan.Zero || c.ExpiresAt <= now || c.ExpiresAt - now > max || c.DnsServers is not { Length: 0 } || c.AllowedPrefixes is not { Length: > 0 and <= 128 } || c.AllowedPrefixes.Distinct().Count() != c.AllowedPrefixes.Length) throw new UnauthorizedAccessException("Contexte Host hors portée.");
+        if (c.LeaseId == Guid.Empty || c.MachineId == Guid.Empty || c.Organization != config.Organization ||
+            c.Hub != config.Hub || !ManagedNativeContract.Id(c.ClientId) || !ManagedNativeContract.Protocol(c.Protocol) ||
+            !ManagedNativeContract.Sid(c.SubjectSid) || !ManagedNativeContract.Hash(c.ClientCertificateSha256) ||
+            c.PolicyRevision <= 0 || c.ExpiresAt.Offset != TimeSpan.Zero || c.ExpiresAt <= now || c.ExpiresAt - now > max)
+            throw new UnauthorizedAccessException("Contexte Host hors portée.");
         _ = ManagedNativeContract.Address(c.TransportClientIp);
+        ManagedNativeContract.ValidateBackendRights(c, c.Protocol == "wireguard" ? config.WireGuardPoolPrefix : config.RasPoolPrefix);
         var plan = HostConfiguration.Plan(config);
         foreach (var allowed in c.AllowedPrefixes.Select(Ipv4Prefix.Parse)) if (allowed.Length == 0 || plan.Pools.Any(allowed.Overlaps) || plan.ExistingPointToPoint.Any(allowed.Overlaps)) throw new UnauthorizedAccessException("Droits recouvrant les réservations.");
     }

@@ -165,6 +165,11 @@ public static class ManagedNativeContract
             throw new InvalidDataException("Adresse native geree invalide");
         return ip;
     }
+    // The managed client applies DNS after native confirmation. A resolver must
+    // already be reachable under the same signed prefixes as the data traffic.
+    public static void ValidateBackendRights(NativeBackendContext context, string clientPool) =>
+        Rights(context.AllowedPrefixes, context.DnsServers, clientPool);
+
     private static void Rights(string[] prefixes, string[] dns, string? pool)
     {
         if (prefixes is not { Length: > 0 and <= 128 } || prefixes.Distinct(StringComparer.Ordinal).Count() != prefixes.Length || dns is null || dns.Length > 8 || dns.Distinct(StringComparer.Ordinal).Count() != dns.Length)

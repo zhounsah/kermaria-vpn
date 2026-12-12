@@ -203,14 +203,33 @@ await using (var wgHost = new HostCoordinator(wireGuardOnly, wgLedger, new Fixtu
     var disable = new NativeBackendRequest("set-protocols", Guid.NewGuid(), Guid.Empty, ExpectedProtocolRevision: 1, EnabledProtocols: []);
     var disabled = Reply(await wgHost.HandleAsync(disable, true, default));
     Check(disabled.ProtocolSelection is { Revision: 2, Enabled: [] }, "retrait de WireGuard relu sur le courtier");
-    var wgContext = Fixture.Context(clock, Guid.NewGuid());
+    var wgContext = Fixture.Context(clock, Guid.NewGuid()) with { DnsServers = ["192.168.77.53"] };
     var refusal = Reply(await wgHost.HandleAsync(new("open", Guid.NewGuid(), wgContext.LeaseId, wgContext), true, default));
     Check(refusal.State == "native-protocol-disabled" && wgProvider.Opens == 0, "aucun stage après désactivation");
     var enable = disable with { RequestId = Guid.NewGuid(), ExpectedProtocolRevision = 2, EnabledProtocols = ["wireguard"] };
     var enabled = Reply(await wgHost.HandleAsync(enable, true, default));
     Check(enabled.ProtocolSelection is { Revision: 3, Enabled: ["wireguard"] }, "réactivation WireGuard relue sur le courtier");
+    foreach (string[] invalidDns in new string[][]
+    {
+        ["192.168.78.53"], ["192.168.77.53", "192.168.77.53"], ["192.168.77.053"], ["::1"],
+        Enumerable.Range(1, 9).Select(i => $"192.168.77.{i}").ToArray()
+    })
+    {
+        var denied = wgContext with { LeaseId = Guid.NewGuid(), DnsServers = invalidDns };
+        var rejected = Reply(await wgHost.HandleAsync(new("open", Guid.NewGuid(), denied.LeaseId, denied), true, default));
+        Check(!rejected.Success && wgProvider.Opens == 0 && wgLedger.Unclosed.Length == 0,
+            "refus du DNS non autorisé avant création de la carte");
+    }
     var opened = Reply(await wgHost.HandleAsync(new("open", Guid.NewGuid(), wgContext.LeaseId, wgContext), true, default));
     Check(opened.State == "staged" && wgProvider.OpenedProtocol == "wireguard", "WireGuard autorisé atteint le fournisseur");
+    var active = wgContext with { ExpiresAt = clock.GetUtcNow().AddSeconds(50) };
+    var confirm = new NativeBackendRequest("confirm", Guid.NewGuid(), active.LeaseId, active,
+        wireGuardOnly.WireGuardFirstClientIp, wireGuardOnly.WireGuardGatewayIp);
+    Check(Reply(await wgHost.HandleAsync(confirm, true, default)).Success, "DNS dans les préfixes conservé à la confirmation");
+    var altered = active with { DnsServers = ["192.168.77.54"], ExpiresAt = active.ExpiresAt.AddSeconds(5) };
+    var renew = confirm with { RequestId = Guid.NewGuid(), Operation = "renew", Context = altered };
+    Check(!Reply(await wgHost.HandleAsync(renew, true, default)).Success && wgProvider.Renews == 0,
+        "un changement DNS exige un nouveau bail");
     var closed = Reply(await wgHost.HandleAsync(new("close", Guid.NewGuid(), wgContext.LeaseId), true, default));
     Check(closed.Success && wgProvider.Closes == 1 && wgLedger.IsClosed(wgContext.LeaseId), "bail dédié fermé et journalisé");
 }
