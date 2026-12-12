@@ -30,8 +30,14 @@ internal static class L3QualificationTests
         throw new InvalidOperationException("L3 receive did not stop");
     }
 
-    private static async Task Main()
+    private static async Task Main(string[] args)
     {
+        if (args is ["--password-grant-antireplay"])
+        {
+            await L3QualificationIdentityTests.RunPasswordGrantAntiReplay();
+            return;
+        }
+
         PasswordRouteOwnershipTests.Run();
         await CleanupFailureTests.Run();
         await PasswordReconnectTests.Run();

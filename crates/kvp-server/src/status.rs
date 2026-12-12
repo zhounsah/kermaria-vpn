@@ -3269,6 +3269,7 @@ mod tests {
             Some((listener.local_addr().unwrap(), tokio::spawn(service.serve(listener))))
         } else { None };
         let access = Arc::new(std::sync::Mutex::new(crate::directory_broker::FixtureAccess {
+            scope: ("org-a", "hub", 2),
             epoch: "a".repeat(32), allowed_checks: 0, denied_checks: 0, directory_enabled: true,
             directory_unavailable: false,
             expected_group_sid: ad_group.map(str::to_owned),

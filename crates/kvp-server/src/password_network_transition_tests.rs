@@ -407,12 +407,13 @@ fn private_route_and_dns_changes_preserve_l2_generations_and_pending_delivery() 
 #[cfg(windows)]
 mod tls {
     use super::*;
+    use crate::directory_broker::{Broker, FixtureAccess};
     use base64::{Engine as _, engine::general_purpose::STANDARD};
     use kvp_policy::production::{self, ApprovedAction, Operation, ProductionPolicyFiles};
     use rcgen::{CertificateParams, KeyPair as CertificateKey, date_time_ymd};
     use ring::{rand::SystemRandom, signature::{self, EcdsaKeyPair, UnparsedPublicKey}};
     use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
-    use std::{sync::{Arc, atomic::{AtomicBool, Ordering}}, time::Duration};
+    use std::{sync::{Arc, Mutex, atomic::{AtomicBool, AtomicUsize, Ordering}}, time::Duration};
     use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::TcpStream, time::timeout};
 
     type Client = tokio_rustls::client::TlsStream<TcpStream>;
@@ -466,12 +467,36 @@ mod tls {
         client.flush().await.unwrap();
     }
 
+    async fn read_grant(client: &mut Client) -> Value {
+        timeout(Duration::from_secs(3), async {
+            let size = client.read_u32().await.unwrap() as usize;
+            assert!(size <= 8192);
+            let mut content = vec![0; size];
+            client.read_exact(&mut content).await.unwrap();
+            serde_json::from_slice::<Value>(&content).unwrap()
+        }).await.unwrap()
+    }
+
     #[tokio::test]
     async fn signed_kvp4_session_routes_ipv4_in_both_directions_on_tls_loopback() {
+        exercise_signed_kvp4(false).await;
+    }
+
+    #[tokio::test]
+    async fn signed_kvp4_l3_revokes_directory_access_and_preserves_l2_witness() {
+        exercise_signed_kvp4(true).await;
+    }
+
+    async fn exercise_signed_kvp4(require_directory_check: bool) {
         let now = unix_now().unwrap();
         let mut specification = policy(now);
         assign_password_tap(&mut specification, SID);
-        let client_receipt = std::env::var_os("KVP_TEST_PASSWORD_V2_RECEIPT");
+        let client_receipt = if require_directory_check { None } else {
+            std::env::var_os("KVP_TEST_PASSWORD_V2_RECEIPT")
+        };
+        if require_directory_check {
+            specification["subject_bindings"][0]["require_directory_freshness"] = true.into();
+        }
         let dns = if client_receipt.is_some() { json!([]) }
             else { json!([{"suffix":"fixture.example","servers":["10.70.1.2"]}]) };
         specification["router"]["subject_networks"] = json!([{"hub_id":"client","port_id":1,"subject_sid":SID,
@@ -506,6 +531,7 @@ mod tls {
         let (source, verified) = crate::PolicySource::open_production(files, journal, &[7; 32]).unwrap();
         let mut server = Server::new_commercial(verified).unwrap();
         server.set_policy_source(source);
+        let state = server.state.clone();
 
         let tls_key = CertificateKey::generate().unwrap();
         let certificate = CertificateParams::new(vec!["localhost".into()]).unwrap().self_signed(&tls_key).unwrap();
@@ -529,7 +555,24 @@ mod tls {
         let public = key.public_key().as_ref().to_vec();
         let available = Arc::new(AtomicBool::new(false));
         let enabled = available.clone();
-        let broker = crate::directory_broker::Broker::fixture("user", b"password", SID).with_fixture_grant_signer(Arc::new(move |request| {
+        let access = Arc::new(Mutex::new(FixtureAccess {
+            scope: ("fixture", "client", 3),
+            epoch: "a".repeat(32),
+            allowed_checks: 0,
+            denied_checks: 0,
+            directory_enabled: true,
+            directory_unavailable: false,
+            expected_group_sid: None,
+        }));
+        let broker = if require_directory_check {
+            Broker::local_fixture("user", b"password", SID, access.clone())
+        } else {
+            Broker::fixture("user", b"password", SID)
+        };
+        let signer_calls = Arc::new(AtomicUsize::new(0));
+        let calls = signer_calls.clone();
+        let broker = broker.with_fixture_grant_signer(Arc::new(move |request| {
+            calls.fetch_add(1, Ordering::Relaxed);
             if !enabled.load(Ordering::Acquire) { return Err(()); }
             let mut grant = serde_json::to_value(request).map_err(|_| ())?;
             let expiry = grant.as_object_mut().ok_or(())?.remove("expiresAtUnixSeconds").and_then(|value| value.as_u64()).ok_or(())?;
@@ -547,16 +590,20 @@ mod tls {
             assert!(timeout(Duration::from_secs(3), denied.read_u8()).await.unwrap().is_err());
         }
         available.store(true, Ordering::Release);
+        if require_directory_check {
+            access.lock().unwrap().directory_enabled = false;
+            let issued = signer_calls.load(Ordering::Relaxed);
+            let mut denied = attempt(&connector, address, "client", 0x83, [5;16]).await;
+            assert!(timeout(Duration::from_secs(3), denied.read_u8()).await.unwrap().is_err());
+            assert_eq!(signer_calls.load(Ordering::Relaxed), issued, "denied AD access reached the grant signer");
+            let mut access = access.lock().unwrap();
+            assert!(access.denied_checks > 0);
+            access.directory_enabled = true;
+        }
         let nonce = [3; 16];
         let mut a = attempt(&connector, address, "client", 0x83, nonce).await;
         let a_header = admission(&mut a, "client", 3, nonce).await;
-        let envelope = timeout(Duration::from_secs(3), async {
-            let size = a.read_u32().await.unwrap() as usize;
-            assert!(size <= 8192);
-            let mut content = vec![0; size];
-            a.read_exact(&mut content).await.unwrap();
-            serde_json::from_slice::<Value>(&content).unwrap()
-        }).await.unwrap();
+        let envelope = read_grant(&mut a).await;
         let payload = STANDARD.decode(envelope["payload"].as_str().unwrap()).unwrap();
         let signature = STANDARD.decode(envelope["signature"].as_str().unwrap()).unwrap();
         UnparsedPublicKey::new(&signature::ECDSA_P256_SHA256_FIXED, &public).verify(&payload, &signature).unwrap();
@@ -569,7 +616,7 @@ mod tls {
         assert_eq!(grant["dns"], dns);
         assert!(grant.get("routedPeerLimits").is_none());
         let mut b = attempt(&connector, address, "peer", 2, [4;16]).await;
-        admission(&mut b, "peer", 2, [4;16]).await;
+        let b_header = admission(&mut b, "peer", 2, [4;16]).await;
         write_frame(&mut a, &ipv4(LOCAL_IP, REMOTE_IP, LOCAL_MAC, ROUTER_A, b"forward!")).await;
         let arp = read_frame(&mut b).await;
         write_frame(&mut b, &reply_to_arp(&arp, REMOTE_IP, REMOTE_MAC)).await;
@@ -586,6 +633,30 @@ mod tls {
         assert_eq!(&reversed[42..50], b"reverse!");
         write_frame(&mut a, &ipv4(LOCAL_IP, [10,70,1,3], LOCAL_MAC, ROUTER_A, b"refused!")).await;
         assert!(timeout(Duration::from_millis(150), b.read_u8()).await.is_err());
+        if require_directory_check {
+            access.lock().unwrap().directory_enabled = false;
+            assert!(timeout(Duration::from_secs(4), a.read_u8()).await.unwrap().is_err(),
+                "revoked directory access retained the signed L3 session");
+            assert!(access.lock().unwrap().denied_checks >= 2);
+            {
+                let state = state.lock().unwrap();
+                let witness = &state.sessions[&("fixture".into(), "peer".into(), 2)];
+                assert!(witness.is_admitted_now());
+                assert_eq!(witness.generation.as_slice(), &b_header[25..41]);
+            }
+            access.lock().unwrap().directory_enabled = true;
+            let mut recovered = attempt(&connector, address, "client", 0x83, [6;16]).await;
+            let recovered_header = admission(&mut recovered, "client", 3, [6;16]).await;
+            assert_ne!(&recovered_header[25..41], &a_header[25..41]);
+            read_grant(&mut recovered).await;
+            write_frame(&mut recovered, &ipv4(LOCAL_IP, REMOTE_IP, LOCAL_MAC, ROUTER_A, b"recovered!")).await;
+            let mut delivered = read_frame(&mut b).await;
+            if delivered[12..14] == [8,6] {
+                write_frame(&mut b, &reply_to_arp(&delivered, REMOTE_IP, REMOTE_MAC)).await;
+                delivered = read_frame(&mut b).await;
+            }
+            assert_eq!(&delivered[42..52], b"recovered!");
+        }
         stop.send(()).unwrap();
         timeout(Duration::from_secs(5), runtime).await.unwrap().unwrap();
         if let Some(path) = client_receipt {
