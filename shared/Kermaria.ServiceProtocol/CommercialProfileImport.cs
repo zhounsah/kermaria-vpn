@@ -7,6 +7,7 @@ public sealed record CommercialProfileImportInput(string? FilePath = null, strin
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SupportsEndpointPins = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SupportsEndpointPinSets = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SupportsHttpProxyReview = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SupportsWssReview = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommercialProfileHttpProxy? HttpProxy = null)
 {
     public void Validate(string operation)
@@ -22,7 +23,7 @@ public sealed record CommercialProfileImportInput(string? FilePath = null, strin
                 throw new InvalidDataException("Proxy HTTP CONNECT IPv4 invalide.");
         }
         else if (operation != "ImportCommercialProfile" || FilePath is not null || CrlUrl is not null || SupportsEndpointPins || SupportsEndpointPinSets ||
-            SupportsHttpProxyReview || HttpProxy is not null ||
+            SupportsHttpProxyReview || SupportsWssReview || HttpProxy is not null ||
             ReviewToken is not { Length: 64 } || !ReviewToken.All(Uri.IsHexDigit))
             throw new InvalidDataException("Confirmation de profil invalide.");
     }
@@ -37,7 +38,8 @@ public sealed record CommercialProfileImportReview(string Token, DateTimeOffset 
     string RootSubject, string RootSha256, string ServerCertificateSha256, string ProfileHash, string CrlUrl,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommercialProfileEndpointReview[]? Endpoints = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommercialProfileClientAuthorityReview? ClientCertificateAuthority = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommercialProfileHttpProxy? HttpProxy = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommercialProfileHttpProxy? HttpProxy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Uri? WssEndpoint = null);
 
 public sealed record CommercialProfileHttpProxy(string Address, ushort Port)
 {

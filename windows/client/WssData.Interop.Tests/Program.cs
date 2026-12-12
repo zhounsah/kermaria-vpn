@@ -14,9 +14,9 @@ using Kermaria.Agent;
 
 // Schannel requires a named key. Use a non-exportable, CurrentUser CNG fixture
 // key and delete precisely that key in finally. No certificate store is changed.
-static class Program
+static class WssInteropProbe
 {
-    static byte[] Take(Stream input)
+    internal static byte[] Take(Stream input)
     {
         Span<byte> size = stackalloc byte[4]; input.ReadExactly(size);
         int length = checked((int)BinaryPrimitives.ReadUInt32BigEndian(size));
@@ -48,6 +48,13 @@ static class Program
         using var root = X509CertificateLoader.LoadCertificate(Take(input));
         using var leaf = X509CertificateLoader.LoadCertificate(Take(input));
         int port = int.Parse(Encoding.ASCII.GetString(Take(input)));
+        if (scenario.StartsWith("commercial-", StringComparison.Ordinal))
+        {
+            using var fixtureClient = scenario.Contains("-certificate-", StringComparison.Ordinal)
+                ? leaf.CopyWithPrivateKey(key) : null;
+            await CommercialCross.RunAsync(scenario, port, input, root, fixtureClient);
+            return;
+        }
         if (scenario.StartsWith("live-", StringComparison.Ordinal))
         {
             string url = Encoding.ASCII.GetString(Take(input));
@@ -245,7 +252,7 @@ static class Program
         if (!(deny1.Result && deny2.Result && reject.Result && cancelled.Result)) Environment.ExitCode = 2;
     }
 
-    static async Task RunLive(string scenario, int port, X509Certificate2 root, X509Certificate2 client, string url, string checkpointBase)
+    internal static string CreatePrivateCheckpoint(string checkpointBase)
     {
         string checkpoint = Path.Combine(checkpointBase, Guid.NewGuid().ToString("N"));
         var acl = new DirectorySecurity();
@@ -262,6 +269,13 @@ static class Program
             rules[0].IdentityReference.Equals(sid) && rules[0].AccessControlType == AccessControlType.Allow &&
             (rules[0].FileSystemRights & FileSystemRights.FullControl) == FileSystemRights.FullControl;
         if (!checkpointAclRestricted) throw new InvalidOperationException("Checkpoint ACL not restricted to current user");
+        return checkpoint;
+    }
+
+    static async Task RunLive(string scenario, int port, X509Certificate2 root, X509Certificate2 client, string url, string checkpointBase)
+    {
+        string checkpoint = CreatePrivateCheckpoint(checkpointBase);
+        const bool checkpointAclRestricted = true;
         bool websocketOpened = false, firstCheckPassed = false, secondCheckPassed = false;
         bool transitionServed = false, checkRejected = false, socketDisposed = false, checkpointCleaned = false;
         string errorType = "", stage = "connect";

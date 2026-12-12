@@ -1,4 +1,4 @@
-"""C# production WSS socket / Rust production endpoint, no grants or policy.
+"""C# and Rust WSS interop, with a separate opt-in commercial engine fixture.
 
 The server test key travels in an anonymous pipe. The client uses a named,
 non-exportable CurrentUser CNG key deleted before exit. No CA is installed. An
@@ -27,6 +27,13 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 PROXY_CASES = ("proxy-200", "proxy-403", "proxy-407", "proxy-cancel", "proxy-tls-failure", "proxy-backpressure")
 CONCURRENT_CASES = ("concurrent-isolation", "concurrent-revocation")
 LIVE_CASES = ("live-revoke-server", "live-http-503", "live-crl-replay")
+COMMERCIAL_CASES = (
+    "commercial-password-l2", "commercial-password-l3",
+    "commercial-certificate-l2", "commercial-certificate-l3",
+    "commercial-password-wrong-password", "commercial-certificate-wrong-pin",
+)
+COMMERCIAL_TEST = "status::commercial_wss_cross::commercial_wss_cross"
+
 
 
 class FixedTargetProxy:
@@ -140,30 +147,46 @@ def packet(*values):
     return b"".join(struct.pack(">I", len(value)) + value for value in values)
 
 
+def read_commercial_ready(pipe):
+    prefix = b"KVP_CROSS_READY "
+    for line in iter(pipe.readline, b""):
+        _, marker, payload = line.partition(prefix)
+        if marker:
+            return json.loads(payload)
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", type=Path, required=True)
     parser.add_argument("--client", type=Path, required=True)
     parser.add_argument("--evidence", type=Path, required=True)
-    parser.add_argument("--case", choices=("valid-no-grant", "fragmented-kvp3", "wrong-name", "wrong-root-pin", "revoked-client", "expired-server", "expired-crl", "missing-client", "bad-alpn", "bad-tls12", "bad-path", "bad-subprotocol", "origin", "text") + PROXY_CASES + LIVE_CASES + CONCURRENT_CASES)
+    parser.add_argument("--case", choices=("valid-no-grant", "fragmented-kvp3", "wrong-name", "wrong-root-pin", "revoked-client", "expired-server", "expired-crl", "missing-client", "bad-alpn", "bad-tls12", "bad-path", "bad-subprotocol", "origin", "text") + PROXY_CASES + LIVE_CASES + CONCURRENT_CASES + COMMERCIAL_CASES)
+    parser.add_argument("--commercial", action="store_true", help="use the Rust commercial fixture test executable")
     args = parser.parse_args()
+    commercial = args.commercial or args.case in COMMERCIAL_CASES
+    if commercial and args.case and args.case not in COMMERCIAL_CASES:
+        parser.error("--commercial requires a commercial case")
     results = []
     cases = ("valid-no-grant", "fragmented-kvp3", "wrong-name", "wrong-root-pin", "revoked-client",
                      "expired-server", "expired-crl", "missing-client", "bad-alpn", "bad-tls12",
                      "bad-path", "bad-subprotocol", "origin", "text")
-    for scenario in ((args.case,) if args.case else cases):
+    for scenario in ((args.case,) if args.case else COMMERCIAL_CASES if commercial else cases):
         results.append(run_case(scenario, args.server.resolve(), args.client.resolve()))
         print(json.dumps(results[-1], ensure_ascii=False), flush=True)
-    assert len(results) == (1 if args.case else 14)
+    assert len(results) == (1 if args.case else len(COMMERCIAL_CASES) if commercial else len(cases))
     args.evidence.parent.mkdir(parents=True, exist_ok=True)
-    args.evidence.write_text(json.dumps({"scope": "LOCAL_CROSS_LANGUAGE_TLS_WSS_NO_DATA_ADMISSION",
-        "policyCreated": False, "grants": 0, "signerInvoked": False, "caInstalled": False,
+    args.evidence.write_text(json.dumps({
+        "scope": "LOCAL_COMMERCIAL_WSS_CONNECT_FIXTURE" if commercial else "LOCAL_CROSS_LANGUAGE_TLS_WSS_NO_DATA_ADMISSION",
+        "ephemeralFixturePolicyCreated": commercial, "operationalSignerInvoked": False, "caInstalled": False,
+        **({} if commercial else {"policyCreated": False, "grants": 0, "signerInvoked": False}),
         "privateKeyFilesWrittenByHarness": False,
         "clientKeyStorage": "temporary named CurrentUser CNG, non-exportable; deletion verified",
         "vpnNativeE2E": False, "cases": results}, indent=2), encoding="utf-8")
 
 
 def run_case(scenario, server_exe, client_dll):
+    commercial = scenario in COMMERCIAL_CASES
     fetched = []
     document = b""
     publications = {}
@@ -292,19 +315,42 @@ def run_case(scenario, server_exe, client_dll):
             publications["revoked"] = next_crl(True)
         der = lambda value: value.public_bytes(serialization.Encoding.DER)
         private = lambda value: value.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
-        server = subprocess.Popen([str(server_exe)] + (["--concurrent"] if scenario in CONCURRENT_CASES else []), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        server.stdin.write(packet(der(root), der(server_cert), private(server_key), document))
-        server.stdin.close()
-        server.stdin = None
+        command = [str(server_exe)]
+        fixture = [der(root), der(server_cert), private(server_key), document]
+        if commercial:
+            command.extend(["--ignored", "--exact", COMMERCIAL_TEST, "--nocapture", "--test-threads=1"])
+            peer_cert, peer_key = issue("cross-peer", 44, ExtendedKeyUsageOID.CLIENT_AUTH)
+            fixture = [scenario.encode("ascii"), *fixture, der(client_cert), der(peer_cert), private(peer_key)]
+        elif scenario in CONCURRENT_CASES:
+            command.append("--concurrent")
+        server = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        server.stdin.write(packet(*fixture))
+        server.stdin.flush()
+        if not commercial:
+            server.stdin.close()
+            server.stdin = None
         ready_queue = queue.Queue()
-        threading.Thread(target=lambda: ready_queue.put(server.stdout.readline()), daemon=True).start()
-        ready = json.loads(ready_queue.get(timeout=12))
-        assert ready["grants"] == 0 and ready["policyLoaded"] is False
+        def get_ready():
+            value = read_commercial_ready(server.stdout) if commercial else server.stdout.readline()
+            ready_queue.put(value)
+        threading.Thread(target=get_ready, daemon=True).start()
+        ready_value = ready_queue.get(timeout=12)
+        if not ready_value:
+            _, error = server.communicate(timeout=5)
+            raise RuntimeError("Rust fixture did not start: " + error.decode("utf-8", errors="replace"))
+        ready = ready_value if commercial else json.loads(ready_value)
+        if not commercial:
+            assert ready["grants"] == 0 and ready["policyLoaded"] is False
         values = [der(root), der(client_cert), str(ready["port"]).encode("ascii")]
         if scenario == "concurrent-revocation":
             values.append(der(revoked_client_cert))
         if scenario in LIVE_CASES:
             values.extend([url.encode("ascii"), str(Path.cwd() / ".codex" / "g4-wss-live-crl-20261114").encode("utf-8")])
+        if commercial:
+            proxy = FixedTargetProxy(ready["port"], "proxy-200")
+            checkpoint_base = Path.cwd() / ".codex" / "builds" / "frank-wss" / "cross-crl"
+            values.extend([json.dumps(ready).encode("ascii"), url.encode("ascii"),
+                           str(checkpoint_base).encode("utf-8"), str(proxy.port).encode("ascii")])
         if scenario in PROXY_CASES:
             proxy = FixedTargetProxy(ready["port"], scenario)
             values.append(str(proxy.port).encode("ascii"))
@@ -314,7 +360,10 @@ def run_case(scenario, server_exe, client_dll):
         assert client_process.returncode == 0, "C# probe process failed: " + client_stderr.decode("utf-8", errors="replace")
         client_lines = client_stdout.splitlines()
         client = json.loads(client_lines[0])
-        assert json.loads(client_lines[1])["fixtureKeyDeleted"] is True
+        assert json.loads(client_lines[-1])["fixtureKeyDeleted"] is True
+        if commercial:
+            assert json.loads(client_lines[1])["checkpointDeleted"] is True
+            return finish_commercial(scenario, server, proxy, client, fetched)
         if proxy:
             proxy.close()
         stdout, stderr = server.communicate(timeout=12)
@@ -389,6 +438,29 @@ def run_case(scenario, server_exe, client_dll):
         http.shutdown()
         http.server_close()
         thread.join(timeout=3)
+
+
+def finish_commercial(scenario, server, proxy, client, fetched):
+    proxy.close()
+    stdout, stderr = server.communicate(input=packet(b"complete"), timeout=12)
+    assert server.returncode == 0, (stdout + stderr).decode("utf-8", errors="replace")
+    prefix = b"KVP_CROSS_RESULT "
+    peer, = (json.loads(line[len(prefix):]) for line in stdout.splitlines() if line.startswith(prefix))
+    seen = proxy.observed
+    assert seen["connections"] == seen["upstreamConnections"] == 1 and seen["headersExact"], seen
+    assert seen["clientBytesAfterConnect"] > 0, seen
+    if scenario.endswith(("-l2", "-l3")):
+        layer = int(scenario[-1])
+        assert client["admitted"] and client["revalidated"] and client["transport"] == "wss_data", client
+        assert client["layer"] == layer and client["payloadBytes"] == peer["peerPayloadBytes"] == 60, (client, peer)
+        assert peer["admitted"] and peer["observedWss"] and peer["routed"] == (layer == 3), peer
+        assert fetched, "CRL must be fetched"
+    else:
+        stage = "tls-pin" if scenario.endswith("wrong-pin") else "admission"
+        assert not client["admitted"] and client["stage"] == stage, client
+        assert not peer["admitted"] and not peer["observedWss"] and peer["peerPayloadBytes"] == 0, peer
+    return {"scenario": scenario, "passed": True, "client": client, "server": peer,
+            "fixtureCngKeyDeleted": True, "proxy": seen, "crlHttpFetches": len(fetched)}
 
 
 if __name__ == "__main__":

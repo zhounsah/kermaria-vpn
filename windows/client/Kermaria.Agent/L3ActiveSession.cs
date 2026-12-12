@@ -251,7 +251,7 @@ internal static class L3ActiveSession
         }
         var local = Ip(p.LocalIp); var peer = Ip(p.PeerIp); WintunIpConfigActive.ValidatePair(local, peer);
         var wssEndpoint = WssDataTransport.ProfileEndpoint(p);
-        var tlsEndpoints = wssEndpoint is null ? ActiveTlsSelection.ProfileEndpoints(p) : ActiveTlsSelection.Endpoints(p.TlsEndpoints, p.TransportRemoteIp);
+        var tlsEndpoints = WssDataTransport.ProfileTargets(p, wssEndpoint);
         var firstTarget = tlsEndpoints[0];
         var rip = Ip(firstTarget.Address);
         var proxy = ActiveHttpProxy.ForProfile(p.HttpProxy, local, peer);
@@ -294,12 +294,11 @@ internal static class L3ActiveSession
                 ActiveTransportBinding.Resolve(p with { AdapterName = interfaceAlias }, physical.Address, physical.Port)) : lip;
             IActiveTransport result = wss is null
                 ? await TlsTransportActive.ConnectAsync(new IPEndPoint(binding, 0), path.Target, p.ServerName, root, client, p.Organization, p.Hub, freshRevocation, cancellation, labAuthorization, path.Proxy, path.EffectiveServerPin(p), directoryCredential, layer, p.Authentication == "CommercialCertificate", path.AdditionalServerCertificateSha256)
-                : await WssDataTransport.ConnectViaAsync(wss, new IPEndPoint(binding, 0), path.Target, path.Proxy,
-                    p.ServerName, root, p.RootSha256, client ?? throw new AuthenticationException("WSS exige un certificat client"), p.ClientSha256, p.Organization, p.Hub, freshRevocation!, cancellation, labAuthorization);
+                : await WssDataTransport.ConnectViaAsync(wss, new IPEndPoint(binding, 0), path, p, root, client,
+                    freshRevocation!, directoryCredential, layer, labAuthorization, cancellation);
             lip = binding; rip = path.RouteExclusion;
             return result;
         }
-        if ((directoryCredential is not null || p.Authentication == "CommercialCertificate") && wssEndpoint is not null) throw new InvalidDataException("KVP4/KVP5 exige TLS/TCP direct ou proxy CONNECT");
         IActiveTransport connected = await WssDataTransport.SelectAsync(p, freshRevocation, proxy,
             (path, cancellation) => ConnectPath(path, null, cancellation),
             (uri, path, cancellation) => ConnectPath(path, uri, cancellation), stop);

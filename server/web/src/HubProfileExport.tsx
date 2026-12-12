@@ -20,6 +20,8 @@ export default function HubProfileExport({ organizationId, hubId, target, token,
   const [serverName, setServerName] = useState("");
   const [adapter, setAdapter] = useState("Kermaria VPN");
   const [port, setPort] = useState("");
+  const [useWss, setUseWss] = useState(false);
+  const [wssListenerPort, setWssListenerPort] = useState("");
   const [root, setRoot] = useState<File | null>(null);
   const [revocationUrl, setRevocationUrl] = useState("");
   const [clientCertificate, setClientCertificate] = useState<File | null>(null);
@@ -56,6 +58,8 @@ export default function HubProfileExport({ organizationId, hubId, target, token,
         "The directory could not confirm this account. Check the hub’s Active Directory settings.");
       case "profile_group_membership_changed": return t("Le membre ou les liaisons du groupe ont changé. Choisissez de nouveau le membre depuis le hub.",
         "The member or group attachments changed. Select the member again from the hub.");
+      case "profile_wss_listener_unavailable": return t("Vérifiez le port WSS actif et sa méthode d’authentification sur le moteur.",
+        "Check the active WSS listener port and its authentication method on the engine.");
       case "profile_endpoint_invalid": return t("Vérifiez l’adresse IPv4, le port et le nom DNS.", "Check the IPv4 address, port and DNS name.");
       default: return t("Le profil n’a pas pu être exporté. Vérifiez l’état du moteur et les réglages du compte.",
         "The profile could not be exported. Check the engine state and account settings.");
@@ -77,7 +81,8 @@ export default function HubProfileExport({ organizationId, hubId, target, token,
         signal: AbortSignal.timeout(20000),
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ mode, serverAddress: address.trim(), serverName: serverName.trim(), adapterName: adapter.trim(),
-          externalPort: port === "" ? undefined : Number(port), rootCertificateDerBase64,
+          externalPort: port === "" ? undefined : Number(port), wssListenerPort: useWss ? Number(wssListenerPort) : undefined,
+          rootCertificateDerBase64,
           revocationListUrl: revocationUrl.trim() || undefined, clientCertificateDerBase64,
           clientRevocationListUrl: clientRevocationUrl.trim() || undefined, directoryAccount: target.directoryAccount || undefined,
           directoryGroupSid: target.directoryGroup?.sid, managedAttachmentRevision: target.directoryGroup?.revision })
@@ -92,12 +97,16 @@ export default function HubProfileExport({ organizationId, hubId, target, token,
       if (!isObject(value) || value.Mode !== "ACTIVE_CANDIDATE" || !Array.isArray(value.Profiles) || value.Profiles.length !== 1)
         throw new Error("profile_invalid");
       const profile: unknown = value.Profiles[0];
+      const expectedPort = port !== "" ? Number(port) : useWss ? Number(wssListenerPort) : undefined;
+      const expectedWss = useWss ? new URL(`wss://${serverName.trim()}:${expectedPort}/kermaria/data/v1`).href : undefined;
       if (!isObject(profile) || profile.Organization !== organizationId || profile.Hub !== hubId ||
           profile.TransportRemoteIp !== address.trim() || profile.ServerName !== serverName.trim() ||
           profile.AdapterName !== adapter.trim() || (profile.EthernetDhcp === true) !== (mode === "l2") ||
           target.directoryAccount && (profile.Authentication !== "DirectoryPassword" || profile.ClientSha256 !== "") ||
           target.sourceMac && (typeof profile.LocalMac !== "string" || profile.LocalMac.toLowerCase() !== target.sourceMac.replace(/:/g, "").toLowerCase()) ||
-          port !== "" && profile.TransportRemotePort !== Number(port))
+          expectedPort !== undefined && profile.TransportRemotePort !== expectedPort ||
+          (useWss ? typeof profile.WssEndpoint !== "string" || new URL(profile.WssEndpoint).href !== expectedWss :
+            profile.WssEndpoint != null))
         throw new Error("profile_invalid");
       const url = URL.createObjectURL(file);
       const link = document.createElement("a");
@@ -118,6 +127,12 @@ export default function HubProfileExport({ organizationId, hubId, target, token,
         {target.modes.includes("l2") && <option value="l2">{t("Ethernet L2 avec DHCP", "L2 Ethernet with DHCP")}</option>}
         {target.modes.includes("l3") && <option value="l3">{t("Réseau IP L3", "L3 IP network")}</option>}
       </select></label>
+      <label>Transport<select value={useWss ? "wss_data" : "tls_tcp"} onChange={event => setUseWss(event.target.value === "wss_data")}>
+        <option value="tls_tcp">TLS/TCP</option>
+        <option value="wss_data">{t("WSS de données", "WSS data")}</option>
+      </select></label>
+      {useWss && <label>{t("Port d’écoute WSS du moteur", "Engine WSS listening port")}
+        <input type="number" min={1} max={65535} value={wssListenerPort} required onChange={event => setWssListenerPort(event.target.value)}/></label>}
       <label>{t("Adresse IPv4 du serveur utilisée par le client", "Server IPv4 address used by the client")}
         <input value={address} maxLength={15} required onChange={event => setAddress(event.target.value)}/></label>
       <label>{t("Nom DNS du certificat serveur", "Server certificate DNS name")}

@@ -2298,6 +2298,10 @@ async fn change_hub(
     ))
 }
 
+#[cfg(all(test, windows))]
+#[path = "status/commercial_wss_cross.rs"]
+mod commercial_wss_cross;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3131,7 +3135,7 @@ mod tests {
         if revocation_compiler.is_some() { signed_policy["router"] = serde_json::Value::Null; }
         let document = serde_json::to_vec(&signed_policy).unwrap();
         let signer = Ed25519KeyPair::from_seed_unchecked(&[42; 32]).unwrap();
-        let identity = Arc::new(rustls::sign::CertifiedKey::new(vec![server_cert], rustls::crypto::ring::sign::any_supported_type(&PrivateKeyDer::Pkcs8(server_key)).unwrap()));
+        let identity = Arc::new(rustls::sign::CertifiedKey::new(vec![server_cert.clone()], rustls::crypto::ring::sign::any_supported_type(&PrivateKeyDer::Pkcs8(server_key)).unwrap()));
         let reserve = || { let socket = std::net::TcpListener::bind("127.0.0.1:0").unwrap(); let addr=socket.local_addr().unwrap(); (socket, addr) };
         let (r1, a1) = reserve(); let (r2, a2) = reserve(); drop((r1,r2));
         let directory = kvp_transport_quic::directory_tls::Endpoint::bind(a1, identity.clone(), None).await.unwrap();
@@ -3189,7 +3193,7 @@ mod tests {
         let mut server = crate::Server::new_commercial(verified).unwrap();
         server.set_policy_source(source);
         server.enable_control(crate::ControlConfig { organization_id:"org-a".into(), token:"b".repeat(32), journal_path }).unwrap();
-        server.register_commercial_listeners(crate::listeners::ListenerConfig::ssl_tls(&[a1,a2]), &[a1,a2]).unwrap();
+        server.register_commercial_tls_listeners(crate::listeners::ListenerConfig::ssl_tls(&[a1,a2]), &[a1,a2], &server_cert).unwrap();
         let listener_path = fixture.path().join("listeners.json");
         if wss {
             let config = crate::listeners::ListenerConfig::ssl_tls(&[a1,a2]);
@@ -3274,6 +3278,10 @@ mod tests {
             let observed = parse(get_request(admin, &read, listeners).await);
             assert_eq!(observed["listeners"][2]["type"], "wss_data");
             assert_eq!(observed["listeners"][2]["state"], "listening");
+            let identity_status = "/internal/v1/server-certificate?organization=org-a";
+            let loaded = parse(get_request(admin, &read, identity_status).await);
+            assert_eq!(loaded["certificateSha256"], kvp_policy::fingerprint(server_cert.as_ref()));
+            assert!(get_request(admin, &"c".repeat(32), identity_status).await.starts_with("HTTP/1.1 401"));
             assert!(password_client.connect(name(), tokio::net::TcpStream::connect(a3).await.unwrap()).await.is_err());
 
             let mut config = rustls::ClientConfig::builder_with_protocol_versions(&[&rustls::version::TLS13])

@@ -93,9 +93,9 @@ internal sealed class CommercialProfileImportWindow : Window
                 response = await send("ReviewCommercialProfile", input with { SupportsEndpointPins = true });
             if (response is { Result: "import_refused", ImportError: "endpoint_pin_set_review_required" })
                 response = await send("ReviewCommercialProfile", input with { SupportsEndpointPins = true, SupportsEndpointPinSets = true });
-            if (response is { Result: "import_refused", ImportError: "http_proxy_review_required" })
+            if (response is { Result: "import_refused", ImportError: "http_proxy_review_required" or "wss_review_required" })
                 response = await send("ReviewCommercialProfile", input with
-                    { SupportsEndpointPins = true, SupportsEndpointPinSets = true, SupportsHttpProxyReview = true });
+                    { SupportsEndpointPins = true, SupportsEndpointPinSets = true, SupportsHttpProxyReview = true, SupportsWssReview = true });
             if (response.Result != "import_reviewed" || response.ImportReview is null)
             { status.Text = ErrorMessage(response.ImportError); return; }
             if (!ActiveProtocol.ValidEndpointReview(response.ImportReview) ||
@@ -104,6 +104,8 @@ internal sealed class CommercialProfileImportWindow : Window
                 throw new System.IO.InvalidDataException("Revue des cibles ou du proxy invalide.");
             review = response.ImportReview;
             summary.Text = $"Profil : {review.Name}\nServeur : {review.Server}\nOrganisation : {review.Organization}\nHub : {review.Hub}\nAuthentification : {(review.Authentication == "DirectoryPassword" ? "Compte VPN et mot de passe" : "Certificat client déjà provisionné")}\nEthernet / DHCP : {(review.EthernetDhcp ? "oui" : "non")}\nAutorité racine : {review.RootSubject}\nURL CRL : {review.CrlUrl}\nRevue valable jusqu’au : {review.ExpiresAt.ToLocalTime():g}";
+            if (review.WssEndpoint is { } wss)
+                summary.Text += "\n" + ClientLanguage.Text("Transport WSS de données", "WSS data transport") + $" · {wss.AbsoluteUri}";
             if (review.HttpProxy is { } reviewedProxy)
                 summary.Text += "\n" + ClientLanguage.Text("Proxy HTTP CONNECT sans authentification", "Unauthenticated HTTP CONNECT proxy") +
                     $" : {reviewedProxy.Address}:{reviewedProxy.Port}";
@@ -179,6 +181,7 @@ internal sealed class CommercialProfileImportWindow : Window
         "profile_exists" => "Ce profil existe déjà.",
         "endpoint_review_required" => "La revue doit afficher les certificats de toutes les cibles TLS.",
         "endpoint_pin_set_review_required" => "La revue doit afficher toutes les empreintes de chaque cible TLS.",
+        "wss_review_required" => ClientLanguage.Text("La revue doit afficher la cible WSS.", "Review must show the WSS target."),
         "http_proxy_review_required" => ClientLanguage.Text("La revue doit afficher le proxy HTTP CONNECT.", "Review must show the HTTP CONNECT proxy."),
         "http_proxy_conflict" => ClientLanguage.Text("Le proxy saisi diffère de celui indiqué dans le fichier de profil.", "The proxy entered differs from the proxy in the profile file."),
         _ => "L’opération a été refusée ou sa réponse est invalide. Contactez votre administrateur."

@@ -1,5 +1,7 @@
 # État du projet — 27 novembre 2026
 
+**12 décembre 2026 · WSS commercial sur sources FRANK.** Le client .NET traverse CONNECT, négocie TLS 1.3, passe les admissions KVP4 et KVP5 puis échange du trafic L2 ou IPv4 routé en boucle locale. Le mot de passe erroné et l’empreinte serveur divergente sont refusés. Les MSI initiaux précèdent le lot. Les interfaces Windows natives, la comparaison SoftEther, la HA et les routes/DNS signés du client Password restent ouverts. **NO-GO production.** [Recette et reçu](../evidence/campagne-20261212/frank/WSS-CLIENT-COMMERCIAL.md).
+
 **11 décembre 2026, 00 h 33 Paris.** Neuf décisions LDAPS vérifiées sous LocalSystem sur SRV-25 avec le composant du MSI serveur 1.0.65. Sur les trois domaines, le membre actif est autorisé, le compte désactivé ou retiré est refusé et l’énumération du groupe correspond. L’application des droits VPN, l’admission et le trafic restent à qualifier. [Reçus](../evidence/campagne-20261210/SRV25-RECETTE.md#recherche-home-sous-localsystem).
 
 ## Campagne du 10 décembre 2026

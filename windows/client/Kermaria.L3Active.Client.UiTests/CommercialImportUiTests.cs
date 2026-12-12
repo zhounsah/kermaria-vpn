@@ -64,6 +64,11 @@ internal static class CommercialImportUiTests
             ((Task)Call(dialog, "VerifyAsync")!).GetAwaiter().GetResult();
             Check(requests.Count == 4 && !requests[2].SupportsHttpProxyReview && requests[3].SupportsHttpProxyReview &&
                 !field.IsEnabled && Get<TextBlock>(dialog, "summary").Text.Contains("192.0.2.42:8080"));
+            Call(dialog, "ResetReview");
+            review = review with { WssEndpoint = new Uri("wss://vpn.example.test/kermaria/data/v1") };
+            ((Task)Call(dialog, "VerifyAsync")!).GetAwaiter().GetResult();
+            Check(requests.Count == 6 && requests[5].SupportsWssReview &&
+                Get<TextBlock>(dialog, "summary").Text.Contains(review.WssEndpoint.AbsoluteUri));
             Console.WriteLine($"PASS : {checks} WPF CONNECT import checks; injected service, no window shown, no IPC.");
         }
         finally { dialog.Close(); }

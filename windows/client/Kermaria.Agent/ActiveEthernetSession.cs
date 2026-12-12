@@ -285,25 +285,32 @@ internal static class ActiveEthernetSession
         Action<bool> ready, Action<string?>? transportStatus, CancellationToken stop, Action? reconnectAuthorization,
         Action<VpnSessionObservation>? observe)
     {
-        if (interfaceId == Guid.Empty || p.WssEndpoint is not null || p.NetworkAccessEndpoint is not null ||
+        if (interfaceId == Guid.Empty || (p.WssEndpoint is not null && p.Authentication is not ("DirectoryPassword" or "CommercialCertificate")) ||
+            p.NetworkAccessEndpoint is not null ||
             p.DnsServers is { Length: > 0 })
             throw new InvalidDataException("Configuration Ethernet incompatible avec cette session");
         var endpoints = ActiveTlsSelection.ProfileEndpoints(p);
         IPAddress physicalBinding = local;
-        async Task<IActiveTransport> Connect(CancellationToken cancellation) =>
-            await ActiveTlsSelection.ConnectViaAsync(endpoints, proxy, async (path, token) =>
-            {
-                var source = p.AutomaticTransportBinding
-                    ? (credentials is not null ? PasswordReconnectIntent.ResolvePhysical(() => ActiveTransportBinding.Resolve(p, path.Physical.Address, path.Physical.Port)) :
-                        ActiveTransportBinding.Resolve(p, path.Physical.Address, path.Physical.Port))
-                    : local;
-                var selected = await TlsTransportActive.ConnectAsync(new IPEndPoint(source, 0), path.Target, p.ServerName,
+        async Task<IActiveTransport> ConnectPath(ActiveTlsPath path, Uri? wss, CancellationToken token)
+        {
+            var source = p.AutomaticTransportBinding
+                ? (credentials is not null ? PasswordReconnectIntent.ResolvePhysical(() => ActiveTransportBinding.Resolve(p, path.Physical.Address, path.Physical.Port)) :
+                    ActiveTransportBinding.Resolve(p, path.Physical.Address, path.Physical.Port))
+                : local;
+            IActiveTransport selected = wss is null
+                ? await TlsTransportActive.ConnectAsync(new IPEndPoint(source, 0), path.Target, p.ServerName,
                     root, client, p.Organization, p.Hub, fresh, token, labAuthorization, path.Proxy,
                     path.EffectiveServerPin(p), credentials, 2, p.Authentication == "CommercialCertificate",
-                    path.AdditionalServerCertificateSha256);
-                physicalBinding = source;
-                return selected;
-            }, cancellation);
+                    path.AdditionalServerCertificateSha256)
+                : await WssDataTransport.ConnectViaAsync(wss, new IPEndPoint(source, 0), path, p, root, client,
+                    fresh!, credentials, 2, labAuthorization, token);
+            physicalBinding = source;
+            return selected;
+        }
+        Task<IActiveTransport> Connect(CancellationToken cancellation) =>
+            WssDataTransport.SelectAsync(p, fresh, proxy,
+                (path, token) => ConnectPath(path, null, token),
+                (uri, path, token) => ConnectPath(path, uri, token), cancellation);
 
         async Task Watch(BoundTransport transport, CancellationToken cancellation)
         {

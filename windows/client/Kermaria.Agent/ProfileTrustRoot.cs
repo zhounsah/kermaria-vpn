@@ -26,9 +26,10 @@ internal static class ProfileTrustRoot
             string.Equals(client.IssuerSha256, profile.RootSha256, StringComparison.OrdinalIgnoreCase) ||
             !CommercialProfileImportInput.ValidCrlUrl(client.RevocationListUrl) ||
             profile.Authentication is not ("DirectoryPassword" or "CommercialCertificate") ||
-            profile.Protocol != VpnProtocols.Kermaria || profile.WssEndpoint is not null || profile.LabAuthorization is not null ||
+            profile.Protocol != VpnProtocols.Kermaria || profile.LabAuthorization is not null ||
             profile.NetworkAccessEndpoint is not null || profile.WindowsAuthenticationEndpoint is not null)
             throw new InvalidDataException("Autorité cliente non liée au profil commercial TLS");
+        if (profile.WssEndpoint is not null) _ = WssDataTransport.ProfileEndpoint(profile);
         return LoadClientIssuer(client);
     }
 

@@ -10,19 +10,20 @@ using System.Security.Cryptography.X509Certificates;
 namespace Kermaria.Agent;
 
 // Data only; never used by the management WebSocket. Construction succeeds only
-// after authenticated TLS, fresh revocation checks and KVP3 admission.
+// after authenticated TLS, fresh revocation checks and KVP admission.
 internal sealed class WssDataTransport : IActiveTransport, IPeriodicRevocationTransport
 {
     internal const string DataPath = "/kermaria/data/v1";
     internal const string DataSubprotocol = "kermaria-data-v1";
     private readonly QuicFrameLifetimeLab lifetime;
-    private readonly X509Certificate2 server, root, client;
+    private readonly X509Certificate2 server, root;
+    private readonly X509Certificate2? client;
     private readonly CandidateVpnRevocation fresh;
     public string Kind => "wss_data";
     public QuicAdmissionV3Lab Admission { get; }
 
     private WssDataTransport(WebSocketDataStream stream, HttpMessageInvoker http, X509Certificate2 server,
-        X509Certificate2 root, X509Certificate2 client, CandidateVpnRevocation fresh, QuicAdmissionV3Lab admission)
+        X509Certificate2 root, X509Certificate2? client, CandidateVpnRevocation fresh, QuicAdmissionV3Lab admission)
     {
         lifetime = new(stream, () => { http.Dispose(); return ValueTask.CompletedTask; }, stream.DisposeAsync);
         this.server = server; this.root = root; this.client = client; this.fresh = fresh; Admission = admission;
@@ -47,9 +48,19 @@ internal sealed class WssDataTransport : IActiveTransport, IPeriodicRevocationTr
                 _ = ActiveTlsSelection.ProfileEndpoints(profile);
             return null;
         }
-        if (profile.TlsServerCertificateSha256 is not null)
-            throw new InvalidDataException("L'empreinte serveur TLS n'est pas prise en charge par WSS");
         ValidateUri(uri, profile.ServerName);
+        if (profile.Authentication is "DirectoryPassword" or "CommercialCertificate")
+        {
+            if (profile.Protocol != Kermaria.ServiceProtocol.VpnProtocols.Kermaria ||
+                !CandidateVpnRevocation.ValidScope(profile.DeploymentScope) || profile.LabAuthorization is not null ||
+                profile.TlsServerCertificateSha256 is null || profile.TransportRemotePort != uri.Port ||
+                profile.WindowsAuthenticationEndpoint is not null || profile.NetworkAccessEndpoint is not null)
+                throw new InvalidDataException("Profil WSS commercial incompatible avec la cible TLS ou son autorité");
+            _ = ActiveTlsSelection.ProfileEndpoints(profile);
+            return uri;
+        }
+        if (profile.TlsServerCertificateSha256 is not null)
+            throw new InvalidDataException("Empreinte commerciale incompatible avec le profil WSS historique");
         if (profile.Protocol != Kermaria.ServiceProtocol.VpnProtocols.Kermaria || profile.TlsEndpoints is not { Length: > 0 })
             throw new InvalidDataException("WSS exige des cibles TLS explicites et le protocole Kermaria");
         var endpoints = ActiveTlsSelection.Endpoints(profile.TlsEndpoints, profile.TransportRemoteIp);
@@ -71,10 +82,19 @@ internal sealed class WssDataTransport : IActiveTransport, IPeriodicRevocationTr
     {
         var uri = ProfileEndpoint(profile);
         RequireFresh(uri, fresh);
-        var endpoints = uri is null ? ActiveTlsSelection.ProfileEndpoints(profile) : ActiveTlsSelection.Endpoints(profile.TlsEndpoints, profile.TransportRemoteIp);
+        var endpoints = ProfileTargets(profile, uri);
         return ActiveTlsSelection.ConnectViaAsync(endpoints, proxy, (path, cancellation) =>
-            uri is null ? tcp(path, cancellation) : wss(uri, path, cancellation), stop);
+        {
+            if (uri is null) return tcp(path, cancellation);
+            var targetUri = path.Target.Port == uri.Port ? uri : new UriBuilder(uri) { Port = path.Target.Port }.Uri;
+            return wss(targetUri, path, cancellation);
+        }, stop);
     }
+
+    internal static ActiveTlsEndpoint[] ProfileTargets(L3ActiveProfile profile, Uri? uri) =>
+        uri is null || profile.Authentication is "DirectoryPassword" or "CommercialCertificate"
+            ? ActiveTlsSelection.ProfileEndpoints(profile)
+            : ActiveTlsSelection.Endpoints(profile.TlsEndpoints, profile.TransportRemoteIp);
 
     // No DNS lookup: the handler supplies the logical HTTP authority, while
     // the profile supplies the exact socket endpoints. TLS still sees uri.Host.
@@ -134,34 +154,52 @@ internal sealed class WssDataTransport : IActiveTransport, IPeriodicRevocationTr
     // Pure decision helper; the production caller supplies only observations
     // taken from the SslStream in the HTTP plaintext filter.
     internal static void RequireTlsEvidence(bool observable, SslProtocols protocol, bool authenticated,
-        bool mutual, byte[]? localDer, byte[]? remoteDer, byte[]? validatedRemoteDer, string clientSha256)
+        bool mutual, byte[]? localDer, byte[]? remoteDer, byte[]? validatedRemoteDer, string clientSha256,
+        bool passwordOnly = false)
     {
-        if (!observable || protocol != SslProtocols.Tls13 || !authenticated || !mutual ||
-            localDer is null || localDer.Length == 0 || remoteDer is null || validatedRemoteDer is null || remoteDer.Length == 0 ||
-            !CryptographicOperations.FixedTimeEquals(remoteDer, validatedRemoteDer) ||
+        if (!observable || protocol != SslProtocols.Tls13 || !authenticated ||
+            remoteDer is null || validatedRemoteDer is null || remoteDer.Length == 0 ||
+            !CryptographicOperations.FixedTimeEquals(remoteDer, validatedRemoteDer))
+            throw new AuthenticationException("Serveur TLS WSS non authentifié");
+        if (passwordOnly)
+        {
+            if (mutual || localDer is not null || clientSha256 != "")
+                throw new AuthenticationException("Certificat client inattendu sur le profil Password");
+            return;
+        }
+        if (!mutual || localDer is null || localDer.Length == 0 ||
             clientSha256 is null || clientSha256.Length != 64 || !clientSha256.All(Uri.IsHexDigit) ||
             !CryptographicOperations.FixedTimeEquals(SHA256.HashData(localDer), Convert.FromHexString(clientSha256)))
             throw new AuthenticationException("TLS WSS mutuel non établi ou non observable");
     }
 
-    internal static async Task<WssDataTransport> ConnectViaAsync(Uri uri, IPEndPoint local, IPEndPoint target, HttpConnectProxy? proxy, string serverName,
-        X509Certificate2 root, string rootSha256, X509Certificate2 client, string clientSha256,
-        string organization, string hub, CandidateVpnRevocation fresh, CancellationToken stop, VerifiedLabL3Authorization? labAuthorization = null)
+    internal static async Task<WssDataTransport> ConnectViaAsync(Uri uri, IPEndPoint local, ActiveTlsPath path,
+        L3ActiveProfile profile, X509Certificate2 root, X509Certificate2? client, CandidateVpnRevocation fresh,
+        DirectoryCredential? credentials, byte layer, VerifiedLabL3Authorization? labAuthorization, CancellationToken stop)
     {
-        ValidateUri(uri, serverName);
-        if (target.Port != uri.Port) throw new InvalidDataException("Port de la cible différent de l'URI WSS");
-        TlsTransportActive.ValidateEndpoint(local, target, serverName, labAuthorization);
-        if (proxy is not null) TlsTransportActive.ValidateEndpoint(local, proxy.Endpoint, serverName, labAuthorization);
+        ValidateUri(uri, profile.ServerName);
+        if (path.Target.Port != uri.Port || (credentials is not null) != (profile.Authentication == "DirectoryPassword") ||
+            (client is null && credentials is null)) throw new AuthenticationException("Identité ou cible WSS incompatible");
+        TlsTransportActive.ValidateEndpoint(local, path.Target, profile.ServerName, labAuthorization);
+        if (path.Proxy is not null) TlsTransportActive.ValidateEndpoint(local, path.Proxy.Endpoint, profile.ServerName, labAuthorization);
         ArgumentNullException.ThrowIfNull(fresh);
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        deadline.CancelAfter(TimeSpan.FromSeconds(5));
-        var opened = await OpenSocketAsync(uri, local, target, proxy, serverName, root, rootSha256,
-            client, clientSha256, deadline.Token).ConfigureAwait(false);
+        var opened = await OpenSocketAsync(uri, local, path.Target, path.Proxy, profile.ServerName, root, profile.RootSha256,
+            client, profile.ClientSha256, stop, fresh, path.EffectiveServerPin(profile), path.AdditionalServerCertificateSha256,
+            passwordOnly: credentials is not null && client is null).ConfigureAwait(false);
+        return await AdmitSocketAsync(opened, profile, root, client, fresh, credentials, layer, stop).ConfigureAwait(false);
+    }
+
+    // The socket has already passed TLS, certificate pinning and WebSocket negotiation.
+    // Own it from this point until admission transfers it to the active transport.
+    internal static async Task<WssDataTransport> AdmitSocketAsync(WssDataSocket opened,
+        L3ActiveProfile profile, X509Certificate2 root, X509Certificate2? client, CandidateVpnRevocation fresh,
+        DirectoryCredential? credentials, byte layer, CancellationToken stop)
+    {
         try
         {
-            await fresh.CheckAsync(client, opened.Server, root, deadline.Token).ConfigureAwait(false);
-            var admission = await QuicAdmissionV3Lab.AdmitAsync(opened.Stream, organization, hub,
-                client.RawData, deadline.Token).ConfigureAwait(false);
+            await fresh.CheckAsync(client, opened.Server, root, stop).ConfigureAwait(false);
+            var admission = await TlsTransportActive.AdmitDataAsync(opened.Stream, profile.Organization, profile.Hub, layer,
+                client, credentials, profile.Authentication == "CommercialCertificate", stop).ConfigureAwait(false);
             // Ownership transfers only after all the admission checks succeed.
             return new WssDataTransport(opened.Stream, opened.Http, opened.Server, root, client, fresh, admission);
         }
@@ -173,30 +211,38 @@ internal sealed class WssDataTransport : IActiveTransport, IPeriodicRevocationTr
     // above, then requires fresh CRL and admission before creating a transport.
     internal static async Task<WssDataSocket> OpenSocketAsync(Uri uri, IPEndPoint local, IPEndPoint target,
         HttpConnectProxy? proxy, string serverName, X509Certificate2 root, string rootSha256,
-        X509Certificate2 client, string clientSha256, CancellationToken stop)
+        X509Certificate2? client, string clientSha256, CancellationToken stop, CandidateVpnRevocation? fresh = null,
+        string? serverPin = null, string[]? additionalPins = null, bool passwordOnly = false)
     {
         ValidateUri(uri, serverName);
         if (target.Port != uri.Port) throw new InvalidDataException("Port de la cible différent de l'URI WSS");
-        ArgumentNullException.ThrowIfNull(root); ArgumentNullException.ThrowIfNull(client);
-        RequirePin(root, rootSha256); RequirePin(client, clientSha256);
-        if (!client.HasPrivateKey) throw new AuthenticationException("Clé client absente");
-        QuicTransportActive.ValidateCertificate(client, root, "1.3.6.1.5.5.7.3.2");
+        ArgumentNullException.ThrowIfNull(root);
+        RequirePin(root, rootSha256);
+        if (passwordOnly)
+        {
+            if (client is not null || clientSha256 != "" || serverPin is null || fresh is null)
+                throw new AuthenticationException("Preuve serveur ou profil Password WSS manquant");
+        }
+        else
+        {
+            ArgumentNullException.ThrowIfNull(client);
+            RequirePin(client, clientSha256);
+            if (!client.HasPrivateKey) throw new AuthenticationException("Clé client absente");
+            CandidateVpnRevocation.ValidateClientCertificate(client, root, fresh);
+        }
         X509Certificate2? server = null;
         int tlsVerified = 0;
-        var policy = new X509ChainPolicy { TrustMode = X509ChainTrustMode.CustomRootTrust,
-            RevocationMode = X509RevocationMode.Online, RevocationFlag = X509RevocationFlag.ExcludeRoot,
-            VerificationFlags = X509VerificationFlags.NoFlag, DisableCertificateDownloads = true,
-            UrlRetrievalTimeout = TimeSpan.FromSeconds(2) };
-        policy.CustomTrustStore.Add(root); policy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.1"));
+        var policy = TlsTransportActive.ServerChainPolicy(root);
         var handler = new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, UseCookies = false,
             MaxResponseHeadersLength = 8, ConnectTimeout = TimeSpan.FromSeconds(5),
             SslOptions = new SslClientAuthenticationOptions { TargetHost = serverName,
                 EnabledSslProtocols = SslProtocols.Tls13, ApplicationProtocols = [SslApplicationProtocol.Http11],
-                ClientCertificates = new X509CertificateCollection { client }, CertificateChainPolicy = policy,
+                ClientCertificates = client is null ? new X509CertificateCollection() : new X509CertificateCollection { client },
+                CertificateChainPolicy = policy,
                 AllowTlsResume = false,
                 RemoteCertificateValidationCallback = (_, cert, _, errors) =>
                 {
-                    if (errors != SslPolicyErrors.None || cert is null || cert.GetRawCertData().AsSpan().SequenceEqual(root.RawData)) return false;
+                    if (cert is null || !TlsTransportActive.AcceptServerCertificate(cert, root, errors, serverPin, additionalPins)) return false;
                     server?.Dispose(); server = new X509Certificate2(cert); return true;
                 } } };
         // SocketsHttpHandler clears ALPN for HTTP/1.1. Authenticate the exact
@@ -226,7 +272,7 @@ internal sealed class WssDataTransport : IActiveTransport, IPeriodicRevocationTr
                 throw new AuthenticationException("Flux TLS WSS non observable");
             RequireTlsEvidence(true, tls.SslProtocol, tls.IsAuthenticated && !tls.IsServer && tls.IsEncrypted,
                 tls.IsMutuallyAuthenticated, tls.LocalCertificate?.GetRawCertData(), tls.RemoteCertificate?.GetRawCertData(),
-                server?.RawData, clientSha256);
+                server?.RawData, clientSha256, passwordOnly);
             Volatile.Write(ref tlsVerified, 1);
             return ValueTask.FromResult(context.PlaintextStream);
         };
@@ -254,11 +300,13 @@ internal sealed class WssDataTransport : IActiveTransport, IPeriodicRevocationTr
 
     public void CheckRevocation()
     {
-        QuicTransportActive.ValidateCertificate(client, root, "1.3.6.1.5.5.7.3.2");
+        if (client is not null) CandidateVpnRevocation.ValidateClientCertificate(client, root, fresh);
         QuicTransportActive.ValidateCertificate(server, root, "1.3.6.1.5.5.7.3.1");
         fresh.CheckAsync(client, server, root, CancellationToken.None).GetAwaiter().GetResult();
     }
-    public Task RevalidateAsync(CancellationToken stop) => SessionCertificateRevalidation.CheckAsync(client, server, root, fresh, stop);
+    public Task RevalidateAsync(CancellationToken stop) => client is null
+        ? TlsTransportActive.CheckServerAsync(server, root, fresh, stop)
+        : SessionCertificateRevalidation.CheckAsync(client, server, root, fresh, stop);
     public async ValueTask<byte[]?> ReadAsync(CancellationToken stop) => await lifetime.ReadAsync(stop);
     public ValueTask WriteAsync(ReadOnlyMemory<byte> frame, CancellationToken stop) => lifetime.WriteAsync(frame, stop);
     public ValueTask WriteBatchAsync(IReadOnlyList<ReadOnlyMemory<byte>> frames, CancellationToken stop) => lifetime.WriteBatchAsync(frames, stop);
