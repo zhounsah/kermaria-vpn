@@ -1,0 +1,7 @@
+# WireGuardNT · corrélation de la relecture du Host
+
+Le Host Windows remonte l’événement ETW `Kermaria-NativeGateway-Host`, niveau Verbose, identifiant 3 `WireGuardPeerObserved`. Le reçu contient le bail, le GUID de la carte, l’instant de lecture, l’instant du dernier handshake et les octets Tx/Rx. Les compteurs et le handshake proviennent de la même relecture native, liée au pair configuré et à la carte retrouvée après stage. Le chemin en attente de handshake ne crée pas cet événement. Le registre de clé, la signature du bail, les droits et la garde WFP continuent de décider l’admission.
+
+Build Release `dotnet build windows/server/Kermaria.NativeGateway.Host/Kermaria.NativeGateway.Host.csproj -c Release`, zéro avertissement et zéro erreur. Une lecture locale par `EventListener` sur l’assembly construit a confirmé le nom de l’événement, ses six champs et la conservation des valeurs sur 64 bits, jusqu’à `UInt64.MaxValue`, avec données de fixture. Les suites intégrées WireGuard client et les 18 contrôles du fournisseur serveur avaient réussi sur la branche avant le branchement ETW.
+
+Pour le banc, corréler ces événements au même bail et à la route retenue, au stade admis, au trafic reçu, aux refus hors droits et au retrait natif. Vérifier RRAS absent ou arrêté avant et après le parcours dédié. Enregistrer en privé le temps et la génération de chaque compteur. Les mesures de ce commit portent sur le format et la liaison du code.
