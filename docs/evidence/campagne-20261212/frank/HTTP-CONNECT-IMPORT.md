@@ -1,6 +1,6 @@
 # 12 décembre 2026 · Profil commercial TLS/TCP via HTTP CONNECT
 
-RDC-07, Windows, .NET SDK 10.0.403. Base c26f64a2. Les preuves du 11 décembre concernaient WSS et CONNECT sur des sockets de boucle locale. Elles laissaient le client commercial bloqué à l’import du profil pour un proxy.
+RDC-07, Windows, .NET SDK 10.0.405. Base c26f64a2. Les preuves du 11 décembre concernaient WSS et CONNECT sur des sockets de boucle locale. Elles laissaient le client commercial bloqué à l’import du profil pour un proxy.
 
 Le même import administrateur accepte maintenant un proxy IPv4 fixe fourni dans le JSON du profil ou saisi dans l’assistant. Il affiche l’adresse du proxy et chaque cible TLS avant confirmation. Il refuse un conflit entre les sources de configuration, une adresse incompatible avec le profil et une interface de revue qui ne sait pas montrer le proxy. L’empreinte revue et le profil publié couvrent le proxy. Le moteur client conserve le chemin TLS/TCP existant, l’identité du serveur, la validation de chaîne, les empreintes des cibles, la révocation et les admissions KVP4/KVP5. L’implémentation CONNECT utilise un proxy sans authentification et un tunnel sans interception TLS.
 

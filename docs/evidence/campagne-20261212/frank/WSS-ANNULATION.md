@@ -1,6 +1,6 @@
 # 12 décembre 2026 · Annulation WSS et HTTP CONNECT
 
-Le harnais WSS de RDC-07 réutilise le client .NET et l’écouteur Rust sur boucle locale avec PKI de fixture. Windows, .NET SDK 10.0.403, Rust stable GNU Windows, Python 3.12 avec cryptography 47.0.0 en environnement local isolé.
+Le harnais WSS de RDC-07 réutilise le client .NET et l’écouteur Rust sur boucle locale avec PKI de fixture. Windows, .NET SDK 10.0.405, Rust stable GNU Windows, Python 3.12 avec cryptography 47.0.0 en environnement local isolé.
 
 La suite WSS ne compilait plus depuis l’ajout de ClientLanguage au code partagé avec le client. Les anciennes empreintes de fixture incluaient la propriété nulle TlsEndpoints qui est omise depuis 568d39f3. La suite actuelle conserve les pins de la forme sérialisée en vigueur, sans modifier la sérialisation du produit.
 

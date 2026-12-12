@@ -8,7 +8,7 @@ Les compteurs incluent le trafic auxiliaire et n’attestent aucune arrivée sur
 
 ## Essais locaux
 
-RDC-07, .NET SDK 10.0.403. Témoin initial en échec avant le correctif, une observation directe pouvait être fournie avant fixation de l’organisation. Le transport et le backend DHCP sont des doubles en mémoire. Le code de pont tourne avec une trame de 60 octets en sortie et une de 128 octets en entrée. L’état vérifie compteur, génération, GUID, adresse, DNS, préfixes, échéance et révision, puis le retrait de l’observation après clôture. Les autres scénarios couvrent la perte physique, les refus d’authentification, les erreurs de nettoyage, les horloges DHCP, la reprise et la révocation pendant l’activation.
+RDC-07, .NET SDK 10.0.405. Témoin initial en échec avant le correctif, une observation directe pouvait être fournie avant fixation de l’organisation. Le transport et le backend DHCP sont des doubles en mémoire. Le code de pont tourne avec une trame de 60 octets en sortie et une de 128 octets en entrée. L’état vérifie compteur, génération, GUID, adresse, DNS, préfixes, échéance et révision, puis le retrait de l’observation après clôture. Les autres scénarios couvrent la perte physique, les refus d’authentification, les erreurs de nettoyage, les horloges DHCP, la reprise et la révocation pendant l’activation.
 
 Les commandes suivantes passent sur les sources du lot, depuis la racine.
 
@@ -17,3 +17,9 @@ Les commandes suivantes passent sur les sources du lot, depuis la racine.
 - `dotnet run --project windows/client/Kermaria.Agent.Tests/L3QualificationTests.csproj -c Release`
 
 La recette installée doit relever SessionStatus dans le contexte du propriétaire avant ON, après attribution et durant les transferts, puis après OFF et révocation. Corréler les deltas TxBytes/RxBytes à l’interface et à l’AttemptId constants, avec les compteurs du moteur et les octets reçus au pair. Un nouveau AttemptId est attendu après reconnexion.
+
+## Isolation des tests
+
+Les projets autonomes de ce répertoire se nomment tous Kermaria.Agent.Tests dans le manifeste .NET pour recevoir les accès internes du moteur. Lors du rejeu incrémental, la commande de reconnexion a produit les sorties de la suite DHCP qui avait réécrit le même exécutable. Les sorties et objets intermédiaires des suites autonomes sont maintenant isolés par projet. Le jeu principal exclut les deux autres points d’entrée L3.
+
+Rejeu en Release avec les avertissements bloquants sur SDK 10.0.405. Les cinq DLL observées ont des SHA-256 distincts. Les sorties de PasswordReconnectTraceTests, L3QualificationTests, L3QualificationRouting, TapDhcpLeaseTests et Kermaria.Agent.Tests avec `--commercial-profile-import` sont celles de leurs propres scénarios. Après les quatre autres constructions, le retour à PasswordReconnectTraceTests avec `--no-build` produit le contrôle des compteurs TAP et de l’attribution. Le code de sortie seul n’aurait pas révélé l’erreur.
