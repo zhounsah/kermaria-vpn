@@ -66,6 +66,7 @@ public static partial class CommercialPolicyAuthoringApi
         policy.LocalAccountFreshness?.Any(window => !hubs.Contains(window.HubId)) != true &&
         policy.Router?.Interfaces.Any(item => !hubs.Contains(item.HubId)) != true &&
         policy.Router?.ClientNetworks?.Any(item => !hubs.Contains(item.HubId)) != true &&
+        policy.Router?.SubjectNetworks?.Any(item => !hubs.Contains(item.HubId)) != true &&
         policy.IpsecTunnels is not { Length: > 0 };
 
     // An observation confirms only the exact verified publication, not the
@@ -194,7 +195,8 @@ public static partial class CommercialPolicyAuthoringApi
                     !previous.Bindings.Any(remaining => remaining.HubId == hub && remaining.VlanId == retired.VlanId && remaining.SourceMac.SequenceEqual(retired.SourceMac))))
                     .ToArray()
             }).ToArray() };
-        return new(previous with { SubjectBindings = [.. bindings], Rules = previous.Rules.Where(rule => !RetiresRule(rule)).ToArray(), Router = router },
+        return new(previous with { SubjectBindings = [.. bindings], Rules = previous.Rules.Where(rule => !RetiresRule(rule)).ToArray(),
+            Router = RetainPasswordNetworks(router, bindings) },
             [.. changes], [.. blockers], removedRules, [], []);
     }
 
@@ -234,9 +236,18 @@ public static partial class CommercialPolicyAuthoringApi
             Rules = previous.Rules.Where(rule => !MatchesRule(rule)).ToArray(),
             EthernetSegments = retiredSegment is null ? previous.EthernetSegments :
                 previous.EthernetSegments!.Where(item => item != retiredSegment).ToArray(),
-            Router = router
+            Router = RetainPasswordNetworks(router, remaining)
         }, [new(subject, account?.Username, binding.PortId, binding.AllowedModes, [])], [],
             previous.Rules.Where(MatchesRule).ToArray(), [], [], RetiredLocalVlan: retiredSegment?.VlanId);
+    }
+
+    internal static Router? RetainPasswordNetworks(Router? router, IReadOnlyCollection<SubjectBinding> subjects)
+    {
+        if (router?.SubjectNetworks is not { Length: > 0 } networks) return router;
+        var retained = networks.Where(network => subjects.Any(subject => subject.HubId == network.HubId &&
+            subject.PortId == network.PortId && subject.SubjectSid == network.SubjectSid &&
+            subject.SignedCertificate is null && subject.AllowedModes.Contains("l3", StringComparer.Ordinal))).ToArray();
+        return retained.Length == networks.Length ? router : router with { SubjectNetworks = retained.Length == 0 ? null : retained };
     }
 
     // The administrator supplies network coordinates and ACL directions. The

@@ -729,7 +729,7 @@ public static partial class CommercialPolicyAuthoringApi
             SubjectBindings = subjects.ToArray(), Bindings = certificates.ToArray(), Rules = rules.ToArray(),
             CertificateModeGrants = modes.Count == 0 ? previous.CertificateModeGrants is null ? null : [] : modes.ToArray(),
             EthernetSegments = segments.Count == 0 && previous.EthernetSegments is null ? null : segments.ToArray(),
-            Router = previous.Router is null ? null : previous.Router with { Interfaces = routes },
+            Router = RetainPasswordNetworks(previous.Router is null ? null : previous.Router with { Interfaces = routes }, subjects),
             IpAccessRules = acl.Length == 0 ? previous.IpAccessRules : acl,
         }, new(changed, removed, vlanChanged, aclChanged, physicalMemberships.Count == 0 ? null :
             physicalMemberships.Values.OrderBy(row => row.VlanId).ToArray()));

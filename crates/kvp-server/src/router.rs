@@ -20,12 +20,34 @@ struct Pending {
     expires: u64,
     packets: Vec<(RoutedPacket, FrameOrigin)>,
 }
+struct SubjectNetwork {
+    local_ip: Ipv4Addr,
+    routes: Vec<Ipv4Prefix>,
+}
+
+impl SubjectNetwork {
+    fn allows_frame(&self, frame: &[u8], outbound: bool) -> bool {
+        match frame.get(12..14) {
+            // The router and access fabric validate the signed ARP neighbor.
+            Some([0x08, 0x06]) => true,
+            Some([0x08, 0x00]) if frame.len() >= 34 && frame[14] == 0x45 => {
+                let source = Ipv4Addr::new(frame[26], frame[27], frame[28], frame[29]);
+                let destination = Ipv4Addr::new(frame[30], frame[31], frame[32], frame[33]);
+                let (local, remote) = if outbound { (source, destination) } else { (destination, source) };
+                local == self.local_ip && self.routes.iter().any(|prefix| prefix.contains(remote))
+            }
+            _ => false,
+        }
+    }
+}
+
 pub(crate) struct RouterEngine {
     organization: String,
     router: Router,
     interfaces: BTreeMap<String, RouterInterface>,
     cache: NeighborCache,
     pending: BTreeMap<(String, Ipv4Addr), Pending>,
+    subject_networks: BTreeMap<String, BTreeMap<u32, SubjectNetwork>>,
 }
 
 impl RouterEngine {
@@ -108,18 +130,40 @@ impl RouterEngine {
                 })
                 .map_err(|_| ())?;
         }
+        let mut subject_networks: BTreeMap<String, BTreeMap<u32, SubjectNetwork>> = BTreeMap::new();
+        for network in &config.subject_networks {
+            let subject = subjects.iter().find(|row| row.hub_id == network.hub_id &&
+                row.port_id == network.port_id && row.subject_sid == network.subject_sid).ok_or(())?;
+            let local_ip = interfaces.values().find(|row| row.hub_id == subject.hub_id && row.vlan_id == subject.vlan_id)
+                .and_then(|row| row.neighbors.iter().find(|neighbor| neighbor.mac == subject.source_mac))
+                .ok_or(())?.address;
+            let routes = network.routes.iter().map(|route| {
+                let (ip, bits) = route.prefix.split_once('/').ok_or(())?;
+                Ipv4Prefix::new(ip.parse().map_err(|_| ())?, bits.parse().map_err(|_| ())?).map_err(|_| ())
+            }).collect::<Result<Vec<_>, _>>()?;
+            if subject_networks.entry(network.hub_id.clone()).or_default()
+                .insert(network.port_id, SubjectNetwork { local_ip, routes }).is_some() { return Err(()); }
+        }
         Ok(Some(Self {
             organization: policy.organization_id.clone(),
             router,
             interfaces,
             cache: NeighborCache::new(256, 60_000).map_err(|_| ())?,
             pending: BTreeMap::new(),
+            subject_networks,
         }))
     }
     pub fn is_port(&self, hub: &str, port: u32) -> bool {
         self.interfaces
             .values()
             .any(|i| i.hub_id == hub && i.port_id == port)
+    }
+    pub fn has_subject_network(&self, hub: &str, port: u32) -> bool {
+        self.subject_networks.get(hub).is_some_and(|networks| networks.contains_key(&port))
+    }
+    pub fn subject_network_allows(&self, hub: &str, port: u32, frame: &[u8], outbound: bool) -> bool {
+        self.subject_networks.get(hub).and_then(|networks| networks.get(&port))
+            .is_none_or(|network| network.allows_frame(frame, outbound))
     }
     #[cfg(test)]
     fn process(&mut self, hub: &str, port: u32, frame: &[u8], now: u64) -> Vec<Injection> {
@@ -394,6 +438,7 @@ mod tests {
         };
         let config = RouterConfig {
             client_networks: vec![],
+            subject_networks: vec![],
             interfaces: vec![
                 iface(
                     "a",
@@ -463,6 +508,28 @@ mod tests {
         f[24..26].copy_from_slice(&c.to_be_bytes());
         f
     }
+    #[test]
+    fn signed_password_network_limits_both_directions() {
+        let local = Ipv4Addr::new(10, 0, 0, 2);
+        let allowed = Ipv4Addr::new(10, 1, 0, 2);
+        let scope = SubjectNetwork { local_ip: local, routes: vec![Ipv4Prefix::new(allowed, 32).unwrap()] };
+        let checks = [
+            (local, allowed, true, true),
+            (allowed, local, false, true),
+            (local, Ipv4Addr::new(10, 1, 0, 3), true, false),
+            (Ipv4Addr::new(10, 1, 0, 3), local, false, false),
+            (allowed, local, true, false),
+            (local, allowed, false, false),
+        ];
+        for (src, dst, outbound, expected) in checks {
+            let mut frame = packet([2, 0, 0, 0, 0, 1], 60, 64);
+            frame[26..30].copy_from_slice(&src.octets());
+            frame[30..34].copy_from_slice(&dst.octets());
+            assert_eq!(scope.allows_frame(&frame, outbound), expected);
+        }
+        assert!(!scope.allows_frame(&[0; 14], true));
+    }
+
     #[test]
     fn arp_requires_solicitation_identity_and_valid_pending_time() {
         let (p, a, b) = sample(true, 1500);

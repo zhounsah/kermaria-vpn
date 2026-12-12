@@ -26,6 +26,7 @@ mod ipv6_p4_tests;
 pub mod directory_broker;
 mod identity_directory;
 mod local_session_access;
+mod password_network_grant;
 pub mod enrollment;
 #[cfg(target_os = "linux")]
 pub mod global_resource_owner_lab;
@@ -1256,6 +1257,21 @@ impl Server {
             state.sessions.remove(&key);
             event(AuditMode::Commercial, "local_l2_port_withdrawn", &key.0, &key.1, key.2);
         }
+        if preserve {
+            // The signed network grant contains the exact policy revision.
+            // Drain only these L3 admissions when an otherwise compatible
+            // publication preserves the existing fabric and other sessions.
+            let superseded: Vec<_> = state.sessions.iter().filter(|(key, session)| {
+                matches!(session.identity, SessionIdentity::Directory { layer: 3, .. }) &&
+                    state.router.as_ref().is_some_and(|router| router.has_subject_network(&key.1, key.2))
+            }).map(|(key, session)| (key.clone(), session.generation)).collect();
+            for (key, generation) in superseded {
+                if remove_session_generation(&mut state.sessions, &key, generation) {
+                    if let Ok(hub) = state.fabric.hub_mut(&key.0, &key.0, &key.1) { let _ = hub.forget_port(key.2); }
+                    event(AuditMode::Commercial, "password_network_grant_superseded", &key.0, &key.1, key.2);
+                }
+            }
+        }
         if let Some((mut fabric, grants, router)) = replacement {
             if let Some(control) = &state.control {
                 merge_control_hubs(&mut fabric, &control.organization, &control.hubs)
@@ -1498,6 +1514,9 @@ impl Server {
             if nonces.contains(&request.nonce) || nonces.len() >= 16384 { continue; }
             let mut generation = [0; 16];
             if ring::rand::SystemRandom::new().fill(&mut generation).is_err() || generation == [0; 16] { continue; }
+            let Ok(network_grant) = password_network_grant::Request::for_session(&self.policy, &binding, &request,
+                subject_hash, generation, now) else { continue; };
+            let expires_at = network_grant.as_ref().map_or(self.policy.policy().expires_at, |grant| grant.expires_at_unix_seconds);
             let key = (binding.organization_id.clone(), binding.hub_id.clone(), binding.port_id);
             let (sender, receiver) = mpsc::channel(self.policy.policy().queue_capacity);
             let close = request.close_handle();
@@ -1511,7 +1530,7 @@ impl Server {
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: None,
                     identity: SessionIdentity::Directory { subject_hash, sid, layer: request.layer, required_group_sid: binding.required_group_sid.clone(), session_epoch, local_access },
-                    admitted: false, admission_expires_at: Some(self.policy.policy().expires_at),
+                    admitted: false, admission_expires_at: Some(expires_at),
                     closer: Some(close), transport, listener_id,
                 });
                 (state.epoch, admission_epoch)
@@ -1520,13 +1539,17 @@ impl Server {
             let state = self.state.clone();
             let metrics = observed.metrics.clone();
             let revision = self.policy.policy().revision;
-            let expires_at = self.policy.policy().expires_at;
+            let broker = broker.clone();
             tokio::spawn(async move {
+                let signed_grant = match password_network_grant::issue(&broker, network_grant.as_ref()).await {
+                    Ok(grant) => grant,
+                    Err(()) => { remove_session_generation(&mut state.lock().expect("state lock").sessions, &key, generation); return; }
+                };
                 let admission = Admission { session_id: generation, policy_revision: revision,
                     expires_at, port: binding.port_id, vlan: binding.vlan_id,
                     source_mac: binding.source_mac, subject_hash, organization_id: &binding.organization_id,
                     hub_id: &binding.hub_id, layer: if mode == kvp_policy::SubjectMode::L2 { 2 } else { 3 } };
-                let operation = request.admit(&admission);
+                let operation = request.admit_with_network_grant(&admission, signed_grant.as_deref());
                 tokio::pin!(operation);
                 // Serialize each write poll with policy replacement and revocation.
                 let result = std::future::poll_fn(|cx| {
@@ -1648,6 +1671,9 @@ impl Server {
             if nonces.contains(&request.nonce) || nonces.len() >= 16384 { continue; }
             let mut generation = [0; 16];
             if ring::rand::SystemRandom::new().fill(&mut generation).is_err() || generation == [0; 16] { continue; }
+            let Ok(network_grant) = password_network_grant::Request::for_session(&self.policy, &binding, &request,
+                subject_hash, generation, now) else { continue; };
+            let expires_at = network_grant.as_ref().map_or(self.policy.policy().expires_at, |grant| grant.expires_at_unix_seconds);
             let key = (binding.organization_id.clone(), binding.hub_id.clone(), binding.port_id);
             let (sender, receiver) = mpsc::channel(self.policy.policy().queue_capacity);
             let close = request.close_handle();
@@ -1661,7 +1687,7 @@ impl Server {
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: None,
                     identity: SessionIdentity::Directory { subject_hash, sid, layer: request.layer, required_group_sid: binding.required_group_sid.clone(), session_epoch, local_access },
-                    admitted: false, admission_expires_at: Some(self.policy.policy().expires_at),
+                    admitted: false, admission_expires_at: Some(expires_at),
                     closer: Some(close), transport, listener_id,
                 });
                 (state.epoch, admission_epoch)
@@ -1670,13 +1696,17 @@ impl Server {
             let state = self.state.clone();
             let metrics = observed.metrics.clone();
             let revision = self.policy.policy().revision;
-            let expires_at = self.policy.policy().expires_at;
+            let broker = broker.clone();
             tokio::spawn(async move {
+                let signed_grant = match password_network_grant::issue(&broker, network_grant.as_ref()).await {
+                    Ok(grant) => grant,
+                    Err(()) => { remove_session_generation(&mut state.lock().expect("state lock").sessions, &key, generation); return; }
+                };
                 let admission = Admission { session_id: generation, policy_revision: revision,
                     expires_at, port: binding.port_id, vlan: binding.vlan_id,
                     source_mac: binding.source_mac, subject_hash, organization_id: &binding.organization_id,
                     hub_id: &binding.hub_id, layer: if mode == kvp_policy::SubjectMode::L2 { 2 } else { 3 } };
-                let operation = request.admit(&admission);
+                let operation = request.admit_with_network_grant(&admission, signed_grant.as_deref());
                 tokio::pin!(operation);
                 // Serialize each write poll with policy replacement and revocation.
                 let result = std::future::poll_fn(|cx| {
@@ -2527,6 +2557,10 @@ fn dispatch_frame(
         }
         let from_l3 = shared.sessions.get(&(org.to_owned(), hub.clone(), port))
             .is_some_and(|s| matches!(&s.identity, SessionIdentity::Directory { layer: 3, .. } | SessionIdentity::CommercialCertificate { layer: 3, .. }));
+        if from_l3 && shared.router.as_ref().is_some_and(|router| !router.subject_network_allows(&hub, port, &frame, true)) {
+            event(audit_mode, "password_network_grant_refused", org, &hub, port);
+            continue;
+        }
         let from_router = shared.router.as_ref().is_some_and(|r| r.is_port(&hub, port));
         let bridge_key = match &origin {
             FrameOrigin::Bridge { key, .. } if key.1 == hub && key.2 == port => Some(key),
@@ -2570,6 +2604,11 @@ fn dispatch_frame(
             // L3 directory sessions may communicate only through an explicitly
             // configured router port, not as Ethernet peers on the fabric.
             if (from_l3 && !to_router) || (to_l3 && !from_router) { continue; }
+            if to_l3 && shared.router.as_ref().is_some_and(|router|
+                !router.subject_network_allows(&hub, delivery.port, &delivery.frame, false)) {
+                event(audit_mode, "password_network_grant_refused", org, &hub, delivery.port);
+                continue;
+            }
             if to_router {
                 if let Some(router) = &mut shared.router {
                     for injected in router.process_with_origin(&hub, delivery.port, &delivery.frame, now, origin.clone()) {

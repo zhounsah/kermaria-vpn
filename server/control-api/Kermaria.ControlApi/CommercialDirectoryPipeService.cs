@@ -8,11 +8,13 @@ using System.Security.Principal;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kermaria.Configuration;
+using Kermaria.NetworkAccess;
 using Microsoft.Win32.SafeHandles;
 
 // No listener exists until an administrator explicitly provisions the engine.
 public sealed class CommercialDirectoryPipeService(string root, ConfigurationStore product,
-    Func<HaRoleLease?>? localAccountAuthority = null, ILogger? logger = null) : BackgroundService
+    Func<HaRoleLease?>? localAccountAuthority = null, ILogger? logger = null,
+    Func<PasswordNetworkGrant, DateTimeOffset, SignedNetworkGrant>? signPasswordGrant = null) : BackgroundService
 {
     sealed record Settings(string PipeName,string EnginePath,string EngineSha256);
     static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web){UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,RespectRequiredConstructorParameters=true};
@@ -101,6 +103,22 @@ public sealed class CommercialDirectoryPipeService(string root, ConfigurationSto
             using var firstByte=CancellationTokenSource.CreateLinkedTokenSource(stop);firstByte.CancelAfter(TimeSpan.FromSeconds(45));
             byte[] size=new byte[4];await pipe.ReadExactlyAsync(size,firstByte.Token);
             uint header=BinaryPrimitives.ReadUInt32BigEndian(size);
+            if ((header & ~PasswordNetworkGrantPipe.LengthMask) == PasswordNetworkGrantPipe.Flag)
+            {
+                uint length = header & PasswordNetworkGrantPipe.LengthMask;
+                if (signPasswordGrant is null || length is < 1 or > PasswordNetworkGrantPipe.MaximumLength) return;
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+                deadline.CancelAfter(TimeSpan.FromSeconds(2));
+                body = new byte[length];
+                await pipe.ReadExactlyAsync(body, deadline.Token);
+                byte[] response = PasswordNetworkGrantPipe.Issue(body, product, root, signPasswordGrant, TimeProvider.System);
+                if (response.Length == 0) return;
+                BinaryPrimitives.WriteUInt32BigEndian(size, (uint)response.Length);
+                await pipe.WriteAsync(size, deadline.Token);
+                await pipe.WriteAsync(response, deadline.Token);
+                await pipe.FlushAsync(deadline.Token);
+                return;
+            }
             if ((header & 0x80000000u) == 0)
             {
                 using var deadline=CancellationTokenSource.CreateLinkedTokenSource(stop);deadline.CancelAfter(TimeSpan.FromSeconds(20));

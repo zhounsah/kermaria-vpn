@@ -355,7 +355,7 @@ public static class CommercialDirectoryAuthenticationApi
 
     sealed record PipeLogin(string Token,string OrganizationId,string Username,string Password,string? HubId = null,int? Layer = null,
         string? ClientCertificateSha256 = null);
-    static bool VerifyToken(string root,string? token)
+    internal static bool VerifyToken(string root,string? token)
     {
         if(token is not { Length: 64 } || token.Any(c=>c>127))return false;
         string path=Path.Combine(root,"engine-authentication.token");StorageSecurity.Verify(path,true);
