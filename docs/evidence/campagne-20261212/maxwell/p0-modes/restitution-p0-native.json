@@ -1,0 +1,42 @@
+{
+  "observedAt": "2026-12-12T19:09:32.1864306+00:00",
+  "labReservedGiBBefore": 24,
+  "labReservedGiBAfter": 12,
+  "preexistingRunningVms": 3,
+  "originalPointsVerified": 4,
+  "allFourGuestsOff": true,
+  "diskAndNicRestitutionVerified": true,
+  "latestCrlContinuityArchived": true,
+  "candidateCheckpointsArchived": 4,
+  "roleRestitution": [
+    {
+      "Role": "A",
+      "State": "Off",
+      "ParentVerified": true,
+      "NetworkVerified": true,
+      "Adapters": 0
+    },
+    {
+      "Role": "B",
+      "State": "Off",
+      "ParentVerified": true,
+      "NetworkVerified": true,
+      "Adapters": 1
+    },
+    {
+      "Role": "S",
+      "State": "Off",
+      "ParentVerified": true,
+      "NetworkVerified": true,
+      "Adapters": 2
+    },
+    {
+      "Role": "Peer",
+      "State": "Off",
+      "ParentVerified": true,
+      "NetworkVerified": true,
+      "Adapters": 2
+    }
+  ],
+  "privateReceiptSha256": "4E148B9A53E5306364F7B82FE2897BB6B35BE3C49345A02B24C2714772B8EB63"
+}
