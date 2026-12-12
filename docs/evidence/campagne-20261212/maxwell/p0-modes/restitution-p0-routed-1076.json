@@ -1,0 +1,54 @@
+{
+  "hostReturnStartedAt": "2026-12-12T21:08:41.4464126+00:00",
+  "signedBudgetWithdrawn": true,
+  "finalPolicyRevisionOnCandidate": 7,
+  "wintunOffAndScopedStateRemoved": true,
+  "tapGuestCredentialFileLostAfterTraffic": true,
+  "tapGracefulShutdown": true,
+  "tapCliOffObserved": false,
+  "tapDhcpObservedAfterReturn": false,
+  "serverSessionsAfterTapShutdown": 0,
+  "originalGuests": [
+    {
+      "role": "A",
+      "state": "Off",
+      "diskLineageVerified": true,
+      "networkVerified": true,
+      "adapterCount": 0
+    },
+    {
+      "role": "B",
+      "state": "Off",
+      "diskLineageVerified": true,
+      "networkVerified": true,
+      "adapterCount": 1
+    },
+    {
+      "role": "S",
+      "state": "Off",
+      "diskLineageVerified": true,
+      "networkVerified": true,
+      "adapterCount": 2
+    },
+    {
+      "role": "Peer",
+      "state": "Off",
+      "diskLineageVerified": true,
+      "networkVerified": true,
+      "adapterCount": 2
+    }
+  ],
+  "coldCandidatesPreserved": true,
+  "latestMonotoneCrlArchiveVerified": true,
+  "remainingRunningLabs": 3,
+  "labReservedGiBAfter": 12,
+  "labLimitGiB": 24,
+  "privateReceiptSha256": {
+    "hostReturn": "EBE62A67E60B063EA65A1B78E980765B3DB9B50B838DA1469ADAAAC4F81716E7",
+    "wintunOff": "D68B0A25FA34DEFE63200546473EEF1B30D89E9B12E63A21F6944F7E53B7B515",
+    "udpAfterWithdrawal": "0ABA1FA7FD14457CFC538B58215DB8D1F6E9B5CB4291A2939FB4E692455C84B3",
+    "counterReadAfterAccessLoss": "15F10EA69761563DD64B750B18E41472FDB02F730723F65B49C225A7996BA16C",
+    "signedWithdrawal": "5E1A0A739D246131CCAFAB1724DE93E63EAF1E0F14BDB25D69DE0C570F8A6B0B",
+    "crlContinuity": "B19F0442B2FBB68E3FD228B9BC0509BBE0397232438D5C5F0683F7C17DF9675E"
+  }
+}

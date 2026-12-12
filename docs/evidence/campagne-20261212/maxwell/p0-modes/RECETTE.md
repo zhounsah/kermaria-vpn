@@ -102,3 +102,23 @@ Les quatre invités de cette recette ont retrouvé leurs points d’origine à l
 Les deux mises à niveau du LAB rendent le code MSI 0. Le moteur, le superviseur, l’Agent et Wintun correspondent aux empreintes signées. Les 2 396 et 1 118 fichiers installés concordent. Après démarrage du diffuseur CRL manuel de la fixture, le client voit HTTP 200 et les lectures confirment les dates de validité de la feuille et les empreintes présentes dans le profil et le moteur. Le TAP utilisant l’ancien profil r2 remonte `authentication_or_security_failure`. Sur ce tour, le journal expurgé montre une ouverture puis une fermeture de la session en 49 ms. Le profil L2 r5 réexporté et approuvé reste admis, et le client Wintun 1.0.27 a réutilisé son profil r5 après KEEP.
 
 Sur la route /32 signée, les deux initiateurs transfèrent chacun 1 Mio avec les empreintes concordantes. La destination hors droit reste sans route. OFF rend les deux clients Idle et retire les adresses, routes et sockets détenus par Wintun. [Candidats installés, événements expurgés et preuve TCP](wintun-1075-1027-native.json)
+
+
+## Serveur 1.0.76 et quota signé de la seule paire routée
+
+Le serveur est vérifié après mise à niveau, avec code MSI 0 et 2 396 fichiers concordants. Le client Wintun 1.0.27 conserve les 1 118 fichiers précédemment vérifiés, et le témoin TAP reste en 1.0.25. Le moteur 1.0.76 et le trajet de deux hubs restent constants. Un émetteur initie chaque essai, à 16 Mbit/s UDP offerts avec des charges de 1 200 octets durant 60 s. Les deux invités attestent le SHA-256 et la disponibilité du paramètre `UdpOnly` avant émission. Les règles, récepteurs et route retour temporaires sont retirés après chaque fenêtre.
+
+| Régime observé | TAP vers Wintun | Wintun vers TAP | Augmentation des compteurs de refus de quota dans les deux hubs |
+| --- | --- | --- | --- |
+| A1 r5, quota ordinaire | 9,534 Mbit/s · 40,413 % de pertes | 9,554 Mbit/s · 40,584 % de pertes | 40 312 et 40 394 |
+| B r6, quota signé de 2 000 trames/s par sens sur la seule paire /32 | 16,000 Mbit/s · 3 pertes, 0,003 % | 15,927 Mbit/s · 461 pertes, 0,461 % | 0 et 0 |
+| A2 r7, retrait signé et retour au quota ordinaire | 9,520 Mbit/s · 40,486 % de pertes | 9,549 Mbit/s · 39,757 % de pertes | 40 660 et 40 458 |
+
+L’application et le retrait signés ne changent que le budget de la paire déjà autorisée. Le témoin TAP garde son PID moteur, son socket et sa génération. Le client Wintun se réadmet avec le profil de révision courante et la seule route /32. Le premier lancement de B s’arrête avant trafic sur un contrôle du harnais privé resté à 1.0.25. Le rejeu contrôle explicitement la 1.0.27 et l’empreinte des octets du profil officiel déjà déposés. OFF Wintun est attesté sans adresse, route, règle DNS, journal protégé ni socket de fixture.
+
+A2 termine le trafic et retire ses objets de mesure. La disparition d’un fichier d’accès du banc pendant le rejeu interrompt le relevé postérieur automatique. Les compteurs A2 sont relus 157,2 s après le dernier émetteur avec le moteur, la révision et les deux sockets identiques, avant OFF Wintun. Ils décrivent donc cet intervalle étendu. Les pertes résiduelles de B demeurent sans attribution individuelle. Le TCP avec quota signé et le trajet Npcap restent des qualifications distinctes. [Mesures et empreintes des reçus privés](wintun-routed-budget-1076-aba.json)
+
+
+### Restitution après A2
+
+Le fichier d’accès du pair TAP est constaté absent après la dernière fenêtre. Les MSI signés, le harnais et les preuves CRL requis sont présents. Les essais suivants sont arrêtés. Le relevé du moteur et OFF Wintun sont réalisés avec leurs accès dédiés. Le TAP est arrêté par l’intégration Hyper-V après contrôle du périmètre et du témoin encore admis. Le serveur enregistre ensuite zéro session et zéro socket de données. Le retour des quatre invités à l’arrêt vérifie les points d’origine, la filiation des disques et les interfaces. L’archive monotone CRL et les candidats froids sont vérifiés. La réserve revient à 12 Gio sur 24. Le retour par CLI et le DHCP du TAP restent sans observation directe pour cette phase. Le CONNECT L2 et le comparatif de polling Npcap 1.0.74 restent à rejouer. [Reçu du retour](restitution-p0-routed-1076.json)
