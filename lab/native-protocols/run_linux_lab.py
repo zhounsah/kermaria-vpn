@@ -25,9 +25,9 @@ RUNTIME = Path("/mnt/c/Users/zhounsah/AppData/Local/KermariaVPN/BuildRuns/client
 def run(args, *, data=None, ok=True, timeout=30):
     result = sp.run([str(a) for a in args], input=data, stdout=sp.PIPE, stderr=sp.PIPE, timeout=timeout)
     if ok and result.returncode:
-        (RUNTIME / "last-error.txt").write_bytes(result.stderr)
-        # Never include output of a key/config command in public failure reports.
-        raise RuntimeError(f"Command failed ({result.returncode}): {args[0]} {args[1:3]}; {result.stderr.decode(errors='replace')[:160]}")
+        # Commands can handle certificates or ephemeral credentials.
+        # Report only the program and code. Neither arguments nor output belong in evidence.
+        raise RuntimeError(f"Command failed ({result.returncode}): {Path(args[0]).name}")
     return result
 
 

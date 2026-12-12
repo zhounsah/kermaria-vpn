@@ -1,0 +1,85 @@
+[
+  {
+    "protocol": "ikev2",
+    "helper_sha256": "195d4f4cd0b4ab4c0fe332dd3d048a8c80f4f32f076b2b2ae79f99bf28efc520",
+    "clear_udp_1701_drop_delta": null,
+    "divergent_pin_refused": true,
+    "duplicate_stage_refused": true,
+    "states": [
+      "staged",
+      "waiting",
+      "established",
+      "established",
+      "closed",
+      "closed"
+    ],
+    "icmp_each_direction": "3/3",
+    "esp_before": [
+      {
+        "in": 0,
+        "out": 0
+      },
+      {
+        "in": 0,
+        "out": 0
+      }
+    ],
+    "esp_after": [
+      {
+        "in": 504,
+        "out": 504
+      },
+      {
+        "in": 504,
+        "out": 504
+      }
+    ],
+    "traffic_after_close": "blocked",
+    "lease_withdrawn": true,
+    "exit": "LAB_ONLY host_network_unchanged=true temporary_namespace_exited=true",
+    "finished_utc": "2026-12-12T09:17:21+00:00"
+  },
+  {
+    "protocol": "l2tp_ipsec",
+    "helper_sha256": "195d4f4cd0b4ab4c0fe332dd3d048a8c80f4f32f076b2b2ae79f99bf28efc520",
+    "clear_udp_1701_drop_delta": [
+      1,
+      1
+    ],
+    "divergent_pin_refused": true,
+    "duplicate_stage_refused": true,
+    "states": [
+      "staged",
+      "waiting",
+      "established",
+      "established",
+      "closed",
+      "closed"
+    ],
+    "icmp_each_direction": "3/3",
+    "esp_before": [
+      {
+        "in": 0,
+        "out": 0
+      },
+      {
+        "in": 0,
+        "out": 0
+      }
+    ],
+    "esp_after": [
+      {
+        "in": 1132,
+        "out": 1136
+      },
+      {
+        "in": 1136,
+        "out": 1132
+      }
+    ],
+    "traffic_after_close": "blocked",
+    "lease_withdrawn": true,
+    "exit": "LAB_ONLY host_network_unchanged=true temporary_namespace_exited=true",
+    "finished_utc": "2026-12-12T09:17:33+00:00"
+  }
+]
