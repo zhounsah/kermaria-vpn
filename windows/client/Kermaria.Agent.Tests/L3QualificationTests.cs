@@ -5,6 +5,13 @@ using System.Security.Authentication;
 
 internal static class L3QualificationTests
 {
+    private sealed class TestJournal(NetworkJournal? entry) : INetworkJournal
+    {
+        public NetworkJournal? Read() => entry;
+        public void Save(NetworkJournal value) => entry = value;
+        public void Clear() => entry = null;
+    }
+
     private static byte[] Packet(IPAddress source, IPAddress destination)
     {
         byte[] packet = new byte[20]; packet[0] = 0x45; packet[3] = 20; packet[8] = 64; packet[9] = 1;
@@ -111,15 +118,17 @@ internal static class L3QualificationTests
         if (failed.DisconnectReason != "signed_dns_restitution_unavailable" || failed.Observation is not null)
             throw new InvalidOperationException("Signed DNS refusal was not reported by the session");
 
-        L3ActiveSession.RequirePasswordDnsJournalClear(null);
+        L3ActiveSession.ReconcilePasswordDnsJournal(new TestJournal(null),
+            _ => throw new InvalidOperationException("Empty journal should not read NRPT"));
         var dns = new SplitDns("lab.invalid", ["10.253.0.2"]);
         var previous = new NetworkJournal(
             new("test-profile", Guid.NewGuid(), Guid.NewGuid().ToString("D"), 1, ["10.253.0.2/32"], [dns], [], [dns]),
             [new(Guid.NewGuid(), "dns", dns.Suffix, dns.Servers[0])]);
         var retry = new ActiveSessionStatus("test-profile", "Kermaria", "test-org", "test-hub", null);
+        var journal = new TestJournal(previous);
         try
         {
-            L3ActiveSession.RequirePasswordDnsJournalClear(previous);
+            L3ActiveSession.ReconcilePasswordDnsJournal(journal, _ => false);
             throw new InvalidOperationException("Signed networking accepted a pending DNS journal");
         }
         catch (PasswordDnsReconciliationRequiredException error)
@@ -127,9 +136,20 @@ internal static class L3QualificationTests
             retry.End(error, cancelled: false);
         }
         failed = retry.Read("Faulted");
-        if (failed.DisconnectReason != "signed_dns_restitution_pending" || failed.Observation is not null)
+        if (failed.DisconnectReason != "signed_dns_restitution_pending" || failed.Observation is not null || journal.Read() != previous)
             throw new InvalidOperationException("The pending DNS journal refusal was not reported by the session");
-        Console.WriteLine("PASS signed DNS: provider and pending journal refuse before mutation with distinct reasons");
+        L3ActiveSession.ReconcilePasswordDnsJournal(journal, operations => operations.SequenceEqual(previous.Operations));
+        if (journal.Read() is not null) throw new InvalidOperationException("Proven absent DNS journal was not reconciled");
+        journal.Save(previous);
+        var intervening = previous with { ChangeSet = previous.ChangeSet with { SessionGeneration = Guid.NewGuid() } };
+        try
+        {
+            L3ActiveSession.ReconcilePasswordDnsJournal(journal, _ => { journal.Save(intervening); return true; });
+            throw new InvalidOperationException("A modified journal was reconciled using stale evidence");
+        }
+        catch (PasswordDnsReconciliationRequiredException) { }
+        if (journal.Read() != intervening) throw new InvalidOperationException("Modified journal was cleared");
+        Console.WriteLine("PASS signed DNS: provider refusal, pending journal retention and absence-only recovery");
     }
 
     private static void VerifyPairRouteAndInterface()

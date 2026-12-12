@@ -124,6 +124,33 @@ internal static class WindowsCimNrptSprint112Tests
         adapter.Result(0, dnssec);
         Reject(() => api.ListLocal(), "DNSSEC local non comparable");
 
+        var operation = new NetworkOperation(Guid.NewGuid(), "dns", "lab.invalid", "10.0.0.53");
+        adapter.NullOutput(null);
+        Check(api.ConfirmJournalAbsence([operation], () => true), "CIM nul corroboré par la lecture officielle");
+        adapter.NullOutput();
+        Check(!api.ConfirmJournalAbsence([operation], () => false), "CIM nul sans corroboration");
+        adapter.Result(5);
+        Reject(() => api.ConfirmJournalAbsence([operation], () => throw new Exception("repli sur une erreur CIM")),
+            "échec CIM explicite conservé");
+        adapter.Result(0, Local());
+        Check(!api.ConfirmJournalAbsence([operation], () => throw new Exception("règle locale masquée")),
+            "règle locale présente");
+        adapter.Result(0);
+        adapter.Result(0, Effective());
+        Check(!api.ConfirmJournalAbsence([operation], () => throw new Exception("règle effective masquée")),
+            "règle effective présente");
+        adapter.Result(0);
+        adapter.Result(0);
+        Check(api.ConfirmJournalAbsence([operation], () => throw new Exception("repli après contexte complet")),
+            "absence locale et effective explicitement observées");
+        const string proof = "KERMARIA_NRPT_BOTH_EMPTY_V1";
+        Check(WindowsNrptEmptyInventory.IsEmptyProof(0, 0, proof) &&
+            !WindowsNrptEmptyInventory.IsEmptyProof(0, 0, "") &&
+            !WindowsNrptEmptyInventory.IsEmptyProof(0, 1, proof) &&
+            !WindowsNrptEmptyInventory.IsEmptyProof(3, 0, proof) &&
+            !WindowsNrptEmptyInventory.IsEmptyProof(0, 0, proof + "\n"),
+            "inventaire officiel strict");
+
         adapter.Result(0, Local());
         adapter.Result(0, Local());
         var count = adapter.Calls.Count;

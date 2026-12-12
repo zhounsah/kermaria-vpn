@@ -65,6 +65,16 @@ internal sealed class WindowsNrptBackend(INrptApi api, string markerPrefix = "Ke
     {
         Namespaces = rule.Namespaces.ToArray(), Servers = rule.Servers.ToArray()
     };
+    internal bool ConfirmAbsent(NetworkOperation[] operations)
+    {
+        foreach (var operation in operations) Check(operation);
+        var local = api.ListLocal();
+        if (operations.Any(operation => local.Any(rule => rule.Namespaces.Any(value => Overlap(value, operation.Key)))))
+            return false;
+        var effective = api.ListEffective();
+        return operations.All(operation => !effective.Any(rule => Overlap(rule.Namespace, operation.Key)));
+    }
+
     public NetworkObjectState Inspect(NetworkChangeSet set, NetworkOperation op)
     {
         Check(op);

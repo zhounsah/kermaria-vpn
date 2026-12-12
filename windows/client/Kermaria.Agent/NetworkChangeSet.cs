@@ -99,6 +99,23 @@ internal sealed class NetworkChangeManager(INetworkChangeBackend backend, INetwo
         }
     }
 
+    // The Password DNS journal only contains DNS operations. This recovery can
+    // release it with positive evidence of absence and never mutates OS policy.
+    internal static bool TryReconcileAbsentDns(INetworkJournal journal,
+        Func<NetworkOperation[], bool> confirmAbsent)
+    {
+        var entry = journal.Read();
+        if (entry is null) return true;
+        ValidateJournal(entry);
+        if (entry.Operations.Length == 0 || entry.Operations.Any(operation => operation.Kind != "dns") ||
+            !confirmAbsent(entry.Operations))
+            return false;
+        if (JsonSerializer.Serialize(journal.Read()) != JsonSerializer.Serialize(entry))
+            return false;
+        journal.Clear();
+        return true;
+    }
+
     private static void ValidateJournal(NetworkJournal entry)
     {
         var expected = Validate(entry.ChangeSet);

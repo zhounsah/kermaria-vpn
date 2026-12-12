@@ -68,8 +68,8 @@ internal static class L3ActiveProfiles
 }
 internal sealed record ManagedWintunBinding(string InternalName, string InterfaceAlias, Guid WindowsInterfaceId, NetworkSettings Network, TrafficMode Mode);
 
-internal sealed class PasswordDnsReconciliationRequiredException() :
-    InvalidOperationException("Le DNS d’une session L3 précédente reste à réconcilier avant connexion.");
+internal sealed class PasswordDnsReconciliationRequiredException(Exception? cause = null) :
+    InvalidOperationException("Le DNS d’une session L3 précédente reste à réconcilier avant connexion.", cause);
 
 internal static class L3ActiveSession
 {
@@ -219,10 +219,18 @@ internal static class L3ActiveSession
             grant.Routes.ToArray(), dns, [], dns);
     }
 
-    internal static void RequirePasswordDnsJournalClear(NetworkJournal? previous)
+    internal static void ReconcilePasswordDnsJournal(INetworkJournal? journal, Func<NetworkOperation[], bool> confirmAbsent)
     {
-        if (previous is not null)
-            throw new PasswordDnsReconciliationRequiredException();
+        try
+        {
+            if (journal is null || NetworkChangeManager.TryReconcileAbsentDns(journal, confirmAbsent)) return;
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
+            JsonException or System.Management.ManagementException or System.ComponentModel.Win32Exception or TimeoutException)
+        {
+            throw new PasswordDnsReconciliationRequiredException(error);
+        }
+        throw new PasswordDnsReconciliationRequiredException();
     }
 
     internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop, System.Security.Principal.WindowsIdentity? windowsIdentity = null,
@@ -377,7 +385,8 @@ internal static class L3ActiveSession
         ReportGrantStage("dns_journal_preflight");
         using var dnsJournal = passwordGrant is null ? null
             : new ProtectedNetworkJournal(L3ActiveProfiles.DirectoryPath, "password-network-dns");
-        RequirePasswordDnsJournalClear(dnsJournal?.Read());
+        ReconcilePasswordDnsJournal(dnsJournal, operations => new WindowsCimNrptApi().ConfirmJournalAbsence(
+            operations, () => WindowsNrptEmptyInventory.ConfirmAsync(stop).GetAwaiter().GetResult()));
         BetaNetworkRoutes? passwordRoutes = null;
         var passwordResolvers = passwordGrant?.Dns.SelectMany(dns => dns.Servers).Distinct(StringComparer.Ordinal)
             .Select(IPAddress.Parse).ToArray() ?? [];

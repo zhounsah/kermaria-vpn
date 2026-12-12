@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Management;
 using System.Text.Json;
@@ -9,10 +10,78 @@ namespace Kermaria.Agent;
 internal sealed record NrptCimResult(uint? ReturnValue, IReadOnlyDictionary<string, object?>[]? Output);
 internal sealed class NrptReversibleWritesUnavailableException() :
     PlatformNotSupportedException("DNS signé indisponible : restitution conditionnelle NRPT non prise en charge");
+internal sealed class NrptCimInventoryMissingException() :
+    IOException("Inventaire CIM NRPT absent");
 
 internal interface INrptCimAdapter
 {
     NrptCimResult Invoke(string className, string method, IReadOnlyDictionary<string, object?> arguments);
+}
+
+// A null CIM result carries no proof. Only this bounded, read-only Windows
+// inventory can corroborate an entirely empty local and effective policy.
+internal static class WindowsNrptEmptyInventory
+{
+    private const string EmptyProof = "KERMARIA_NRPT_BOTH_EMPTY_V1";
+    private const string Script = """
+        $ErrorActionPreference = 'Stop'
+        $WarningPreference = 'Stop'
+        $ProgressPreference = 'SilentlyContinue'
+        $root = [IO.Path]::Combine($PSHOME, 'Modules', 'DnsClient')
+        $manifest = [IO.Path]::Combine($root, 'DnsClient.psd1')
+        $files = @([IO.Directory]::GetFiles($root))
+        if ($files.Count -eq 0 -or $files.Count -gt 64) { exit 2 }
+        $files += [IO.Path]::Combine($PSHOME, 'powershell.exe')
+        foreach ($file in $files) {
+            $signature = Microsoft.PowerShell.Security\Get-AuthenticodeSignature -LiteralPath $file
+            if ($signature.Status -ne 'Valid' -or $signature.IsOSBinary -ne $true) { exit 2 }
+        }
+        Import-Module -Name $manifest -ErrorAction Stop
+        $local = @(DnsClient\Get-DnsClientNrptRule -ErrorAction Stop)
+        $effective = @(DnsClient\Get-DnsClientNrptPolicy -Effective -ErrorAction Stop)
+        if ($local.Count -ne 0 -or $effective.Count -ne 0) { exit 3 }
+        [Console]::Out.Write('KERMARIA_NRPT_BOTH_EMPTY_V1')
+        """;
+
+    internal static bool IsEmptyProof(int exitCode, int errorLength, ReadOnlySpan<char> output) =>
+        exitCode == 0 && errorLength == 0 && output.SequenceEqual(EmptyProof);
+
+    internal static async Task<bool> ConfirmAsync(CancellationToken stop)
+    {
+        stop.ThrowIfCancellationRequested();
+        if (!OperatingSystem.IsWindows() || !Environment.Is64BitProcess) return false;
+        var home = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0");
+        var start = new ProcessStartInfo(Path.Combine(home, "powershell.exe"))
+        {
+            WorkingDirectory = home, UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        start.Environment["PSModulePath"] = Path.Combine(home, "Modules");
+        foreach (var argument in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", Script })
+            start.ArgumentList.Add(argument);
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        deadline.CancelAfter(TimeSpan.FromSeconds(8));
+        using var process = Process.Start(start) ?? throw new IOException("Inventaire Windows NRPT indisponible");
+        char[] output = new char[EmptyProof.Length + 1], stderr = new char[1];
+        try
+        {
+            var readOutput = process.StandardOutput.ReadBlockAsync(output.AsMemory(), deadline.Token);
+            var readError = process.StandardError.ReadBlockAsync(stderr.AsMemory(), deadline.Token);
+            await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
+            int count = await readOutput.ConfigureAwait(false);
+            int errorCount = await readError.ConfigureAwait(false);
+            return IsEmptyProof(process.ExitCode, errorCount, output.AsSpan(0, count));
+        }
+        catch (OperationCanceledException error) when (!stop.IsCancellationRequested)
+        {
+            throw new TimeoutException("Inventaire Windows NRPT expiré", error);
+        }
+        finally
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+        }
+    }
 }
 
 internal sealed class WindowsCimNrptAdapter : INrptCimAdapter
@@ -86,16 +155,15 @@ internal sealed class WindowsCimNrptApi(INrptCimAdapter adapter) : INrptApi
         "DirectAccessProxyName", "NameServers", "NameEncoding"
     ];
 
-    private NrptCimResult Call(string cls, string method, Dictionary<string, object?> args)
+    private IReadOnlyDictionary<string, object?>[] ReadInventory(string cls, Dictionary<string, object?> args)
     {
-        var result = adapter.Invoke(cls, method, args) ?? throw new IOException("Résultat CIM NRPT absent");
+        var result = adapter.Invoke(cls, "Get", args) ?? throw new IOException("Résultat CIM NRPT absent");
+        if (result.Output is null && result.ReturnValue is null or 0)
+            throw new NrptCimInventoryMissingException();
         if (result.ReturnValue is not uint code) throw new IOException("Code CIM NRPT absent");
         if (code != 0) throw new IOException($"Échec CIM NRPT : {code}");
-        return result;
+        return result.Output ?? throw new IOException("Sortie CIM NRPT nulle : état inconnu");
     }
-
-    private static IReadOnlyDictionary<string, object?>[] Rows(NrptCimResult result) =>
-        result.Output ?? throw new IOException("Sortie CIM NRPT nulle : état inconnu");
 
     private static object? Field(IReadOnlyDictionary<string, object?> row, string key) =>
         row.TryGetValue(key, out var value) ? value : throw new InvalidDataException($"Propriété NRPT absente : {key}");
@@ -170,7 +238,7 @@ internal sealed class WindowsCimNrptApi(INrptCimAdapter adapter) : INrptApi
 
     public NrptRule[] ListLocal()
     {
-        var rows = Rows(Call(RuleClass, "Get", []));
+        var rows = ReadInventory(RuleClass, []);
         var rules = rows.Select(ReadRule).ToArray();
         if (rules.Select(x => x.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() != rules.Length)
             throw new InvalidDataException("Identifiant NRPT local dupliqué");
@@ -179,12 +247,18 @@ internal sealed class WindowsCimNrptApi(INrptCimAdapter adapter) : INrptApi
 
     public NrptEffectiveRule[] ListEffective()
     {
-        var rows = Rows(Call(PolicyClass, "Get", new() { ["Effective"] = true }));
+        var rows = ReadInventory(PolicyClass, new() { ["Effective"] = true });
         return rows.Select(row =>
         {
             foreach (var name in EffectiveFields) _ = Field(row, name);
             return new NrptEffectiveRule(RequiredString(row, "Namespace"), Strings(row, "NameServers"), Snapshot(row), Policy(row, true));
         }).ToArray();
+    }
+
+    internal bool ConfirmJournalAbsence(NetworkOperation[] operations, Func<bool> corroborateEmpty)
+    {
+        try { return new WindowsNrptBackend(this).ConfirmAbsent(operations); }
+        catch (NrptCimInventoryMissingException) { return corroborateEmpty(); }
     }
 
     // This provider can read the policy, but cannot undo an Add with the required ownership check.
