@@ -48,6 +48,7 @@ internal static class ManagedNativeTrust
         ManagedNativeSettings settings, Guid machine, string sid)
     {
         if (template.Protocol == "sstp") ManagedNativeContract.ValidateSstpUserCandidate(value, DateTimeOffset.UtcNow);
+        else if (template.Protocol == "openvpn") ManagedNativeContract.ValidateOpenVpnUserCandidate(value, DateTimeOffset.UtcNow);
         else ManagedNativeContract.Validate(value, DateTimeOffset.UtcNow);
         Identity(value.Organization, value.ClientId, value.MachineId, value.SubjectSid, value.ClientCertificateSha256, value.Hub, template, settings, machine, sid);
         if (value.ProfileId != template.Id || value.Protocol != template.Protocol || value.LeaseId != request.LeaseId || value.RequestSha256 != ManagedNativeContract.RequestDigest(request))
@@ -76,7 +77,8 @@ internal static class ManagedNativeTrust
     }
     internal static void Lease(ManagedNativeLease value, ManagedNativeStage stage, ManagedNativeEnvelope stageEnvelope, string clientIp)
     {
-        ManagedNativeContract.Validate(value, DateTimeOffset.UtcNow);
+        if (stage.Protocol == "openvpn") ManagedNativeContract.ValidateOpenVpnLeaseCandidate(value, DateTimeOffset.UtcNow);
+        else ManagedNativeContract.Validate(value, DateTimeOffset.UtcNow);
         if (value.LeaseId != stage.LeaseId || value.Organization != stage.Organization || value.ClientId != stage.ClientId || value.ProfileId != stage.ProfileId ||
             value.MachineId != stage.MachineId || value.SubjectSid != stage.SubjectSid || value.ClientCertificateSha256 != stage.ClientCertificateSha256 ||
             value.Hub != stage.Hub || value.Protocol != stage.Protocol || value.StageSha256 != ManagedNativeContract.Digest(stageEnvelope) ||

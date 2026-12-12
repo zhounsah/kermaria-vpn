@@ -16,6 +16,10 @@ internal static class ProtocolAvailability
             OpenVpnCommunityInventory.NotRegistered => "registration_absent",
             _ => VpnSessionContract.Unknown
         };
+        bool openVpnConfigured = configured.Any(c => c.Protocol == "openvpn");
+        bool openVpnActive = session is { State: "Connected", RequestedProtocol: "openvpn", Observation: { } live } &&
+            live.Protocol == "openvpn" && now - session.UpdatedAt < TimeSpan.FromSeconds(3) &&
+            live.AuthorizationExpiresAt > now;
         return VpnProtocols.Catalog().Select(p =>
         {
             // Presence is deliberately weaker than a verified DLL load or dial.
@@ -36,8 +40,13 @@ internal static class ProtocolAvailability
         }).Concat(new[]
         {
             new VpnProtocolAvailability("sstp","activation_disabled",VpnSessionContract.Unknown,"unconfigured",VpnSessionContract.Unknown,VpnSessionContract.Unknown,now,"provider_not_integrated"),
-            new VpnProtocolAvailability("openvpn", "unavailable", openVpnInstallation, "unconfigured",
-                VpnSessionContract.Unknown, VpnSessionContract.Unknown, now, openVpn)
+            new VpnProtocolAvailability("openvpn",
+                openVpnConfigured ? "candidate" : "unavailable",
+                openVpnInstallation,
+                openVpnConfigured ? "configured" : "unconfigured",
+                openVpnActive ? "authorized_session" : VpnSessionContract.Unknown,
+                openVpnActive ? "observed_session" : VpnSessionContract.Unknown,
+                now, openVpn)
         }).ToArray();
     }
 }

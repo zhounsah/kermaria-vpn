@@ -84,7 +84,7 @@ impl WindowsCommunityServerProfile {
     }
 }
 
-fn valid_guid(value: &str) -> bool {
+pub(crate) fn valid_guid(value: &str) -> bool {
     value.len() == 36
         && value.bytes().enumerate().all(|(i, b)| match i {
             8 | 13 | 18 | 23 => b == b'-',
@@ -93,7 +93,7 @@ fn valid_guid(value: &str) -> bool {
         && value != "00000000-0000-0000-0000-000000000000"
 }
 
-fn config_path(path: &Path) -> io::Result<String> {
+pub(crate) fn config_path(path: &Path) -> io::Result<String> {
     let path = path.to_str().ok_or_else(refused)?.replace('\\', "/");
     if path.len() < 4
         || path.len() > 1024
@@ -108,7 +108,10 @@ fn config_path(path: &Path) -> io::Result<String> {
     Ok(path)
 }
 
-fn pinned_public_file(file: &OpenVpnPublicFile, deadline: Instant) -> io::Result<PinnedFile> {
+pub(crate) fn pinned_public_file(
+    file: &OpenVpnPublicFile,
+    deadline: Instant,
+) -> io::Result<PinnedFile> {
     let mut pinned = PinnedFile::open(&file.path, MAX_CERTIFICATE_FILE, deadline)?;
     if sha256(&read_bounded(
         &mut pinned,
@@ -170,40 +173,8 @@ impl HeldWindowsCommunityServer {
         }
         let ca = pinned_public_file(&expected.client_ca, deadline)?;
         let crl = pinned_public_file(&expected.client_crl, deadline)?;
-        let listener = ExclusiveLoopbackListener::bind()?;
-        let job = KillJob::new()?;
-        let mut secret = Password::create(deadline)?;
-        let command = format!(
-            "openvpn --config \"{}\" --management 127.0.0.1 {} \"{}\" --management-client --management-hold --management-client-auth",
-            config_path(profile_file)?, listener.port()?, config_path(&secret.path)?,
-        );
-        let system = windows_community_process::system_directory()?;
-        check_baseline()?;
-        check_deadline(deadline)?;
-        let child = Process::spawn(job, package.path(), &command, &system)?;
-        child.resume()?;
-        let mut stream = loop {
-            check_deadline(deadline)?;
-            child.identity(package.path())?;
-            match listener.accept() {
-                Ok(stream) => break stream,
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    std::thread::sleep(Duration::from_millis(10))
-                }
-                Err(error) => return Err(error),
-            }
-        };
-        stream.set_nonblocking(false)?;
-        // Module names are already pinned by VerifiedCommunityPackage.
-        let libraries = IMAGE_DEPENDENCIES.map(|name| (name, ""));
-        authenticate_held(
-            &mut stream,
-            &child,
-            package.path(),
-            &libraries,
-            &mut secret,
-            deadline,
-        )?;
+        let (child, stream) =
+            start_configured(&package, profile_file, deadline, true, check_baseline)?;
         Ok(Self {
             child,
             package,
@@ -226,7 +197,7 @@ impl HeldWindowsCommunityServer {
         admission: &mut SinglePeerAdmission,
         deadline: Instant,
         stage_credentials: impl FnMut(StageCredentialField, &str) -> bool,
-        check_current_stage: impl FnOnce(&PendingPeer, Ipv4Addr) -> io::Result<()>,
+        check_current_stage: impl FnOnce(&PendingPeer, Ipv4Addr, u32, u64) -> io::Result<()>,
     ) -> io::Result<WindowsCommunityPeerSample> {
         let assigned = admission.assigned_ip();
         let mask = u32::MAX << (32 - self.prefix);
@@ -257,7 +228,7 @@ impl HeldWindowsCommunityServer {
         admission: &mut SinglePeerAdmission,
         deadline: Instant,
         stage_credentials: impl FnMut(StageCredentialField, &str) -> bool,
-        check_current_stage: impl FnOnce(&PendingPeer, Ipv4Addr) -> io::Result<()>,
+        check_current_stage: impl FnOnce(&PendingPeer, Ipv4Addr, u32, u64) -> io::Result<()>,
     ) -> io::Result<EstablishedPeer> {
         check_deadline(deadline)?;
         observe_peer(&self.stream, self.child.pid(), || {
@@ -289,7 +260,11 @@ impl HeldWindowsCommunityServer {
             self.child.identity(self.package.path())
         })?;
         let assigned = admission.assigned_ip();
-        if !admission.respond(peer, &mut self.stream, check_current_stage)? {
+        let pid = self.child.pid();
+        let creation = self.child.observed_creation_time(self.package.path())?;
+        if !admission.respond(peer, &mut self.stream, |pending, assigned| {
+            check_current_stage(pending, assigned, pid, creation)
+        })? {
             return Err(refused());
         }
         let mut reader = BufReader::with_capacity(
@@ -355,6 +330,55 @@ impl HeldWindowsCommunityServer {
     pub fn stop(self) -> io::Result<()> {
         self.child.stop()
     }
+}
+
+pub(crate) fn start_configured(
+    package: &VerifiedCommunityPackage,
+    profile_file: &Path,
+    deadline: Instant,
+    server: bool,
+    check_baseline: impl FnOnce() -> io::Result<()>,
+) -> io::Result<(Process, TcpStream)> {
+    let listener = ExclusiveLoopbackListener::bind()?;
+    let job = KillJob::new()?;
+    let mut secret = Password::create(deadline)?;
+    let mode = if server {
+        " --management-client-auth"
+    } else {
+        ""
+    };
+    let command = format!(
+            "openvpn --config \"{}\" --management 127.0.0.1 {} \"{}\" --management-client --management-hold{mode}",
+            config_path(profile_file)?, listener.port()?, config_path(&secret.path)?,
+        );
+    let system = windows_community_process::system_directory()?;
+    check_baseline()?;
+    check_deadline(deadline)?;
+    let child = Process::spawn(job, package.path(), &command, &system)?;
+    child.resume()?;
+    let mut stream = loop {
+        check_deadline(deadline)?;
+        child.identity(package.path())?;
+        match listener.accept() {
+            Ok(stream) => break stream,
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(10))
+            }
+            Err(error) => return Err(error),
+        }
+    };
+    stream.set_nonblocking(false)?;
+    // Module names are already pinned by VerifiedCommunityPackage.
+    let libraries = IMAGE_DEPENDENCIES.map(|name| (name, ""));
+    authenticate_held(
+        &mut stream,
+        &child,
+        package.path(),
+        &libraries,
+        &mut secret,
+        deadline,
+    )?;
+    Ok((child, stream))
 }
 
 struct TimedStream<'a> {

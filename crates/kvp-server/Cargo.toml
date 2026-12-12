@@ -31,7 +31,7 @@ thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "net", "io-util", "signal"] }
 
 [target.'cfg(windows)'.dependencies]
-kvp-openvpn = { path = "../kvp-openvpn", optional = true, features = ["lab-probe"] }
+kvp-openvpn = { path = "../kvp-openvpn", optional = true }
 
 [dev-dependencies]
 rcgen = "0.13"
@@ -40,7 +40,8 @@ tokio-tungstenite = { version = "0.30", default-features = false, features = ["h
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 
 [features]
-lab-tools = ["dep:kvp-openvpn"]
+lab-tools = ["dep:kvp-openvpn", "kvp-openvpn/lab-probe"]
+community-worker = ["dep:kvp-openvpn", "kvp-openvpn/community-worker"]
 
 [[example]]
 name = "g1_g2_native"

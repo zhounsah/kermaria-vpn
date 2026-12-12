@@ -246,7 +246,7 @@ internal static class L3ActiveSession
         if (managed is not null)
         {
             if (selectedProtocol is not null) ActiveProtocolSelection.RequireSelected(managed.Protocol, selectedProtocol);
-            await ManagedNativeSession.RunAsync(managed, windowsIdentity ?? throw new UnauthorizedAccessException("Identité Windows explicite requise"), ready, stop, transportStatus, observe);
+            await ManagedNativeSession.RunAsync(managed, windowsIdentity ?? throw new UnauthorizedAccessException("Identité Windows explicite requise"), ready, stop, transportStatus, observe, managed.OpenVpn);
             return;
         }
         var native = NativeClientProfiles.Load().SingleOrDefault(p => p.Id == id);

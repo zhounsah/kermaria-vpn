@@ -144,6 +144,47 @@ foreach (string protocol in new[] { "ikev2", "l2tp_ipsec", "wireguard" })
     Reject(() => ManagedNativeRas.StartAsync(stage, secret, authorization, CancellationToken.None).GetAwaiter().GetResult());
     authorization.Close();
 }
+{
+    Check(ManagedNativeContract.Protocol("openvpn") == ManagedNativeContract.OpenVpnCandidateBuild &&
+        !ManagedNativeTemplates.From([p]).Any(t => t.Protocol == "openvpn"));
+    var template = new ManagedNativeTemplate("openvpn-fixture", "openvpn", p);
+    var request = new ManagedNativeStageRequest("client", template.Id, "openvpn", machine, ["10.20.0.53"], Guid.NewGuid());
+    var user = new ManagedNativeUserAuthorization(ManagedNativeContract.UserAuthorizationSchema, ManagedNativeContract.Mode,
+        "org", "client", template.Id, machine, sid, cert, "hub", "openvpn", ManagedNativeContract.RequestDigest(request),
+        null, 5, 10, now.AddSeconds(-5), now.AddSeconds(55));
+    byte[] secret = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"u8.ToArray();
+    var stage = new ManagedNativeStage(ManagedNativeContract.StageSchema, ManagedNativeContract.Mode, request.RequestId,
+        "org", "client", template.Id, machine, sid, cert, "hub", "openvpn", 5, 10,
+        "https://vpn.example.test:5093/", p.ServerName, p.TransportRemoteIp, 11940, "10.99.0.1", "10.99.0.0/24", "10.99.0.17",
+        new('D',40), ["10.20.0.0/24"], ["10.20.0.53"], null, null, null,
+        Convert.ToHexString(SHA256.HashData(secret)), now.AddSeconds(-5), now.AddSeconds(110))
+        { OpenVpnServerCertificateSha256 = new('E',64) };
+    var origin = new Uri(stage.Origin);
+    var userEnvelope = ManagedNativeContract.Sign(user, signing);
+    var stageEnvelope = ManagedNativeContract.Sign(stage, signing);
+    var verified = ManagedNativeOpenVpnTrust.VerifyStage(stageEnvelope, userEnvelope, secret, request, template, settings, machine, sid, origin);
+    Check(verified.AssignedClientIp == "10.99.0.17" && verified.OpenVpnServerCertificateSha256 == new string('E',64));
+    Reject(() => ManagedNativeContract.Validate(stage, now));
+    Reject(() => ManagedNativeContract.ValidateOpenVpnStageCandidate(stage with { OpenVpnServerCertificateSha256 = null }, now));
+    Reject(() => ManagedNativeContract.ValidateOpenVpnStageCandidate(stage with { AssignedClientIp = stage.PeerIp }, now));
+    Reject(() => ManagedNativeContract.ValidateOpenVpnStageCandidate(stage with { WireGuardPeerPublicKey = "other" }, now));
+    var otherPin = ManagedNativeContract.Sign(stage with { OpenVpnServerCertificateSha256 = new string('F',64) }, signing).Payload;
+    Reject(() => ManagedNativeOpenVpnTrust.VerifyStage(stageEnvelope with { Payload = otherPin }, userEnvelope, secret,
+        request, template, settings, machine, sid, origin));
+    Reject(() => ManagedNativeOpenVpnTrust.VerifyStage(stageEnvelope, userEnvelope, new byte[43], request, template, settings, machine, sid, origin));
+    var tap = Guid.NewGuid();
+    string profile = ManagedOpenVpnClientProfile.Render(verified, now, tap, new('C',40),
+        @"C:\fixture\ca.pem", @"C:\fixture\crl.pem", @"C:\fixture\stage");
+    Check(profile.Contains("peer-fingerprint EE:EE:EE", StringComparison.Ordinal));
+    Check(profile.Contains("cryptoapicert " + (char)34 + "THUMB:" + new string('C',40) + (char)34, StringComparison.Ordinal));
+    Check(profile.Contains("route-nopull", StringComparison.Ordinal) && profile.Contains("remote-cert-tls server", StringComparison.Ordinal));
+    Check(profile.Contains("auth-user-pass 'C:/fixture/stage'", StringComparison.Ordinal) && !profile.Contains(Encoding.ASCII.GetString(secret), StringComparison.Ordinal));
+    Reject(() => ManagedOpenVpnClientProfile.Render(verified, now, tap, new('C',40),
+        @"C:\fixture\ca.pem", @"C:\fixture\crl.pem", @"\\host\share\stage"));
+    Reject(() => ManagedOpenVpnClientProfile.Render(verified, now, tap, new('C',40),
+        @"C:\fixture\ca.pem", @"C:\fixture\crl.pem", "C:\\fixture\\stage'\nup other"));
+    CryptographicOperations.ZeroMemory(secret);
+}
 ManagedNativeTrust.PrivateRights(["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"], ["10.1.1.1"]); count++;
 Reject(() => ManagedNativeTrust.PrivateRights(["172.0.0.0/8"], []));
 Reject(() => ManagedNativeTrust.PrivateRights(["10.0.0.0/8"], ["192.168.0.1"]));

@@ -59,17 +59,21 @@ public sealed class WindowsSstpInspector
     internal static bool ValidRequest(SstpInspectionRequest? r)
     {
         if (r is null || r.Scope != "LAB_ONLY" || !Token(r.ApprovalReference, 96) ||
-            !Token(r.EntryName, 256) || !r.EntryName.StartsWith("LAB_ONLY-", StringComparison.Ordinal) ||
+            !ValidEntryName(r.EntryName) || !r.EntryName.StartsWith("LAB_ONLY-", StringComparison.Ordinal) ||
             r.EntryId == Guid.Empty || !ValidHost(r.ApprovedDevHost) ||
             r.PhonebookSha256 is not { Length: 64 } || !r.PhonebookSha256.All(Uri.IsHexDigit)) return false;
-        string p = r.PhonebookPath;
+        return ValidPhonebookPath(r.PhonebookPath);
+    }
+
+    internal static bool ValidPhonebookPath(string? p) =>
         // No default phonebook, UNC, device namespace, ADS, relative paths or lexical traversal.
-        return p is { Length: >= 8 and <= 240 } && char.IsAsciiLetter(p[0]) && p[1] == ':' && p[2] == '\\' &&
+        p is { Length: >= 8 and <= 240 } && char.IsAsciiLetter(p[0]) && p[1] == ':' && p[2] == '\\' &&
             !p[2..].Contains(':') && !p.Contains('/') && !p.Any(char.IsControl) &&
             p.EndsWith(".pbk", StringComparison.OrdinalIgnoreCase) &&
             p.Split('\\').Skip(1).All(s => s.Length > 0 && s != "." && s != ".." && !s.EndsWith(' ') && !s.EndsWith('.')) &&
             CanonicalPath(p);
-    }
+
+    internal static bool ValidEntryName(string? name) => Token(name, 256);
 
     private static bool CanonicalPath(string path)
     {

@@ -10,6 +10,8 @@ using Kermaria.NativeGateway.Policy;
 using Kermaria.NetworkAccess;
 
 OpenVpnPeerEvidenceTests.Run();
+await OpenVpnHostBootstrapTests.RunAsync();
+await OpenVpnWorkerChannelTests.RunAsync();
 
 if (args is ["--prove-wintun-owned-route", var driver])
 {
@@ -46,6 +48,21 @@ Check(!NativeGatewayMsiCleanup.AllAbsent(new WfpPolicyStatus(false, false, [new 
 checks += HostPeerRouteTests.Run();
 checks += L2tpResourceClaimTests.Run();
 var cfg=Fixture.Config();HostConfiguration.Validate(cfg);Check(true,"configuration des sous-blocs et réservations");
+var communityConfig = cfg with { EnabledProtocols = ["openvpn"], OpenVpnRegistrationSha256 = new('D',64) };
+if (ManagedNativeContract.OpenVpnCandidateBuild)
+{
+    HostConfiguration.Validate(communityConfig);
+    Check(HostConfiguration.OpenVpnOnly(communityConfig) && !HostConfiguration.UsesRras(communityConfig),
+        "Community reste dédié et ne sélectionne aucun rôle RRAS");
+    Check(!HostConfiguration.AllowsProtocol(cfg, "openvpn"),
+        "aucune disponibilité Community sans inscription explicite");
+}
+else Reject(() => HostConfiguration.Validate(communityConfig), "Community n'est pas activable dans le paquet standard");
+Reject(() => HostConfiguration.Validate(communityConfig with { OpenVpnRegistrationSha256 = null }),
+    "Community sans inscription protégée refusé");
+Reject(() => HostConfiguration.Validate(communityConfig with { EnabledProtocols = ["openvpn", "wireguard"] }),
+    "Community incompatible avec le rôle natif mixte");
+
 var gatePlan = new Kermaria.NativeGateway.Transport.RrasTransportPlan(Environment.MachineName, cfg.ServerMachineId,
     cfg.Hub, cfg.RasPoolPrefix, cfg.RasGatewayIp, 500, 1701, cfg.ServerCertificateThumbprint, cfg.BorrowedNatName, cfg.BorrowedNatPrefix);
 var gateRole = new HostRoleOwnershipFile("kermaria-native-host-role-owner-v1", cfg.Mode, cfg.ServerMachineId,

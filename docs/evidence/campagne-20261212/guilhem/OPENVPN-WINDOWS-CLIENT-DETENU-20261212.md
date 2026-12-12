@@ -1,0 +1,9 @@
+# OpenVPN client Windows · travailleur et interface de confirmation
+
+Le client géré peut utiliser le travailleur Windows de Community dans le crate existant, sous la feature `community-worker`. Son lancement vérifie le binaire, le pilote approuvé, la clé machine et le stage signé. Le profil de session est comparé aux octets attendus, les ancres et la CRL restent épinglées, le fichier d’identifiants est privé et temporaire. Le canal de management reste possédé. L’observation exige TLS 1.3, le chiffrement négocié et l’adresse du stage. L’Agent relit ensuite l’IPv4 et la carte TAP approuvée. Le chemin géré peut ainsi lier la confirmation mTLS à cette interface avec ses contrôles existants. La fermeture attend le reçu du Job, vérifie la restitution de l’adresse et retire les seuls fichiers détenus.
+
+La réservation comporte une durée bornée. Aucun worker n’est inclus par défaut dans le MSI client et aucun profil ni capacité OpenVPN n’est publié dans le catalogue. Le plan du fournisseur est une entrée explicite du parcours candidat. La publication éventuelle exige les contrôles Windows sur le banc et la préparation signée du worker.
+
+- `cargo test --locked --offline --manifest-path crates/kvp-openvpn/Cargo.toml --features community-worker --lib --quiet` passe 16 tests, avec deux opt-in ignorés. `cargo build --locked --offline --manifest-path crates/kvp-openvpn/Cargo.toml --features community-worker --bin kvp-openvpn-client-worker` construit le travailleur.
+- Les builds Agent et Host passent. Les 154 assertions client natif géré vérifient les contrats et les refus sur fixtures. Le précontrôle client et la validation de son profil ne donnent aucune preuve de données Windows.
+- Les chemins, les adresses, la carte, le certificat, les droits et la durée sont les entrées approuvées par l’administrateur. Le candidat ne présume aucun serveur ni client particulier.

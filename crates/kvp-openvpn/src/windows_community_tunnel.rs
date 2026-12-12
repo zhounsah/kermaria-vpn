@@ -7,8 +7,7 @@ use crate::windows_tunnel_grant::{self as authority, Grant};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use std::{fs::OpenOptions, io::Read, path::PathBuf, sync::mpsc};
 
-#[path = "windows_tunnel_observation.rs"]
-mod observation;
+use crate::windows_community_observation as observation;
 use observation::{Channel, Command};
 #[path = "windows_policy_admission.rs"]
 mod policy;

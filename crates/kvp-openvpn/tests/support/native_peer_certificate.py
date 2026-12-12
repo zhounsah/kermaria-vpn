@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import secrets
 import socket
+import ssl
 import stat
 import subprocess
 import sys
@@ -35,7 +36,15 @@ def pki(root):
                                 f"database={root}/index\ncertificate={root}/ca.pem\n"
                                 f"private_key={root}/ca.key\ndefault_md=sha256\ndefault_crl_days=1\n")
     openssl("ca", "-batch", "-gencrl", "-config", str(root / "ca.conf"), "-out", str(root / "crl.pem"))
-    return hashlib.sha256(openssl("x509", "-in", str(root / "enrolled.pem"), "-outform", "DER")).hexdigest()
+    openssl("ca", "-batch", "-config", str(root / "ca.conf"), "-revoke", str(root / "enrolled.pem"))
+    openssl("ca", "-batch", "-gencrl", "-config", str(root / "ca.conf"), "-out", str(root / "revoked.pem"))
+    openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-sha256", "-days", "1",
+            "-subj", "/CN=Wrong Community fixture CA", "-keyout", str(root / "other-ca.key"),
+            "-out", str(root / "other-ca.pem"), "-addext", "basicConstraints=critical,CA:TRUE",
+            "-addext", "keyUsage=critical,keyCertSign,cRLSign")
+    enrolled = hashlib.sha256(openssl("x509", "-in", str(root / "enrolled.pem"), "-outform", "DER")).hexdigest()
+    server = hashlib.sha256(openssl("x509", "-in", str(root / "server.pem"), "-outform", "DER")).digest()
+    return enrolled, server.hex(":")
 
 
 def launch(ns, image, config, arguments):
@@ -57,14 +66,85 @@ def close(child):
             child.wait(3)
 
 
-def exchange(root, ns_a, ns_b, image, verifier, expected, role):
+def tls_context(root, subject, server):
+    role = ssl.PROTOCOL_TLS_SERVER if server else ssl.PROTOCOL_TLS_CLIENT
+    context = ssl.SSLContext(role)
+    context.minimum_version = context.maximum_version = ssl.TLSVersion.TLSv1_3
+    context.verify_mode = ssl.CERT_REQUIRED
+    context.verify_flags |= ssl.VERIFY_CRL_CHECK_LEAF
+    context.load_verify_locations(cafile=str(root / "ca-and-crl.pem"))
+    context.load_cert_chain(str(root / (subject + ".pem")), str(root / (subject + ".key")))
+    return context
+
+
+def tunnel_confirmation_server(root, expected):
+    context = tls_context(root, "server", True)
+    with socket.socket() as listener:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, b"kvpsrv\0")
+        listener.bind(("10.253.0.1", 0))
+        listener.listen(1)
+        listener.settimeout(4)
+        print(listener.getsockname()[1], flush=True)
+        for should_match in (False, True):
+            raw, address = listener.accept()
+            with raw:
+                raw.settimeout(4)
+                lab.require(address[0] == "10.253.0.17", "confirmation-wrong-source")
+                with context.wrap_socket(raw, server_side=True) as secured:
+                    lab.require(secured.version() == "TLSv1.3", "confirmation-wrong-tls-version")
+                    actual = hashlib.sha256(secured.getpeercert(binary_form=True)).hexdigest()
+                    lab.require((actual == expected) == should_match, "confirmation-wrong-client-verdict")
+                    if should_match:
+                        payload = secured.recv(128)
+                        lab.require(payload == b"managed-native-confirmation", "confirmation-request-missing")
+                        secured.sendall(b"managed-native-confirmation-ack")
+
+
+def tunnel_confirmation_client(root, subject, port):
+    context = tls_context(root, subject, False)
+    with socket.socket() as raw:
+        raw.settimeout(4)
+        raw.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, b"kvpcli\0")
+        raw.bind(("10.253.0.17", 0))
+        raw.connect(("10.253.0.1", port))
+        with context.wrap_socket(raw, server_hostname="server") as secured:
+            if subject == "enrolled":
+                secured.sendall(b"managed-native-confirmation")
+                lab.require(secured.recv(128) == b"managed-native-confirmation-ack", "confirmation-reply-missing")
+            else:
+                lab.require(not secured.recv(128), "wrong-confirmation-peer-admitted")
+
+
+def confirmation(root, ns_a, ns_b, expected):
+    script = str(Path(__file__).resolve())
+    with (root / "ca-and-crl.pem").open("wb") as bundle:
+        bundle.write((root / "ca.pem").read_bytes() + (root / "crl.pem").read_bytes())
+    worker = subprocess.Popen(ns_a.prefix() + ["/usr/bin/python3", "-B", script, "--confirm-server", str(root), expected],
+                              pass_fds=(ns_a.fd,), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              preexec_fn=lambda parent=os.getpid(): lab.backend_parent_death(parent))
+    try:
+        import select
+        lab.require(select.select([worker.stdout], [], [], 4)[0], "confirmation-service-unavailable")
+        port = worker.stdout.readline(8).strip().decode("ascii")
+        lab.require(port.isdigit() and 0 < int(port) <= 65535, "confirmation-bind-refused")
+        for subject in ("other", "enrolled"):
+            ns_b.run("/usr/bin/python3", "-B", script, "--confirm-client", str(root), subject, port)
+        lab.require(worker.wait(4) == 0, "confirmation-peer-refused")
+        print("bound_mtls_confirmation=true wrong_confirmation_peer_refused=true")
+    finally:
+        close(worker)
+        worker.stdout.close()
+
+
+def exchange(root, ns_a, ns_b, image, verifier, expected, server_pin, role):
     server = client = None
     private_socket = root / (role + ".sock")
     client_log = root / (role + ".log")
+    server_log = root / (role + ".server.log")
     stage_file = root / (role + ".stage")
     stage_file.write_text(secrets.token_hex(16) + "\n" + secrets.token_urlsafe(32) + "\n")
     credential_file = stage_file
-    subject = "enrolled" if role in ("stale", "blocked") else role
+    subject = "enrolled" if role in ("stale", "blocked", "revoked", "wrong-ca") else role
     if role == "stale":
         credential_file = root / "wrong.stage"
         credential_file.write_text(stage_file.read_text().splitlines()[0] + "\n" + secrets.token_urlsafe(32) + "\n")
@@ -73,12 +153,14 @@ def exchange(root, ns_a, ns_b, image, verifier, expected, role):
               f"proto udp4\nallow-compression no\ndata-ciphers AES-256-GCM\ndisable-dco\nverb 3\n"
               f"hand-window 6\n")
     server_config = root / "server.conf"
-    server_config.write_text(shared + f"cert {root}/server.pem\nkey {root}/server.key\n"
+    server_tls = shared.replace("crl.pem", "revoked.pem") if role == "revoked" else shared
+    server_config.write_text(server_tls + f"cert {root}/server.pem\nkey {root}/server.key\nlog {server_log}\n"
                              "dev kvpsrv\ndev-type tun\ntopology subnet\n"
                              "local 192.0.2.1\nport 21194\nserver 10.253.0.0 255.255.255.0 nopool\n"
                              "remote-cert-tls client\nverify-client-cert require\ndh none\nmax-clients 1\n")
     client_config = root / "client.conf"
-    client_config.write_text(shared + f"cert {root}/{subject}.pem\nkey {root}/{subject}.key\nlog {client_log}\nauth-user-pass {credential_file}\nauth-nocache\n"
+    client_tls = shared.replace("/ca.pem", "/other-ca.pem") if role == "wrong-ca" else shared
+    client_config.write_text(client_tls + f"peer-fingerprint {server_pin}\ncert {root}/{subject}.pem\nkey {root}/{subject}.key\nlog {client_log}\nauth-user-pass {credential_file}\nauth-nocache\n"
                              "client\ndev kvpcli\ndev-type tun\ntopology subnet\nnobind\n"
                              "remote 192.0.2.1 21194\nremote-cert-tls server\nauth-retry none\n")
     try:
@@ -92,6 +174,38 @@ def exchange(root, ns_a, ns_b, image, verifier, expected, role):
             with stream:
                 lab.peer_credentials(stream, server.pid)
                 client = launch(ns_b, image, client_config, [])
+                if role in ("revoked", "wrong-ca"):
+                    stream.settimeout(4)
+                    stream.sendall(b"hold release\n")
+                    logfile = server_log if role == "revoked" else client_log
+                    markers = ("certificate revoked",) if role == "revoked" else (
+                        "unable to get local issuer certificate", "unable to verify the first certificate",
+                        "self-signed certificate in certificate chain", "unable to get issuer certificate")
+                    end = time.monotonic() + 8
+                    seen = ""
+                    while time.monotonic() < end:
+                        if logfile.exists():
+                            lab.require(logfile.stat().st_size <= 65536, "fixture-log-bound")
+                            seen = logfile.read_text(errors="replace")
+                            if any(marker in seen for marker in markers):
+                                break
+                        time.sleep(.025)
+                    if not any(marker in seen for marker in markers):
+                        diagnostics = [label for value, label in (
+                            ("VERIFY ERROR", "verify-error"), ("TLS Error", "tls-error"),
+                            ("CRL", "crl-mentioned"), ("Options error", "options-error"),
+                            ("Initialization Sequence Completed", "initialized"),
+                            ("unsupported", "unsupported"), ("Error opening", "file-error"),
+                        ) if value in seen]
+                        raise lab.Refused("tls-ca-or-crl-refusal-missing:" + role + ":" + ",".join(diagnostics))
+                    stream.settimeout(.1)
+                    try:
+                        packet = stream.recv(8192)
+                    except (TimeoutError, ConnectionResetError):
+                        packet = b""
+                    lab.require(b">CLIENT:CONNECT," not in packet, "prevalidation-client-request")
+                    print("revoked_peer_refused_before_stage=true" if role == "revoked" else "pin_does_not_bypass_ca=true")
+                    return
                 observed = subprocess.run([verifier, "--ignored", "--exact",
                                            "inspect_owned_community_fixture_socket", "--nocapture"],
                                           capture_output=True, timeout=16, pass_fds=(stream.fileno(),),
@@ -119,6 +233,7 @@ def exchange(root, ns_a, ns_b, image, verifier, expected, role):
                                                 (ns_b, "10.253.0.17", "10.253.0.1")):
                         ping = side.run("/usr/bin/ping", "-n", "-c", "2", "-W", "2", "-I", source, dest, timeout=6)
                         lab.require(b"2 packets transmitted, 2 received" in ping, "traffic-not-observed")
+                    confirmation(root, ns_a, ns_b, expected)
                     print("peer_certificate_admitted=true authorized_traffic_each_way=true")
                 else:
                     lab.require("Initialization Sequence Completed" not in result, "foreign-peer-admitted")
@@ -161,9 +276,9 @@ def main():
                 lab.require(not json.loads(ns.run(lab.IP, "-j", "route", "show", "default")),
                             "default-route-forbidden")
             snapshots = [lab.snapshot(ns) for ns in (first, second)]
-            expected = pki(root)
-            for role in ("other", "stale", "blocked", "enrolled"):
-                exchange(root, first, second, image, sys.argv[1], expected, role)
+            expected, server_pin = pki(root)
+            for role in ("wrong-ca", "revoked", "other", "stale", "blocked", "enrolled"):
+                exchange(root, first, second, image, sys.argv[1], expected, server_pin, role)
                 lab.require([lab.snapshot(ns) for ns in (first, second)] == snapshots,
                             "transport-baselines-not-restored")
     finally:
@@ -175,7 +290,12 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        if len(sys.argv) == 4 and sys.argv[1] == "--confirm-server":
+            tunnel_confirmation_server(Path(sys.argv[2]), sys.argv[3])
+        elif len(sys.argv) == 5 and sys.argv[1] == "--confirm-client":
+            tunnel_confirmation_client(Path(sys.argv[2]), sys.argv[3], int(sys.argv[4]))
+        else:
+            main()
     except Exception as error:
         print("local_fixture_refused=" + (str(error) if isinstance(error, lab.Refused) else type(error).__name__),
               file=sys.stderr)

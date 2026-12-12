@@ -35,6 +35,8 @@ public sealed record ManagedNativeStage(string Schema, string Mode, Guid LeaseId
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ManagedNativeSstpEap? SstpEap { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OpenVpnServerCertificateSha256 { get; init; }
 }
 public sealed record ManagedNativeLease(string Schema, string Mode, Guid LeaseId, string Organization,
     string ClientId, string ProfileId, Guid MachineId, string SubjectSid, string ClientCertificateSha256,
@@ -53,7 +55,11 @@ public sealed record NativeBackendRequest(string Operation, Guid RequestId, Guid
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? EnabledProtocols = null);
 public sealed record NativeBackendStage(string PeerIp, string ClientPool, string? AssignedClientIp,
     ushort EndpointPort, string ServerCertificateThumbprint, string? UserName, string? Domain,
-    string? WireGuardPeerPublicKey, byte[] SecretMaterial);
+    string? WireGuardPeerPublicKey, byte[] SecretMaterial)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OpenVpnServerCertificateSha256 { get; init; }
+}
 public sealed record NativeBackendReply(bool Success, string State, NativeBackendStage? Stage = null,
     string? ClientIp = null, string? PeerIp = null, ulong? InterfaceLuid = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NativeProtocolSelection? ProtocolSelection = null);
@@ -68,7 +74,8 @@ public sealed record NativeGatewayRuntimeConfig(string Schema, string Mode, Guid
     string WireGuardToolPath, string WireGuardToolSha256, string BorrowedNatName, string BorrowedNatPrefix,
     string[] ExistingReservations,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? EnabledProtocols = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WindowsIpsecRegistrationSha256 = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? WindowsIpsecRegistrationSha256 = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OpenVpnRegistrationSha256 = null);
 
 public static class ManagedNativeContract
 {
@@ -79,7 +86,13 @@ public static class ManagedNativeContract
     public const string UserAuthorizationSchema = "kermaria-managed-native-user-authorization-v1";
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true, MaxDepth = 12 };
-    public static bool Protocol(string? value) => value is "ikev2" or "l2tp_ipsec" or "wireguard";
+#if KVP_OPENVPN_CANDIDATE
+    public static bool OpenVpnCandidateBuild => true;
+#else
+    public static bool OpenVpnCandidateBuild => false;
+#endif
+    public static bool Protocol(string? value) => value is "ikev2" or "l2tp_ipsec" or "wireguard" ||
+        OpenVpnCandidateBuild && value == "openvpn";
     public static bool Id(string? value) => value is { Length: > 0 and <= 64 } && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
     public static bool Hash(string? value) => value is { Length: 64 } && value.All(Uri.IsHexDigit);
     public static bool Sid(string? value) => value is { Length: > 12 and <= 184 } && value.StartsWith("S-1-5-21-", StringComparison.Ordinal) && value.Skip(9).All(c => char.IsAsciiDigit(c) || c == '-');
@@ -91,18 +104,21 @@ public static class ManagedNativeContract
     public static string Digest(ManagedNativeEnvelope envelope) => Convert.ToHexString(SHA256.HashData(Convert.FromBase64String(envelope.Payload)));
     public static string RequestDigest(ManagedNativeStageRequest request) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request, Json)));
     public static void Validate(ManagedNativeUserAuthorization user, DateTimeOffset now)
-        => ValidateUser(user, now, sstpCandidate: false);
+        => ValidateUser(user, now, candidate: null);
 
     // Narrow validation for a dormant SSTP candidate; Protocol() and availability remain closed.
     public static void ValidateSstpUserCandidate(ManagedNativeUserAuthorization user, DateTimeOffset now)
-        => ValidateUser(user, now, sstpCandidate: true);
+        => ValidateUser(user, now, "sstp");
 
-    private static void ValidateUser(ManagedNativeUserAuthorization user, DateTimeOffset now, bool sstpCandidate)
+    public static void ValidateOpenVpnUserCandidate(ManagedNativeUserAuthorization user, DateTimeOffset now)
+        => ValidateUser(user, now, "openvpn");
+
+    private static void ValidateUser(ManagedNativeUserAuthorization user, DateTimeOffset now, string? candidate)
     {
         Lifetime(user.NotBefore, user.ExpiresAt, now, TimeSpan.FromSeconds(90));
         if (user.Schema != UserAuthorizationSchema || user.Mode != Mode || !Id(user.Organization) || !Id(user.ClientId) ||
             !Id(user.ProfileId) || user.MachineId == Guid.Empty || !Sid(user.SubjectSid) || !Hash(user.ClientCertificateSha256) ||
-            !Id(user.Hub) || !(sstpCandidate ? user.Protocol == "sstp" : Protocol(user.Protocol)) || !Hash(user.RequestSha256) || user.LeaseId == Guid.Empty || user.PolicyRevision <= 0 || user.Sequence <= 0)
+            !Id(user.Hub) || !(candidate is null ? Protocol(user.Protocol) : user.Protocol == candidate) || !Hash(user.RequestSha256) || user.LeaseId == Guid.Empty || user.PolicyRevision <= 0 || user.Sequence <= 0)
             throw new InvalidDataException("Preautorisation Kerberos native invalide");
     }
 
@@ -136,18 +152,21 @@ public static class ManagedNativeContract
             throw new InvalidDataException("Droit natif gere expire ou incoherent");
     }
     public static void Validate(ManagedNativeStage stage, DateTimeOffset now)
-        => ValidateStage(stage, now, sstpCandidate: false);
+        => ValidateStage(stage, now, candidate: null);
 
     // Does not verify a signature and does not authorize or enable a tunnel.
     public static void ValidateSstpStageCandidate(ManagedNativeStage stage, DateTimeOffset now)
-        => ValidateStage(stage, now, sstpCandidate: true);
+        => ValidateStage(stage, now, "sstp");
 
-    private static void ValidateStage(ManagedNativeStage stage, DateTimeOffset now, bool sstpCandidate)
+    public static void ValidateOpenVpnStageCandidate(ManagedNativeStage stage, DateTimeOffset now)
+        => ValidateStage(stage, now, "openvpn");
+
+    private static void ValidateStage(ManagedNativeStage stage, DateTimeOffset now, string? candidate)
     {
         Lifetime(stage.NotBefore, stage.ExpiresAt, now, TimeSpan.FromMinutes(3));
         if (stage.Schema != StageSchema || stage.Mode != Mode || stage.LeaseId == Guid.Empty || stage.MachineId == Guid.Empty ||
             !Id(stage.Organization) || !Id(stage.ClientId) || !Id(stage.ProfileId) || !Id(stage.Hub) || !Sid(stage.SubjectSid) ||
-            !Hash(stage.ClientCertificateSha256) || !(sstpCandidate ? stage.Protocol == "sstp" : Protocol(stage.Protocol)) || stage.PolicyRevision <= 0 || stage.Sequence <= 0 ||
+            !Hash(stage.ClientCertificateSha256) || !(candidate is null ? Protocol(stage.Protocol) : stage.Protocol == candidate) || stage.PolicyRevision <= 0 || stage.Sequence <= 0 ||
             stage.EndpointPort == 0 || !Hash(stage.SecretSha256) || stage.ServerCertificateThumbprint is not { Length: 40 } || !stage.ServerCertificateThumbprint.All(Uri.IsHexDigit) ||
             Uri.CheckHostName(stage.ServerName) != UriHostNameType.Dns)
             throw new InvalidDataException("Plan natif gere incoherent");
@@ -156,7 +175,7 @@ public static class ManagedNativeContract
         if (!pool.Contains(IPAddress.Parse(stage.PeerIp)) || stage.AssignedClientIp is not null && !pool.Contains(IPAddress.Parse(stage.AssignedClientIp)))
             throw new InvalidDataException("Adresses natives hors pool du hub");
         Rights(stage.AllowedPrefixes, stage.DnsServers, stage.ClientPool);
-        if (sstpCandidate)
+        if (candidate == "sstp")
         {
             var eap = stage.SstpEap;
             if (eap is null || eap.TypeId is 0 or > byte.MaxValue || !Hash(eap.ConfigurationSha256) ||
@@ -165,6 +184,16 @@ public static class ManagedNativeContract
                 throw new InvalidDataException("Attentes EAP SSTP invalides");
         }
         else if (stage.SstpEap is not null) throw new InvalidDataException("Attentes SSTP hors protocole");
+        if (candidate == "openvpn")
+        {
+            if (stage.OpenVpnServerCertificateSha256 is not { } pin || !Hash(pin) ||
+                stage.AssignedClientIp is null || stage.AssignedClientIp == stage.PeerIp ||
+                stage.UserName is not null || stage.Domain is not null || stage.WireGuardPeerPublicKey is not null)
+                throw new InvalidDataException("Identite serveur ou adresse de stage OpenVPN absente.");
+            _ = Address(stage.AssignedClientIp);
+        }
+        else if (stage.OpenVpnServerCertificateSha256 is not null)
+            throw new InvalidDataException("Identite serveur OpenVPN hors protocole.");
         if (stage.Protocol == "wireguard")
         {
             if (stage.UserName is not null || stage.Domain is not null || stage.AssignedClientIp is null || stage.WireGuardPeerPublicKey is null ||
@@ -173,12 +202,16 @@ public static class ManagedNativeContract
         else if (stage.Protocol == "l2tp_ipsec" && (stage.UserName is not { Length: > 0 and <= 256 } || stage.UserName.Any(char.IsControl)))
             throw new InvalidDataException("Identite technique L2TP absente");
     }
-    public static void Validate(ManagedNativeLease lease, DateTimeOffset now)
+    public static void Validate(ManagedNativeLease lease, DateTimeOffset now) => ValidateLease(lease, now, false);
+
+    public static void ValidateOpenVpnLeaseCandidate(ManagedNativeLease lease, DateTimeOffset now) => ValidateLease(lease, now, true);
+
+    private static void ValidateLease(ManagedNativeLease lease, DateTimeOffset now, bool openVpnCandidate)
     {
         Lifetime(lease.NotBefore, lease.ExpiresAt, now, TimeSpan.FromMinutes(3));
         if (lease.Schema != LeaseSchema || lease.Mode != Mode || lease.LeaseId == Guid.Empty || lease.MachineId == Guid.Empty ||
             !Id(lease.Organization) || !Id(lease.ClientId) || !Id(lease.ProfileId) || !Id(lease.Hub) || !Sid(lease.SubjectSid) ||
-            !Hash(lease.ClientCertificateSha256) || !Hash(lease.StageSha256) || !Protocol(lease.Protocol) || lease.PolicyRevision <= 0 || lease.Sequence <= 0)
+            !Hash(lease.ClientCertificateSha256) || !Hash(lease.StageSha256) || !(openVpnCandidate ? lease.Protocol == "openvpn" : Protocol(lease.Protocol)) || lease.PolicyRevision <= 0 || lease.Sequence <= 0)
             throw new InvalidDataException("Bail natif gere incoherent");
         _ = Address(lease.ClientIp); _ = Address(lease.PeerIp);
         if (lease.ClientIp == lease.PeerIp) throw new InvalidDataException("Adresses natives identiques");

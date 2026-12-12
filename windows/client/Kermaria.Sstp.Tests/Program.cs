@@ -15,8 +15,8 @@ internal static partial class Program
 
     private static int Main(string[] args)
     {
-        if (args.Length != 1 || args[0] is not ("--fixtures" or "--native" or "--route-fixtures" or "--route-native" or "--dial-fixtures" or "--dial-native"))
-        { Console.Error.WriteLine("Usage : --fixtures | --native | --route-fixtures | --route-native | --dial-fixtures | --dial-native (aucun paramètre secret)"); return 2; }
+        if (args.Length != 1 || args[0] is not ("--fixtures" or "--native" or "--route-fixtures" or "--route-native" or "--dial-fixtures" or "--dial-native" or "--eap-config"))
+        { Console.Error.WriteLine("Usage : --fixtures | --native | --route-fixtures | --route-native | --dial-fixtures | --dial-native | --eap-config (aucun paramètre secret)"); return 2; }
         try
         {
             switch (args[0])
@@ -27,6 +27,7 @@ internal static partial class Program
                 case "--route-native": RouteNative(); break;
                 case "--dial-fixtures": DialFixtures(); break;
                 case "--dial-native": DialNative(); break;
+                case "--eap-config": EapConfigurationTests(); break;
             }
             Console.WriteLine($"PASS {args[0]} : {passed} tests ; aucune connexion VPN lancée.");
             return 0;

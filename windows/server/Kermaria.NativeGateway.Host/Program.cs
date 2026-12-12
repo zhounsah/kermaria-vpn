@@ -31,6 +31,10 @@ internal sealed class NativeGatewayWorker(RuntimeOptions options):BackgroundServ
                     ? new WindowsNativeIkev2HostTransport(config, registration, ledger)
                     : new WindowsNativeL2tpHostTransport(config, registration);
             }
+            else if (HostConfiguration.OpenVpnOnly(config))
+            {
+                transport = new WindowsNativeOpenVpnTransport(config, WindowsOpenVpnProviderPlan.Read(config));
+            }
             else
             {
                 var legacy = new WindowsHostTransport(config,

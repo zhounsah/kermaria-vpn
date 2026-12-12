@@ -11,6 +11,7 @@ internal static class HostInterfaceIdentity
 {
     private const uint WindowsVirtualInterface = 53;
     private const uint WindowsPppInterface = 23;
+    private const uint WindowsEthernetInterface = 6;
 
     internal static void Ensure(ulong luid, Guid guid)
     {
@@ -110,6 +111,41 @@ internal static class HostInterfaceIdentity
         return found;
     }
 
+    internal static unsafe void VerifyOpenVpnPeerRoute(IPAddress peer, uint expectedIndex, ulong expectedLuid, byte prefix)
+    {
+        if (expectedIndex == 0 || expectedLuid == 0 || prefix is 0 or > 30)
+            throw new ArgumentOutOfRangeException(nameof(prefix));
+        uint destination = BitConverter.ToUInt32(peer.GetAddressBytes());
+        uint expectedMask = System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(uint.MaxValue << (32 - prefix));
+        MIB_IPFORWARD_TABLE2* table = null;
+        uint result = (uint)PInvoke.GetIpForwardTable2(ADDRESS_FAMILY.AF_INET, &table);
+        try
+        {
+            if (result != 0 || table == null || table->NumEntries > 4096)
+                throw new UnauthorizedAccessException("Table IPv4 OpenVPN indisponible.");
+            int matches = 0;
+            foreach (ref readonly var row in table->Table.AsSpan(checked((int)table->NumEntries)))
+            {
+                var routePrefix = row.DestinationPrefix.PrefixLength;
+                if (routePrefix > 32 || row.DestinationPrefix.Prefix.si_family != ADDRESS_FAMILY.AF_INET)
+                    throw new UnauthorizedAccessException("Route IPv4 OpenVPN invalide.");
+                if (routePrefix < prefix) continue;
+                uint mask = System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(uint.MaxValue << (32 - routePrefix));
+                if (row.DestinationPrefix.Prefix.Ipv4.sin_addr.S_un.S_addr != (destination & mask))
+                    continue;
+                if (routePrefix != prefix || row.InterfaceIndex != expectedIndex || row.InterfaceLuid.Value != expectedLuid ||
+                    row.NextHop.si_family != ADDRESS_FAMILY.AF_INET || row.NextHop.Ipv4.sin_addr.S_un.S_addr != 0)
+                    throw new UnauthorizedAccessException("Route IPv4 OpenVPN concurrente ou étrangère.");
+                matches++;
+            }
+            MIB_IPFORWARDROW best = default;
+            if (matches != 1 || PInvoke.GetBestRoute(destination, 0, &best) != 0 ||
+                best.dwForwardIfIndex != expectedIndex || best.dwForwardMask != expectedMask || best.dwForwardNextHop != 0)
+                throw new UnauthorizedAccessException("Route IPv4 OpenVPN hors interface attribuée.");
+        }
+        finally { if (table != null) PInvoke.FreeMibTable(table); }
+    }
+
     private static unsafe void EnsureType(ulong luid, Guid guid, uint expected)
     {
         Ensure(luid, guid);
@@ -124,7 +160,12 @@ internal static class HostInterfaceIdentity
     internal static bool EnableOwnedForwarding(NativeHostCryptoBinding proof)
     {
         if (!proof.CreatedAfterStage) throw new UnauthorizedAccessException("Forwarding refusé hors interface native détenue.");
-        uint expected = proof.Protocol == "wireguard" || proof.UsesWintun ? WindowsVirtualInterface : WindowsPppInterface;
+        uint expected = proof.Protocol switch
+        {
+            "openvpn" => WindowsEthernetInterface,
+            "wireguard" => WindowsVirtualInterface,
+            _ => proof.UsesWintun ? WindowsVirtualInterface : WindowsPppInterface
+        };
         EnsureType(proof.InterfaceLuid, proof.InterfaceGuid, expected);
         return SetForwarding(proof, true);
     }
@@ -133,6 +174,14 @@ internal static class HostInterfaceIdentity
     {
         if (!proof.UsesWintun) throw new UnauthorizedAccessException("Interface Wintun requise.");
         EnsureType(proof.InterfaceLuid, proof.InterfaceGuid, WindowsVirtualInterface);
+        SetForwarding(proof, false);
+    }
+
+    internal static void RestoreOpenVpnForwarding(NativeHostCryptoBinding proof)
+    {
+        if (proof.Protocol != "openvpn" || proof.OpenVpnPeer is null)
+            throw new UnauthorizedAccessException("Preuve OpenVPN requise.");
+        EnsureType(proof.InterfaceLuid, proof.InterfaceGuid, WindowsEthernetInterface);
         SetForwarding(proof, false);
     }
 

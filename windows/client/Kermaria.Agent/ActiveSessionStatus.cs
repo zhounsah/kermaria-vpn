@@ -95,7 +95,7 @@ internal static class ActiveSessionEvidence
 
     internal static void RequireNative(NativeObservation value, string protocol, uint? index = null, string? local = null)
     {
-        if (protocol is not (VpnProtocols.Ikev2 or VpnProtocols.L2tpIpsec or VpnProtocols.WireGuard) ||
+        if (protocol is not (VpnProtocols.Ikev2 or VpnProtocols.L2tpIpsec or VpnProtocols.WireGuard or VpnProtocols.OpenVpn) ||
             value.Protocol != protocol || value.InterfaceIndex == 0 || value.LocalAddress is null ||
             index is not null && value.InterfaceIndex != index || local is not null && value.LocalAddress != local)
             throw new AuthenticationException("Protocole ou interface native différent de la session autorisée");
