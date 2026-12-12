@@ -312,7 +312,6 @@ impl RouterEngine {
             .interfaces
             .values()
             .find(|i| i.hub_id == hub && i.port_id == port)
-            .cloned()
         else {
             return vec![];
         };
@@ -345,7 +344,7 @@ impl RouterEngine {
                 if frame[..6] != [255; 6] && frame[..6] != i.mac {
                     return vec![];
                 }
-                return vec![inject(&i, arp(&i, source, sender, true), origin)];
+                return vec![inject(i, arp(i, source, sender, true), origin)];
             }
             if frame[..6] != i.mac || frame[32..38] != i.mac {
                 return vec![];
@@ -359,7 +358,7 @@ impl RouterEngine {
             return pending
                 .packets
                 .into_iter()
-                .filter_map(|(p, origin)| p.ethernet_frame(source).ok().map(|frame| inject(&i, frame, origin)))
+                .filter_map(|(p, origin)| p.ethernet_frame(source).ok().map(|frame| inject(i, frame, origin)))
                 .collect();
         }
         if kind != 0x0800 || frame.len() < 34 || frame[..6] != i.mac {
@@ -391,23 +390,23 @@ impl RouterEngine {
                     .forward_ethernet(&self.organization, hub, &i.id, &check)
                     .is_ok()
                 {
-                    icmp_error(&i, frame, 11, 0, 0)
-                        .map(|f| vec![inject(&i, f, origin)])
+                    icmp_error(i, frame, 11, 0, 0)
+                        .map(|f| vec![inject(i, f, origin)])
                         .unwrap_or_default()
                 } else {
                     vec![]
                 }
             }
             Err(RouteError::MtuExceeded { mtu, .. }) if frame[20] & 0x40 != 0 => {
-                icmp_error(&i, frame, 3, 4, mtu)
-                    .map(|f| vec![inject(&i, f, origin)])
+                icmp_error(i, frame, 3, 4, mtu)
+                    .map(|f| vec![inject(i, f, origin)])
                     .unwrap_or_default()
             }
             Err(_) => vec![],
         }
     }
     fn emit_packet(&mut self, packet: RoutedPacket, now: u64, origin: FrameOrigin) -> Vec<Injection> {
-        let Some(i) = self.interfaces.get(&packet.interface_id).cloned() else {
+        let Some(i) = self.interfaces.get(&packet.interface_id) else {
             return vec![];
         };
         if !i.neighbors.iter().any(|n| n.address == packet.next_hop) {
@@ -417,7 +416,7 @@ impl RouterEngine {
             return packet
                 .ethernet_frame(mac)
                 .ok()
-                .map(|f| vec![inject(&i, f, origin)])
+                .map(|f| vec![inject(i, f, origin)])
                 .unwrap_or_default();
         }
         let key = (i.id.clone(), packet.next_hop);
@@ -438,7 +437,7 @@ impl RouterEngine {
                 packets: vec![(packet, origin.clone())],
             },
         );
-        vec![inject(&i, arp(&i, [0; 6], target, false), origin)]
+        vec![inject(i, arp(i, [0; 6], target, false), origin)]
     }
 }
 
