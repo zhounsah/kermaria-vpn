@@ -96,3 +96,9 @@ Le profil officiel TLS/TCP distinct est revu avec le proxy attribué. Le proxy a
 ## Restitution du LAB
 
 Les quatre invités de cette recette ont retrouvé leurs points d’origine à l’arrêt. La filiation de chaque disque et les interfaces attendues ont été vérifiées. Les points des candidats L2 et L3 sont conservés à froid, ainsi que le dernier état de continuité CRL. La réserve du LAB revient à 12 Gio sur 24 après un maximum de 24 Gio. [Reçu de restitution](restitution-p0-native.json)
+
+## Rejeu natif du couple 1.0.75 / 1.0.27
+
+Les deux mises à niveau du LAB rendent le code MSI 0. Le moteur, le superviseur, l’Agent et Wintun correspondent aux empreintes signées. Les 2 396 et 1 118 fichiers installés concordent. Après démarrage du diffuseur CRL manuel de la fixture, le client voit HTTP 200 et les lectures confirment les dates de validité de la feuille et les empreintes présentes dans le profil et le moteur. Le TAP utilisant l’ancien profil r2 remonte `authentication_or_security_failure`. Sur ce tour, le journal expurgé montre une ouverture puis une fermeture de la session en 49 ms. Le profil L2 r5 réexporté et approuvé reste admis, et le client Wintun 1.0.27 a réutilisé son profil r5 après KEEP.
+
+Sur la route /32 signée, les deux initiateurs transfèrent chacun 1 Mio avec les empreintes concordantes. La destination hors droit reste sans route. OFF rend les deux clients Idle et retire les adresses, routes et sockets détenus par Wintun. [Candidats installés, événements expurgés et preuve TCP](wintun-1075-1027-native.json)
