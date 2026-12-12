@@ -1,6 +1,7 @@
 //! Extension positive LAB_ONLY ; aucune entrée produit ni commande management libre.
 use super::*;
 use crate::engine_binding::{self, Binding, Stage};
+use crate::windows_image::read_bounded;
 use crate::windows_tunnel_grant::{self as authority, Grant};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use std::{fs::OpenOptions, path::PathBuf, sync::mpsc};

@@ -1,4 +1,5 @@
 //! Primitives privées du banc Community : création atomique, arrêt et identité.
+pub(super) use crate::windows_image::system_directory;
 use crate::windows_job::KillJob;
 use std::ffi::c_void;
 use std::io;
@@ -109,7 +110,6 @@ impl Drop for Attributes {
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
-    fn GetSystemDirectoryW(buffer: *mut u16, size: u32) -> u32;
     fn QueryFullProcessImageNameW(
         process: *mut c_void,
         flags: u32,
@@ -136,17 +136,6 @@ unsafe extern "system" {
 
 pub(super) fn wide(path: &Path) -> Vec<u16> {
     path.as_os_str().encode_wide().chain(Some(0)).collect()
-}
-
-pub(super) fn system_directory() -> io::Result<PathBuf> {
-    let mut buffer = [0u16; 32768];
-    let size = unsafe { GetSystemDirectoryW(buffer.as_mut_ptr(), buffer.len() as u32) };
-    if size == 0 || size as usize >= buffer.len() {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(PathBuf::from(String::from_utf16_lossy(
-        &buffer[..size as usize],
-    )))
 }
 
 pub(super) fn require_dev() -> io::Result<()> {

@@ -18,6 +18,9 @@ pub mod engine_binding;
 pub mod supervisor;
 
 #[cfg(windows)]
+pub mod windows_community_package;
+
+#[cfg(windows)]
 pub mod windows_probe;
 
 #[cfg(windows)]
