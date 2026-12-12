@@ -112,7 +112,22 @@ internal sealed class CommercialNativeBrokerHost : IDisposable
         }
     }
 
-    private static NetworkGrantSigningIdentity OpenGrantSigner(string pin, DateTimeOffset now)
+    internal bool CanSignPasswordGrant(string organization, string? hub = null) =>
+        settings.Organization == organization && (hub is null || settings.Hub == hub);
+
+    internal SignedNetworkGrant IssuePasswordGrant(PasswordNetworkGrant grant, DateTimeOffset now)
+    {
+        if (!CanSignPasswordGrant(grant.Organization, grant.Hub)) throw new MachineAuthorizationDeniedException();
+        return authority.IssuePasswordL3(grant, now);
+    }
+
+    internal string ReadPasswordGrantPublicKey(string organization, DateTimeOffset now)
+    {
+        if (!CanSignPasswordGrant(organization)) throw new MachineAuthorizationDeniedException();
+        return authority.NativePublicKey(now);
+    }
+
+    internal static NetworkGrantSigningIdentity OpenGrantSigner(string pin, DateTimeOffset now)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
         using var store = new X509Store(StoreName.My, StoreLocation.LocalMachine);

@@ -287,7 +287,7 @@ public static partial class CommercialPolicyAuthoringApi
     }
 
     internal static void MapHubProfileExport(WebApplication app, ConfigurationStore product, string root, Func<string> actor,
-        Func<byte[], CancellationToken, Task<byte[]>> runAuthority)
+        Func<byte[], CancellationToken, Task<byte[]>> runAuthority, PasswordNetworkGrantSigner? grantSigner = null)
     {
         app.MapGet("/api/v1/hubs/{organization}/{hub}/certificate-authority", (string organization, string hub, HttpContext context) =>
         {
@@ -365,9 +365,30 @@ public static partial class CommercialPolicyAuthoringApi
                             Hash(endpoint.ServerCertificateDer), stop))
                         throw new ProfileExportRefused("profile_wss_listener_unavailable");
                     var profile = BuildHubProfile(policy, organization, hub, selected, endpoint, request);
+                    PasswordNetworkGrantSigner.Settings? signerSettings = null;
+                    if (request.Mode == "l3" && selected.Authentication == "DirectoryPassword" &&
+                        policy.Router?.SubjectNetworks?.Any(row => row.HubId == hub && row.PortId == selected.Port &&
+                            row.SubjectSid == identity) == true)
+                    {
+                        if (grantSigner is null) throw new ProfileExportRefused("profile_password_grant_signer_unavailable");
+                        try
+                        {
+                            signerSettings = grantSigner.Read(organization);
+                            var anchor = grantSigner.ReadAnchor(signerSettings, DateTimeOffset.UtcNow, hub);
+                            using var tls = X509CertificateLoader.LoadCertificate(endpoint.ServerCertificateDer);
+                            if (Convert.ToBase64String(tls.PublicKey.ExportSubjectPublicKeyInfo()) == anchor.SubjectPublicKeyInfo)
+                                throw new ProfileExportRefused("profile_password_grant_signer_matches_tls");
+                            profile = profile with { PasswordNetworkGrantSigningSpki = anchor.SubjectPublicKeyInfo };
+                        }
+                        catch (Exception error) when (ProtectionStorageFailure(error) ||
+                            error is CryptographicException or MachineAuthorizationDeniedException)
+                        { throw new ProfileExportRefused("profile_password_grant_signer_unavailable"); }
+                    }
                     var repeated = await CommercialSessionsApi.ReadLocalPolicy(root, organization, hub, stop);
                     if (repeated?.PolicySha256 != observed.PolicySha256 || repeated.PolicyRevision != observed.PolicyRevision)
                         throw new ProfileExportRefused("profile_access_not_applied");
+                    if (signerSettings is not null && grantSigner!.Read(organization) != signerSettings)
+                        throw new ProfileExportRefused("profile_password_grant_signer_changed");
                     byte[] payload = JsonSerializer.SerializeToUtf8Bytes(new { Mode = "ACTIVE_CANDIDATE", Profiles = new[] { profile } });
                     if (payload.Length > 65536) throw new InvalidDataException("Profile exceeds the client limit");
                     return Results.File(payload, "application/json", "kermaria-profile.json");

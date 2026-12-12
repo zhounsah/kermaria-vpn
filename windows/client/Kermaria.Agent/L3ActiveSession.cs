@@ -196,6 +196,26 @@ internal static class L3ActiveSession
         catch (FormatException error) { throw new InvalidDataException("Ancrage réseau Password invalide", error); }
     }
 
+    internal static async Task WatchPasswordGrantLifetimeAsync(PasswordNetworkGrant grant, TimeProvider clock, CancellationToken stop)
+    {
+        while (true)
+        {
+            stop.ThrowIfCancellationRequested();
+            DateTimeOffset now = clock.GetUtcNow();
+            PasswordNetworkGrantVerifier.CheckLifetime(grant, now);
+            TimeSpan remaining = grant.ExpiresAt - now;
+            await Task.Delay(remaining < TimeSpan.FromSeconds(1) ? remaining : TimeSpan.FromSeconds(1), clock, stop);
+        }
+    }
+
+    internal static NetworkChangeSet PasswordDnsChangeSet(string profileId, PasswordNetworkGrant grant,
+        Guid interfaceId, uint interfaceIndex)
+    {
+        var dns = grant.Dns.Select(entry => new SplitDns(entry.Suffix, entry.Servers.ToArray())).ToArray();
+        return new(profileId, new Guid(grant.Generation), interfaceId.ToString("D"), checked((int)interfaceIndex),
+            grant.Routes.ToArray(), dns, [], dns);
+    }
+
     internal static async Task RunAsync(string id, Action<bool> ready, CancellationToken stop, System.Security.Principal.WindowsIdentity? windowsIdentity = null,
         Action<string?>? transportStatus = null, ManagedWintunBinding? managedAdapter = null,
         Action<Kermaria.ServiceProtocol.VpnSessionObservation>? observe = null, string? selectedProtocol = null,
@@ -335,7 +355,13 @@ internal static class L3ActiveSession
         var passwordGrant = a.PasswordGrant;
         if ((p.PasswordNetworkGrantSigningSpki is not null) != (passwordGrant is not null))
             throw new AuthenticationException("Droit réseau Password requis ou inattendu");
+        using var dnsJournal = passwordGrant is null ? null
+            : new ProtectedNetworkJournal(L3ActiveProfiles.DirectoryPath, "password-network-dns");
+        if (dnsJournal?.Read() is not null)
+            throw new InvalidDataException("Le DNS d’une session L3 précédente reste à réconcilier avant connexion.");
         BetaNetworkRoutes? passwordRoutes = null;
+        var passwordResolvers = passwordGrant?.Dns.SelectMany(dns => dns.Servers).Distinct(StringComparer.Ordinal)
+            .Select(IPAddress.Parse).ToArray() ?? [];
         void CheckAdmission()
         {
             labAuthorization?.CheckTime(DateTimeOffset.UtcNow);
@@ -383,6 +409,33 @@ internal static class L3ActiveSession
         }
         await WintunDevice.RunWithCleanupAsync(async () =>
         {
+        uint ownedIndex = device.GetInterfaceIndex();
+        Guid ownedId = device.GetInterfaceGuid();
+        void CheckPasswordResolverRoutes()
+        {
+            foreach (var resolver in passwordResolvers)
+                if (resolver.Equals(rip) || resolver.Equals(targetIp) ||
+                    ManagedNativeNetwork.GetBestRoute(ManagedNativeNetwork.Number(resolver), 0, out var route) != 0 ||
+                    route.InterfaceIndex != ownedIndex)
+                    throw new InvalidDataException("Le résolveur signé n’est pas dirigé vers l’interface Wintun détenue.");
+        }
+        NetworkChangeManager? scopedDns = null;
+        if (dnsJournal is not null && passwordResolvers.Length != 0)
+        {
+            CheckAdmission();
+            CheckPasswordResolverRoutes();
+            var verifier = new WindowsIpv4RouteBackend(new WindowsRouteApi(), (identity, index) =>
+            {
+                WintunIpConfigActive.RequireInterfaceId(ownedId, identity);
+                if (index != ownedIndex || device.GetInterfaceIndex() != ownedIndex || device.GetInterfaceGuid() != ownedId)
+                    throw new InvalidDataException("Identité Wintun changée pendant la configuration DNS.");
+            });
+            scopedDns = new NetworkChangeManager(new NetworkBackendRouter(verifier,
+                new WindowsNrptBackend(new WindowsCimNrptApi(), "KermariaVPN-PasswordL3-")), dnsJournal);
+            scopedDns.ApplyConnected(PasswordDnsChangeSet(p.Id, passwordGrant!, ownedId, ownedIndex));
+        }
+        await WintunDevice.RunWithCleanupAsync(async () =>
+        {
         async Task CheckTransportRevocation(CancellationToken cancellation)
         {
             await RevalidateTransportAsync(transport, freshRevocation, cancellation);
@@ -426,7 +479,8 @@ internal static class L3ActiveSession
                 device.GetInterfaceIndex(), p.LocalIp, rights?.AllowedPrefixes ?? passwordGrant?.Routes ?? [], p.DeploymentScope ?? "ACTIVE_CANDIDATE",
                 expires: rights?.ExpiresAt ?? passwordGrant?.ExpiresAt ?? ActiveSessionEvidence.AdmissionExpiry(a),
                 revision: rights?.ConfigurationRevision ?? ActiveSessionEvidence.AdmissionRevision(a), certificate: p.ClientSha256,
-                authorizedDns: network?.DnsServers().Select(address => address.ToString()).ToArray() ?? []));
+                authorizedDns: network?.DnsServers().Select(address => address.ToString()).ToArray() ??
+                    passwordResolvers.Select(address => address.ToString()).ToArray()));
         }
         async Task Watch()
         {
@@ -436,6 +490,7 @@ internal static class L3ActiveSession
             {
                 labAuthorization?.CheckTime(DateTimeOffset.UtcNow);
                 CheckAdmission();
+                CheckPasswordResolverRoutes();
                 if (!ActiveTransportBinding.IsAssigned(lip, interfaceAlias))
                     throw new PasswordReconnectPhysicalLossObservedException();
                 await CheckTransportRevocation(linked.Token);
@@ -458,11 +513,13 @@ internal static class L3ActiveSession
             }
         }
         Task tx = Tx(), rx = Rx(), watch = Watch(), expiry = CheckLabExpiry();
+        Task[] sessionTasks = passwordGrant is null ? [tx, rx, watch, expiry] :
+            [tx, rx, watch, expiry, WatchPasswordGrantLifetimeAsync(passwordGrant, TimeProvider.System, linked.Token)];
         async Task SuperviseTransport()
         {
             try
             {
-                await SuperviseAsync([tx, rx, watch, expiry], linked,
+                await SuperviseAsync(sessionTasks, linked,
                     () => { Publish(); transportStatus?.Invoke(transport.Kind); ready(true); },
                     () => { try { ready(false); } finally { transportStatus?.Invoke(null); } });
             }
@@ -476,6 +533,7 @@ internal static class L3ActiveSession
         // Stop the authenticated data channel before releasing OS networking.
         // The outer cleanup remains the guard for failures before this point.
         await WintunDevice.RunWithCleanupAsync(SuperviseTransport, CloseChannel);
+        }, () => { scopedDns?.ReconcileAndRollback(); return ValueTask.CompletedTask; });
         }, () => { routes?.Dispose(); return ValueTask.CompletedTask; });
         }, ip.DisposeAsync);
         }, device.DisposeAsync);

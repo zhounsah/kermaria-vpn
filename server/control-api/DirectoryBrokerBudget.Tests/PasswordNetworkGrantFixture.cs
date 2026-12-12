@@ -8,6 +8,21 @@ internal static class PasswordNetworkGrantFixture
 {
     internal static void Run(string parent)
     {
+        if (PasswordNetworkGrantSigner.SelectSource("commercial_native", true, true) != "commercial_native" ||
+            PasswordNetworkGrantSigner.SelectSource("dedicated_ssl", false, false) != "dedicated_ssl" ||
+            PasswordNetworkGrantSigner.SelectSource("disabled", true, true) != "disabled")
+            throw new InvalidOperationException("Explicit signer selection changed");
+        foreach (var (source, configured, available) in new[]
+        {
+            ("dedicated_ssl", true, true), ("dedicated_ssl", true, false), ("commercial_native", false, false),
+            ("commercial_native", true, false), ("automatic", false, false)
+        })
+            try
+            {
+                PasswordNetworkGrantSigner.SelectSource(source, configured, available);
+                throw new InvalidOperationException("Implicit signer fallback was allowed");
+            }
+            catch (InvalidDataException) { }
         BrokerScopeIntegration.RequireFixtureParent(parent);
         string root = Path.Combine(parent, "password-grant-" + Guid.NewGuid().ToString("N"));
         var product = new ConfigurationStore(root);
@@ -35,7 +50,8 @@ internal static class PasswordNetworkGrantFixture
             {
                 token = presentedToken, organization, hub = requestedHub, subjectHash = subject, generation, nonce,
                 revision = 2, port = 5, vlan = 10, localIp, gatewayIp, localMac, gatewayMac,
-                expiresAtUnixSeconds = requestedExpiry, routes
+                expiresAtUnixSeconds = requestedExpiry, routes,
+                dns = new[] { new PasswordNetworkDns("fixture.example", ["10.80.1.2"]) }
             });
             try
             {
@@ -51,13 +67,13 @@ internal static class PasswordNetworkGrantFixture
             localIp, gatewayIp, localMac, gatewayMac, DateTimeOffset.FromUnixTimeSeconds(expiry));
         var envelope = ManagedNativeContract.Read<SignedNetworkGrant>(Issue(token, hub, expiry, allowed, true));
         var observed = PasswordNetworkGrantVerifier.Verify(envelope, spki, binding, DateTimeOffset.UtcNow);
-        if (!observed.Routes.SequenceEqual(allowed) ||
+        if (!observed.Routes.SequenceEqual(allowed) || observed.Dns.Single().Servers.Single() != "10.80.1.2" ||
             Issue(token, hub, expiry, allowed, false).Length != 0 ||
             Issue(new string('F', 64), hub, expiry, allowed, true).Length != 0 ||
             Issue(token, "other-hub", expiry, allowed, true).Length != 0 ||
             Issue(token, hub, expiry + 3600, allowed, true).Length != 0 ||
             Issue(token, hub, expiry, ["0.0.0.0/0"], true).Length != 0)
             throw new InvalidOperationException("Password grant broker scope changed");
-        Console.WriteLine("PASS Password grant broker fixture: exact KVP4 coordinates and no issuance without configured signer, token, scope and private rights.");
+        Console.WriteLine("PASS Password grant broker fixture: signer priority without fallback, exact KVP4 coordinates and signed private routes/DNS.");
     }
 }

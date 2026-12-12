@@ -41,7 +41,8 @@ internal static class L3QualificationIdentityTests
             var grantNonce = nonce.ToArray(); if (defect == "binding") grantNonce[0] ^= 1;
             var grant = new PasswordNetworkGrant(PasswordNetworkGrantVerifier.Schema, "org1", "hub1", subject, generation,
                 grantNonce, 2, 1, 1, "10.253.0.1", "10.253.0.2", "020000000001", "020000000002",
-                now.AddSeconds(-1), DateTimeOffset.FromUnixTimeSeconds(expires - 5), ["10.254.0.0/16"]);
+                now.AddSeconds(-1), DateTimeOffset.FromUnixTimeSeconds(expires - 5), ["10.254.0.0/16"],
+                [new("fixture.example", ["10.254.0.53"])]);
             using var wrong = ECDsa.Create(ECCurve.NamedCurves.nistP256);
             var envelope = PasswordNetworkGrantVerifier.Sign(grant, defect == "signature" ? wrong : signer, now);
             byte[] json = JsonSerializer.SerializeToUtf8Bytes(envelope, new JsonSerializerOptions(JsonSerializerDefaults.Web));
@@ -82,7 +83,24 @@ internal static class L3QualificationIdentityTests
             {
                 var admission = await TlsTransportActive.AdmitDataAsync(stream, "org1", "hub1", 3, null, credentials, false, cancellation.Token, profile);
                 L3ActiveSession.RequirePasswordL3Admission(profile, Convert.FromHexString(profile.LocalMac), admission, admission);
-                accepted = admission.PasswordGrant?.Routes.SequenceEqual(["10.254.0.0/16"]) == true;
+                accepted = admission.PasswordGrant?.Routes.SequenceEqual(["10.254.0.0/16"]) == true &&
+                    admission.PasswordGrant.Dns.Single().Servers.Single() == "10.254.0.53";
+                if (accepted)
+                {
+                    var grant = admission.PasswordGrant!;
+                    var dns = L3ActiveSession.PasswordDnsChangeSet(profile.Id, grant, Guid.NewGuid(), 19);
+                    if (dns.Routes.Length != 0 || dns.Dns.Single().Suffix != "fixture.example" ||
+                        dns.Dns.Single().Servers.Single() != "10.254.0.53" || dns.SessionGeneration != new Guid(grant.Generation))
+                        throw new InvalidOperationException("DNS operation lost the verified session scope");
+                    var shortGrant = grant with { ExpiresAt = DateTimeOffset.UtcNow.AddMilliseconds(120) };
+                    Task idle = L3ActiveSession.WatchPasswordGrantLifetimeAsync(shortGrant, TimeProvider.System, CancellationToken.None);
+                    try
+                    {
+                        await idle.WaitAsync(TimeSpan.FromSeconds(3));
+                        throw new InvalidOperationException("Idle password grant survived expiration");
+                    }
+                    catch (InvalidDataException) { }
+                }
             }
             catch (Exception error) when (defect != "none" && error is AuthenticationException or InvalidDataException or EndOfStreamException or CryptographicException or JsonException or OperationCanceledException) { }
             if (accepted != (defect == "none")) throw new InvalidOperationException("grant wire refusal failed: " + defect);
@@ -101,7 +119,7 @@ internal static class L3QualificationIdentityTests
         }
         catch (AuthenticationException) { }
         if (attempts != 1) throw new InvalidOperationException("signature refusal triggered endpoint downgrade");
-        Console.WriteLine("PASS KVP4 opt-in grant framing, binding, signature, EOF, length and timeout refusals");
+        Console.WriteLine("PASS KVP4 grant framing, signed DNS scope, idle expiration, binding, signature, EOF, length and timeout refusals");
     }
     private sealed class AdmissionStream(string defect) : Stream
     {

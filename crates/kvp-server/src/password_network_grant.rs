@@ -27,6 +27,7 @@ pub(crate) struct Request {
     gateway_mac: String,
     pub(crate) expires_at_unix_seconds: u64,
     routes: Vec<String>,
+    dns: Vec<kvp_policy::ClientDns>,
 }
 
 impl Request {
@@ -69,6 +70,7 @@ impl Request {
             gateway_mac: mac(gateway.mac),
             expires_at_unix_seconds: verified.expires_at.min(now.saturating_add(600)),
             routes: network.routes.iter().map(|route| route.prefix.clone()).collect(),
+            dns: network.dns.clone(),
         }))
     }
 }

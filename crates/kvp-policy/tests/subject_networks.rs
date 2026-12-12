@@ -17,7 +17,8 @@ fn fixture() -> Value {
           {"id":"b","hub_id":"hub-b","port_id":200,"vlan_id":10,"address":"10.2.0.1","network":"10.2.0.0","prefix":24,"mac":[2,0,0,0,1,2],"mtu":1500,"neighbors":[]}],
           "permits":[{"from":"a","to":"b"},{"from":"b","to":"a"}],
           "subject_networks":[{"hub_id":"hub-a","port_id":1,"subject_sid":SID,
-             "routes":[{"prefix":"10.2.0.0/24","next_hop":"10.1.0.1"}]}]}})
+             "routes":[{"prefix":"10.2.0.0/24","next_hop":"10.1.0.1"}],
+             "dns":[{"suffix":"fixture.example","servers":["10.2.0.53"]}]}]}})
 }
 
 fn verify(doc: &Value) -> Result<VerifiedPolicy, kvp_policy::Error> {
@@ -31,6 +32,7 @@ fn explicit_signed_subject_rights_and_legacy_default() {
     let doc = fixture();
     let verified = verify(&doc).unwrap();
     assert_eq!(verified.authorize_subject_network("org-a", "hub-a", 1, SID, 20).unwrap().routes[0].prefix, "10.2.0.0/24");
+    assert_eq!(verified.authorize_subject_network("org-a", "hub-a", 1, SID, 20).unwrap().dns[0].suffix, "fixture.example");
     for (org, hub, port, sid, now) in [("other", "hub-a", 1, SID, 20), ("org-a", "hub-b", 1, SID, 20),
         ("org-a", "hub-a", 2, SID, 20), ("org-a", "hub-a", 1, "local:11111111111111111111111111111111", 20),
         ("org-a", "hub-a", 1, SID, 100)] {
@@ -76,7 +78,9 @@ fn malformed_or_unscoped_rights_are_refused() {
     let mut d=fixture(); d["subject_bindings"][0]["signed_certificate"]=json!({"authority_sha256":"a".repeat(64),"common_name":"fixture"}); cases.push(("certificate only",d));
     let mut d=fixture(); let hash: String=subject_hash("org-a",SID).unwrap().iter().map(|b|format!("{b:02x}")).collect(); d["revoked_subjects"]=json!([hash]); cases.push(("revoked",d));
     let mut d=fixture(); let g=d["router"]["subject_networks"][0].clone(); d["router"]["subject_networks"].as_array_mut().unwrap().push(g); cases.push(("duplicate",d));
-    let mut d=fixture(); d["router"]["subject_networks"][0]["dns"]=json!([]); cases.push(("dns unsupported",d));
+    let mut d=fixture(); d["router"]["subject_networks"][0]["dns"][0]["servers"]=json!(["10.3.0.53"]); cases.push(("dns outside routes",d));
+    let mut d=fixture(); d["router"]["subject_networks"][0]["dns"][0]["suffix"]=json!("*"); cases.push(("dns wildcard",d));
+    let mut d=fixture(); d["router"]["subject_networks"][0]["dns"].as_array_mut().unwrap().push(json!({"suffix":"sub.fixture.example","servers":["10.2.0.53"]})); cases.push(("dns overlaps",d));
     let mut d=fixture(); d["router"]["subject_networks"][0]["routes"]=json!([]); cases.push(("empty",d));
     let mut d=fixture(); d["router"]["subject_networks"]=json!(null); cases.push(("null grants",d));
     let mut d=fixture(); d["router"]["interfaces"][1]["network"]=json!("10.0.0.0"); d["router"]["interfaces"][1]["prefix"]=json!(8); cases.push(("overlapping interfaces",d));

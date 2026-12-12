@@ -92,18 +92,17 @@ internal sealed class CommercialProfileImport(ICommercialProfileImportStore stor
 
     internal CommercialProfileImportReview Review(byte[] source, string? crlUrl, string actor,
         bool supportsEndpointPins = false, bool supportsEndpointPinSets = false, bool supportsHttpProxyReview = false,
-        CommercialProfileHttpProxy? httpProxy = null, bool supportsWssReview = false)
+        CommercialProfileHttpProxy? httpProxy = null, bool supportsWssReview = false, bool supportsPasswordGrantReview = false)
     {
         lock (gate)
         {
             foreach (var expired in pending.Where(pair => pair.Value.Review.ExpiresAt <= Now).Select(pair => pair.Key).ToArray()) pending.Remove(expired);
             if (pending.Count >= 32) throw new CommercialProfileImportException("import_unavailable");
             var profile = Validate(source);
-            // Existing review clients cannot display or explicitly approve this
-            // separate trust anchor. Keep import closed until the review IPC
-            // advertises support for it and presents its fingerprint.
-            if (profile.PasswordNetworkGrantSigningSpki is not null)
+            if (profile.PasswordNetworkGrantSigningSpki is not null && !supportsPasswordGrantReview)
                 throw new CommercialProfileImportException("password_grant_review_required");
+            string? grantFingerprint = profile.PasswordNetworkGrantSigningSpki is { } spki
+                ? Convert.ToHexString(SHA256.HashData(Convert.FromBase64String(spki))) : null;
             if (profile.WssEndpoint is not null && !supportsWssReview)
                 throw new CommercialProfileImportException("wss_review_required");
             if ((profile.HttpProxy is not null || httpProxy is not null) && !supportsHttpProxyReview)
@@ -142,19 +141,22 @@ internal sealed class CommercialProfileImport(ICommercialProfileImportStore stor
                 : null;
             var review = new CommercialProfileImportReview(Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), Now.AddMinutes(2),
                 profile.Id, profile.DisplayName, profile.ServerName, profile.Organization, profile.Hub, profile.Authentication!, profile.EthernetDhcp,
-                root.Subject, profile.RootSha256, serverPin, InstalledPolicy.Hash(profile), crlUrl!, targetReview, clientReview, proxyReview, profile.WssEndpoint);
+                root.Subject, profile.RootSha256, serverPin, InstalledPolicy.Hash(profile), crlUrl!, targetReview, clientReview, proxyReview,
+                profile.WssEndpoint, grantFingerprint);
             pending.Add(review.Token, new(actor, review, profile, State(current)));
             return review;
         }
     }
 
-    internal void Confirm(string token, string actor)
+    internal void Confirm(string token, string actor, string? approvedGrantFingerprint = null)
     {
         lock (gate)
         {
             if (!pending.TryGetValue(token, out var plan) || plan.Actor != actor || plan.Review.ExpiresAt <= Now)
                 throw new CommercialProfileImportException("review_expired");
             pending.Remove(token); // Single use, including failed publication.
+            if (!string.Equals(plan.Review.PasswordGrantKeySha256, approvedGrantFingerprint, StringComparison.OrdinalIgnoreCase))
+                throw new CommercialProfileImportException("password_grant_key_not_confirmed");
             var current = store.ReadProfiles();
             if (State(current) != plan.State) throw new CommercialProfileImportException("configuration_changed");
             // Recheck public certificate validity at confirmation, without fetching

@@ -455,10 +455,15 @@ internal static class L3ActiveControlPipe
                             {
                                 review = profileImporter.Review(WindowsCommercialProfileImportStore.ReadSource(request.ProfileImport!.FilePath!),
                                     request.ProfileImport.CrlUrl, sid!, request.ProfileImport.SupportsEndpointPins, request.ProfileImport.SupportsEndpointPinSets,
-                                    request.ProfileImport.SupportsHttpProxyReview, request.ProfileImport.HttpProxy, request.ProfileImport.SupportsWssReview);
+                                    request.ProfileImport.SupportsHttpProxyReview, request.ProfileImport.HttpProxy, request.ProfileImport.SupportsWssReview,
+                                    request.ProfileImport.SupportsPasswordGrantReview);
                                 result = "import_reviewed";
                             }
-                            else { profileImporter.Confirm(request.ProfileImport!.ReviewToken!, sid!); result = "profile_imported"; }
+                            else
+                            {
+                                profileImporter.Confirm(request.ProfileImport!.ReviewToken!, sid!, request.ProfileImport.ConfirmPasswordGrantKeySha256);
+                                result = "profile_imported";
+                            }
                             }
                         }
                         catch (Exception error) when (error is IOException or InvalidDataException or JsonException or ArgumentException or CryptographicException or UnauthorizedAccessException)

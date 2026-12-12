@@ -6,7 +6,10 @@ namespace Kermaria.NetworkAccess;
 /// <summary>Private IPv4 transit granted to exactly one commercial KVP4 L3 session.</summary>
 public sealed record PasswordNetworkGrant(string Schema, string Organization, string Hub, byte[] SubjectHash,
     byte[] Generation, byte[] Nonce, ulong Revision, uint Port, ushort Vlan, string LocalIp, string GatewayIp,
-    string LocalMac, string GatewayMac, DateTimeOffset NotBefore, DateTimeOffset ExpiresAt, string[] Routes);
+    string LocalMac, string GatewayMac, DateTimeOffset NotBefore, DateTimeOffset ExpiresAt, string[] Routes,
+    PasswordNetworkDns[] Dns);
+
+public sealed record PasswordNetworkDns(string Suffix, string[] Servers);
 
 /// <summary>Expected coordinates from the reviewed profile and the current authenticated KVA4 response.</summary>
 public sealed record PasswordNetworkGrantBinding(string Organization, string Hub, byte[] SubjectHash,
@@ -94,7 +97,26 @@ public static class PasswordNetworkGrantVerifier
                 if (routes[i].Contains(routes[j].BaseAddress) || routes[j].Contains(routes[i].BaseAddress))
                     throw new InvalidDataException("Routes du droit réseau Password superposées");
         }
+        if (grant.Dns is null || grant.Dns.Length > 16)
+            throw new InvalidDataException("Droits DNS Password absents ou hors limite");
+        var scopes = new List<string>();
+        foreach (var dns in grant.Dns)
+        {
+            if (dns is null || !ValidSuffix(dns.Suffix) || dns.Servers is not { Length: >= 1 and <= 4 } ||
+                dns.Servers.Distinct(StringComparer.Ordinal).Count() != dns.Servers.Length ||
+                scopes.Any(scope => scope == dns.Suffix || scope.EndsWith("." + dns.Suffix, StringComparison.Ordinal) ||
+                    dns.Suffix.EndsWith("." + scope, StringComparison.Ordinal)) ||
+                dns.Servers.Select(server => NetworkGrantVerifier.Prefix(server + "/32").BaseAddress)
+                    .Any(address => !routes.Any(route => route.Contains(address))))
+                throw new InvalidDataException("Droits DNS Password hors des routes autorisées ou suffixes incompatibles");
+            scopes.Add(dns.Suffix);
+        }
     }
+
+    private static bool ValidSuffix(string? suffix) => suffix is { Length: > 0 and <= 253 } &&
+        suffix.Contains('.') && suffix == suffix.ToLowerInvariant() &&
+        suffix.Split('.').All(label => label.Length is > 0 and <= 63 && !label.StartsWith('-') && !label.EndsWith('-') &&
+            label.All(character => char.IsAsciiLetterOrDigit(character) || character == '-'));
 
     private static bool Nonzero(byte[]? value, int length) =>
         value is not null && value.Length == length && value.Any(item => item != 0);

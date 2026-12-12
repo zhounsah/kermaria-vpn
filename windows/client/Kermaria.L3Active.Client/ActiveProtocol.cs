@@ -158,6 +158,7 @@ internal static class ActiveProtocol
                 var review = result.ImportReview;
                 if (operation != "ReviewCommercialProfile" || result.ImportError is not null || review is null ||
                     !ValidHash(review.Token) || !ValidHash(review.RootSha256) || !ValidHash(review.ServerCertificateSha256) || !ValidHash(review.ProfileHash) || !ValidEndpointReview(review) ||
+                    review.PasswordGrantKeySha256 is { } grantKey && (!ValidHash(grantKey) || review.EthernetDhcp || review.Authentication != "DirectoryPassword") ||
                     !ValidId(review.ProfileId) || !ValidId(review.Organization) || !ValidId(review.Hub) || !ValidText(review.Name, 100) ||
                     !ValidText(review.Server, 253) || !ValidText(review.RootSubject, 2048) || !CommercialProfileImportInput.ValidCrlUrl(review.CrlUrl) ||
                     review.ClientCertificateAuthority is { } clientAuthority &&

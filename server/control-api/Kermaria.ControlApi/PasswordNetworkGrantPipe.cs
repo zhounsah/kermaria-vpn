@@ -12,7 +12,7 @@ internal static class PasswordNetworkGrantPipe
 
     private sealed record Request(string Token, string Organization, string Hub, byte[] SubjectHash,
         byte[] Generation, byte[] Nonce, ulong Revision, uint Port, ushort Vlan, string LocalIp, string GatewayIp,
-        string LocalMac, string GatewayMac, long ExpiresAtUnixSeconds, string[] Routes);
+        string LocalMac, string GatewayMac, long ExpiresAtUnixSeconds, string[] Routes, PasswordNetworkDns[] Dns);
 
     internal static byte[] Issue(ReadOnlySpan<byte> body, ConfigurationStore product, string root,
         Func<PasswordNetworkGrant, DateTimeOffset, SignedNetworkGrant>? sign, TimeProvider clock)
@@ -33,7 +33,7 @@ internal static class PasswordNetworkGrantPipe
             var grant = new PasswordNetworkGrant(PasswordNetworkGrantVerifier.Schema, request.Organization, request.Hub,
                 request.SubjectHash, request.Generation, request.Nonce, request.Revision, request.Port, request.Vlan,
                 request.LocalIp, request.GatewayIp, request.LocalMac, request.GatewayMac, now.AddSeconds(-30),
-                expires, request.Routes);
+                expires, request.Routes, request.Dns);
             var signed = sign(grant, now);
             byte[] response = JsonSerializer.SerializeToUtf8Bytes(signed, ManagedNativeContract.Json);
             return response.Length <= MaximumLength ? response : [];

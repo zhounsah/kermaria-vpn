@@ -1515,7 +1515,10 @@ impl Server {
             let mut generation = [0; 16];
             if ring::rand::SystemRandom::new().fill(&mut generation).is_err() || generation == [0; 16] { continue; }
             let Ok(network_grant) = password_network_grant::Request::for_session(&self.policy, &binding, &request,
-                subject_hash, generation, now) else { continue; };
+                subject_hash, generation, now) else {
+                event(AuditMode::Commercial, "password_network_grant_request_refused", &binding.organization_id, &binding.hub_id, binding.port_id);
+                continue;
+            };
             let expires_at = network_grant.as_ref().map_or(self.policy.policy().expires_at, |grant| grant.expires_at_unix_seconds);
             let key = (binding.organization_id.clone(), binding.hub_id.clone(), binding.port_id);
             let (sender, receiver) = mpsc::channel(self.policy.policy().queue_capacity);
@@ -1543,7 +1546,11 @@ impl Server {
             tokio::spawn(async move {
                 let signed_grant = match password_network_grant::issue(&broker, network_grant.as_ref()).await {
                     Ok(grant) => grant,
-                    Err(()) => { remove_session_generation(&mut state.lock().expect("state lock").sessions, &key, generation); return; }
+                    Err(()) => {
+                        remove_session_generation(&mut state.lock().expect("state lock").sessions, &key, generation);
+                        event(AuditMode::Commercial, "password_network_grant_issuance_refused", &key.0, &key.1, key.2);
+                        return;
+                    }
                 };
                 let admission = Admission { session_id: generation, policy_revision: revision,
                     expires_at, port: binding.port_id, vlan: binding.vlan_id,
@@ -1581,6 +1588,9 @@ impl Server {
                     let mut shared = state.lock().expect("state lock");
                     remove_session_generation(&mut shared.sessions, &key, generation);
                     return;
+                }
+                if signed_grant.is_some() {
+                    event(AuditMode::Commercial, "password_network_grant_admitted", &key.0, &key.1, key.2);
                 }
                 event(AuditMode::Commercial, "session_open", &key.0, &key.1, key.2);
                 serve_session(session, AuditMode::Commercial, epoch, generation, key, state, receiver).await;
@@ -1672,7 +1682,10 @@ impl Server {
             let mut generation = [0; 16];
             if ring::rand::SystemRandom::new().fill(&mut generation).is_err() || generation == [0; 16] { continue; }
             let Ok(network_grant) = password_network_grant::Request::for_session(&self.policy, &binding, &request,
-                subject_hash, generation, now) else { continue; };
+                subject_hash, generation, now) else {
+                event(AuditMode::Commercial, "password_network_grant_request_refused", &binding.organization_id, &binding.hub_id, binding.port_id);
+                continue;
+            };
             let expires_at = network_grant.as_ref().map_or(self.policy.policy().expires_at, |grant| grant.expires_at_unix_seconds);
             let key = (binding.organization_id.clone(), binding.hub_id.clone(), binding.port_id);
             let (sender, receiver) = mpsc::channel(self.policy.policy().queue_capacity);
@@ -1700,7 +1713,11 @@ impl Server {
             tokio::spawn(async move {
                 let signed_grant = match password_network_grant::issue(&broker, network_grant.as_ref()).await {
                     Ok(grant) => grant,
-                    Err(()) => { remove_session_generation(&mut state.lock().expect("state lock").sessions, &key, generation); return; }
+                    Err(()) => {
+                        remove_session_generation(&mut state.lock().expect("state lock").sessions, &key, generation);
+                        event(AuditMode::Commercial, "password_network_grant_issuance_refused", &key.0, &key.1, key.2);
+                        return;
+                    }
                 };
                 let admission = Admission { session_id: generation, policy_revision: revision,
                     expires_at, port: binding.port_id, vlan: binding.vlan_id,
@@ -1738,6 +1755,9 @@ impl Server {
                     let mut shared = state.lock().expect("state lock");
                     remove_session_generation(&mut shared.sessions, &key, generation);
                     return;
+                }
+                if signed_grant.is_some() {
+                    event(AuditMode::Commercial, "password_network_grant_admitted", &key.0, &key.1, key.2);
                 }
                 event(AuditMode::Commercial, "session_open", &key.0, &key.1, key.2);
                 serve_session(session, AuditMode::Commercial, epoch, generation, key, state, receiver).await;
@@ -2555,9 +2575,10 @@ fn dispatch_frame(
                 continue;
             }
         }
-        let from_l3 = shared.sessions.get(&(org.to_owned(), hub.clone(), port))
-            .is_some_and(|s| matches!(&s.identity, SessionIdentity::Directory { layer: 3, .. } | SessionIdentity::CommercialCertificate { layer: 3, .. }));
-        if from_l3 && shared.router.as_ref().is_some_and(|router| !router.subject_network_allows(&hub, port, &frame, true)) {
+        let sender = shared.sessions.get(&(org.to_owned(), hub.clone(), port));
+        let from_password_l3 = sender.is_some_and(|s| matches!(&s.identity, SessionIdentity::Directory { layer: 3, .. }));
+        let from_l3 = from_password_l3 || sender.is_some_and(|s| matches!(&s.identity, SessionIdentity::CommercialCertificate { layer: 3, .. }));
+        if from_password_l3 && !shared.router.as_ref().is_some_and(|router| router.subject_network_allows(&hub, port, &frame, true)) {
             event(audit_mode, "password_network_grant_refused", org, &hub, port);
             continue;
         }
@@ -2599,13 +2620,14 @@ fn dispatch_frame(
                 .as_ref()
                 .is_some_and(|r| r.is_port(&hub, delivery.port));
             let destination = (org.to_owned(), hub.clone(), delivery.port);
-            let to_l3 = shared.sessions.get(&destination)
-                .is_some_and(|s| matches!(&s.identity, SessionIdentity::Directory { layer: 3, .. } | SessionIdentity::CommercialCertificate { layer: 3, .. }));
+            let recipient = shared.sessions.get(&destination);
+            let to_password_l3 = recipient.is_some_and(|s| matches!(&s.identity, SessionIdentity::Directory { layer: 3, .. }));
+            let to_l3 = to_password_l3 || recipient.is_some_and(|s| matches!(&s.identity, SessionIdentity::CommercialCertificate { layer: 3, .. }));
             // L3 directory sessions may communicate only through an explicitly
             // configured router port, not as Ethernet peers on the fabric.
             if (from_l3 && !to_router) || (to_l3 && !from_router) { continue; }
-            if to_l3 && shared.router.as_ref().is_some_and(|router|
-                !router.subject_network_allows(&hub, delivery.port, &delivery.frame, false)) {
+            if to_password_l3 && !shared.router.as_ref().is_some_and(|router|
+                router.subject_network_allows(&hub, delivery.port, &delivery.frame, false)) {
                 event(audit_mode, "password_network_grant_refused", org, &hub, delivery.port);
                 continue;
             }

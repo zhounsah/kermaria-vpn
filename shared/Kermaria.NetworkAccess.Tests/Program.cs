@@ -62,12 +62,14 @@ byte[] generation = RandomNumberGenerator.GetBytes(16);
 byte[] nonce = RandomNumberGenerator.GetBytes(16);
 var password = new PasswordNetworkGrant(PasswordNetworkGrantVerifier.Schema, "fixture", "hub", subject, generation,
     nonce, 4, 17, 10, "10.245.1.1", "10.245.1.2", "021300000001", "021300000002", now, now.AddMinutes(2),
-    ["192.168.50.42/32", "10.51.0.0/16"]);
+    ["192.168.50.42/32", "10.51.0.0/16"], [new("fixture.example", ["10.51.0.53"])]);
 var binding = new PasswordNetworkGrantBinding(password.Organization, password.Hub, subject, generation, nonce,
     password.Revision, password.Port, password.Vlan, password.LocalIp, password.GatewayIp, password.LocalMac,
     password.GatewayMac, password.ExpiresAt);
 var signedPassword = PasswordNetworkGrantVerifier.Sign(password, key, now);
-if (!PasswordNetworkGrantVerifier.Verify(signedPassword, publicKey, binding, now).Routes.SequenceEqual(password.Routes))
+var checkedPassword = PasswordNetworkGrantVerifier.Verify(signedPassword, publicKey, binding, now);
+if (!checkedPassword.Routes.SequenceEqual(password.Routes) ||
+    checkedPassword.Dns.Single().Suffix != "fixture.example" || checkedPassword.Dns.Single().Servers.Single() != "10.51.0.53")
     throw new Exception("Routes explicites du grant KVP4 non restituées");
 foreach (var altered in new[]
 {
@@ -94,4 +96,8 @@ foreach (string[] disallowed in new[]
     Array.Empty<string>(), ["0.0.0.0/0"], ["203.0.113.1/32"], ["10.245.1.0/30"], ["192.168.50.0/24", "192.168.50.42/32"]
 })
     Deny(() => PasswordNetworkGrantVerifier.Sign(password with { Routes = disallowed }, key, now), "préfixes sans droit");
+Deny(() => PasswordNetworkGrantVerifier.Sign(password with { Dns = [new("fixture.example", ["10.52.0.53"])] }, key, now),
+    "DNS hors droit de transit");
+Deny(() => PasswordNetworkGrantVerifier.Sign(password with { Dns = [.. password.Dns, new("child.fixture.example", ["10.51.0.53"])] },
+    key, now), "suffixes DNS superposés");
 Console.WriteLine("PASS grant Password KVP4 : ancre explicite, liaisons exactes, expiration, routes privées et refus V1/V2 croisés.");

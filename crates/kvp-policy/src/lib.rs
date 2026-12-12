@@ -346,6 +346,8 @@ pub struct SubjectNetwork {
     pub port_id: u32,
     pub subject_sid: String,
     pub routes: Vec<ClientRoute>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dns: Vec<ClientDns>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1423,7 +1425,7 @@ fn validate_subject_networks(p: &Policy, router: &RouterConfig, bindings: &[Subj
     if router.subject_networks.len() > 256 { return Err(Error::Invalid); }
     let mut selectors = BTreeSet::new();
     for grant in &router.subject_networks {
-        if grant.routes.is_empty() || grant.routes.len() > 32
+        if grant.routes.is_empty() || grant.routes.len() > 32 || grant.dns.len() > 16
             || !selectors.insert((&grant.hub_id, grant.port_id, &grant.subject_sid)) {
             return Err(Error::Invalid);
         }
@@ -1475,6 +1477,18 @@ fn validate_subject_networks(p: &Policy, router: &RouterConfig, bindings: &[Subj
                 return Err(Error::Invalid);
             }
             routes.push(prefix);
+        }
+        let mut suffixes: Vec<&str> = Vec::new();
+        for dns in &grant.dns {
+            if !valid_suffix(&dns.suffix) || dns.servers.is_empty() || dns.servers.len() > 4
+                || dns.servers.iter().collect::<BTreeSet<_>>().len() != dns.servers.len()
+                || dns.servers.iter().any(|server| !routes.iter().any(|&(network, bits)| contains(network, bits, *server)))
+                || suffixes.iter().any(|suffix| *suffix == dns.suffix
+                    || suffix.strip_suffix(dns.suffix.as_str()).is_some_and(|parent| parent.ends_with('.'))
+                    || dns.suffix.strip_suffix(*suffix).is_some_and(|parent| parent.ends_with('.'))) {
+                return Err(Error::Invalid);
+            }
+            suffixes.push(&dns.suffix);
         }
     }
     Ok(())

@@ -40,7 +40,8 @@ public static partial class CommercialPolicyAuthoringApi
     public sealed record Route(string Prefix,string NextHop);
     public sealed record Dns(string Suffix,string[] Servers);
     public sealed record ClientNetwork(string HubId,uint PortId,string CertificateSha256,Route[] Routes,Dns[] Dns);
-    public sealed record SubjectNetwork(string HubId,uint PortId,string SubjectSid,Route[] Routes);
+    public sealed record SubjectNetwork(string HubId,uint PortId,string SubjectSid,Route[] Routes,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] Dns[]? Dns=null);
     public sealed record Router(RouterInterface[] Interfaces,Permit[] Permits,[property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ClientNetwork[]? ClientNetworks=null,
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] SubjectNetwork[]? SubjectNetworks=null);
     public sealed record Policy(ushort Version,bool LabOnly,string OrganizationId,ulong Revision,ulong IssuedAt,ulong ExpiresAt,
@@ -97,7 +98,8 @@ public static partial class CommercialPolicyAuthoringApi
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? TrustedRootDerBase64=null,
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] bool EthernetDhcp=false,
         [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? RevocationListUrl=null,
-        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ProfileClientAuthority? ClientCertificateAuthority=null);
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] ProfileClientAuthority? ClientCertificateAuthority=null,
+        [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] string? PasswordNetworkGrantSigningSpki=null);
     sealed record Pending(string Actor,string RequestSha256,string ConfirmationSha256,DateTimeOffset Expires,string? CliSha256=null);
     sealed record PendingProfile(string Actor,string Digest,string ProfileId,string ProfileSha256,byte[] Document,ProfileInput Input,DateTimeOffset Expires);
     sealed record AuthorityCatalog(string Version,string OrganizationId,string AuthorityId,string CreatedBy);
