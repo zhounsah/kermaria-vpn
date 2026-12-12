@@ -18,6 +18,11 @@ import tempfile
 import time
 
 QUALIFIED_SHA256 = "41f20c1c6703a5bc6dae8074f5cd680ce8218b22f9121cadf9f5127cae18b90b"
+EXTERNAL_LAB_VERSION_BY_SHA256 = {
+    QUALIFIED_SHA256: b"OpenVPN 2.7.8 ",
+    # Ubuntu 26.04 amd64, openvpn_2.7.0-1ubuntu1.4 from the APT archive.
+    "06d101129eec1816fe2f79910c292a33da2779e06e073dbc4de295ad6dc93ff6": b"OpenVPN 2.7.0 ",
+}
 IP = "/usr/sbin/ip"
 NSENTER = "/usr/bin/nsenter"
 
@@ -329,10 +334,10 @@ def run_lab(fault):
     stage = "preflight"
     try:
         with os.fdopen(os.dup(binary_fd), "rb") as file:
-            require(hashlib.file_digest(file, "sha256").hexdigest() == QUALIFIED_SHA256,
-                    "binary-hash-mismatch")
+            expected_version = EXTERNAL_LAB_VERSION_BY_SHA256.get(hashlib.file_digest(file, "sha256").hexdigest())
+        require(expected_version is not None, "binary-hash-mismatch")
         version = bounded([f"/proc/self/fd/{binary_fd}", "--version"], fds=(binary_fd,))
-        require(version.startswith(b"OpenVPN 2.7.8 "), "binary-version-mismatch")
+        require(version.startswith(expected_version), "binary-version-mismatch")
         os.umask(0o077)
         directory = Path(tempfile.mkdtemp(prefix="kvp-ovpn-tun-", dir="/dev/shm"))
         for _ in range(3):
