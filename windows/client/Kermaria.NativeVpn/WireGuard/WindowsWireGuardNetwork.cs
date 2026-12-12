@@ -62,6 +62,11 @@ public static class WindowsVirtualPointToPoint
         => WindowsWireGuardNetwork.ConfigureOwnedPointToPoint(index, adapterId, adapterName, local, peer, authorization);
 }
 
+internal interface IWireGuardNetworkLease : IDisposable
+{
+    void Verify();
+}
+
 // Internal: the index is only trustworthy while the engine holds its newly created adapter handle.
 internal static class WindowsWireGuardNetwork
 {
@@ -98,7 +103,7 @@ internal static class WindowsWireGuardNetwork
             (adapterId, adapterName));
     }
 
-    internal static IDisposable ConfigureCore(uint index, IPAddress local, byte prefix,
+    internal static IWireGuardNetworkLease ConfigureCore(uint index, IPAddress local, byte prefix,
         IReadOnlyList<WireGuardAllowedIp> routes, INativeAuthorization authorization, INetwork native,
         (Guid Id, string Name)? ownedAdapter = null)
     {
@@ -146,11 +151,13 @@ internal static class WindowsWireGuardNetwork
         InterfaceIdentity Interface(uint index);
         AddressRow CreateAddress(InterfaceIdentity identity, IPAddress address, byte prefix);
         RouteRow CreateRoute(InterfaceIdentity identity, WireGuardAllowedIp route);
+        void VerifyOwnedAddress(AddressRow row);
+        void VerifyOwnedRoute(RouteRow row);
         void DeleteOwnedAddress(AddressRow row);
         void DeleteOwnedRoute(RouteRow row);
     }
 
-    private sealed class Lease(INetwork native, InterfaceIdentity identity) : IDisposable
+    private sealed class Lease(INetwork native, InterfaceIdentity identity) : IWireGuardNetworkLease
     {
         internal AddressRow? Address;
         internal readonly List<RouteRow> Routes = [];
@@ -160,6 +167,17 @@ internal static class WindowsWireGuardNetwork
             var current = native.Interface(identity.Index);
             if (current.Index != identity.Index || current.Luid != identity.Luid || current.Guid != identity.Guid || current.Type != identity.Type || current.Hardware)
                 throw new InvalidOperationException("Identité de l'interface modifiée.");
+        }
+        public void Verify()
+        {
+            lock (Routes)
+            {
+                ObjectDisposedException.ThrowIf(disposed, this);
+                CheckInterface();
+                if (Address is not { } address) throw new InvalidOperationException("Adresse WireGuard absente.");
+                native.VerifyOwnedAddress(address);
+                foreach (var route in Routes) native.VerifyOwnedRoute(route);
+            }
         }
         public void Dispose()
         {
@@ -294,6 +312,18 @@ internal static class WindowsWireGuardNetwork
             uint error = GetIpForwardEntry2(ref current);
             if (error != 0) Check(error, "Route créée mais lecture de propriété impossible ; fermeture de la carte requise");
             return current;
+        }
+        public void VerifyOwnedAddress(AddressRow row)
+        {
+            var current = row;
+            Check(GetUnicastIpAddressEntry(ref current), "Lecture de l'adresse WireGuard impossible");
+            if (!SameAddress(current, row)) throw new InvalidOperationException("Adresse WireGuard modifiée.");
+        }
+        public void VerifyOwnedRoute(RouteRow row)
+        {
+            var current = row;
+            Check(GetIpForwardEntry2(ref current), "Lecture de la route WireGuard impossible");
+            if (!SameRoute(current, row)) throw new InvalidOperationException("Route WireGuard modifiée.");
         }
         public void DeleteOwnedAddress(AddressRow row)
         {

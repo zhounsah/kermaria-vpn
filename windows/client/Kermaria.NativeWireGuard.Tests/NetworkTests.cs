@@ -72,6 +72,25 @@ static class NetworkTests
         Check(fake.DeletedMetrics.SequenceEqual(new uint[] { 1, 2 }) && fake.Events[^1] == "address-",
             "retry must resume only the outstanding route and address");
 
+        fake = new Fake();
+        var observed = N.ConfigureCore(7, local, 32, routes, new Permit(), fake);
+        observed.Verify();
+        fake.MissingAddress = true;
+        try { observed.Verify(); throw new Exception("missing address accepted"); }
+        catch (InvalidOperationException) { }
+        fake.MissingAddress = false;
+        fake.ChangedRoute = true;
+        try { observed.Verify(); throw new Exception("changed route accepted by observation"); }
+        catch (InvalidOperationException) { }
+        fake.ChangedRoute = false;
+        fake.ChangedIdentity = true;
+        try { observed.Verify(); throw new Exception("changed interface accepted by observation"); }
+        catch (InvalidOperationException) { }
+        fake.ChangedIdentity = false;
+        observed.Dispose();
+        try { observed.Verify(); throw new Exception("disposed lease observed"); }
+        catch (ObjectDisposedException) { }
+
         var a = new N.AddressRow { Luid = 1, Index = 7, CreationTime = 42, PrefixLength = 32 };
         var changedAddress = a; changedAddress.CreationTime++;
         Check(!N.SameAddress(a, changedAddress), "recreated address accepted");
@@ -88,6 +107,7 @@ static class NetworkTests
         internal int FailAtRoute;
         internal bool ChangedIdentity;
         internal bool ChangedRoute;
+        internal bool MissingAddress;
         internal uint FailDeleteMetric;
         internal readonly List<uint> DeletedMetrics = [];
         internal readonly List<string> Events = [];
@@ -99,6 +119,10 @@ static class NetworkTests
             if (++routeCount == FailAtRoute) throw new InvalidOperationException("collision");
             Events.Add("route+"); return new N.RouteRow { Luid = identity.Luid, Index = identity.Index, Metric = (uint)routeCount };
         }
+        public void VerifyOwnedAddress(N.AddressRow row)
+        { if (MissingAddress) throw new InvalidOperationException("address missing"); }
+        public void VerifyOwnedRoute(N.RouteRow row)
+        { if (ChangedRoute) throw new InvalidOperationException("route modified"); }
         public void DeleteOwnedAddress(N.AddressRow row) => Events.Add("address-");
         public void DeleteOwnedRoute(N.RouteRow row)
         {
