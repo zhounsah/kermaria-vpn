@@ -15,6 +15,8 @@ internal sealed class BetaNetworkRoutes : IDisposable
     private readonly HashSet<IPAddress> protectedEndpoints = [];
     private readonly Dictionary<string, NativeIpv4Route> owned = [];
     private NativeIpv4Route? pendingCreation;
+    private readonly object disposeGate = new();
+    private AggregateException? disposalFailure;
     private bool disposed;
     private bool internetEgress;
     private readonly WindowsRouteChangeSource changes;
@@ -187,25 +189,35 @@ internal sealed class BetaNetworkRoutes : IDisposable
 
     public void Dispose()
     {
-        if (disposed)
-            return;
-        disposed = true;
-        var failures = new List<Exception>();
-        void Attempt(Action cleanup)
+        lock (disposeGate)
         {
-            try { cleanup(); }
-            catch (Exception error) when (error is IOException or InvalidDataException or Win32Exception)
-            { failures.Add(error); }
+            // A second caller must wait for the first cleanup and see its
+            // failure; disposed means no more mutations, not proven rollback.
+            if (disposed)
+            {
+                if (disposalFailure is not null) throw disposalFailure;
+                return;
+            }
+            disposed = true;
+            var failures = new List<Exception>();
+            void Attempt(Action cleanup)
+            {
+                try { cleanup(); }
+                catch (Exception error) { failures.Add(error); }
+            }
+            try
+            {
+                Attempt(ConfirmPendingAbsent);
+                foreach (var key in owned.Keys.Reverse().ToArray())
+                    Attempt(() => Remove(key));
+            }
+            finally { Attempt(changes.Dispose); }
+            if (failures.Count != 0)
+            {
+                disposalFailure = new AggregateException("Nettoyage des routes du tunnel incomplet.", failures);
+                throw disposalFailure;
+            }
         }
-        try
-        {
-            Attempt(ConfirmPendingAbsent);
-            foreach (var key in owned.Keys.Reverse().ToArray())
-                Attempt(() => Remove(key));
-        }
-        finally { Attempt(changes.Dispose); }
-        if (failures.Count != 0)
-            throw new AggregateException("Nettoyage des routes du tunnel incomplet.", failures);
     }
 
     private static uint Number(IPAddress ip) => BitConverter.ToUInt32(ip.GetAddressBytes());

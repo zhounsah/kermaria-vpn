@@ -379,6 +379,7 @@ internal sealed partial class ActiveWindow : Window
         {
             var reply = await ActivePipe.Send("SessionStatus");
             string description = reply.Result != "accepted" ? ActiveProtocol.ResultLabel(reply.Result)
+                : ActiveProtocol.StaleProfileMessage(reply, selectedSavedConnection is null ? connection.Selected?.Id : null) is { } stale ? stale
                 : reply is { State: "Connected", Session.Observation: { } observed }
                     ? FormatObservation(observed, reply.Session.UpdatedAt)
                     : ClientText.Text("Le service ne fournit pas d’observation de tunnel pour cette session Windows.",
@@ -523,6 +524,22 @@ internal sealed partial class ActiveWindow : Window
             selectedLayer = ConnectionSelection.LayerFor(connection.Selected, selectedLayer);
             if (response.Result == "policy_unavailable") message = ActiveProtocol.ResultLabel(response.Result);
             else if (message == ServiceUnavailableMessage || message == ActiveProtocol.ResultLabel("policy_unavailable")) message = "";
+            if (response.Result == "accepted" && currentState == "Faulted" && selectedSavedConnection is null && connection.Selected is { } selected)
+            {
+                // SessionStatus is owner-scoped. A second state/profile check
+                // avoids attributing another attempt's failure to this choice.
+                try
+                {
+                    var session = await ActivePipe.Send("SessionStatus");
+                    string? stale = selectedSavedConnection is null && connection.Selected?.Id == selected.Id
+                        ? ActiveProtocol.StaleProfileMessage(session, selected.Id) : null;
+                    if (stale is not null) message = stale;
+                    else if (message == ActiveProtocol.StaleProfileMessageForDisplay()) message = "";
+                }
+                catch (Exception error) when (IsServiceError(error))
+                { if (message == ActiveProtocol.StaleProfileMessageForDisplay()) message = ""; }
+            }
+            else if (message == ActiveProtocol.StaleProfileMessageForDisplay()) message = "";
         }
         catch (Exception e) when (IsServiceError(e)) { Unavailable(); }
         finally { busy = false; Render(); }
