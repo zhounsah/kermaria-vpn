@@ -97,3 +97,17 @@ internal static class DirectoryAdmissionV4
         return admission;
     }
 }
+
+// Keep the signed Password grant in the KVP4 compilation unit. Fixtures
+// linking only the transport-independent admission source need no grant library.
+internal sealed partial class QuicAdmissionV3Lab
+{
+    internal PasswordNetworkGrant? PasswordGrant { get; private set; }
+
+    internal void AttachPasswordGrant(PasswordNetworkGrant grant)
+    {
+        if (DirectoryIdentity is not { Layer: 3 } || PasswordGrant is not null)
+            throw new AuthenticationException("Droit réseau Password inattendu");
+        PasswordGrant = grant;
+    }
+}
