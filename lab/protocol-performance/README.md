@@ -54,6 +54,8 @@ Le lanceur demande par défaut le compte rendu du pair avec `--get-server-output
 
 La reprise du banc TAP illustre ce parcours et le relevé des refus du quota de trames. [Deux fenêtres indépendantes et mesures UDP](../../docs/evidence/campagne-20261212/maxwell/reprise/RECETTE.md)
 
+Pour attribuer les compteurs à un seul point UDP de la courbe, utiliser `-UdpOnly -Directions forward -Passes 1 -UdpMbps <valeur>` depuis son émetteur. Relever les compteurs immédiatement avant et après cette série et fournir son propre `queues.json`. Le JSON et le CSV incluent la cadence utile demandée en datagrammes/s, le total attendu au récepteur iperf, les pertes et le reçu net. La cadence demandée suppose un datagramme par trame pour le modèle de quota. Contrôler le MTU et les compteurs de trames pour appliquer cette hypothèse au trajet.
+
 ## CPU, mémoire et compteurs de transport
 
 Sur chaque poste à observer, lancer en parallèle du test un collecteur local par rôle. Synchroniser les horloges et relever tout décalage. Sélectionner les PID des processus réellement chargés (client, moteur, pair, proxy) et les index de leurs cartes. Utiliser un fichier neuf par rôle, préparé hors du futur dossier de mesure. Le collecteur s’arrête à la durée demandée. Par défaut, 24 charges de 15 secondes avec une seconde écartée, puis deux charges de 180 secondes demandent au moins 746 secondes. Ajouter une marge couvrant les prévols et la fermeture.

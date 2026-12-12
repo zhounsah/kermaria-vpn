@@ -25,3 +25,7 @@ python -B -m unittest discover -s lab/protocol-performance -v
 ```
 
 Le diagnostic utilise le binaire et la DLL épinglés dans le lanceur. Il vérifie une lecture fractionnée complète et l’erreur terminale lors d’un retard contrôlé. Les erreurs restent exclues de la matrice. L’opérateur peut désormais varier la demande de sortie du pair avec `-SkipServerOutput` pour un essai d’isolement. Pour les comparaisons de débit entre étapes, employer un seul mode et deux initiateurs physiques sur ce trajet. [Reçu Windows expurgé](iperf-control.json)
+
+## Fenêtre UDP par taux
+
+Windows PowerShell 5.1 a exécuté un témoin `-UdpOnly` à 10 Mbit/s et 1 200 octets sur la boucle IPv4, trois secondes par sens avec une seconde écartée. Les deux cellules sont complètes. L’agrégateur restitue une offre de 1 041,67 datagrammes/s, 3 128 datagrammes reçus dans le premier sens et 3 123 dans l’autre, zéro perte. Cette option permet à Maxwell d’encadrer chaque taux de la courbe Npcap par des lectures de compteurs et produire un `queues.json` de la seule charge. Pour la courbe recettée, l’offre dépassant 1 000 datagrammes/s rend le compteur de quota observable si chaque datagramme se traduit par une seule trame. La boucle locale vérifie le comptage du harnais.

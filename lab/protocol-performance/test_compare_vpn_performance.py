@@ -117,6 +117,30 @@ class ComparisonTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Reused raw result"):
             aggregate([root])
 
+    def test_udp_only_uses_receiver_packet_totals_and_requested_pps(self):
+        root = self.fixture("After", 12)
+        run = root / "run.json"
+        plan = json.loads(run.read_text(encoding="utf-8"))
+        plan.update(tcpStreams=[], directions=["forward"], udpMbps=[16], udpPayloadBytes=1200)
+        put(run, plan)
+        cells = root / "cells.json"
+        row = json.loads(cells.read_text(encoding="utf-8"))["rows"][0]
+        row.update(load="udp", offeredMbps=16, udpPayloadBytes=1200, jitterMs=0.1, lossPercent=25)
+        put(cells, {"rows": [row]})
+        raw_path = root / "forward.json"
+        raw = json.loads(raw_path.read_text(encoding="utf-8"))
+        raw["start"]["test_start"].update(protocol="UDP", target_bitrate=16000000, blksize=1200)
+        raw["end"]["sum_received"].update(packets=5000, lost_packets=1250, lost_percent=25, jitter_ms=0.1)
+        put(raw_path, raw)
+        measurement = aggregate([root])["matrix"][0]["stages"]["After"]
+        self.assertAlmostEqual(measurement["offeredPacketsPerSecond"], 1666.6666667)
+        self.assertEqual(measurement["udpReceivedPacketsTotal"], 3750)
+        self.assertEqual(measurement["udpLostPacketsTotal"], 1250)
+        row["lostPackets"] = 1251
+        put(cells, {"rows": [row]})
+        with self.assertRaisesRegex(ValueError, "inconsistent UDP packet counts"):
+            aggregate([root])
+
     def test_failed_series_is_rejected(self):
         root = self.fixture("Before", 20)
         file = root / "run.json"
