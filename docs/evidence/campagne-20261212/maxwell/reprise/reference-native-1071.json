@@ -1,0 +1,116 @@
+{
+  "Server": "1.0.71",
+  "Client": "1.0.23",
+  "OperatorExperiment": "Initiate forward from each sender against the opposite receiving peer",
+  "Path": "Private Hyper-V / TAP-to-TAP",
+  "ConfiguredOrdinaryLimitFramesPerSecond": 1000,
+  "ScopedBridgeQuotaEligible": false,
+  "FirstDirectionReceipt": "data-1.0.71-6a7c1054fe8b4aaca03b33a64163f98c.json",
+  "FirstDirectionSha256": "7340A01CF237E8B54D4143482AAC14C81BC099ADF5DE6863F4BFD50063E7EC72",
+  "NativeReproductionReceipt": "data-1.0.71-d248e6c0e3704908b6ebbbe45895c180.json",
+  "NativeReproductionSha256": "B8C8B9501536EA2741BD5CB9CFEA040ADF624033ABDDFEF613198949092C6584",
+  "ReproducedWithdrawal": {
+    "PriorPid": 2044,
+    "BeforeSessions": 2,
+    "AfterPid": 5196,
+    "AfterSessions": 0,
+    "LoadedRevision": "3",
+    "ContinuityPassed": false
+  },
+  "Directions": [
+    {
+      "Sender": "B",
+      "Receiver": "A",
+      "Run": "34d419c30b834c1b9e4cfc2512e91e41",
+      "BeforePid": 2044,
+      "PolicySha256": "5e6d0dac72342f88c75402ac2c1c345850cb862b22aa371497c2edd4049df2c4",
+      "Files": 6,
+      "ReadRouteA": "IPHelper/IPv4",
+      "ReadRouteB": "IPHelper/IPv4",
+      "RateLimitedFrames": 7232,
+      "CounterInterval": "before-load-through-OFF",
+      "Results": [
+        {
+          "load": "tcp",
+          "offeredMbps": null,
+          "receivedBytes": 13107200,
+          "receivedSeconds": 10.509288,
+          "receiverMbps": 9.977612184574255,
+          "lostPackets": null,
+          "packets": null,
+          "lossPercent": null,
+          "tcpMssBytes": 1460
+        },
+        {
+          "load": "udp",
+          "offeredMbps": 4,
+          "receivedBytes": 5007600,
+          "receivedSeconds": 10.000957,
+          "receiverMbps": 4.005696654830133,
+          "lostPackets": 0,
+          "packets": 4173,
+          "lossPercent": 0,
+          "tcpMssBytes": null
+        },
+        {
+          "load": "udp",
+          "offeredMbps": 16,
+          "receivedBytes": 11998800,
+          "receivedSeconds": 10.503861,
+          "receiverMbps": 9.138582469817527,
+          "lostPackets": 6708,
+          "packets": 16707,
+          "lossPercent": 40.24960998439938,
+          "tcpMssBytes": null
+        }
+      ]
+    },
+    {
+      "Sender": "A",
+      "Receiver": "B",
+      "Run": "a953d50d886d4512b8ee4e91e94d20c0",
+      "BeforePid": 2044,
+      "PolicySha256": "5e6d0dac72342f88c75402ac2c1c345850cb862b22aa371497c2edd4049df2c4",
+      "Files": 6,
+      "ReadRouteA": "IPHelper/IPv4",
+      "ReadRouteB": "IPHelper/IPv4",
+      "RateLimitedFrames": 7452,
+      "CounterInterval": "around-all-load-cells",
+      "Results": [
+        {
+          "load": "tcp",
+          "offeredMbps": null,
+          "receivedBytes": 13107200,
+          "receivedSeconds": 10.502176,
+          "receiverMbps": 9.98436895363399,
+          "lostPackets": null,
+          "packets": null,
+          "lossPercent": null,
+          "tcpMssBytes": 1460
+        },
+        {
+          "load": "udp",
+          "offeredMbps": 4,
+          "receivedBytes": 4995600,
+          "receivedSeconds": 10.001836,
+          "receiverMbps": 3.9957463809644547,
+          "lostPackets": 0,
+          "packets": 4163,
+          "lossPercent": 0,
+          "tcpMssBytes": null
+        },
+        {
+          "load": "udp",
+          "offeredMbps": 16,
+          "receivedBytes": 12000000,
+          "receivedSeconds": 10.251296,
+          "receiverMbps": 9.36466959884877,
+          "lostPackets": 6690,
+          "packets": 16690,
+          "lossPercent": 40.172941812286076,
+          "tcpMssBytes": null
+        }
+      ]
+    }
+  ]
+}

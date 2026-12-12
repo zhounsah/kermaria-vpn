@@ -46,6 +46,12 @@ Le débit utile vient du récepteur. Les retransmissions viennent du compteur de
 
 Le scénario documente les sessions du moteur réellement observées. Quatre flux iperf d’un poste constituent une seule charge multi-flux et se distinguent d’un essai multi-client. Pour approcher la saturation réelle des files, corréler les compteurs d’admission, de files pleines et de rejets d’offload à la même session et aux fenêtres de charge. Lire les relevés au travers du contrôle autorisé du protocole et vérifier que les identités ou générations de compteurs concordent. Un code de succès du lanceur démontre la mesure. L’autorisation, la révocation, l’isolement, les refus et les conditions de retour du service restent des preuves distinctes.
 
+### Deux initiateurs pour un trajet limité
+
+Si le mode retour iperf échoue pendant l’échange de résultats, lancer la mesure avec -Directions forward, fermer le pair, puis inverser les rôles physiques et recommencer. Attribuer une identité de scénario par orientation. Conserver les mêmes binaires, les ports, la MTU et les charges. Le manifeste enregistre les sens demandés. Un ancien manifeste sans cette propriété attend les deux sens.
+
+La reprise du banc TAP illustre ce parcours et le relevé des refus du quota de trames. [Deux fenêtres indépendantes et mesures UDP](../../docs/evidence/campagne-20261212/maxwell/reprise/RECETTE.md)
+
 ## CPU, mémoire et compteurs de transport
 
 Sur chaque poste à observer, lancer en parallèle du test un collecteur local par rôle. Synchroniser les horloges et relever tout décalage. Sélectionner les PID des processus réellement chargés (client, moteur, pair, proxy) et les index de leurs cartes. Utiliser un fichier neuf par rôle, préparé hors du futur dossier de mesure. Le collecteur s’arrête à la durée demandée. Par défaut, 24 charges de 15 secondes avec une seconde écartée, puis deux charges de 180 secondes demandent au moins 746 secondes. Ajouter une marge couvrant les prévols et la fermeture.

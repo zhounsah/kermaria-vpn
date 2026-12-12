@@ -1,0 +1,77 @@
+{
+  "ColdRestart": {
+    "At": "2026-12-12T12:36:04.0909054+01:00",
+    "Before": {
+      "Pid": 5744,
+      "PolicyRevision": "5",
+      "PolicySha256": "59e03cf4b1443af480bd0b34233064b8188efd1619b06e1c1747cdcd27d9a057",
+      "Established": 0
+    },
+    "After": {
+      "Pid": 2036,
+      "PolicyRevision": "5",
+      "PolicySha256": "59e03cf4b1443af480bd0b34233064b8188efd1619b06e1c1747cdcd27d9a057",
+      "Established": 0
+    }
+  },
+  "ReturnReceipt": "pair-Return-704925e890e547179d404c9ad8e30316.json",
+  "ReturnSha256": "01FAD7FEA29AA180BF50444F39FA80F778B079D82C38CD9EB3409389304C7C96",
+  "After": [
+    {
+      "Name": "KVP-SSL-MSI-FRESH",
+      "Id": "a2e92f39-ca7e-4212-8c24-db74665e9eb8",
+      "State": "Off",
+      "Parent": "d0fdce4c-3f76-4957-a56a-69e9eee1a5ab",
+      "Points": 18,
+      "Nics": 0,
+      "Generation": 2,
+      "SecureBoot": "On"
+    },
+    {
+      "Name": "KVP-SPEED8-CLIENT-20261110",
+      "Id": "d65dce9c-1f70-4285-b57d-f2cbeb847b72",
+      "State": "Off",
+      "Parent": "e20557ef-45c2-4e0b-8697-b2780a326d4e",
+      "Points": 4,
+      "Nics": 1,
+      "Generation": 1,
+      "SecureBoot": "NotSupported"
+    }
+  ],
+  "MaxReservedDuringGiB": 20,
+  "MeasuredAfter": {
+    "At": "2026-12-12T12:38:04.8716488+01:00",
+    "RunningCount": 3,
+    "MaxReservedGiB": 12
+  },
+  "InstallerLogs": [
+    {
+      "Side": "A",
+      "Version": "1.0.71",
+      "Name": "A-msi-1.0.71.log",
+      "Sha256": "7AA693351AD8A7016871BEBB6F8E7EE6180D35231188B2159CBC23353A71F89B",
+      "Bytes": 9005570
+    },
+    {
+      "Side": "A",
+      "Version": "1.0.72",
+      "Name": "A-msi-1.0.72.log",
+      "Sha256": "954FE33BD2350A5F2AE0381E0F0D1E09E34FEB4240EDFEFB88C3C65913237045",
+      "Bytes": 9013254
+    },
+    {
+      "Side": "A",
+      "Version": "1.0.23",
+      "Name": "A-msi-1.0.23.log",
+      "Sha256": "17F4224C35D67CD9C9A0D00FC0873AA49CD28F4484C0AF47931533CDDC0BD3F2",
+      "Bytes": 4269278
+    },
+    {
+      "Side": "B",
+      "Version": "1.0.23",
+      "Name": "B-msi-1.0.23.log",
+      "Sha256": "BF4A71B0C34B49375C6AA4004258AAFCCB784041D411377CC5DA42CF0660CB96",
+      "Bytes": 4271424
+    }
+  ]
+}

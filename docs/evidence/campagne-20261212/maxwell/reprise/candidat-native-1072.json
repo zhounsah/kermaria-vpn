@@ -1,0 +1,121 @@
+{
+  "Receipt": "data-1.0.72-2460d17913794805a4be1798972e1930.json",
+  "ReceiptSha256": "DF93CF01C588C60C13632C0168DD676667FD0C98B627528959C7A8302FBFD652",
+  "Server": "1.0.72",
+  "Client": "1.0.23",
+  "Source": "3f7cb941266725c6a116b400c60d9aa8d95e6025",
+  "MsiSha256": "31C15442E4CF3406AAA74BB4B729221AF88127FD5F03BB6E2B7373E7409D2930",
+  "MsiExit": 0,
+  "VerifiedCabinetFiles": 2396,
+  "Before": {
+    "Pid": 5744,
+    "Established": 2,
+    "PolicyRevision": "4",
+    "PolicySha256": "6aac7d0dc74b145e2824168419c309871308fbbda83f5c77d0046695f3cfb7f9",
+    "Sessions": [
+      {
+        "hubId": "ssl1066-test",
+        "portId": 3175773991,
+        "state": "admitted",
+        "transport": "tls_tcp"
+      },
+      {
+        "hubId": "ssl1066-test",
+        "portId": 3238536707,
+        "state": "admitted",
+        "transport": "tls_tcp"
+      }
+    ],
+    "BinarySha256": "268A1592A6025D5D0DB588A4B3FF8EAB71440B4CFC8635710D868E9CE1DDED70"
+  },
+  "After": {
+    "Pid": 5744,
+    "Established": 1,
+    "PolicyRevision": "5",
+    "PolicySha256": "59e03cf4b1443af480bd0b34233064b8188efd1619b06e1c1747cdcd27d9a057",
+    "Sessions": [
+      {
+        "hubId": "ssl1066-test",
+        "portId": 3175773991,
+        "state": "admitted",
+        "transport": "tls_tcp"
+      }
+    ],
+    "BinarySha256": "268A1592A6025D5D0DB588A4B3FF8EAB71440B4CFC8635710D868E9CE1DDED70"
+  },
+  "AfterOff": {
+    "Pid": 5744,
+    "Established": 0,
+    "PolicyRevision": "5",
+    "PolicySha256": "59e03cf4b1443af480bd0b34233064b8188efd1619b06e1c1747cdcd27d9a057",
+    "Sessions": [],
+    "BinarySha256": "268A1592A6025D5D0DB588A4B3FF8EAB71440B4CFC8635710D868E9CE1DDED70"
+  },
+  "TargetPort": 3238536707,
+  "Witness": {
+    "portId": 3175773991,
+    "generation": "a07d88003630baebf9d747017593ad9e",
+    "identity_type": "directory"
+  },
+  "WitnessTcpBefore": {
+    "Pid": 5744,
+    "LocalAddress": "10.245.244.1",
+    "LocalPort": 24443,
+    "RemoteAddress": "10.245.244.3",
+    "RemotePort": 65532
+  },
+  "WitnessTcpAfter": {
+    "Pid": 5744,
+    "LocalAddress": "10.245.244.1",
+    "LocalPort": 24443,
+    "RemoteAddress": "10.245.244.3",
+    "RemotePort": 65532
+  },
+  "InitialTcpData": [
+    {
+      "Node": "A",
+      "Verdict": "PASS",
+      "SentBytes": 1048576,
+      "ReceivedBytes": 1048576,
+      "SentSha256": "33A2026C45269CDE934F51F3B44703D6592718186A20C4111D7F086A0986A4F8",
+      "ReceivedSha256": "DEE7A231B001054C7081D4474024B158F75E6433393D6AF01CF3A26B5794E657"
+    },
+    {
+      "Node": "B",
+      "Verdict": "PASS",
+      "SentBytes": 1048576,
+      "ReceivedBytes": 1048576,
+      "SentSha256": "DEE7A231B001054C7081D4474024B158F75E6433393D6AF01CF3A26B5794E657",
+      "ReceivedSha256": "33A2026C45269CDE934F51F3B44703D6592718186A20C4111D7F086A0986A4F8"
+    }
+  ],
+  "Readmission": {
+    "State": "Faulted",
+    "TapStatus": "Disconnected",
+    "Reason": "authentication_or_security_failure"
+  },
+  "EngineAfterReadmission": {
+    "Pid": 5744,
+    "Established": 1,
+    "PolicyRevision": "5",
+    "PolicySha256": "59e03cf4b1443af480bd0b34233064b8188efd1619b06e1c1747cdcd27d9a057",
+    "Sessions": [
+      {
+        "hubId": "ssl1066-test",
+        "portId": 3175773991,
+        "state": "admitted",
+        "transport": "tls_tcp"
+      }
+    ],
+    "BinarySha256": "268A1592A6025D5D0DB588A4B3FF8EAB71440B4CFC8635710D868E9CE1DDED70"
+  },
+  "At": "2026-12-12T12:34:27.5742268+01:00",
+  "Observed": "2026-12-12T12:34:37.242535+01:00",
+  "ExportModeRefusal": {
+    "Http": 409,
+    "Reason": "profile_access_not_applied",
+    "Requested": "l3",
+    "Granted": "l2"
+  },
+  "TestResult": "PASS"
+}
