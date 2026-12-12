@@ -1,0 +1,79 @@
+{
+  "server": {
+    "role": "Server",
+    "scope": "RECETTE_INTERNE",
+    "file": "Kermaria-VPN-Server-1.0.79-x64.msi",
+    "sourceCommit": "e65ed7829b20b68280d2f4a69dfa86597f307ba6",
+    "version": "1.0.79",
+    "msiSha256": "B1CA636EB518568BF06A8965D17751565BA55ACCE39DD05EE8F1C057469B0BE1",
+    "signature": "Valid",
+    "chain": "Online / ExcludeRoot / NoFlag",
+    "fileCount": 2396,
+    "extractionMapSHA256": "35191366D20C23F8DB2F35D6E4773465471D98A8CA462EB65FF8C0D971515508",
+    "provenanceSHA256": "0A1E3C93B60B4499FB4326EFC4C4D03F065B501A6A7718984E895D58A15A3332",
+    "detachedManifestCms": "Verified",
+    "signedImages": [
+      {
+        "id": "F0e1a4237a65f5f97b9c8f5dbcbad2fe6",
+        "path": "host/Kermaria.ServerProduction.Host.exe",
+        "sha256": "173C5E5791072C04B735E9C72B5C9ECE3277D4C1BA87CDAB6C81B29BF7787F60"
+      },
+      {
+        "id": "F4f2e2aef5cd953c7ab4052f7c52b8454",
+        "path": "api/Kermaria.ControlApi.dll",
+        "sha256": "79319960C6B5B7EAB07557905B861BA3CB69C8FB396DE3B181B0E7004596BCD2"
+      },
+      {
+        "id": "Fea23a831a8a9533789893abbeb00724a",
+        "path": "engine/kvp-server-production.exe",
+        "sha256": "2779F80AF55044DC83A04E4FF8BB8C300FB4E0AC7F727CFF587D4FD4949D5635"
+      }
+    ],
+    "installationMode": "EMPTY",
+    "vpnAdmissionDefault": "DENY",
+    "staticServiceControlVerified": true,
+    "folderSecurityTableVerified": true,
+    "nativeInstallVerified": false
+  },
+  "managementPortFix": {
+    "version": "1.0.79",
+    "source": "e65ed7829b20b68280d2f4a69dfa86597f307ba6",
+    "msiSha256": "B1CA636EB518568BF06A8965D17751565BA55ACCE39DD05EE8F1C057469B0BE1",
+    "apiDllSha256": "79319960C6B5B7EAB07557905B861BA3CB69C8FB396DE3B181B0E7004596BCD2",
+    "baselineMethods": 0,
+    "newMethods": 3,
+    "callsFromCommercialControl": 1,
+    "forcedCollision": "PASS",
+    "explicitEndpoint": "PASS",
+    "statusPortAvailable": true,
+    "serviceStarted": false,
+    "vpnTrafficTested": false
+  },
+  "client": {
+    "Role": "Client",
+    "Version": "1.0.29",
+    "Source": "93eb69d7928130637576729e8263d1fa27cd111a",
+    "Sha256": "70BC9BF9684A2479BDD2A03B5CCA1FE5BE66700C3B10C1CCF844287D1CF55BF7",
+    "Files": 1118,
+    "Signature": "Valid",
+    "Chain": "Online / ExcludeRoot / NoFlag",
+    "package": "Kermaria-VPN-Client-1.0.29-x64.msi",
+    "manifestFileSha256": "DBADE913BC54F3FBE8A7F3B49E753642FD123401E7AB5B46C9958E7B778F2650",
+    "fileMapSha256": "DE22188DFC11559CF5A024DF149037EE45B43BFDE2D6544663FAAABCE6130DC7",
+    "images": {
+      "host/Kermaria.ServiceHost.exe": "E534330D65361F68BA57CF6CBFA7BBEB16F589C89BF9090F7D3D3AC776547018",
+      "service/Kermaria.Agent.dll": "09C11DB8DE0D6B622897BD2A94DC3FB90B889EE6B95FA2296D70FD338C174DF3",
+      "service/wintun.dll": "E5DA8447DC2C320EDC0FC52FA01885C103DE8C118481F683643CACC3220DAFCE",
+      "host/Kermaria.Agent.exe": "ABBCCA90DC2F70321A779BE4377F3B62558827827F767D777B0D4F6371BEF0AD",
+      "host/Kermaria.ServiceHost.dll": "CEFB7362BF03F87B1547F7EE81AC3D4A4BF365AD1D731104269733D30B8C0A46",
+      "Kermaria.L3Active.Client.exe": "F7ED15403FCFB689C868CF56F6068F73550A333465EE88344AC064E99BB968EE",
+      "service/wireguard.dll": "B1B85E072C45D81358BE29D94C599DC76652F912BE8C0F0A41E2D5D89A6461D3",
+      "host/Kermaria.Agent.dll": "09C11DB8DE0D6B622897BD2A94DC3FB90B889EE6B95FA2296D70FD338C174DF3",
+      "Kermaria.L3Active.Client.dll": "4913AD0ED9B543D84B72DD3C0E846DD56FC1EF68482F0511A3052434384A7BC3",
+      "service/Kermaria.Agent.exe": "ABBCCA90DC2F70321A779BE4377F3B62558827827F767D777B0D4F6371BEF0AD"
+    }
+  },
+  "clientEvidence": "maxwell/p0-modes/standard-1078-1029-startup.json",
+  "nativeTunnelVerifiedForPair": false,
+  "previousNativeNetworkMeasurement": "maxwell/p0-modes/wintun-routed-budget-1076-aba.json"
+}

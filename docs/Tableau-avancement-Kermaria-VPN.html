@@ -176,7 +176,7 @@
     <section class="snapshot" aria-labelledby="titre">
       <div class="intro">
         <div><h1 id="titre">Tableau d’avancement</h1><p>Recette du lundi 14 décembre après-midi. Résultats Windows du 12 décembre, sur des instances et des trajets de laboratoire identifiés.</p></div>
-        <div class="release"><strong>MSI 1.0.78 serveur · 1.0.29 client</strong><p>Versions signées pour la recette interne. La dernière mesure comparative publiée concerne le serveur 1.0.76. Préproduction en 1.0.69/r6. <strong>NO-GO production.</strong></p></div>
+        <div class="release"><strong>Serveur 1.0.79 · client 1.0.29</strong><p>MSI x64 signés pour la recette interne. Le trafic de ce couple reste à vérifier. Préproduction en 1.0.69/r6. <strong>NO-GO production.</strong></p></div>
       </div>
       <dl class="metrics">
         <div class="metric"><dt>Validé dans le périmètre</dt><dd>4</dd></div>
@@ -198,7 +198,8 @@
     </section>
     <section class="work" id="campagne-20261212-maxwell" aria-labelledby="campagne-1212-titre">
       <h2 id="campagne-1212-titre">Recette Windows · scénarios et limites</h2>
-      <p id="paire-standard"><strong>Recette interne du 12 décembre.</strong> Les deux installateurs x64 proviennent de <code>93eb69d7</code>. Le serveur 1.0.78 a été mis à niveau depuis 1.0.74. Les 2 396 fichiers installés correspondent au MSI signé. Les 1 118 fichiers du client 1.0.29 installé ont également été vérifiés. À 22 h 48, le moteur 1.0.78 était arrêté avec le code 1067. La publication r5 était intacte, mais son application par le moteur restait à établir avant toute connexion. Les tables MSI confirment les valeurs <code>EMPTY</code> et <code>DENY</code>. Le démarrage de la gestion est automatique. L’installation du moteur reste une action de l’administrateur.</p>
+      <p id="paire-standard"><strong>Couple à installer manuellement.</strong> Le serveur 1.0.79 écarte le port local réservé au moteur lors de la sélection dynamique du port de gestion. Le test de collision a réussi sur la bibliothèque signée livrée. L’installation de ce serveur et les transferts avec le client 1.0.29 restent à observer.</p>
+      <p><strong>Mise à niveau du laboratoire.</strong> Sur le couple précédent 1.0.78/1.0.29, les 2 396 fichiers serveur et les 1 118 fichiers client installés ont été vérifiés. La gestion occupait le port du moteur. Après redémarrage de la gestion, le moteur a appliqué la révision 5 sans modification de la politique. Le lanceur a engagé la restitution avant ON. Les quatre invités ont retrouvé leurs points d’origine.</p>
       <section class="routed" aria-labelledby="titre-udp-l3">
         <h3 id="titre-udp-l3">TLS/TCP routé · effet du quota sur le débit UDP reçu</h3>
         <p>Serveur 1.0.76, client Wintun 1.0.27 et client TAP 1.0.25. À chaque étape, un flux UDP de 16 Mbit/s par sens, mesuré séparément pendant 60 s, avec une charge utile de 1 200 octets par datagramme.</p>
@@ -272,7 +273,7 @@
           <tr id="livraison-serveur" data-domain="Livraison" data-status="valide" role="row">
             <th scope="row" role="rowheader"><strong>MSI serveur de recette interne</strong><small>Livraison · Installation en LAB · 12 déc. 2026</small></th>
             <td role="cell"><span class="badge valide">Validé dans le périmètre</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le serveur 1.0.78 a été mis à niveau depuis 1.0.74. Les 2 396 fichiers installés correspondent au MSI signé. Le retour après une installation réussie reste à démontrer au niveau du produit. <a class="source" href="#campagne-20261212-maxwell">Recette du 12 décembre</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>La mise à niveau 1.0.74 vers 1.0.78 est observée. La 1.0.79 corrige la collision du port de gestion. Les contrôles des fichiers et des tables MSI passent hors installation. <a class="source" href="#campagne-20261212-maxwell">Recette du 12 décembre</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Qualifier la mise à niveau sur l’instance de préproduction après démonstration du retour produit avec les droits courants.</td>
           </tr>
           <tr id="ecoutes" data-domain="Réseau et transport" data-status="valide" role="row">
@@ -302,7 +303,7 @@
           <tr id="client-msi" data-domain="Livraison" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>MSI client Windows</strong><small>Livraison · Recette interne · 12 déc. 2026</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Les 1 118 fichiers du client 1.0.29 installé ont également été vérifiés. L’échange Wintun sur route signée a été mesuré avec le client 1.0.27. <a class="source" href="#campagne-20261212-maxwell">Recette du 12 décembre</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le client 1.0.29 a été mis à niveau avec l’option de conservation des données. Les commandes locales de statut, profils, adaptateurs et diagnostic ont réussi. Les échanges Wintun mesurés concernent le client 1.0.27. <a class="source" href="#campagne-20261212-maxwell">Recette du 12 décembre</a></td>
             <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Rejouer les profils administrés, le démarrage avant session et le cycle complet sur le dernier candidat.</td>
           </tr>
           <tr id="desinstallation" data-domain="Livraison" data-status="partiel" role="row">

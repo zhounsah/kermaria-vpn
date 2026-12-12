@@ -2,6 +2,17 @@
 
 Cette fiche s’applique à un serveur choisi par l’administrateur et à un ou plusieurs clients Windows compatibles. Un autre client compatible peut être utilisé avec son propre profil, ses droits explicites et son adaptateur vérifié. Les paramètres du site et les reçus de validation des machines restent dans la remise privée de l’opérateur.
 
+## Couple signé pour la prochaine installation manuelle
+
+| Paquet x64 | Source | SHA-256 du MSI |
+| --- | --- | --- |
+| Serveur 1.0.79 | `e65ed782` | `B1CA636EB518568BF06A8965D17751565BA55ACCE39DD05EE8F1C057469B0BE1` |
+| Client 1.0.29 | `93eb69d7` | `70BC9BF9684A2479BDD2A03B5CCA1FE5BE66700C3B10C1CCF844287D1CF55BF7` |
+
+Les fichiers sont disponibles sous `Releases/Serveur/1.0.79/Recette-interne` et `Releases/Client/1.0.29/Recette-interne`. Vérifier chaque signature Authenticode et comparer les empreintes avant installation. Utiliser un environnement de recette autorisé qui permet le retour à l’état initial. Sur une installation peuplée, vérifier la sauvegarde et le retour possible avant la mise à niveau, puis choisir la conservation des données. Le retour par simple réinstallation d’une version antérieure est bloqué.
+
+Le serveur 1.0.79 corrige la collision constatée sur 1.0.78 entre la gestion locale et le port de statut du moteur. La correction est vérifiée sur la bibliothèque signée. L’installation et le trafic de ce nouveau couple constituent l’essai à réaliser. Vérifier la gestion puis, si l’administrateur a installé le moteur, sa politique effective. Si le service signale 1067 et le journal 10048, suspendre ON et identifier les propriétaires des écoutes locales. Conserver les ports configurés et les protections. Les résultats des autres versions sont délimités ci-dessous.
+
 ## Choix du premier essai
 
 Pour une route privée sans DNS de suffixe, commencer en TLS/TCP direct. Le serveur 1.0.75 et le client Wintun 1.0.27 ont été vérifiés avec un pair TAP 1.0.25 sur un second hub routé. L’ancien profil du pair n’a pas fonctionné après la mise à niveau. Vérifier la révision et, si nécessaire, réexporter et approuver le profil courant. Ne pas recopier le profil ni l’identité d’un autre appareil.
