@@ -225,7 +225,7 @@ internal sealed class ManagedOpenVpnClientRuntime : INativeSession
         finally { foreach (var cert in candidates) cert.Dispose(); }
     }
 
-    private static FileStream OpenVerifiedBinary(ManagedOpenVpnClientPlan plan)
+    internal static FileStream OpenVerifiedBinary(ManagedOpenVpnClientPlan plan)
     {
         var file = new FileInfo(plan.WorkerExecutable);
         PilotProfilesLab.CheckDirectory(file.Directory!);

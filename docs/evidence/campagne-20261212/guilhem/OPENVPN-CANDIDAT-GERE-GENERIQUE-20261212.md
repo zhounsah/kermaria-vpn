@@ -33,6 +33,71 @@ Le paquet OpenVPN Community, le pilote TAP-Windows6 approuvé, les certificats, 
 | `tap` | `interfaceId`, `pnpInstanceId`, `macHex` |
 | CA et CRL publiques | `path`, `sha256` |
 
+## Précontrôle du provisionnement hors admission
+
+Sur le serveur, l’ACL du répertoire d’installation MSI donne un droit de lecture hérité aux utilisateurs. Le Host refuse ce droit sur le fichier désigné par `workerExecutable`. Utiliser une copie distincte sous un ancêtre protégé déjà approuvé. Le précontrôle emploie la même garde de propriétaire et de DACL que le Host. Côté client, l’Agent exige un propriétaire de confiance, une DACL présente et des droits d’écriture réservés aux identités prévues.
+
+L’administrateur prépare la copie depuis le binaire signé de son installation. Renseigner les trois variables avant exécution sur le rôle approuvé. Le dossier est neuf. La commande applique la DACL au nouveau dossier et à sa copie. L’empreinte attendue vient du reçu du MSI exact figurant plus bas.
+
+```powershell
+# Chemins absolus choisis par l’administrateur du rôle de recette.
+$installedWorker = '<worker Kermaria installé>'
+$privateFolder = '<nouveau dossier sous un ancêtre protégé>'
+$approvedWorkerSha = '<SHA-256 du worker extrait du MSI exact>'
+
+if (Test-Path -LiteralPath $privateFolder) { throw 'Dossier privé neuf requis.' }
+if ((Get-FileHash -LiteralPath $installedWorker -Algorithm SHA256).Hash -ine $approvedWorkerSha) {
+    throw 'Worker installé différent du reçu.'
+}
+$admin = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
+$system = [System.Security.Principal.SecurityIdentifier]::new('S-1-5-18')
+$directoryAcl = [System.Security.AccessControl.DirectorySecurity]::new()
+$directoryAcl.SetOwner($admin)
+$directoryAcl.SetAccessRuleProtection($true, $false)
+foreach ($sid in @($system, $admin)) {
+    $directoryAcl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new(
+        $sid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
+}
+$null = New-Item -ItemType Directory -Path $privateFolder
+Set-Acl -LiteralPath $privateFolder -AclObject $directoryAcl
+$privateWorker = Join-Path $privateFolder ([IO.Path]::GetFileName($installedWorker))
+Copy-Item -LiteralPath $installedWorker -Destination $privateWorker
+$fileAcl = [System.Security.AccessControl.FileSecurity]::new()
+$fileAcl.SetOwner($admin)
+$fileAcl.SetAccessRuleProtection($true, $false)
+foreach ($sid in @($system, $admin)) {
+    $fileAcl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new($sid, 'FullControl', 'Allow'))
+}
+Set-Acl -LiteralPath $privateWorker -AclObject $fileAcl
+if ((Get-FileHash -LiteralPath $privateWorker -Algorithm SHA256).Hash -ine $approvedWorkerSha) {
+    throw 'Copie privée différente du reçu.'
+}
+```
+
+Le plan serveur ou client renseigne `workerExecutable` avec `$privateWorker` et `workerSha256` avec `$approvedWorkerSha`. Côté serveur, publier ensuite le SHA-256 des octets définitifs de `openvpn-provider.json` dans `openVpnRegistrationSha256`. Le `listen` et `listenPort` désignent la même écoute UDP sur `physicalAddress`. Le `profileFile` conserve les octets bruts générés par l’opération de rendu.
+
+Côté client, préparer le profil de base depuis le circuit administré, sous `%ProgramData%\KermariaVPN\Client`. Le document `profiles.json` porte `Mode` égal à `ACTIVE_CANDIDATE` et contient `Profiles`. L’entrée sélectionnée porte `DeploymentScope` égal à `PREPRODUCTION_CANDIDATE`, `Protocol` égal à `kermaria` et une authentification de base par certificat. L’origine Kerberos est `WindowsAuthenticationEndpoint`, au format `https://<nom-du-serveur>:<port>/api/v1/client/windows-network-grant?clientId=<id-enrôlé>`. `ServerName` reprend le même nom. Dans `update-config.json`, `clientId`, `deploymentScope` et `clientCertificateSha256` correspondent au profil. `metadataPublicKey` contient le SPKI P‑256 public approuvé, encodé en base64. Le plan Community référence par empreinte le certificat machine de ce profil dans `LocalMachine\My`, et le fichier porte le nom `openvpn-provider-<Id>.json`. L’import TLS courant de l’interface refuse l’origine Kerberos. Le client présente le profil OpenVPN nouvellement provisionné par son propre identifiant.
+
+Préparer les deux outils de recette avec le SDK .NET 10 sur le poste de développement habilité, dans un checkout de recette et des répertoires d’artefacts dédiés. Conserver chaque dossier de sortie avec ses dépendances.
+
+```powershell
+# Sur le poste de développement, choisir deux répertoires d’artefacts de recette.
+dotnet build windows/server/Kermaria.NativeGateway.Host/Tests/Host.Tests.csproj -c Release -p:KermariaOpenVpnCommunityCandidate=true --artifacts-path $serverArtifacts
+dotnet build windows/client/Kermaria.ManagedNative.Tests/Kermaria.ManagedNative.Tests.csproj -c Release -p:KermariaOpenVpnCommunityCandidate=true --artifacts-path $clientArtifacts
+```
+
+Lancer le précontrôle avec l’environnement .NET 10 déjà habilité pour l’outillage de recette. `$serverProbeDll` et `$clientProbeDll` désignent respectivement `Host.Tests.dll` et `Kermaria.ManagedNative.Tests.dll` dans les dossiers compilés. Les variables de configuration désignent les fichiers de l’instance réellement choisie. Prendre le SHA-256 attendu dans le reçu indépendant du MSI, avant toute copie.
+
+```powershell
+# Serveur. Le runtime JSON contient stateRoot et la référence de l’inscription.
+dotnet $serverProbeDll --openvpn-provisioning $runtimeJson $approvedServerWorkerSha
+
+# Client. Utiliser l’Id réel du profil de base géré.
+dotnet $clientProbeDll --openvpn-provisioning $clientRoot $baseProfileId $approvedClientWorkerSha
+```
+
+Le résultat `PASS_LOCAL_PROVISIONING` couvre les fichiers et contrôles locaux du rôle. Un refus identifie l’étape à corriger. `worker_private_path` côté serveur indique notamment une DACL héritée incompatible. `worker_pin` indique une épingle de plan différente du reçu. `worker_content` ou `worker_path_or_content` indique que la copie ne satisfait pas le contrôle du fichier. `base_profile`, `kerberos_metadata` et `machine_certificate` isolent les divergences du profil client. Ces commandes lisent les fichiers et le magasin local du client, sans démarrer de service ni de worker. La signature de la copie découle de l’égalité exacte avec le binaire signé du reçu. Le pilote et le TAP, la chaîne et la révocation en service, Kerberos, mTLS, WFP et le trafic restent des contrôles de recette. Une interdiction locale d’exécuter l’outil arrête ce précontrôle.
+
 ## Activer, observer et fermer
 
 1. Une fois la baseline et le Host démarrés explicitement par l’administrateur, ouvrir **Protocoles VPN → Passerelle native**. Attendre la confirmation du moteur et vérifier qu’OpenVPN est provisionné et décoché sur ce nouveau Host. Tester un refus d’admission dans cet état. Cocher **OpenVPN**, puis **Appliquer** et relire la nouvelle révision.
@@ -44,4 +109,15 @@ Le paquet OpenVPN Community, le pilote TAP-Windows6 approuvé, les certificats, 
 
 Sur Windows, les publications autonomes x64 des cinq composants .NET concernés et les compilations Rust nécessaires ont réussi. Les fichiers déclarés par le runtime des cinq composants sont présents. Les deux travailleurs Rust importent des bibliothèques Windows et UCRT. L’opération de rendu Windows a produit les octets attendus et refusé un GUID vide, un sous-réseau d’écoute identique au tunnel et un préfixe /31. La recette d’activation et des refus du Host passe sur fixtures, avec 170 assertions candidat et 169 standard. Les contrats du client vérifient le choix et la disponibilité sur profil provisionné, puis l’affichage du transport observé.
 
-Le vérificateur d’extraction commun reproduit l’association de 2 396 fichiers du MSI serveur standard 1.0.74 et de 1 118 fichiers du MSI client standard 1.0.26. Des fixtures propres aux deux variantes Community couvrent le marqueur erroné, le binaire de maintenance différent et les octets extraits altérés. La preuve du tunnel et les reçus de la paire Community signée restent à produire.
+## Relevé des deux MSI Community signés
+
+Source commune `b25c66e5c958e0dfffda4b4a89c99dc8d73abc1c`. Authenticode relu `Valid`. Les reçus du propriétaire attestent la chaîne `Online / ExcludeRoot / NoFlag` pour ces mêmes empreintes.
+
+| MSI LAB-OpenVPN | SHA-256 du MSI | Fichiers dont l’identifiant MSI, le chemin et le SHA-256 ont été revérifiés | SHA-256 du worker signé |
+| --- | --- | ---: | --- |
+| Serveur 1.0.77 | `0161D1F015BA5F6BFA266A761D8E25B42EE4B96831620344C6A111D0D9EA5A36` | 2 396 | `5CACEF5D5137B8F3F57AD96C6E30138D2FBD802E9E5E714E48E3BA98054777B9` |
+| Client 1.0.28 | `DACD37F214FFCFF6404450502201B750314823697DCB9292C36B331DC35024A8` | 1 119 | `B5ABBC81F12BA080AEA8721D7FD07B5940610AD7972224BE44A29E6BC9348FCE` |
+
+Le marqueur LAB, les familles MSI, les états `EMPTY` et `DENY`, les services inscrits et les binaires de maintenance concordent. Les tables MSI natives confirment l’ACL du dossier serveur. Le CMS du manifeste extrait porte le même signataire que le MSI. Le mode Community est présent dans les assemblages d’admission et le contrat IPC client est identique entre WPF, superviseur et Agent. Sur les exécutables signés extraits, le serveur a rendu un profil synthétique et refusé un GUID TAP vide. Le worker client a refusé une trame d’ouverture mal formée. Ces contrôles se sont déroulés hors installation, sans accès aux bancs.
+
+Les nouveaux contrôles de provisionnement s’exécutent séparément avec `--openvpn-provisioning-fixtures <copie locale du worker signé> <SHA-256 du reçu>`. Les ACL positives et négatives sont des descripteurs de fixture évalués par les gardes Windows du produit. Les octets effectivement contrôlés sont ceux des deux workers signés extraits. Les profils et certificats des cas de divergence sont synthétiques. Les deux modes de précontrôle ont également refusé les fichiers de fixture placés dans un dossier de l’utilisateur non élevé, puis les mêmes fichiers présentés par une jonction NTFS de fixture. Les étapes signalées étaient `runtime_config` et `base_profile`. La DACL réelle sur les futurs chemins provisionnés et la session Windows du couple signé restent à observer.

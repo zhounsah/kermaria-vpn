@@ -9,6 +9,12 @@ using Kermaria.NetworkAccess;
 using Kermaria.NativeVpn;
 using Kermaria.NativeVpn.Ras;
 
+if (args.FirstOrDefault() is "--openvpn-provisioning" or "--openvpn-provisioning-fixtures")
+{
+    Environment.ExitCode = OpenVpnProvisioningPreflight.Run(args);
+    return;
+}
+
 int count = 0;
 void Check(bool value) { if (!value) throw new Exception("Assertion client natif géré"); count++; }
 void Reject(Action action)

@@ -27,6 +27,18 @@ internal static class L2tpKernelObservationTests
             "wrong outbound SPI rejected");
         Check(MatchStrongSwanTransport([a with { Outbound = null }], expected, now) is null,
             "missing outbound SA rejected");
+        Check(AssessStrongSwanContexts([a], expected, now) is { Status: L2tpWfpCorrelationStatus.Matched, Binding.SaContextId: 10 },
+            "single exact context reports an inventory match");
+        Check(AssessStrongSwanContexts([unrelated], expected, now) is { Status: L2tpWfpCorrelationStatus.NoMatchingContext, Binding: null },
+            "no overlapping context is distinguishable from ambiguity");
+        Check(AssessStrongSwanContexts([a, b], expected, now) is { Status: L2tpWfpCorrelationStatus.MultipleMatchingContexts, Binding: null } &&
+            AssessStrongSwanContexts([a, wildcard], expected, now).Status == L2tpWfpCorrelationStatus.MultipleMatchingContexts,
+            "overlapping exact or wildcard contexts refuse even a matching SPI pair");
+        Check(AssessStrongSwanContexts([a with { Outbound = null }], expected, now) is { Status: L2tpWfpCorrelationStatus.IncompleteContext, Binding: null } &&
+            AssessStrongSwanContexts([a with { Inbound = In(100, 60001) with { Cipher = null } }], expected, now).Status == L2tpWfpCorrelationStatus.IncompleteContext,
+            "missing side or cipher reports an incomplete context");
+        Check(AssessStrongSwanContexts([a with { Outbound = Out(201, 60001) }], expected, now) is { Status: L2tpWfpCorrelationStatus.TransportMismatch, Binding: null },
+            "wrong lease SPI reports a mismatch without granting a binding");
         var snapshot = ProjectDiagnosticContexts([a, b, wildcard, unrelated], expected.LocalIp, expected.RemoteIp, now);
         Check(!snapshot.PacketAssociationAvailable && snapshot.Contexts.Count == 3 && snapshot.ObservedAt == now,
             "diagnostics retain all overlapping contexts and disclaim packet attribution");

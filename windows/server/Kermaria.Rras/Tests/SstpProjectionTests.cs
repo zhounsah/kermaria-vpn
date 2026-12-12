@@ -1,6 +1,7 @@
 using Windows.Win32.Foundation;
 using Windows.Win32.NetworkManagement.Rras;
 using Kermaria.Rras;
+using System.Text.Json;
 
 internal static class SstpProjectionTests
 {
@@ -55,7 +56,37 @@ internal static class SstpProjectionTests
         bad.wszLogonDomain.AsSpan().Clear();
         Check(SstpProjectionDecoder.Decode(bad, now) is null, "missing reported domain");
         Check(!observed!.ToString().Contains("fixture-user"), "identity omitted from default formatting");
-        Console.WriteLine("PASS SSTP RRAS level-4 projection fixtures (9 checks)");
+        Check(!observed.AuthenticatedPrincipalAttested && !observed.AdmissionEnabled, "reported name is not an authenticated principal or admission");
+
+        var page = new SstpProjectionPage();
+        Check(page.TryAdd(row, now), "complete SSTP row accepted");
+        bad = row; bad.guid = Guid.NewGuid(); bad.hConnection = new HANDLE(48); bad.wszLogonDomain.AsSpan().Clear();
+        Check(page.TryAdd(bad, now), "incomplete SSTP row counted");
+        var other = row; other.guid = Guid.NewGuid(); other.hConnection = new HANDLE(49); other.dwDeviceType = 9;
+        Check(page.TryAdd(other, now), "non-SSTP row ignored");
+        var snapshot = page.Snapshot();
+        Check(snapshot.SstpDeviceRows == 2 && snapshot.UnusableSstpDeviceRows == 1 && snapshot.Sessions.Count == 1 &&
+            !snapshot.AuthenticatedPrincipalAttested && !snapshot.AdmissionEnabled, "separate complete and unusable rows without granting identity");
+        Check(!page.TryAdd(bad, now), "duplicate identifier rejected even for incomplete rows");
+
+        using var summary = JsonDocument.Parse(SstpOperatorOutput.Format(snapshot, false));
+        Check(summary.RootElement.GetProperty("sstpDeviceRows").GetInt32() == 2 &&
+            summary.RootElement.GetProperty("incompleteSstpRows").GetInt32() == 1 &&
+            summary.RootElement.GetProperty("reportedSessions").ValueKind == JsonValueKind.Null &&
+            !summary.RootElement.GetProperty("authenticatedPrincipalAttested").GetBoolean() &&
+            !summary.RootElement.GetProperty("admissionEnabled").GetBoolean() &&
+            !summary.RootElement.ToString().Contains("fixture-user"), "summary does not expose identity or grant proof");
+        using var details = JsonDocument.Parse(SstpOperatorOutput.Format(snapshot, true));
+        var report = details.RootElement.GetProperty("reportedSessions")[0];
+        Check(report.GetProperty("sessionId").GetGuid() == row.guid &&
+            report.GetProperty("reportedUser").GetString() == "fixture-user" &&
+            report.GetProperty("reportedDomain").GetString() == "fixture-domain", "explicit details preserve reported identity and session");
+        using var unavailable = JsonDocument.Parse(SstpOperatorOutput.Format(new(SessionReadStatus.Unavailable, [], 124), true));
+        Check(unavailable.RootElement.GetProperty("sstpDeviceRows").ValueKind == JsonValueKind.Null &&
+            unavailable.RootElement.GetProperty("completeSstpEapIpv4").ValueKind == JsonValueKind.Null &&
+            unavailable.RootElement.GetProperty("reportedSessions").ValueKind == JsonValueKind.Null,
+            "unavailable is not an empty observation");
+        Console.WriteLine("PASS SSTP RRAS level-4 projection and operator output fixtures; no principal attestation or admission");
     }
 
     private static void Check(bool success, string scenario)

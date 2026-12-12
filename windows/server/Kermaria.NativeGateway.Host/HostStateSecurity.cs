@@ -16,17 +16,21 @@ internal static class HostStateSecurity
         {
             if (!current.Exists || (current.Attributes & FileAttributes.ReparsePoint) != 0) throw new UnauthorizedAccessException("Chemin absent ou reparse refusé.");
             var security = current is DirectoryInfo dir ? (FileSystemSecurity)dir.GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access) : ((FileInfo)current).GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access);
-            var owner = security.GetOwner(typeof(SecurityIdentifier)) ?? throw new UnauthorizedAccessException("Propriétaire absent.");
             bool leaf = current.FullName.Equals(full, StringComparison.OrdinalIgnoreCase);
-            if (leaf && !SystemSid.Equals(owner) && !AdminSid.Equals(owner)) throw new UnauthorizedAccessException("Propriétaire d'état non privé.");
-            if(!leaf && !SystemSid.Equals(owner) && !AdminSid.Equals(owner) && owner.Value != "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464") throw new UnauthorizedAccessException("Propriétaire d'ancêtre non fiable.");
-            const FileSystemRights dangerous = FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership | FileSystemRights.WriteAttributes | FileSystemRights.WriteExtendedAttributes;
-            foreach (FileSystemAccessRule ace in security.GetAccessRules(true, true, typeof(SecurityIdentifier)))
-            {
-                if(!leaf && (ace.PropagationFlags & PropagationFlags.InheritOnly) != 0) continue;
-                if (ace.AccessControlType != AccessControlType.Allow || SystemSid.Equals(ace.IdentityReference) || AdminSid.Equals(ace.IdentityReference) || !leaf && ace.IdentityReference.Value == "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464") continue;
-                if (leaf ? ace.FileSystemRights != 0 : (ace.FileSystemRights & dangerous) != 0) throw new UnauthorizedAccessException("ACL d'état ou d'ancêtre non privée.");
-            }
+            RequirePrivateAcl(security, leaf);
+        }
+    }
+    internal static void RequirePrivateAcl(FileSystemSecurity security, bool leaf)
+    {
+        var owner = security.GetOwner(typeof(SecurityIdentifier)) ?? throw new UnauthorizedAccessException("Propriétaire absent.");
+        if (leaf && !SystemSid.Equals(owner) && !AdminSid.Equals(owner)) throw new UnauthorizedAccessException("Propriétaire d'état non privé.");
+        if(!leaf && !SystemSid.Equals(owner) && !AdminSid.Equals(owner) && owner.Value != "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464") throw new UnauthorizedAccessException("Propriétaire d'ancêtre non fiable.");
+        const FileSystemRights dangerous = FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership | FileSystemRights.WriteAttributes | FileSystemRights.WriteExtendedAttributes;
+        foreach (FileSystemAccessRule ace in security.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+        {
+            if(!leaf && (ace.PropagationFlags & PropagationFlags.InheritOnly) != 0) continue;
+            if (ace.AccessControlType != AccessControlType.Allow || SystemSid.Equals(ace.IdentityReference) || AdminSid.Equals(ace.IdentityReference) || !leaf && ace.IdentityReference.Value == "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464") continue;
+            if (leaf ? ace.FileSystemRights != 0 : (ace.FileSystemRights & dangerous) != 0) throw new UnauthorizedAccessException("ACL d'état ou d'ancêtre non privée.");
         }
     }
     internal static void AtomicWrite(string path, byte[] bytes)

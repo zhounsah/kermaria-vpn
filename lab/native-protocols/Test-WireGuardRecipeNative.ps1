@@ -61,7 +61,10 @@ $wrongAnchor=[Text.Encoding]::UTF8.GetBytes(([ordered]@{identity=$doc.identity;c
 Deny { [WireGuardRecipeNative]::ParseLedger($wrongAnchor,$fakeData,'Baseline','','','','','',0) }
 $missing = [IO.Path]::Combine([IO.Path]::GetPathRoot($env:SystemRoot), ('wireguard-recipe-absent-' + [guid]::NewGuid().ToString('N')), 'wireguard.dll')
 if (Test-Path -LiteralPath $missing) { throw 'unexpected missing-file fixture collision' }
-Deny { [WireGuardRecipeNative]::Read($missing,('A'*64),'unused',42,[byte[]](10,42,0,2)) }
+$missingCode = $null
+try { [WireGuardRecipeNative]::Read($missing,('A'*64),'unused',42,[byte[]](10,42,0,2)) | Out-Null }
+catch { $missingCode = $_.Exception.InnerException.Code }
+if ($missingCode -cne 'wireguard_dll_file_unavailable') { throw 'missing DLL stage not reported' }
 $badAnchor=[Text.Encoding]::UTF8.GetBytes('{}'); $badLedger=[Text.Encoding]::UTF8.GetBytes('{}')
 Deny { [WireGuardRecipeNative]::ParseLedger($badAnchor,$badLedger,'Baseline','','','','','',0) }
 Write-Output 'PASS recipe syntax, peer ABI and host ledger fixtures; no adapter or driver queried.'
