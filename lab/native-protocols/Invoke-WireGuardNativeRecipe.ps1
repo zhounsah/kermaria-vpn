@@ -19,11 +19,12 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 function Fail([string]$Code) { throw [System.InvalidOperationException]::new($Code) }
-function Hash-Text([string]$Value) {
+function Hash-Bytes([byte[]]$Value) {
     $sha = [Security.Cryptography.SHA256]::Create()
-    try { return ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Value))).Replace('-','')) }
+    try { return ([BitConverter]::ToString($sha.ComputeHash($Value)).Replace('-','')) }
     finally { $sha.Dispose() }
 }
+function Hash-Text([string]$Value) { return Hash-Bytes ([Text.Encoding]::UTF8.GetBytes($Value)) }
 function Hash-InterfaceId([string]$Value) {
     $id = [guid]$Value
     if ($id -eq [guid]::Empty) { Fail 'interface_id_invalid' }
@@ -78,14 +79,24 @@ function Read-Rras {
     if ($service.Count -ne 1 -or $service[0].State -ne 'Stopped') { Fail 'rras_not_stopped' }
     return 'stopped'
 }
-function Read-Receipt([string]$Path, [string]$ExpectedPhase) {
+function Read-ReceiptBytes([string]$Path) {
     if (-not $Path) { Fail 'receipt_missing' }
     $info = Get-Item -LiteralPath $Path
-    if ($info.PSIsContainer -or $info.Length -le 0 -or $info.Length -gt 16384) { Fail 'receipt_size_invalid' }
-    $r = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
-    if ($r.schema -cne 'kermaria-wg-recipe-v1' -or $r.phase -cne $ExpectedPhase -or
-        $r.runId -cne $RunId.ToString('D') -or $r.verdict -cne 'PASS') { Fail 'receipt_invalid' }
-    return $r
+    if ($info.PSIsContainer) { Fail 'receipt_size_invalid' }
+    $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($info.FullName))
+    try { return ,($reader.ReadBytes(16385)) }
+    finally { $reader.Dispose() }
+}
+function Read-Receipt([string]$Path, [string]$ExpectedPhase) {
+    $bytes = Read-ReceiptBytes $Path
+    if ($bytes.Length -eq 0 -or $bytes.Length -gt 16384) { Fail 'receipt_size_invalid' }
+    $json = [Text.UTF8Encoding]::new($false,$true).GetString($bytes).TrimStart([char]0xFEFF)
+    $r = ConvertFrom-Json -InputObject $json -AsHashtable -NoEnumerate
+    if ($r -isnot [System.Collections.IDictionary] -or $r['schema'] -cne 'kermaria-wg-recipe-v1' -or
+        $r['phase'] -cne $ExpectedPhase -or $r['runId'] -cne $RunId.ToString('D') -or
+        $r['verdict'] -cne 'PASS') { Fail 'receipt_invalid' }
+    # Hash the same bytes whose interface and lease the Closed phase verifies.
+    return [pscustomobject]@{ Data=$r; Sha256=(Hash-Bytes $bytes) }
 }
 function Read-Ledger([string]$PhaseName, [string]$LeaseHash, [string]$PeerHash, [string]$AdapterGuid, [string]$Local, [string]$Peer, [uint64]$Luid) {
     try { return [WireGuardRecipeNative]::ReadLedger($StateRoot,$PhaseName,$LeaseHash,$PeerHash,$AdapterGuid,$Local,$Peer,$Luid) }
@@ -178,7 +189,8 @@ try {
         }
         else {
             if (-not $canChange) { Fail 'host_still_reserved' }
-            $active = Read-Receipt $ActiveReceipt 'Active'
+            $activeInput = Read-Receipt $ActiveReceipt 'Active'
+            $active = $activeInput.Data
             $ledger = Read-Ledger 'Closed' $active.leaseIdSha256 '' '' '' '' 0
             if ($ledger.State -cne 'closed') { Fail 'ledger_not_closed' }
             $receipt.ledgerState = $ledger.State; $receipt.leaseIdSha256 = $ledger.LeaseIdSha256
@@ -191,17 +203,24 @@ try {
             if ((Read-Rras) -cne $rras -or -not (Read-HostState $HostPipe)) { Fail 'host_changed' }
             $null = Read-Ledger 'Closed' $active.leaseIdSha256 '' '' '' '' 0
             $receipt.priorInterfaceAbsent = $true; $receipt.priorIndexAddressCount = 0; $receipt.priorIndexRouteCount = 0
+            $receipt.activeReceiptSha256 = $activeInput.Sha256
         }
     }
     else {
-        $baseline = Read-Receipt $BaselineReceipt 'Baseline'; $active = Read-Receipt $ActiveReceipt 'Active'; $closed = Read-Receipt $ClosedReceipt 'Closed'
-        if ([DateTimeOffset]::Parse($baseline.timestampUtc) -ge [DateTimeOffset]::Parse($active.first.timestampUtc) -or
-            [DateTimeOffset]::Parse($active.second.timestampUtc) -ge [DateTimeOffset]::Parse($closed.timestampUtc) -or
+        $baseline = (Read-Receipt $BaselineReceipt 'Baseline').Data
+        $activeInput = Read-Receipt $ActiveReceipt 'Active'
+        $active = $activeInput.Data
+        $closed = (Read-Receipt $ClosedReceipt 'Closed').Data
+        if ($closed['activeReceiptSha256'] -isnot [string] -or $closed['activeReceiptSha256'] -cne $activeInput.Sha256) {
+            Fail 'closed_active_receipt_mismatch'
+        }
+        if ([DateTimeOffset]$baseline.timestampUtc -ge [DateTimeOffset]$active.first.timestampUtc -or
+            [DateTimeOffset]$active.second.timestampUtc -ge [DateTimeOffset]$closed.timestampUtc -or
             $baseline.rras -notin @('absent','stopped') -or $active.rras -notin @('absent','stopped') -or $closed.rras -notin @('absent','stopped') -or
             $baseline.hostReady -ne $true -or $active.hostReady -ne $true -or $closed.hostReady -ne $true -or
             $baseline.hostCanChange -ne $true -or $active.hostCanChange -ne $false -or $closed.hostCanChange -ne $true -or
             $active.peerPublicKeySha256 -cnotmatch '^[A-F0-9]{64}$' -or $active.leaseIdSha256 -cnotmatch '^[A-F0-9]{64}$' -or
-            [uint32]$active.driverVersion -eq 0 -or [DateTimeOffset]::Parse($active.first.timestampUtc) -ge [DateTimeOffset]::Parse($active.second.timestampUtc) -or
+            [uint32]$active.driverVersion -eq 0 -or [DateTimeOffset]$active.first.timestampUtc -ge [DateTimeOffset]$active.second.timestampUtc -or
             $baseline.hostIdentitySha256 -cne $active.hostIdentitySha256 -or $active.hostIdentitySha256 -cne $closed.hostIdentitySha256 -or
             $baseline.ledgerState -cne 'idle' -or $active.ledgerState -cne 'active' -or $closed.ledgerState -cne 'closed' -or
             $active.leaseIdSha256 -cne $closed.leaseIdSha256 -or
@@ -210,7 +229,8 @@ try {
             $closed.priorInterfaceAbsent -ne $true -or $closed.priorIndexAddressCount -ne 0 -or $closed.priorIndexRouteCount -ne 0) { Fail 'receipt_sequence_invalid' }
         $receipt = [ordered]@{schema='kermaria-wg-recipe-v1'; runId=$RunId.ToString('D'); phase='Compare';
             timestampUtc=[DateTimeOffset]::UtcNow.ToString('o'); verdict='PASS'; scope='server_native_observation_only';
-            note='Client admission, bidirectional application delivery and negative authorization require independent evidence.'}
+            activeReceiptSha256=$activeInput.Sha256;
+            note='Managed admission, bidirectional application delivery and revocation of this lease require independent evidence.'}
     }
     if ($Phase -ne 'Compare' -and (Read-HostIdentity) -cne $hostIdentity) { Fail 'host_restarted_or_changed' }
     Write-Receipt $receipt
