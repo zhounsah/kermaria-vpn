@@ -61,6 +61,10 @@ internal sealed class HostCoordinator : IAsyncDisposable
                 return cached;
             }
             NativeBackendReply reply;
+            // A rejected new open must not tear down a holder that was already
+            // present when this request entered the serialized coordinator.
+            Entry? existingBeforeOpen = request.Operation == "open" && entries.TryGetValue(request.LeaseId, out var existing)
+                ? existing : null;
             try
             {
                 reply = request.Operation switch
@@ -78,7 +82,8 @@ internal sealed class HostCoordinator : IAsyncDisposable
             catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException)
             {
                 HostAudit.Log.Resource("request.failure", request.RequestId.ToString("D"), error.HResult);
-                if (request.LeaseId != Guid.Empty && entries.TryGetValue(request.LeaseId, out var entry))
+                if (request.LeaseId != Guid.Empty && entries.TryGetValue(request.LeaseId, out var entry) &&
+                    (request.Operation != "open" || !ReferenceEquals(entry, existingBeforeOpen)))
                 {
                     try { await CloseEntryAsync(entry, CancellationToken.None); }
                     catch { SetFault("transport-cleanup-unconfirmed"); }
