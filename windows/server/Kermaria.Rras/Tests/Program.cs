@@ -5,6 +5,18 @@ using Windows.Win32.Foundation;
 using Windows.Win32.NetworkManagement.Rras;
 using Kermaria.Rras;
 
+if (args is ["--read-native-sstp"])
+{
+    var sstpObservation = new WindowsRrasSstpProjectionReader().Read();
+    Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new
+    {
+        state = sstpObservation.Status.ToString(),
+        error = sstpObservation.ErrorCode,
+        completeSstpEapIpv4 = sstpObservation.Sessions.Count
+    }));
+    return;
+}
+
 // Native status decoding uses only documented SERVICE_STATUS_PROCESS fields.
 Check(RrasInventoryValidation.FromNative(0x20, 4, 42, 0).Service == ServiceObservation.Running, "valid service state");
 Check(RrasInventoryValidation.FromNative(0x10, 1, 0, 0).Service == ServiceObservation.Stopped, "stopped service");
@@ -158,6 +170,7 @@ Check(!ProjectionDecoder.TryAdd(ex, connectionHandles, connectionGuids, projecti
 Console.WriteLine("RRAS snapshot: changing source, inconsistent counts and protocol ambiguity passed with doubles.");
 CorrelationTests.Run();
 CorrelationReadTests.Run();
+SstpProjectionTests.Run();
 
 static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
 sealed class Reader(SessionSnapshot snapshot) : IRrasSessionReader { public SessionSnapshot Read() => snapshot; }
