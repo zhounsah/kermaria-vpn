@@ -542,7 +542,7 @@ try{
  var parsePreparedListeners=typeof(CommercialSessionsApi).GetMethod("ParseRuntimeCore",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static)!;
  var expectedEndpoint=new IPEndPoint(IPAddress.Parse("192.0.2.1"),443);
  bool ListenerVerified(byte[] status, string org, params IPEndPoint[] endpoints) =>
-     parsePreparedListeners.Invoke(null,[status,org,true,endpoints]) is { } observation &&
+     parsePreparedListeners.Invoke(null,[status,org,true,endpoints,null]) is { } observation &&
      observation.GetType().GetProperty("Revision")?.GetValue(observation) is 1UL;
  var startupWire=System.Text.Json.Nodes.JsonNode.Parse(Encoding.UTF8.GetString(wire))!;
  startupWire["listeners"]![0]!["state"]="listening";
@@ -555,10 +555,23 @@ try{
  var secondListener=startupWire["listeners"]![0]!.DeepClone();
  secondListener["id"]="two";secondListener["instance_id"]="commercial-tls-two";secondListener["port"]=444;
  startupWire["listeners"]!.AsArray().Add(secondListener);
+ var secondSpec = startupWire["configuration"]!["listeners"]![0]!.DeepClone();
+ secondSpec["id"]="two"; secondSpec["port"]=444;
+ startupWire["configuration"]!["listeners"]!.AsArray().Add(secondSpec);
  var secondEndpoint=new IPEndPoint(expectedEndpoint.Address,444);
  byte[] bothListening=JsonSerializer.SerializeToUtf8Bytes(startupWire);
  if(!ListenerVerified(bothListening,"qa-org",expectedEndpoint,secondEndpoint)||ListenerVerified(bothListening,"qa-org",expectedEndpoint))
      throw new InvalidOperationException("Mixed listeners must be observed together");
+ bool WithWss() => parsePreparedListeners.Invoke(null, [JsonSerializer.SerializeToUtf8Bytes(startupWire), "qa-org", true,
+     new[] { expectedEndpoint, secondEndpoint }, new HashSet<int> { 444 }]) is not null;
+ if(WithWss()) throw new InvalidOperationException("TCP status cannot attest WSS");
+ secondListener["type"]="wss_data";
+ if(WithWss()) throw new InvalidOperationException("Live WSS contradicting persisted TLS configuration accepted");
+ secondSpec["type"]="wss_data";
+ if(!WithWss() || ListenerVerified(JsonSerializer.SerializeToUtf8Bytes(startupWire),"qa-org",expectedEndpoint,secondEndpoint))
+     throw new InvalidOperationException("Exact WSS listener transport was not enforced");
+ secondListener["type"]="tls_tcp"; secondSpec["type"]="tls_tcp";
+ results.Add(new{name="wire WSS requires matching persisted and observed transport",kind="wire_fixture",accepted=true});
  startupWire["mode"]="PRODUCTION_TARGET";
  if(ListenerVerified(JsonSerializer.SerializeToUtf8Bytes(startupWire),"qa-org",expectedEndpoint,secondEndpoint))
      throw new InvalidOperationException("Lab status cannot confirm a commercial startup");

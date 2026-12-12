@@ -7,9 +7,11 @@ import { AutomaticRenewalObservation } from "./AuthorityEngineObservation";
 const EngineConfigurationWizard = lazy(() => import("./EngineConfigurationWizard"));
 const route = "/api/v1/engine-setup/provision/listeners";
 type PolicyExpiry = { revision: string; expiresAtUtc: string };
+type DataTransport = "tls_tcp" | "wss_data";
 type State = { state: "unavailable" | "not_configured" } | {
   state: "observed" | "unverified"; organizationId: string; revision: string; primaryAddress: string;
-  canAdd: boolean; canStart: boolean; requiresRestart: boolean; listeners: { address: string; port: number; bound?: boolean }[];
+  canAdd: boolean; canStart: boolean; requiresRestart: boolean; supportsWss: boolean;
+  listeners: { address: string; port: number; bound?: boolean; type?: DataTransport }[];
   policyExpiry: PolicyExpiry | null;
 };
 type Props = {
@@ -25,8 +27,10 @@ function readSnapshot(value: unknown): State {
     typeof value.revision !== "string" || !/^[1-9][0-9]{0,19}$/.test(value.revision) || typeof value.primaryAddress !== "string" ||
     typeof value.canAdd !== "boolean" || (value.canStart !== undefined && typeof value.canStart !== "boolean") ||
     (value.requiresRestart !== undefined && typeof value.requiresRestart !== "boolean") ||
+    (value.supportsWss !== undefined && typeof value.supportsWss !== "boolean") ||
     !Array.isArray(value.listeners) || value.listeners.length === 0 || value.listeners.length > 32 ||
-    !value.listeners.every(row => isObject(row) && typeof row.address === "string" && validPort(row.port) &&
+    !value.listeners.every((row, index) => isObject(row) && typeof row.address === "string" && validPort(row.port) &&
+      (row.type === undefined || row.type === "tls_tcp" || (row.type === "wss_data" && index > 0 && value.supportsWss === true)) &&
       (row.bound === undefined || typeof row.bound === "boolean"))) throw new Error();
   const expiry = value.policyExpiry;
   if (value.canAdd && value.state !== "observed" && expiry == null) throw new Error();
@@ -35,6 +39,7 @@ function readSnapshot(value: unknown): State {
     typeof expiry.expiresAtUtc !== "string" || !Number.isFinite(Date.parse(expiry.expiresAtUtc)))) throw new Error();
   return { state: value.state, organizationId: value.organizationId, revision: value.revision, primaryAddress: value.primaryAddress,
     canAdd: value.canAdd, canStart: value.canStart === true, requiresRestart: value.requiresRestart !== false,
+    supportsWss: value.supportsWss === true,
     listeners: value.listeners, policyExpiry: (expiry ?? null) as PolicyExpiry | null };
 }
 
@@ -46,6 +51,7 @@ export default function EngineListenersPanel({ organizations, token, disabled, o
   const [busy, setBusy] = useState(false);
   const [address, setAddress] = useState("");
   const [port, setPort] = useState("");
+  const [transport, setTransport] = useState<DataTransport>("tls_tcp");
   const [accept, setAccept] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -85,11 +91,12 @@ export default function EngineListenersPanel({ organizations, token, disabled, o
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...auditHeaders(t("Ajout d’une écoute TLS du moteur VPN", "Add a VPN engine TLS listener")) },
         body: JSON.stringify({ organizationId: current.organizationId, expectedRevision: current.revision, address: address.trim(),
-          port: added, acceptSessionInterruption: current.requiresRestart && accept }),
+          port: added, ...(current.supportsWss ? { type: transport } : {}), acceptSessionInterruption: current.requiresRestart && accept }),
       });
       const result: unknown = await response.json();
       if (!isObject(result)) throw new Error();
-      if (response.ok && result.ok === true && result.status === "applied" && result.port === added) {
+      if (response.ok && result.ok === true && result.status === "applied" && result.port === added &&
+          (result.type === transport || (!current.supportsWss && result.type === undefined && transport === "tls_tcp"))) {
         setNotice(result.vpnAccessSuspended === true
           ? t(`TCP ${added} est en écoute. Les connexions VPN restent suspendues.`,
             `TCP ${added} is listening. VPN connections remain suspended.`)
@@ -144,12 +151,12 @@ export default function EngineListenersPanel({ organizations, token, disabled, o
   return <>
     <section className="sm-section" inert={configuration !== "" || undefined}>
       <div className="sm-section-heading">
-        <div><h2>{t("Écoutes TLS/TCP du moteur VPN", "VPN engine TLS/TCP listeners")}</h2></div>
+        <div><h2>{t("Écoutes TLS du moteur VPN", "VPN engine TLS listeners")}</h2></div>
         <div className="sm-actions">
           {current?.canStart && <button type="button" className="primary" disabled={disabled || busy}
             onClick={() => void startEngine()}>{t("Démarrer le moteur VPN", "Start VPN engine")}</button>}
           {current?.canAdd && <button type="button" className="primary" disabled={disabled || busy || form} onClick={() => {
-            setAddress(current.primaryAddress); setPort(""); setAccept(false); setNotice(""); setError(""); setForm(true);
+            setAddress(current.primaryAddress); setPort(""); setTransport("tls_tcp"); setAccept(false); setNotice(""); setError(""); setForm(true);
           }}>{t("Ajouter un port d’écoute", "Add a listening port")}</button>}
           <button type="button" className="secondary" disabled={disabled || busy || form}
             onClick={() => setRefresh(value => value + 1)}>{t("Actualiser", "Refresh")}</button>
@@ -173,8 +180,9 @@ export default function EngineListenersPanel({ organizations, token, disabled, o
         </button>
       </div>}
       {current && <div className="table-wrap"><table>
-        <thead><tr><th>{t("Adresse IP", "IP address")}</th><th>{t("Port TCP", "TCP port")}</th><th>{t("État", "Status")}</th></tr></thead>
+        <thead><tr><th>{t("Adresse IP", "IP address")}</th><th>{t("Port TCP", "TCP port")}</th><th>Transport</th><th>{t("État", "Status")}</th></tr></thead>
         <tbody>{current.listeners.map(listener => <tr key={listener.port}><td>{listener.address}</td><td>{listener.port}</td>
+          <td>{listener.type === "wss_data" ? "WSS" : "TLS/TCP"}</td>
           <td>{current.canStart ? t("Moteur arrêté", "Engine stopped") : current.state === "observed" ? t("En écoute", "Listening") :
             current.policyExpiry ? listener.bound
               ? t("TCP en écoute · VPN suspendu", "TCP listening · VPN suspended")
@@ -194,6 +202,11 @@ export default function EngineListenersPanel({ organizations, token, disabled, o
           <div className="sm-form-grid">
             <label>{t("Adresse IP d’écoute", "Listen IP address")}<input required maxLength={64} value={address}
               onChange={event => { setAddress(event.target.value); setAccept(false); }}/></label>
+            {current?.supportsWss && <label>Transport<select value={transport}
+              onChange={event => { setTransport(event.target.value === "wss_data" ? "wss_data" : "tls_tcp"); setAccept(false); }}>
+              <option value="tls_tcp">TLS/TCP</option>
+              <option value="wss_data">{t("WSS de données", "WSS data")}</option>
+            </select></label>}
             <label>{t("Nouveau port TCP", "New TCP port")}<input required type="number" min={1} max={65535} value={port}
               onChange={event => { setPort(event.target.value); setAccept(false); }}/></label>
           </div>
