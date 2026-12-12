@@ -438,7 +438,8 @@ fn run_selected(
     // Une erreur de collecte ou de bail demande aussi la fermeture native TAP.
     // Au plus trois secondes coopératives, puis destruction du Job sans repli.
     if let Some(mut stream) = authenticated_stop {
-        if child.live().is_ok() {
+        // Loss of engine authority must not give the data plane a grace period.
+        if (result.is_ok() || admission.engine.is_none()) && child.live().is_ok() {
             let _ = stream.set_write_timeout(Some(Duration::from_millis(200)));
             let _ = stream.write_all(b"signal SIGTERM\n");
             let stop = Instant::now() + Duration::from_secs(3);
