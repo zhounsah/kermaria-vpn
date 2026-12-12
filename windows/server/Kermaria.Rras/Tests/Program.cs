@@ -5,6 +5,20 @@ using Windows.Win32.Foundation;
 using Windows.Win32.NetworkManagement.Rras;
 using Kermaria.Rras;
 
+if (args is ["--check-sstp-correlation-receipt"])
+{
+    var check = SstpOperatorOutput.CheckReceipt(Console.In);
+    Console.WriteLine(SstpOperatorOutput.FormatReceiptCheck(check));
+    Environment.ExitCode = check.Status == SstpReceiptStatus.ConsistentProjection ? 0 : 1;
+    return;
+}
+
+if (args is ["--sstp-correlation-receipt-fixtures"])
+{
+    SstpProjectionTests.RunCorrelationReceipt();
+    return;
+}
+
 if (args is ["--read-native-sstp"] or ["--read-native-sstp-details"])
 {
     var sstpObservation = new WindowsRrasSstpProjectionReader().Read();
