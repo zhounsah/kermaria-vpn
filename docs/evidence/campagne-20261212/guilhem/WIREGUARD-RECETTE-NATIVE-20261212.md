@@ -13,6 +13,8 @@ Le script lit `protocols` sur le pipe Host après comparaison du PID du serveur 
 - `Closed` exige le même bail marqué fermé, aucune réservation non close, la disparition de son interface ainsi que l'absence d'adresses et de routes sur son ancien index. Une réutilisation légitime de l'index peut donc conduire à un refus conservateur.
 - `Compare` recoupe les trois reçus, leur ordre, l'identité pseudonymisée du Host et le bail. Chaque phase crée un JSON distinct et ne remplace jamais un fichier existant. Les reçus ne sont pas signés : ils doivent être conservés dans le circuit de preuve de Maxwell.
 
+Depuis la reprise de 22 h 14 Paris, `Closed` ajoute `activeReceiptSha256`, calculé sur les octets du reçu actif utilisé pour contrôler la restitution. `Compare` exige cette même empreinte et refuse un reçu remplacé ou un reçu de clôture antérieur qui ne l’a pas enregistrée. Conserver les octets originaux sans réexporter le JSON. Les fixtures refusent un changement d’interface sous le même bail, un autre bail, un handshake avec compteurs immobiles et des compteurs croissants sans handshake. Le seul résultat positif de `Compare` garde la portée `server_native_observation_only`.
+
 La progression des compteurs et le journal `active` ne démontrent pas à eux seuls la remise de données applicatives, le permis WFP effectif ou le refus après révocation. Le scénario client, le trafic utile bidirectionnel et les refus attendus doivent être observés indépendamment. `Compare` conclut uniquement à l'observation serveur limitée. En cas d'échec, le code fournit un verdict FAIL et un code expurgé lorsque l'écriture du reçu est possible ; conserver le reçu et ne pas réinitialiser le journal.
 
 ## Commandes de recette
