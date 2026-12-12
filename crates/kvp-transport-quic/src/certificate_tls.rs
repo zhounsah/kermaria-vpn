@@ -4,7 +4,7 @@
 use crate::{tls_tcp::TlsSession, transport, Error};
 use rustls::pki_types::{CertificateDer, CertificateRevocationListDer};
 use std::{net::{IpAddr, SocketAddr}, sync::Arc};
-use crate::tls_listeners::TlsListeners;
+use crate::tls_listeners::{AdmissionAcceptors, TlsListeners};
 
 pub const ALPN: &[u8] = b"kermaria/5";
 
@@ -17,6 +17,7 @@ pub struct Request {
     pub nonce: [u8; 16],
     pub client_certificate: CertificateDer<'static>,
     pub client_authority_sha256: Arc<str>,
+    pub listener_port: u16,
     session: TlsSession,
 }
 
@@ -34,6 +35,9 @@ pub struct Admission<'a> {
 }
 
 impl Request {
+    pub fn transport(&self) -> &'static str {
+        if self.session.wss_data { "wss_data" } else { "tls_tcp" }
+    }
     pub fn client_common_name(&self) -> Option<String> {
         use yasna::{models::TaggedDerValue, tags::{TAG_PRINTABLESTRING, TAG_SEQUENCE, TAG_UTF8STRING}, ASN1Error, ASN1ErrorKind};
         let certificate = webpki::EndEntityCert::try_from(&self.client_certificate).ok()?;
@@ -95,7 +99,7 @@ impl Request {
 }
 
 #[derive(Clone)]
-pub struct Endpoint { listener: Arc<TlsListeners>, acceptor: tokio_rustls::TlsAcceptor, proxy_protocol_v2: bool, client_authority_sha256: Arc<str> }
+pub struct Endpoint { listener: Arc<TlsListeners>, acceptor: AdmissionAcceptors, proxy_protocol_v2: bool, client_authority_sha256: Arc<str> }
 impl Endpoint {
     /// Client CA and a time-valid CRL are mandatory; no anonymous or password fallback.
     pub async fn bind(address: SocketAddr, certificate: Arc<rustls::sign::CertifiedKey>,
@@ -104,6 +108,12 @@ impl Endpoint {
     }
     pub async fn bind_listeners(addresses: &[SocketAddr], certificate: Arc<rustls::sign::CertifiedKey>,
         ca: CertificateDer<'static>, crl: CertificateRevocationListDer<'static>) -> Result<Self, Error> {
+        Self::bind_data_listeners(addresses, &[], certificate, ca, crl).await
+    }
+
+    pub async fn bind_data_listeners(addresses: &[SocketAddr], wss_addresses: &[SocketAddr],
+        certificate: Arc<rustls::sign::CertifiedKey>, ca: CertificateDer<'static>,
+        crl: CertificateRevocationListDer<'static>) -> Result<Self, Error> {
         let client_authority_sha256: Arc<str> = ring::digest::digest(&ring::digest::SHA256, ca.as_ref())
             .as_ref().iter().map(|byte| format!("{byte:02x}")).collect::<String>().into();
         let verifier = rustls::server::WebPkiClientVerifier::builder(Arc::new(crate::roots(ca)?))
@@ -111,12 +121,11 @@ impl Endpoint {
         let mut config = rustls::ServerConfig::builder_with_protocol_versions(&[&rustls::version::TLS13])
             .with_client_cert_verifier(verifier)
             .with_cert_resolver(Arc::new(rustls::sign::SingleCertAndKey::from(certificate)));
-        config.alpn_protocols = vec![ALPN.to_vec()];
         config.max_early_data_size = 0;
         config.send_tls13_tickets = 0;
         config.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
-        let listener = TlsListeners::bind(addresses).await?;
-        Ok(Self { listener: Arc::new(listener), acceptor: tokio_rustls::TlsAcceptor::from(Arc::new(config)), proxy_protocol_v2: false, client_authority_sha256 })
+        let listener = TlsListeners::bind(addresses, wss_addresses).await?;
+        Ok(Self { listener: Arc::new(listener), acceptor: AdmissionAcceptors::new(config, ALPN), proxy_protocol_v2: false, client_authority_sha256 })
     }
     pub fn with_proxy_protocol_v2(mut self, enabled: bool) -> Self { self.proxy_protocol_v2 = enabled; self }
     pub fn local_addr(&self) -> Result<SocketAddr, Error> { self.listener.local_addr() }
@@ -125,17 +134,13 @@ impl Endpoint {
     pub fn authority_sha256(&self) -> &str { &self.client_authority_sha256 }
     pub async fn accept(&self, allowed_peers: &[IpAddr]) -> Result<Request, Error> {
         if self.proxy_protocol_v2 && allowed_peers.is_empty() { return Err(Error::Unauthorized); }
-        let (mut tcp, peer) = self.listener.accept().await?;
+        let (mut tcp, peer, wss_data) = self.listener.accept().await?;
         if !allowed_peers.is_empty() && !allowed_peers.contains(&peer.ip()) { return Err(Error::Unauthorized); }
         let proxy_metadata = if self.proxy_protocol_v2 { Some(crate::proxy_protocol_v2::read(&mut tcp).await?) } else { None };
         tcp.set_nodelay(true).map_err(|_| Error::Transport)?;
-        let tls = tokio::time::timeout(crate::DEADLINE, self.acceptor.accept(tcp)).await
-            .map_err(|_| Error::Timeout)?.map_err(|_| Error::Transport)?;
-        let connection = tls.get_ref().1;
-        if connection.protocol_version() != Some(rustls::ProtocolVersion::TLSv1_3)
-            || connection.alpn_protocol() != Some(ALPN) { return Err(Error::Protocol); }
-        let client_certificate = connection.peer_certificates().and_then(|v| v.first()).cloned().ok_or(Error::Unauthorized)?;
-        let mut session = TlsSession::new(tokio_rustls::TlsStream::Server(tls));
+        let listener_port = tcp.local_addr().map_err(|_| Error::Transport)?.port();
+        let (mut session, client_certificate) = self.acceptor.accept(tcp, wss_data).await?;
+        let client_certificate = client_certificate.ok_or(Error::Unauthorized)?;
         let mut header = [0; 9];
         session.read_exact(&mut header).await?;
         let org_len = header[7] as usize; let hub_len = header[8] as usize; let layer = header[6];
@@ -149,7 +154,7 @@ impl Endpoint {
         let organization_id = String::from_utf8(org).map_err(|_| Error::Protocol)?;
         let hub_id = String::from_utf8(hub).map_err(|_| Error::Protocol)?;
         crate::validate_id(&organization_id)?; crate::validate_id(&hub_id)?;
-        Ok(Request { organization_id, hub_id, layer, nonce, client_certificate, proxy_metadata, session,
+        Ok(Request { organization_id, hub_id, layer, nonce, client_certificate, proxy_metadata, listener_port, session,
             client_authority_sha256: self.client_authority_sha256.clone() })
     }
 }
@@ -183,8 +188,12 @@ mod tests {
         let key = rustls::crypto::ring::sign::any_supported_type(&PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(server_key))).unwrap();
         let identity = Arc::new(rustls::sign::CertifiedKey::new(vec![server_cert], key));
         let reservation = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = reservation.local_addr().unwrap(); drop(reservation);
-        let endpoint = Endpoint::bind(address, identity, ca.der().clone(), CertificateRevocationListDer::from(crl.der().to_vec())).await.unwrap();
+        let extra = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = reservation.local_addr().unwrap();
+        let wss = extra.local_addr().unwrap();
+        drop((reservation, extra));
+        let endpoint = Endpoint::bind_data_listeners(&[address, wss], &[wss], identity, ca.der().clone(),
+            CertificateRevocationListDer::from(crl.der().to_vec())).await.unwrap();
         assert!(matches!(endpoint.clone().with_proxy_protocol_v2(true).accept(&[]).await, Err(Error::Unauthorized)));
         let rejected_endpoint = endpoint.clone().with_proxy_protocol_v2(true);
         let rejected = tokio::spawn(async move { rejected_endpoint.accept(&["127.0.0.2".parse().unwrap()]).await });
@@ -196,6 +205,8 @@ mod tests {
         let mut client = rustls::ClientConfig::builder().with_root_certificates(roots)
             .with_client_auth_cert(vec![client_cert.clone()], PrivatePkcs8KeyDer::from(client_key).into()).unwrap();
         client.alpn_protocols = vec![ALPN.to_vec()];
+        let mut websocket = client.clone();
+        websocket.alpn_protocols = vec![b"http/1.1".to_vec()];
         let client = tokio_rustls::TlsConnector::from(Arc::new(client));
         let hash: [u8; 32] = ring::digest::digest(&ring::digest::SHA256, client_cert.as_ref()).as_ref().try_into().unwrap();
         let server_endpoint = endpoint.clone().with_proxy_protocol_v2(true);
@@ -257,6 +268,60 @@ mod tests {
             if accepted { assert_eq!(&reply[..4], b"KVA5"); }
             server.await.unwrap();
         }
+        // The extra WSS socket requires the same mTLS proof. Exercise both
+        // a rejected anonymous peer and a certificate-bound L3 admission.
+        let wss_endpoint = endpoint.clone();
+        let peer = tokio::spawn(async move {
+            assert!(wss_endpoint.accept(&[]).await.is_err());
+            let request = wss_endpoint.accept(&[]).await.unwrap();
+            assert_eq!(request.listener_port, wss.port());
+            assert_eq!(request.transport(), "wss_data");
+            let binding = Admission { session_id: [11; 16], policy_revision: 4, expires_at: 100,
+                port: 4, vlan: 5, source_mac: [2,0,0,0,0,1], certificate_sha256: hash,
+                organization_id: "org", hub_id: "hub", layer: 3 };
+            let admitted = request.admit(&binding).await.unwrap();
+            assert_eq!(admitted.kind(), transport::TransportKind::WssData);
+            let (mut out, mut input) = admitted.split();
+            let frame = input.receive_frame().await.unwrap();
+            out.send_frame(&frame).await.unwrap();
+        });
+        tokio::time::timeout(std::time::Duration::from_secs(8), async {
+            use futures_util::{SinkExt, StreamExt};
+            use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message};
+            let mut denied = anonymous.clone();
+            denied.alpn_protocols = vec![b"http/1.1".to_vec()];
+            let open = |config| async move {
+                tokio_rustls::TlsConnector::from(Arc::new(config))
+                    .connect(ServerName::try_from("localhost").unwrap(), tokio::net::TcpStream::connect(wss).await.unwrap()).await
+            };
+            if let Ok(mut rejected) = open(denied).await {
+                assert!(rejected.read_exact(&mut [0u8; 1]).await.is_err());
+            }
+            let tls = open(websocket).await.unwrap();
+            let mut req = format!("wss://localhost:{}/kermaria/data/v1", wss.port()).into_client_request().unwrap();
+            req.headers_mut().insert("Sec-WebSocket-Protocol", "kermaria-data-v1".parse().unwrap());
+            let (mut socket, _) = tokio_tungstenite::client_async(req, tls).await.unwrap();
+            let mut wire = b"KVP5\0\x05\x03\x03\x03".to_vec();
+            wire.extend_from_slice(&[42;16]);
+            wire.extend_from_slice(b"orghub");
+            socket.send(Message::Binary(wire.into())).await.unwrap();
+            let Some(Ok(Message::Binary(reply))) = socket.next().await else { panic!("no WSS admission") };
+            assert_eq!(&reply[..4], b"KVA5");
+            assert_eq!(reply[6], 3);
+            assert_eq!(&reply[9..25], &[42;16]);
+            assert_eq!(&reply[69..101], &hash);
+            let mut frame = vec![0x46;62];
+            frame[..2].copy_from_slice(&60u16.to_be_bytes());
+            socket.send(Message::Binary(frame.clone().into())).await.unwrap();
+            let mut echoed = Vec::new();
+            while echoed.len() < frame.len() {
+                let Some(Ok(Message::Binary(bytes))) = socket.next().await else { panic!("no WSS echo") };
+                echoed.extend_from_slice(&bytes);
+            }
+            assert_eq!(echoed, frame);
+            peer.await.unwrap();
+        }).await.unwrap();
+
         let server = tokio::spawn(async move { endpoint.accept(&[]).await.is_err() });
         let tcp = tokio::net::TcpStream::connect(address).await.unwrap();
         let result = tokio_rustls::TlsConnector::from(Arc::new(anonymous))

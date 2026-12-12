@@ -54,6 +54,22 @@ impl ListenerConfig {
         }
     }
 
+    // Commercial bootstrap reserves the primary and optional certificate-only
+    // sockets for their original KVP ALPN. Only additional sockets may use WSS.
+    pub fn matches_commercial(&self, addresses: &[SocketAddr], required_raw: usize) -> bool {
+        if required_raw == 0 || addresses.len() < required_raw || self.revision == 0 {
+            return false;
+        }
+        let mut expected = Self::ssl_tls(addresses);
+        expected.revision = self.revision;
+        for (index, (spec, wanted)) in self.listeners.iter().zip(&mut expected.listeners).enumerate() {
+            if index >= required_raw && spec.transport == "wss_data" {
+                wanted.transport = spec.transport.clone();
+            }
+        }
+        self == &expected
+    }
+
     /// An existing document wins, including its revision. create_new prevents
     /// replacing an administrator's configuration or following a link.
     pub fn provision_ssl_tls(
@@ -156,6 +172,9 @@ impl CommercialListenerAppend {
             return Err("listeners_changed_or_invalid");
         }
         let spec = next.listeners.last().ok_or("listeners_changed_or_invalid")?;
+        if !matches!(spec.transport.as_str(), "tls_tcp" | "wss_data") {
+            return Err("listeners_changed_or_invalid");
+        }
         let socket = std::net::TcpListener::bind(SocketAddr::new(spec.bind, spec.port)).map_err(|error| match error.kind() {
             std::io::ErrorKind::AddrInUse => "listener_address_in_use",
             std::io::ErrorKind::AddrNotAvailable => "listener_address_unavailable",
@@ -172,7 +191,11 @@ impl CommercialListenerAppend {
         // Socket binding precedes persistence. A failed write drops only the
         // staged socket. On restart a committed file is loaded normally.
         persist_listener_config(&self.path, &temporary, &data).map_err(|_| "listener_persistence_failed")?;
-        self.sockets.add_bound(socket);
+        if spec.transport == "wss_data" {
+            self.sockets.add_bound_wss(socket);
+        } else {
+            self.sockets.add_bound(socket);
+        }
         Ok(())
     }
 }

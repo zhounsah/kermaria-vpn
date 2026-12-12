@@ -215,6 +215,13 @@ impl State {
         }
     }
 
+    fn commercial_listener_id(&self, port: u16, transport: &str) -> Option<String> {
+        let config = &self.commercial_listener.as_ref()?.config;
+        let index = config.listeners.iter().position(|spec|
+            spec.enabled && spec.port == port && spec.transport == transport)?;
+        Some(if index == 0 { "commercial-tls".into() } else { config.listeners[index].id.clone() })
+    }
+
     // A maintenance revision fences an admission that reserved its slot before
     // drain, even if the node reopens before that handshake completes.
     fn commercial_admission_epoch(&self) -> Option<u64> {
@@ -926,9 +933,7 @@ impl Server {
             addresses.iter().map(|a| a.port()).collect::<BTreeSet<_>>().len() != addresses.len() {
             return Err(ServerError::InvalidPolicy);
         }
-        let mut expected = listeners::ListenerConfig::ssl_tls(addresses);
-        expected.revision = config.revision;
-        if config.revision == 0 || config != expected { return Err(ServerError::InvalidPolicy); }
+        if !config.matches_commercial(addresses, 1) { return Err(ServerError::InvalidPolicy); }
         let mut state = self.state.lock().map_err(|_| ServerError::InvalidPolicy)?;
         if state.listeners.is_some() || state.commercial_listener.is_some() { return Err(ServerError::InvalidPolicy); }
         state.commercial_listener = Some(CommercialListener {
@@ -1371,12 +1376,14 @@ impl Server {
             let (epoch, admission_epoch) = {
                 let mut state = self.state.lock().expect("state lock");
                 let Some(admission_epoch) = state.commercial_admission_epoch() else { continue; };
+                let transport = request.transport();
+                let Some(listener_id) = state.commercial_listener_id(request.listener_port, transport) else { continue; };
                 if state.sessions.len() >= self.policy.policy().max_sessions || state.sessions.contains_key(&key) { continue; }
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: Some(subject_hash),
                     identity: SessionIdentity::CommercialCertificate { layer: request.layer, local_account_id },
                     admitted: false, admission_expires_at: Some(self.policy.policy().expires_at),
-                    closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
+                    closer: Some(close), transport, listener_id,
                 });
                 (state.epoch, admission_epoch)
             };
@@ -1446,13 +1453,15 @@ impl Server {
             let (epoch, admission_epoch) = {
                 let mut state = self.state.lock().expect("state lock");
                 let Some(admission_epoch) = state.commercial_admission_epoch() else { continue; };
+                let transport = request.transport();
+                let Some(listener_id) = state.commercial_listener_id(request.listener_port, transport) else { continue; };
                 if !directory_check_current(binding.requires_directory_check(), binding.required_group_sid.as_deref(), directory_check.as_ref(), state.epoch) { continue; }
                 if state.sessions.len() >= self.policy.policy().max_sessions || state.sessions.contains_key(&key) { continue; }
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: None,
                     identity: SessionIdentity::Directory { subject_hash, sid, layer: request.layer, required_group_sid: binding.required_group_sid.clone(), session_epoch, local_access },
                     admitted: false, admission_expires_at: Some(self.policy.policy().expires_at),
-                    closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
+                    closer: Some(close), transport, listener_id,
                 });
                 (state.epoch, admission_epoch)
             };
@@ -1594,13 +1603,15 @@ impl Server {
             let (epoch, admission_epoch) = {
                 let mut state = self.state.lock().expect("state lock");
                 let Some(admission_epoch) = state.commercial_admission_epoch() else { continue; };
+                let transport = request.transport();
+                let Some(listener_id) = state.commercial_listener_id(request.listener_port, transport) else { continue; };
                 if !directory_check_current(binding.requires_directory_check(), binding.required_group_sid.as_deref(), directory_check.as_ref(), state.epoch) { continue; }
                 if state.sessions.len() >= self.policy.policy().max_sessions || state.sessions.contains_key(&key) { continue; }
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: None,
                     identity: SessionIdentity::Directory { subject_hash, sid, layer: request.layer, required_group_sid: binding.required_group_sid.clone(), session_epoch, local_access },
                     admitted: false, admission_expires_at: Some(self.policy.policy().expires_at),
-                    closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
+                    closer: Some(close), transport, listener_id,
                 });
                 (state.epoch, admission_epoch)
             };
@@ -1732,12 +1743,14 @@ impl Server {
             let (epoch, admission_epoch) = {
                 let mut state = self.state.lock().expect("state lock");
                 let Some(admission_epoch) = state.commercial_admission_epoch() else { continue; };
+                let transport = request.transport();
+                let Some(listener_id) = state.commercial_listener_id(request.listener_port, transport) else { continue; };
                 if state.sessions.len() >= self.policy.policy().max_sessions || state.sessions.contains_key(&key) { continue; }
                 state.sessions.insert(key.clone(), ActiveSession {
                     sender, generation, certificate_sha256: Some(subject_hash),
                     identity: SessionIdentity::CommercialCertificate { layer: request.layer, local_account_id },
                     admitted: false, admission_expires_at: Some(self.policy.policy().expires_at),
-                    closer: Some(close), transport: "tls_tcp", listener_id: "commercial-tls".into(),
+                    closer: Some(close), transport, listener_id,
                 });
                 (state.epoch, admission_epoch)
             };
@@ -2420,6 +2433,7 @@ fn dispatch_frame(
         audit_mode,
         match transport {
             "tls_tcp" => "tls_read_local",
+            "wss_data" => "wss_read_local",
             "physical_ethernet" => "bridge_read_local",
             _ => "quic_read_local",
         },
@@ -2783,6 +2797,30 @@ mod generation_tests {
             SessionIdentity::CommercialCertificate { layer: 2, local_account_id: None };
         send(&mut state, &unicast, 1001);
         assert_eq!(received.try_recv().unwrap(), unicast);
+    }
+
+    #[test]
+    fn commercial_wss_is_an_explicit_additional_listener() {
+        let sockets: Vec<std::net::TcpListener> = (0..2)
+            .map(|_| std::net::TcpListener::bind("127.0.0.1:0").unwrap())
+            .collect();
+        let addresses: Vec<_> = sockets.iter().map(|socket| socket.local_addr().unwrap()).collect();
+        let mut config = listeners::ListenerConfig::ssl_tls(&addresses);
+        let mut server = Server::new_commercial(signed_bridge_quota_policy(None).unwrap()).unwrap();
+        config.listeners[0].transport = "wss_data".into();
+        assert!(server.register_commercial_listeners(config.clone(), &addresses).is_err());
+        config.listeners[0].transport = "tls_tcp".into();
+        config.listeners[1].transport = "wss_data".into();
+        let mut conflicting = config.clone();
+        conflicting.listeners[1].port = addresses[0].port();
+        assert!(server.register_commercial_listeners(conflicting, &addresses).is_err());
+        assert!(config.matches_commercial(&addresses, 1));
+        assert!(!config.matches_commercial(&addresses, 2));
+        server.register_commercial_listeners(config, &addresses).unwrap();
+        let state = server.state.lock().unwrap();
+        assert_eq!(state.commercial_listener_id(addresses[1].port(), "wss_data").as_deref(), Some("ssl-tls-1"));
+        assert!(state.commercial_listener_id(addresses[1].port(), "tls_tcp").is_none());
+        assert!(state.commercial_listener_id(addresses[0].port(), "wss_data").is_none());
     }
 
     #[test]

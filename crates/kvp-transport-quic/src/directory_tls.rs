@@ -6,7 +6,7 @@ use std::{
     net::{IpAddr, SocketAddr},
     sync::Arc,
 };
-use crate::tls_listeners::TlsListeners;
+use crate::tls_listeners::{AdmissionAcceptors, TlsListeners};
 
 pub const ALPN: &[u8] = b"kermaria/4";
 
@@ -32,6 +32,7 @@ pub struct DirectoryRequest {
     pub layer: u8,
     pub nonce: [u8; 16],
     pub client_certificate: Option<CertificateDer<'static>>,
+    pub listener_port: u16,
     session: TlsSession,
 }
 
@@ -49,6 +50,9 @@ pub struct Admission<'a> {
 }
 
 impl DirectoryRequest {
+    pub fn transport(&self) -> &'static str {
+        if self.session.wss_data { "wss_data" } else { "tls_tcp" }
+    }
     pub fn close_handle(&self) -> transport::CloseHandle {
         transport::CloseHandle::Tls(self.session.closed.clone())
     }
@@ -93,7 +97,7 @@ impl DirectoryRequest {
 #[derive(Clone)]
 pub struct Endpoint {
     listener: Arc<TlsListeners>,
-    acceptor: tokio_rustls::TlsAcceptor,
+    acceptor: AdmissionAcceptors,
     proxy_protocol_v2: bool,
 }
 impl Endpoint {
@@ -127,6 +131,16 @@ impl Endpoint {
         client_pki: Option<(CertificateDer<'static>, CertificateRevocationListDer<'static>)>,
         optional: bool,
     ) -> Result<Self, Error> {
+        Self::bind_data_listeners(addresses, &[], certificate, client_pki, optional).await
+    }
+
+    pub async fn bind_data_listeners(
+        addresses: &[SocketAddr],
+        wss_addresses: &[SocketAddr],
+        certificate: Arc<rustls::sign::CertifiedKey>,
+        client_pki: Option<(CertificateDer<'static>, CertificateRevocationListDer<'static>)>,
+        optional: bool,
+    ) -> Result<Self, Error> {
         if optional && client_pki.is_none() {
             return Err(Error::TlsConfiguration);
         }
@@ -146,14 +160,13 @@ impl Endpoint {
         };
         let mut config =
             builder.with_cert_resolver(Arc::new(rustls::sign::SingleCertAndKey::from(certificate)));
-        config.alpn_protocols = vec![ALPN.to_vec()];
         config.max_early_data_size = 0;
         config.send_tls13_tickets = 0;
         config.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
-        let listener = TlsListeners::bind(addresses).await?;
+        let listener = TlsListeners::bind(addresses, wss_addresses).await?;
         Ok(Self {
             listener: Arc::new(listener),
-            acceptor: tokio_rustls::TlsAcceptor::from(Arc::new(config)),
+            acceptor: AdmissionAcceptors::new(config, ALPN),
             proxy_protocol_v2: false,
         })
     }
@@ -174,27 +187,14 @@ impl Endpoint {
     /// validated server policy scope. Explicit legacy organizations are unchanged.
     pub async fn accept_with_organization(&self, allowed_peers: &[IpAddr], organization: Option<&str>) -> Result<DirectoryRequest, Error> {
         if self.proxy_protocol_v2 && allowed_peers.is_empty() { return Err(Error::Unauthorized); }
-        let (mut tcp, peer) = self.listener.accept().await?;
+        let (mut tcp, peer, wss_data) = self.listener.accept().await?;
         if !allowed_peers.is_empty() && !allowed_peers.contains(&peer.ip()) {
             return Err(Error::Unauthorized);
         }
         let proxy_metadata = if self.proxy_protocol_v2 { Some(crate::proxy_protocol_v2::read(&mut tcp).await?) } else { None };
         tcp.set_nodelay(true).map_err(|_| Error::Transport)?;
-        let tls = tokio::time::timeout(crate::DEADLINE, self.acceptor.accept(tcp))
-            .await
-            .map_err(|_| Error::Timeout)?
-            .map_err(|_| Error::Transport)?;
-        let connection = tls.get_ref().1;
-        if connection.protocol_version() != Some(rustls::ProtocolVersion::TLSv1_3)
-            || connection.alpn_protocol() != Some(ALPN)
-        {
-            return Err(Error::Protocol);
-        }
-        let client_certificate = connection
-            .peer_certificates()
-            .and_then(|v| v.first())
-            .cloned();
-        let mut session = TlsSession::new(tokio_rustls::TlsStream::Server(tls));
+        let listener_port = tcp.local_addr().map_err(|_| Error::Transport)?.port();
+        let (mut session, client_certificate) = self.acceptor.accept(tcp, wss_data).await?;
         let mut header = [0u8; 13];
         session.read_exact(&mut header).await?;
         let org_len = header[7] as usize;
@@ -250,6 +250,7 @@ impl Endpoint {
             layer,
             nonce,
             client_certificate,
+            listener_port,
             session,
         })
     }
