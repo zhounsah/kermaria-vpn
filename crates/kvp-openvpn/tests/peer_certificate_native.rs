@@ -36,6 +36,8 @@ fn real_peer_certificate_and_same_ca_wrong_peer() {
         "same_ca_wrong_peer_refused=true",
         "wrong_stage_refused=true",
         "live_stage_denied=true",
+        "revoked_peer_refused_before_stage=true",
+        "pin_does_not_bypass_ca=true",
         "authorized_traffic_each_way=true",
         "bound_mtls_confirmation=true",
         "wrong_confirmation_peer_refused=true",

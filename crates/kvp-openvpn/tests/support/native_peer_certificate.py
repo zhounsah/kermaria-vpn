@@ -36,7 +36,15 @@ def pki(root):
                                 f"database={root}/index\ncertificate={root}/ca.pem\n"
                                 f"private_key={root}/ca.key\ndefault_md=sha256\ndefault_crl_days=1\n")
     openssl("ca", "-batch", "-gencrl", "-config", str(root / "ca.conf"), "-out", str(root / "crl.pem"))
-    return hashlib.sha256(openssl("x509", "-in", str(root / "enrolled.pem"), "-outform", "DER")).hexdigest()
+    openssl("ca", "-batch", "-config", str(root / "ca.conf"), "-revoke", str(root / "enrolled.pem"))
+    openssl("ca", "-batch", "-gencrl", "-config", str(root / "ca.conf"), "-out", str(root / "revoked.pem"))
+    openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-sha256", "-days", "1",
+            "-subj", "/CN=Wrong Community fixture CA", "-keyout", str(root / "other-ca.key"),
+            "-out", str(root / "other-ca.pem"), "-addext", "basicConstraints=critical,CA:TRUE",
+            "-addext", "keyUsage=critical,keyCertSign,cRLSign")
+    enrolled = hashlib.sha256(openssl("x509", "-in", str(root / "enrolled.pem"), "-outform", "DER")).hexdigest()
+    server = hashlib.sha256(openssl("x509", "-in", str(root / "server.pem"), "-outform", "DER")).digest()
+    return enrolled, server.hex(":")
 
 
 def launch(ns, image, config, arguments):
@@ -128,14 +136,15 @@ def confirmation(root, ns_a, ns_b, expected):
         worker.stdout.close()
 
 
-def exchange(root, ns_a, ns_b, image, verifier, expected, role):
+def exchange(root, ns_a, ns_b, image, verifier, expected, server_pin, role):
     server = client = None
     private_socket = root / (role + ".sock")
     client_log = root / (role + ".log")
+    server_log = root / (role + ".server.log")
     stage_file = root / (role + ".stage")
     stage_file.write_text(secrets.token_hex(16) + "\n" + secrets.token_urlsafe(32) + "\n")
     credential_file = stage_file
-    subject = "enrolled" if role in ("stale", "blocked") else role
+    subject = "enrolled" if role in ("stale", "blocked", "revoked", "wrong-ca") else role
     if role == "stale":
         credential_file = root / "wrong.stage"
         credential_file.write_text(stage_file.read_text().splitlines()[0] + "\n" + secrets.token_urlsafe(32) + "\n")
@@ -144,12 +153,14 @@ def exchange(root, ns_a, ns_b, image, verifier, expected, role):
               f"proto udp4\nallow-compression no\ndata-ciphers AES-256-GCM\ndisable-dco\nverb 3\n"
               f"hand-window 6\n")
     server_config = root / "server.conf"
-    server_config.write_text(shared + f"cert {root}/server.pem\nkey {root}/server.key\n"
+    server_tls = shared.replace("crl.pem", "revoked.pem") if role == "revoked" else shared
+    server_config.write_text(server_tls + f"cert {root}/server.pem\nkey {root}/server.key\nlog {server_log}\n"
                              "dev kvpsrv\ndev-type tun\ntopology subnet\n"
                              "local 192.0.2.1\nport 21194\nserver 10.253.0.0 255.255.255.0 nopool\n"
                              "remote-cert-tls client\nverify-client-cert require\ndh none\nmax-clients 1\n")
     client_config = root / "client.conf"
-    client_config.write_text(shared + f"cert {root}/{subject}.pem\nkey {root}/{subject}.key\nlog {client_log}\nauth-user-pass {credential_file}\nauth-nocache\n"
+    client_tls = shared.replace("/ca.pem", "/other-ca.pem") if role == "wrong-ca" else shared
+    client_config.write_text(client_tls + f"peer-fingerprint {server_pin}\ncert {root}/{subject}.pem\nkey {root}/{subject}.key\nlog {client_log}\nauth-user-pass {credential_file}\nauth-nocache\n"
                              "client\ndev kvpcli\ndev-type tun\ntopology subnet\nnobind\n"
                              "remote 192.0.2.1 21194\nremote-cert-tls server\nauth-retry none\n")
     try:
@@ -163,6 +174,38 @@ def exchange(root, ns_a, ns_b, image, verifier, expected, role):
             with stream:
                 lab.peer_credentials(stream, server.pid)
                 client = launch(ns_b, image, client_config, [])
+                if role in ("revoked", "wrong-ca"):
+                    stream.settimeout(4)
+                    stream.sendall(b"hold release\n")
+                    logfile = server_log if role == "revoked" else client_log
+                    markers = ("certificate revoked",) if role == "revoked" else (
+                        "unable to get local issuer certificate", "unable to verify the first certificate",
+                        "self-signed certificate in certificate chain", "unable to get issuer certificate")
+                    end = time.monotonic() + 8
+                    seen = ""
+                    while time.monotonic() < end:
+                        if logfile.exists():
+                            lab.require(logfile.stat().st_size <= 65536, "fixture-log-bound")
+                            seen = logfile.read_text(errors="replace")
+                            if any(marker in seen for marker in markers):
+                                break
+                        time.sleep(.025)
+                    if not any(marker in seen for marker in markers):
+                        diagnostics = [label for value, label in (
+                            ("VERIFY ERROR", "verify-error"), ("TLS Error", "tls-error"),
+                            ("CRL", "crl-mentioned"), ("Options error", "options-error"),
+                            ("Initialization Sequence Completed", "initialized"),
+                            ("unsupported", "unsupported"), ("Error opening", "file-error"),
+                        ) if value in seen]
+                        raise lab.Refused("tls-ca-or-crl-refusal-missing:" + role + ":" + ",".join(diagnostics))
+                    stream.settimeout(.1)
+                    try:
+                        packet = stream.recv(8192)
+                    except (TimeoutError, ConnectionResetError):
+                        packet = b""
+                    lab.require(b">CLIENT:CONNECT," not in packet, "prevalidation-client-request")
+                    print("revoked_peer_refused_before_stage=true" if role == "revoked" else "pin_does_not_bypass_ca=true")
+                    return
                 observed = subprocess.run([verifier, "--ignored", "--exact",
                                            "inspect_owned_community_fixture_socket", "--nocapture"],
                                           capture_output=True, timeout=16, pass_fds=(stream.fileno(),),
@@ -233,9 +276,9 @@ def main():
                 lab.require(not json.loads(ns.run(lab.IP, "-j", "route", "show", "default")),
                             "default-route-forbidden")
             snapshots = [lab.snapshot(ns) for ns in (first, second)]
-            expected = pki(root)
-            for role in ("other", "stale", "blocked", "enrolled"):
-                exchange(root, first, second, image, sys.argv[1], expected, role)
+            expected, server_pin = pki(root)
+            for role in ("wrong-ca", "revoked", "other", "stale", "blocked", "enrolled"):
+                exchange(root, first, second, image, sys.argv[1], expected, server_pin, role)
                 lab.require([lab.snapshot(ns) for ns in (first, second)] == snapshots,
                             "transport-baselines-not-restored")
     finally:
