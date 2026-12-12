@@ -123,11 +123,17 @@ internal sealed class WindowsNativeOpenVpnTransport : INativeHostTransport, IOpe
         if (nativeClientIp is not null && nativeClientIp != config.RasFirstClientIp) throw Refused();
         if (!holder.Candidate.IsCompleted) return null;
         var candidate = await holder.Candidate.ConfigureAwait(false);
-        var luid = ReadAdapter(expectGateway: true);
+        var ready = ReadAdapter(expectGateway: true, allowPending: holder.Luid is null);
+        if (ready is not { } luid) return null;
         if (holder.Luid is { } known && known != luid) throw Refused();
         holder.Luid = luid;
         if (holder.CommunityAdmitted)
-            _ = await holder.Controller.ObserveAsync(token).ConfigureAwait(false);
+        {
+            var sample = await holder.Controller.ObserveAsync(token).ConfigureAwait(false);
+            HostAudit.Log.OpenVpnPeerObserved(holder.Context.LeaseId.ToString("D"), plan.Tap.InterfaceId.ToString("D"),
+                luid, sample.ProcessId, sample.ProcessCreationFiletime, sample.ClientId, sample.KeyId,
+                sample.ReceivedBytes, sample.SentBytes);
+        }
         var evidence = new OpenVpnPeerEvidence(holder.ProviderInstance, candidate.ProcessId, candidate.ProcessCreationFiletime,
             candidate.ClientId, candidate.KeyId, holder.Context.LeaseId, holder.Context.Organization, holder.Context.Hub,
             holder.Context.PolicyRevision, candidate.PeerCertificateSha256, holder.StageHash, plan.Tap.InterfaceId, luid,
@@ -231,7 +237,7 @@ internal sealed class WindowsNativeOpenVpnTransport : INativeHostTransport, IOpe
         return sha256;
     }
 
-    private ulong ReadAdapter(bool expectGateway)
+    private ulong? ReadAdapter(bool expectGateway, bool allowPending = false)
     {
         TapWindows6NativeDevice.VerifyInstalledBinding(plan.Tap);
         var nic = NetworkInterface.GetAllNetworkInterfaces().Single(item =>
@@ -244,8 +250,14 @@ internal sealed class WindowsNativeOpenVpnTransport : INativeHostTransport, IOpe
             if (v4.Length != 0) throw Refused();
             return HostInterfaceIdentity.ReadLuid(plan.Tap.InterfaceId);
         }
-        if (nic.OperationalStatus != OperationalStatus.Up || v4.Length != 1 || v4[0].Address.ToString() != config.RasGatewayIp ||
-            v4[0].PrefixLength != prefix || v4[0].DuplicateAddressDetectionState != DuplicateAddressDetectionState.Preferred)
+        if (allowPending && v4.Length == 0) return null;
+        if (v4.Length != 1 || v4[0].Address.ToString() != config.RasGatewayIp || v4[0].PrefixLength != prefix)
+            throw Refused();
+        if (allowPending && (v4[0].DuplicateAddressDetectionState == DuplicateAddressDetectionState.Tentative ||
+            v4[0].DuplicateAddressDetectionState == DuplicateAddressDetectionState.Preferred && nic.OperationalStatus != OperationalStatus.Up))
+            return null;
+        if (nic.OperationalStatus != OperationalStatus.Up ||
+            v4[0].DuplicateAddressDetectionState != DuplicateAddressDetectionState.Preferred)
             throw Refused();
         uint index = checked((uint)(properties.GetIPv4Properties()?.Index ?? 0));
         var luid = HostInterfaceIdentity.ReadLuid(plan.Tap.InterfaceId);

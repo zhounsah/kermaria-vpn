@@ -20,4 +20,16 @@ internal sealed class HostAudit : EventSource
      if (IsEnabled(EventLevel.Verbose, EventKeywords.None))
          WriteEvent(4, leaseId, apiError, secured, encrypted, mainModeSaId, quickModeSaId, negotiationError, lookupContext);
  }
+ [Event(5, Level = EventLevel.Verbose)]
+ public void OpenVpnPeerObserved(string leaseId, string interfaceId, ulong interfaceLuid,
+     uint processId, ulong processCreationFiletime, uint clientId, uint keyId, ulong receivedBytes, ulong sentBytes)
+ {
+     if (IsEnabled(EventLevel.Verbose, EventKeywords.None))
+         WriteEvent(5, leaseId, interfaceId, interfaceLuid, processId, processCreationFiletime, clientId, keyId,
+             receivedBytes, sentBytes);
+ }
+
+ [Event(6, Level = EventLevel.Informational)]
+ public void OpenVpnAdmissionObserved(string leaseId, string phase)
+     => WriteEvent(6, leaseId, phase);
 }

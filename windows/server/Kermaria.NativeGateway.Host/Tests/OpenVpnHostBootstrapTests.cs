@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.Tracing;
 using Kermaria.NetworkAccess;
 
 namespace Kermaria.NativeGateway.Host;
@@ -7,8 +8,11 @@ internal static class OpenVpnHostBootstrapTests
 {
     internal static async Task RunAsync()
     {
+        using var listener = new FixtureAudit();
         await ExerciseAsync(wrongPeer: false);
+        Require(listener.Phases.ToArray().SequenceEqual(["bootstrap", "active", "closed"]));
         await ExerciseAsync(wrongPeer: true);
+        Require(!listener.Phases.Skip(3).Any(phase => phase is "bootstrap" or "active"));
         Console.WriteLine("PASS bootstrap OpenVPN ordonné, confirmation distincte et refus du pair divergent");
     }
 
@@ -42,6 +46,23 @@ internal static class OpenVpnHostBootstrapTests
     private static void Require(bool expected)
     {
         if (!expected) throw new InvalidOperationException("Ordre d'autorisation Community inattendu.");
+    }
+
+    private sealed class FixtureAudit : EventListener
+    {
+        internal readonly ConcurrentQueue<string> Phases = new();
+        protected override void OnEventSourceCreated(EventSource eventSource)
+        {
+            if (eventSource.Name == "Kermaria-NativeGateway-Host")
+                EnableEvents(eventSource, EventLevel.Informational);
+        }
+
+        protected override void OnEventWritten(EventWrittenEventArgs eventData)
+        {
+            if (eventData.EventId == 6 && eventData.Payload is { Count: 2 } &&
+                eventData.Payload[1] is string phase)
+                Phases.Enqueue(phase);
+        }
     }
 
     private sealed class CommunityTransportFixture(NativeGatewayRuntimeConfig config, FixtureClock clock,

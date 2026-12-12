@@ -176,10 +176,30 @@ internal sealed class ManagedOpenVpnClientRuntime : INativeSession
             return new("openvpn", false, 0, null, 0, 0, null, "waiting");
         if (observed.State != "observed") throw Refused();
         peer = observed;
-        ownedInterface ??= ManagedNativeInterface.CaptureOpenVpn(plan.Tap, IPAddress.Parse(assigned));
+        if (ownedInterface is null)
+        {
+            if (NativeTapStillPending(plan.Tap, assigned))
+                return new("openvpn", false, 0, null, 0, 0, null, "waiting_adapter");
+            ownedInterface = ManagedNativeInterface.CaptureOpenVpn(plan.Tap, IPAddress.Parse(assigned));
+        }
         var counters = ownedInterface.Check().GetIPv4Statistics();
         return new("openvpn", true, ownedInterface.Index, assigned, checked((ulong)counters.BytesSent),
             checked((ulong)counters.BytesReceived), null, "observed");
+    }
+
+    private static bool NativeTapStillPending(TapWindows6Binding binding, string assigned)
+    {
+        TapWindows6NativeDevice.VerifyInstalledBinding(binding);
+        var adapter = NetworkInterface.GetAllNetworkInterfaces().Single(item =>
+            Guid.TryParse(item.Id, out var guid) && guid == binding.InterfaceId);
+        var addresses = adapter.GetIPProperties().UnicastAddresses
+            .Where(item => item.Address.AddressFamily == AddressFamily.InterNetwork).ToArray();
+        if (addresses.Length == 0) return true;
+        if (addresses.Length != 1 || addresses[0].Address.ToString() != assigned)
+            throw Refused();
+        return addresses[0].DuplicateAddressDetectionState == DuplicateAddressDetectionState.Tentative ||
+            addresses[0].DuplicateAddressDetectionState == DuplicateAddressDetectionState.Preferred &&
+            adapter.OperationalStatus != OperationalStatus.Up;
     }
 
     private static void VerifyNoTapAddress(TapWindows6Binding binding)

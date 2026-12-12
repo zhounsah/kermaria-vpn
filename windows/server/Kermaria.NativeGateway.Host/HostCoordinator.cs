@@ -148,6 +148,11 @@ internal sealed class HostCoordinator : IAsyncDisposable
         CloseAdmission(entry);
         entry.Permit = admission.Permit(proof, context, Authorization(entry, true), Lifetime(entry));
         ledger.Lease(context.LeaseId, context.ClientId, "active", context, entry.Stage, entry.Proof);
+        if (context.Protocol == "openvpn")
+        {
+            admission.EnsureLease(entry.Permit);
+            HostAudit.Log.OpenVpnAdmissionObserved(context.LeaseId.ToString("D"), "active");
+        }
         return new(true, "active", ClientIp: proof.ClientIp, PeerIp: proof.PeerIp, InterfaceLuid: proof.InterfaceLuid);
     }
     private async Task<NativeBackendReply> RenewAsync(NativeBackendRequest request, CancellationToken token)
@@ -165,6 +170,11 @@ internal sealed class HostCoordinator : IAsyncDisposable
         entry.Refresh(context, clock); entry.Pending = null; entry.Proof = proof; entry.ProofAt = clock.GetTimestamp();
         entry.Permit = admission.Permit(proof, context, Authorization(entry, true), Lifetime(entry));
         ledger.Lease(context.LeaseId, context.ClientId, "active", context, entry.Stage, entry.Proof);
+        if (context.Protocol == "openvpn")
+        {
+            admission.EnsureLease(entry.Permit);
+            HostAudit.Log.OpenVpnAdmissionObserved(context.LeaseId.ToString("D"), "active");
+        }
         return new(true, "active", ClientIp: proof.ClientIp, PeerIp: proof.PeerIp, InterfaceLuid: proof.InterfaceLuid);
     }
     private async Task<NativeBackendReply> CloseRequestAsync(Guid id, CancellationToken token)
@@ -186,6 +196,8 @@ internal sealed class HostCoordinator : IAsyncDisposable
             try{ledger.Lease(entry.Context.LeaseId,entry.Context.ClientId,"closed");entries.TryRemove(entry.Context.LeaseId,out _);}catch(Exception error){errors.Add(error);}
         }
         if(errors.Count!=0)throw new AggregateException(errors);
+        if (entry.Context.Protocol == "openvpn")
+            HostAudit.Log.OpenVpnAdmissionObserved(entry.Context.LeaseId.ToString("D"), "closed");
     }
     private async Task<NativeBackendReply> PrepareShutdownAsync(CancellationToken token)
     {
@@ -215,6 +227,7 @@ internal sealed class HostCoordinator : IAsyncDisposable
             VerifyBootstrap();
             await managed.AcknowledgeBootstrapAsync(entry.Holder!, proof, VerifyBootstrap, token);
             VerifyBootstrap();
+            HostAudit.Log.OpenVpnAdmissionObserved(entry.Context.LeaseId.ToString("D"), "bootstrap");
         }
     }
     private HostPeerAuthorization Authorization(Entry entry, bool fullGrant) => new(entry.Context.ClientCertificateSha256,
