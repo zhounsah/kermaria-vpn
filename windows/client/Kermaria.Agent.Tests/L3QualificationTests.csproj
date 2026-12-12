@@ -10,6 +10,11 @@
   <ItemGroup>
     <Compile Include="L3QualificationTests.cs" />
     <Compile Include="L3QualificationIdentityTests.cs" />
+    <Compile Include="PasswordRouteOwnershipTests.cs" />
+    <Compile Include="WintunStopLifecycleTests.cs" />
+    <Compile Include="PasswordReconnectRouteTests.cs" />
+    <Compile Include="PasswordReconnectTests.cs" />
+    <Compile Include="../L3ActiveTransport.Tests/CleanupFailureTests.cs" Link="CleanupFailureTests.cs" />
     <ProjectReference Include="../Kermaria.Agent/Kermaria.Agent.csproj" />
   </ItemGroup>
 </Project>

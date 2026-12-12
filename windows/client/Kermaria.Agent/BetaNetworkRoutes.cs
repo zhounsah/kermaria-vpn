@@ -14,6 +14,7 @@ internal sealed class BetaNetworkRoutes : IDisposable
     private readonly Dictionary<IPAddress, NativeIpv4Route> controlRoutes;
     private readonly HashSet<IPAddress> protectedEndpoints = [];
     private readonly Dictionary<string, NativeIpv4Route> owned = [];
+    private NativeIpv4Route? pendingCreation;
     private bool disposed;
     private bool internetEgress;
     private readonly WindowsRouteChangeSource changes;
@@ -23,11 +24,16 @@ internal sealed class BetaNetworkRoutes : IDisposable
 
     internal BetaNetworkRoutes(uint index, IPAddress gateway, IPAddress transport, IWindowsRouteApi? api = null,
         IEnumerable<IPAddress>? additionalEndpoints = null)
+        : this(index, gateway, (additionalEndpoints ?? []).Append(transport), api ?? new WindowsRouteApi())
     {
-        this.api = api ?? new WindowsRouteApi();
+    }
+
+    internal BetaNetworkRoutes(uint index, IPAddress gateway, IEnumerable<IPAddress> endpoints, IWindowsRouteApi api)
+    {
+        this.api = api;
         this.index = index;
         this.gateway = gateway;
-        controlRoutes = (additionalEndpoints ?? []).Append(transport).Distinct().ToDictionary(address => address, PhysicalRoute);
+        controlRoutes = endpoints.Distinct().ToDictionary(address => address, PhysicalRoute);
         changes = new WindowsRouteChangeSource();
         validation = new RouteValidationCache(CheckNative, () => changes.Generation);
     }
@@ -77,6 +83,7 @@ internal sealed class BetaNetworkRoutes : IDisposable
     internal void Apply(IReadOnlyCollection<string> prefixes, bool allowInternetEgress = false)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
+        RequireConfirmedCreation();
         var desired = prefixes.Select(NetworkGrantVerifier.Prefix)
             .Concat(allowInternetEgress ? InternetIpv4.RoutingPrefixes : []).ToDictionary(prefix => prefix.ToString());
         foreach (var endpoint in controlRoutes.Keys)
@@ -108,18 +115,27 @@ internal sealed class BetaNetworkRoutes : IDisposable
             current.NextHop == row.NextHop && current.InterfaceIndex == row.InterfaceIndex && current.Protocol == row.Protocol;
         if (api.List().Any(Identity))
             throw new InvalidDataException("Route non détenue déjà présente.");
-        owned.Add(key, row); // Record intention before a possibly ambiguous native effect.
+        // A failing native call or readback can leave a route whose owner is unknown.
+        pendingCreation = row;
         api.Create(row);
         var created = api.List().Where(Identity).ToArray();
         if (created.Length != 1)
             throw new InvalidDataException("Création de route non confirmée.");
-        owned[key] = created[0];
+        owned.Add(key, created[0]);
+        pendingCreation = null;
     }
 
     internal void Check()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
+        RequireConfirmedCreation();
         validation.Check();
+    }
+
+    private void RequireConfirmedCreation()
+    {
+        if (pendingCreation is not null)
+            throw new InvalidDataException("Création de route non confirmée.");
     }
 
     private void CheckNative()
@@ -160,20 +176,34 @@ internal sealed class BetaNetworkRoutes : IDisposable
         owned.Remove(key);
     }
 
+    private void ConfirmPendingAbsent()
+    {
+        if (pendingCreation is not { } row)
+            return;
+        if (api.List().Any(current => current.Destination == row.Destination && current.Mask == row.Mask))
+            throw new InvalidDataException("Création de route incertaine ; nettoyage interdit.");
+        pendingCreation = null;
+    }
+
     public void Dispose()
     {
         if (disposed)
             return;
         disposed = true;
         var failures = new List<Exception>();
+        void Attempt(Action cleanup)
+        {
+            try { cleanup(); }
+            catch (Exception error) when (error is IOException or InvalidDataException or Win32Exception)
+            { failures.Add(error); }
+        }
         try
         {
+            Attempt(ConfirmPendingAbsent);
             foreach (var key in owned.Keys.Reverse().ToArray())
-                try { Remove(key); }
-                catch (Exception error) when (error is IOException or InvalidDataException or Win32Exception)
-                { failures.Add(error); }
+                Attempt(() => Remove(key));
         }
-        finally { changes.Dispose(); }
+        finally { Attempt(changes.Dispose); }
         if (failures.Count != 0)
             throw new AggregateException("Nettoyage des routes du tunnel incomplet.", failures);
     }
