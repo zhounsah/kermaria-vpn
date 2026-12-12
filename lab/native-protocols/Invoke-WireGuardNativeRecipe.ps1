@@ -24,6 +24,11 @@ function Hash-Text([string]$Value) {
     try { return ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Value))).Replace('-','')) }
     finally { $sha.Dispose() }
 }
+function Hash-InterfaceId([string]$Value) {
+    $id = [guid]$Value
+    if ($id -eq [guid]::Empty) { Fail 'interface_id_invalid' }
+    return Hash-Text ($id.ToString('D').ToUpperInvariant())
+}
 function Read-Exact($Pipe, [int]$Length) {
     $bytes = [byte[]]::new($Length); $offset = 0
     while ($offset -lt $Length) {
@@ -158,7 +163,7 @@ try {
             if ((Read-Rras) -cne $rras -or (Read-HostState $HostPipe)) { Fail 'host_changed' }
             $receipt.timestampUtc = $t2.ToString('o')
             $receipt.interfaceIndex = [uint32]$adapter.ifIndex
-            $receipt.interfaceIdSha256 = Hash-Text ([string]$adapter.InterfaceGuid).ToUpperInvariant()
+            $receipt.interfaceIdSha256 = Hash-InterfaceId ([string]$adapter.InterfaceGuid)
             $receipt.ledgerState = 'active'; $receipt.leaseIdSha256 = $ledgerFirst.LeaseIdSha256
             $receipt.peerPublicKeySha256 = $first.PeerSha256
             $receipt.driverVersion = $first.DriverVersion
@@ -174,7 +179,7 @@ try {
             $receipt.ledgerState = $ledger.State; $receipt.leaseIdSha256 = $ledger.LeaseIdSha256
             $index = [uint32]$active.interfaceIndex
             if ($index -eq 0) { Fail 'active_index_invalid' }
-            $adapters = @(Get-NetAdapter -IncludeHidden | Where-Object { (Hash-Text ([string]$_.InterfaceGuid).ToUpperInvariant()) -ceq $active.interfaceIdSha256 })
+            $adapters = @(Get-NetAdapter -IncludeHidden | Where-Object { (Hash-InterfaceId ([string]$_.InterfaceGuid)) -ceq $active.interfaceIdSha256 })
             $addresses = @(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceIndex -eq $index })
             $routes = @(Get-NetRoute -AddressFamily IPv4 | Where-Object { $_.InterfaceIndex -eq $index })
             if ($adapters.Count -ne 0 -or $addresses.Count -ne 0 -or $routes.Count -ne 0) { Fail 'interface_or_network_not_restored' }

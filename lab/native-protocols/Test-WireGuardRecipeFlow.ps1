@@ -23,7 +23,7 @@ $source = $source.Replace('Start-Sleep -Seconds $SampleSeconds','$null = 1').Rep
 $fixtureScript = [scriptblock]::Create($source)
 function Get-NetAdapter {
     param([switch]$IncludeHidden)
-    if ($global:fixturePhase -eq 'Active') { return [pscustomobject]@{ Name='Kermaria VPN 1234567890abcdef1234567890abcdef'; ifIndex=42; InterfaceGuid='ae8ddf5a-8ec0-4c03-9f63-c08fab300001' } }
+    if ($global:fixturePhase -eq 'Active') { return [pscustomobject]@{ Name='Kermaria VPN 1234567890abcdef1234567890abcdef'; ifIndex=42; InterfaceGuid='{ae8ddf5a-8ec0-4c03-9f63-c08fab300001}' } }
 }
 function Get-NetIPAddress {
     param([string]$AddressFamily,[uint32]$InterfaceIndex)
@@ -48,6 +48,10 @@ function Run-Phase([string]$Phase) {
 }
 $global:fixtureReceipts['baseline'] = Run-Phase 'Baseline'
 $global:fixtureReceipts['active'] = Run-Phase 'Active'
+$sha = [Security.Cryptography.SHA256]::Create()
+try { $expectedInterfaceHash = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes('AE8DDF5A-8EC0-4C03-9F63-C08FAB300001'))).Replace('-','') }
+finally { $sha.Dispose() }
+if ($global:fixtureReceipts['active'].interfaceIdSha256 -cne $expectedInterfaceHash) { throw 'interface GUID canonicalization mismatch' }
 $global:fixtureReceipts['closed'] = Run-Phase 'Closed'
 $combined = Run-Phase 'Compare'
 if ($combined.verdict -ne 'PASS' -or $global:fixtureReceipts['active'].ledgerState -ne 'active') { throw 'fixture workflow failed' }
