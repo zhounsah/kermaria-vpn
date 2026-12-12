@@ -58,7 +58,7 @@ fn active_binary_requires_opt_in_before_loading_any_file() {
 }
 
 #[test]
-#[ignore = "LAB_ONLY, root, namespaces neufs, OpenSSL et OpenVPN 2.7.8 épinglé"]
+#[ignore = "LAB_ONLY, root, namespaces neufs, OpenSSL et OpenVPN Community épinglé"]
 fn rust_signed_authority_tls13_tun_icmp_and_teardown() {
     native("none", None);
 }

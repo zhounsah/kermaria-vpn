@@ -62,8 +62,9 @@ est exigée sur chacun des deux canaux management authentifiés. L'état déclar
 `CONNECTED` seul ne suffit pas : les handles TUN, sockets, routes et paquets
 doivent également être observés.
 
-Le banc externe Python accepte deux binaires Community identifiés chacun par
-sa version et son SHA-256. Les sondes Rust conservent leurs références d'origine.
+Le banc externe Python et le contrôleur Rust actif LAB_ONLY acceptent deux
+binaires Community identifiés chacun par sa version et son SHA-256. La sonde
+Rust passive conserve sa référence d’origine.
 
 | Binaire externe | SHA-256 |
 | --- | --- |

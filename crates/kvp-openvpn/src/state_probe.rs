@@ -95,7 +95,7 @@ pub fn query<R: BufRead + ?Sized, W: Write + ?Sized>(
             "GET_CONFIG" => BackendState::GetConfig,
             "ASSIGN_IP" => BackendState::AssignIp,
             "ADD_ROUTES" => BackendState::AddRoutes,
-            "CONNECTED" => BackendState::Connected,
+            "CONNECTED" if fields[2] == "SUCCESS" => BackendState::Connected,
             "RECONNECTING" => BackendState::Reconnecting,
             "EXITING" => BackendState::Exiting,
             "RESOLVE" => BackendState::Resolve,
