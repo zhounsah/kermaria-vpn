@@ -83,6 +83,7 @@ async fn first_port_is_signed_loaded_and_restored_without_unsigned_ports() {
         ethernet_segments: Vec::new(),
         local_account_freshness: Vec::new(),
         ip_access_rules: None,
+        peer_unicast_quotas: Vec::new(),
     };
     let bytes = serde_json::to_vec(&policy).unwrap();
     for (name, data) in [

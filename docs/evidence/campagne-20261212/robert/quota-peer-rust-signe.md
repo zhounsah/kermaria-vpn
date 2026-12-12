@@ -1,0 +1,11 @@
+# Quota pair L2 — politique signée et dispatch local
+
+12 décembre 2026 ; Windows local ; Rust 1.99.1 ; base `3ec1969ead7734ea1810b4cce3a9f8e1b28eacdf`. Tests en mémoire, signatures temporaires en mémoire. Aucun banc ni trafic natif. Le serveur dépend structurellement de crates QUIC qui ont été compilés comme dépendances ; aucun transport QUIC ni test réseau QUIC n'a été exécuté.
+
+Le champ optionnel signé `peer_unicast_quotas` contient des annotations `{hub_id, from_port, to_port, max_frames_per_second, authorization}`. Les valeurs d'`authorization` sont `rule` et `segment`. Chaque sens est indépendant. Une annotation `rule` référence une ACL présente ; une annotation `segment` référence un segment signé existant. Elles ne créent aucune règle. L'origine certificat avec son ancien quota unicast non nul est refusée pour éviter de remplacer son budget.
+
+Le test `generation_tests::signed_peer_quota_compares_dispatch_and_session_generations` a vérifié la construction et le dispatch sur deux documents signés : sans option, 1 000 trames admises et la 1 001e refusée ; avec option, 1 200 admises et la 1 201e refusée. Les deux cas ont été exécutés pour ACL ordinaire et segment signé. Les sessions non admises et les anciennes générations ne sont pas remises. Ce test n'établit pas de débit en bits/s.
+
+`cargo test --locked --offline -p kvp-policy --lib` : 24 tests réussis, dont signature invalide/absente, valeurs nulles et non entières, limites, refus des références sans ACL, absence de segment, VLAN différent, doublons et préservation de l'annotation témoin lors du retrait signé à chaud. Après placement de l'index L2 derrière l'opt-in, les deux tests `peer_annotations_` ont été réexécutés avec succès. Les tests ciblés `bridge_quota_signed_opt_in_boosts_only_admitted_l2_unicast`, `p1_signed_client_unicast_quota_does_not_change_physical_bridge_ingress_quota` et `signed_ethernet_segment_forwards_to_bridge_and_only_admitted_l2_peers` sont passés ; le test de dispatch signé a été relancé avec succès après ce dernier changement.
+
+L'ancien désérialiseur refuse le nouveau champ ; installer le moteur compatible avant de publier une révision signée qui l'utilise. Cette preuve ne couvre pas encore l'API administrateur, l'observation d'application réelle, une intégration avec le `main` postérieur à la base ni la recette native.
