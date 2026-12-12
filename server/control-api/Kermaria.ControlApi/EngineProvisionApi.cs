@@ -389,6 +389,21 @@ public static partial class EngineProvisionApi
         return ReadEngineObservationScope(engine.RootElement);
     }
 
+    internal static int? ReadReservedStatusPort(string root)
+    {
+        string path = Path.GetFullPath(EngineConfig(root));
+        if (!Local(path)) throw new InvalidDataException("Local engine configuration required.");
+        try { _ = File.GetAttributes(path); }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+        using var engine = JsonDocument.Parse(Read(path, 65536, true));
+        ConfigurationStore.Unique(engine.RootElement);
+        var administration = engine.RootElement.GetProperty("administration");
+        ConfigurationStore.Unique(administration);
+        int port = administration.GetProperty("port").GetInt32();
+        return port is > 0 and <= 65535 ? port : throw new InvalidDataException("Invalid engine status port.");
+    }
+
     private static EngineObservationScope ReadEngineObservationScope(JsonElement config)
     {
         var admin = config.GetProperty("administration");
