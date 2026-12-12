@@ -57,7 +57,7 @@ internal static class PasswordNetworkGrantFixture
             {
                 return PasswordNetworkGrantPipe.Issue(request, product, root,
                     configured ? (grant, now) => PasswordNetworkGrantVerifier.Sign(grant, key, now) : null,
-                    TimeProvider.System);
+                    TimeProvider.System, out _);
             }
             finally { CryptographicOperations.ZeroMemory(request); }
         }

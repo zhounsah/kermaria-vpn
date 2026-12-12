@@ -1,11 +1,18 @@
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use kvp_policy::{SubjectBinding, VerifiedPolicy};
 
-pub(crate) async fn issue(broker: &crate::directory_broker::Broker, request: Option<&Request>) -> Result<Option<Vec<u8>>, ()> {
+pub(crate) async fn issue(broker: &crate::directory_broker::Broker, request: Option<&Request>) -> Result<Option<Vec<u8>>, &'static str> {
     match request {
         Some(request) => broker.issue_password_grant(request).await.map(Some),
         None => Ok(None),
     }
+}
+
+pub(crate) fn report_issuance_refusal(key: &crate::Key, reason: &'static str) {
+    let mut entry = crate::event_record(crate::AuditMode::Commercial, "password_network_grant_issuance_refused",
+        &key.0, &key.1, key.2);
+    entry["reason"] = reason.into();
+    eprintln!("{entry}");
 }
 
 /// Created by the engine from a verified policy and one reserved KVP4 session.

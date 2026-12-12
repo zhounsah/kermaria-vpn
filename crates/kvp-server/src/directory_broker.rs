@@ -244,16 +244,16 @@ fn request_body(token_text: &str, organization: &str, hub: &str, layer: u8, user
 
 impl Broker {
     #[cfg(not(windows))]
-    pub(crate) async fn issue_password_grant(&self, _: &crate::password_network_grant::Request) -> Result<Vec<u8>, ()> {
-        Err(())
+    pub(crate) async fn issue_password_grant(&self, _: &crate::password_network_grant::Request) -> Result<Vec<u8>, &'static str> {
+        Err("verified_pipe_unavailable")
     }
 
     #[cfg(windows)]
-    pub(crate) async fn issue_password_grant(&self, request: &crate::password_network_grant::Request) -> Result<Vec<u8>, ()> {
+    pub(crate) async fn issue_password_grant(&self, request: &crate::password_network_grant::Request) -> Result<Vec<u8>, &'static str> {
         use kvp_transport_quic::directory_tls::MAX_NETWORK_GRANT_ENVELOPE;
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         #[cfg(test)]
-        if let Some(sign) = &self.fixture_grant_signer { return sign(request); }
+        if let Some(sign) = &self.fixture_grant_signer { return sign(request).map_err(|_| "broker_refused"); }
         const FLAG: u32 = 0x4000_0000;
         #[derive(serde::Serialize)]
         struct Payload<'a> {
@@ -261,23 +261,29 @@ impl Broker {
             #[serde(flatten)]
             session: &'a crate::password_network_grant::Request,
         }
+        // The channel is verified using the service identity, signed image
+        // and token ACLs. Bound this separately from the request wire exchange,
+        // as for the directory authorization recheck channel.
+        let mut channel = tokio::time::timeout(std::time::Duration::from_secs(8), self.open_access_channel())
+            .await.map_err(|_| "verified_pipe_timeout")?
+            .map_err(|_| "verified_pipe_unavailable")?;
         tokio::time::timeout(std::time::Duration::from_secs(2), async {
-            let mut channel = self.open_access_channel().await?;
             let mut body = Secret(Vec::new());
             serde_json::to_writer(&mut body.0, &Payload {
-                token: std::str::from_utf8(&channel.token.0).map_err(|_| ())?,
+                token: std::str::from_utf8(&channel.token.0).map_err(|_| "request_invalid")?,
                 session: request,
-            }).map_err(|_| ())?;
-            if body.0.is_empty() || body.0.len() > MAX_NETWORK_GRANT_ENVELOPE { return Err(()); }
-            channel.pipe.write_all(&(FLAG | body.0.len() as u32).to_be_bytes()).await.map_err(|_| ())?;
-            channel.pipe.write_all(&body.0).await.map_err(|_| ())?;
-            channel.pipe.flush().await.map_err(|_| ())?;
-            let size = channel.pipe.read_u32().await.map_err(|_| ())? as usize;
-            if size == 0 || size > MAX_NETWORK_GRANT_ENVELOPE { return Err(()); }
+            }).map_err(|_| "request_invalid")?;
+            if body.0.is_empty() || body.0.len() > MAX_NETWORK_GRANT_ENVELOPE { return Err("request_invalid"); }
+            channel.pipe.write_all(&(FLAG | body.0.len() as u32).to_be_bytes()).await.map_err(|_| "exchange_failed")?;
+            channel.pipe.write_all(&body.0).await.map_err(|_| "exchange_failed")?;
+            channel.pipe.flush().await.map_err(|_| "exchange_failed")?;
+            let size = channel.pipe.read_u32().await.map_err(|_| "exchange_failed")? as usize;
+            if size == 0 { return Err("broker_refused"); }
+            if size > MAX_NETWORK_GRANT_ENVELOPE { return Err("response_invalid"); }
             let mut envelope = vec![0; size];
-            channel.pipe.read_exact(&mut envelope).await.map_err(|_| ())?;
+            channel.pipe.read_exact(&mut envelope).await.map_err(|_| "exchange_failed")?;
             Ok(envelope)
-        }).await.map_err(|_| ())?
+        }).await.map_err(|_| "exchange_timeout")?
     }
 
     #[cfg(not(windows))]

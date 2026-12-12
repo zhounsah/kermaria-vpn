@@ -15,18 +15,22 @@ internal static class PasswordNetworkGrantPipe
         string LocalMac, string GatewayMac, long ExpiresAtUnixSeconds, string[] Routes, PasswordNetworkDns[] Dns);
 
     internal static byte[] Issue(ReadOnlySpan<byte> body, ConfigurationStore product, string root,
-        Func<PasswordNetworkGrant, DateTimeOffset, SignedNetworkGrant>? sign, TimeProvider clock)
+        Func<PasswordNetworkGrant, DateTimeOffset, SignedNetworkGrant>? sign, TimeProvider clock, out string decision)
     {
-        if (sign is null || body.Length is < 1 or > MaximumLength) return [];
+        decision = "request_invalid";
+        if (body.Length is < 1 or > MaximumLength) return [];
+        if (sign is null) { decision = "signer_unconfigured"; return []; }
         try
         {
             var request = ManagedNativeContract.Read<Request>(body);
+            decision = "request_not_authorized";
             if (!CommercialDirectoryAuthenticationApi.VerifyToken(root, request.Token) ||
                 !ProductConfiguration.Id(request.Organization) || !ProductConfiguration.Id(request.Hub) ||
                 product.RequiresAuthority() ||
                 !product.Read().Hubs.Any(hub => hub.OrganizationId == request.Organization && hub.Id == request.Hub))
                 return [];
             DateTimeOffset now = clock.GetUtcNow();
+            decision = "lifetime_invalid";
             DateTimeOffset expires = DateTimeOffset.FromUnixTimeSeconds(request.ExpiresAtUnixSeconds);
             if (expires <= now || expires > now.AddMinutes(10)) return [];
 
@@ -34,9 +38,12 @@ internal static class PasswordNetworkGrantPipe
                 request.SubjectHash, request.Generation, request.Nonce, request.Revision, request.Port, request.Vlan,
                 request.LocalIp, request.GatewayIp, request.LocalMac, request.GatewayMac, now.AddSeconds(-30),
                 expires, request.Routes, request.Dns);
+            decision = "signer_refused";
             var signed = sign(grant, now);
             byte[] response = JsonSerializer.SerializeToUtf8Bytes(signed, ManagedNativeContract.Json);
-            return response.Length <= MaximumLength ? response : [];
+            if (response.Length > MaximumLength) { decision = "response_invalid"; return []; }
+            decision = "issued";
+            return response;
         }
         catch (Exception error) when (error is JsonException or InvalidDataException or IOException or
             UnauthorizedAccessException or CryptographicException or FormatException or ArgumentException or
