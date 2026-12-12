@@ -21,6 +21,12 @@ if (args is ["--peer-quota-only"])
     return;
 }
 
+if (args is ["--rate-limit-runtime"])
+{
+    RateLimitRuntimeFixture.Run();
+    return;
+}
+
 if (args is ["--broker-log"])
 {
     await BrokerLogTests.Run();
