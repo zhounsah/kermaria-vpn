@@ -61,6 +61,7 @@ internal static class CommercialCross
         bool wrongPassword = scenario.EndsWith("-wrong-password", StringComparison.Ordinal);
         bool unapproved = scenario == "commercial-password-l3-unapproved";
         bool signedTransit = scenario == "commercial-password-l3";
+        bool readmission = scenario == "commercial-password-l2-readmission";
         var profile = new L3ActiveProfile("cross", "Cross", Convert.ToHexString(sourceMac), Convert.ToHexString(routerMac),
             localIp.ToString(), routerIp.ToString(), 2, 10, 1, "fixture", "127.0.0.1", "127.0.0.1", (ushort)port,
             "localhost", "org-cross", hub, rootPin, clientPin, "CROSS_FIXTURE", WssEndpoint: uri,
@@ -74,9 +75,7 @@ internal static class CommercialCross
         bool wssOpened = false;
         try
         {
-            using var credential = certificate ? null : new DirectoryCredential("local\\cross"u8.ToArray(),
-                wrongPassword ? "bad-fixture-password"u8.ToArray() : "fixture-password"u8.ToArray());
-            await using var transport = await WssDataTransport.SelectAsync<WssDataTransport>(profile, fresh, proxy,
+            Task<WssDataTransport> Connect() => WssDataTransport.SelectAsync<WssDataTransport>(profile, fresh, proxy,
                 (_, _) => throw new InvalidOperationException("Unexpected fallback to TLS/TCP"),
                 async (selected, path, token) =>
                 {
@@ -84,8 +83,17 @@ internal static class CommercialCross
                         profile.ServerName, root, rootPin, client, clientPin, token, fresh,
                         path.EffectiveServerPin(profile), path.AdditionalServerCertificateSha256, passwordOnly: !certificate);
                     wssOpened = true;
+                    // KVP4 erases the credential after each attempt.
+                    using var credential = certificate ? null : new DirectoryCredential("local\\cross"u8.ToArray(),
+                        wrongPassword ? "bad-fixture-password"u8.ToArray() : "fixture-password"u8.ToArray());
                     return await WssDataTransport.AdmitSocketAsync(socket, profile, root, client, fresh, credential, layer, token);
                 }, stop);
+            if (readmission)
+            {
+                await RunReadmissionAsync(Connect, setup, input, stop);
+                return;
+            }
+            await using var transport = await Connect();
             if (wrongPin || wrongPassword || unapproved) throw new InvalidOperationException("Unexpected admission");
             var admission = transport.Admission;
             if (signedTransit
@@ -127,6 +135,64 @@ internal static class CommercialCross
             Directory.Delete(checkpoint);
             Console.WriteLine("""{"checkpointDeleted":true}""");
         }
+    }
+
+    private static async Task RunReadmissionAsync(Func<Task<WssDataTransport>> connect,
+        JsonElement setup, Stream input, CancellationToken stop)
+    {
+        async Task<(string Generation, string SubjectHash)> Exchange(
+            WssDataTransport transport, string outbound, string inbound)
+        {
+            var admission = transport.Admission;
+            if (transport.Kind != "wss_data" ||
+                !admission.MatchesAccess("org-cross", "shared", 2, 10, Convert.FromHexString("020000000002")) ||
+                admission.Revision != 1 || admission.DirectoryIdentity is not { Layer: 2 } identity ||
+                admission.PasswordGrant is not null)
+                throw new AuthenticationException("Wrong WSS readmission fixture identity");
+            await transport.WriteAsync(Convert.FromHexString(setup.GetProperty(outbound).GetString()!), stop);
+            var frame = await transport.ReadAsync(stop);
+            if (frame is null || !frame.AsSpan().SequenceEqual(Convert.FromHexString(setup.GetProperty(inbound).GetString()!)))
+                throw new InvalidDataException("Unexpected WSS readmission fixture frame");
+            await transport.RevalidateAsync(stop);
+            return (Convert.ToHexString(admission.SessionId.Span).ToLowerInvariant(),
+                Convert.ToHexString(identity.SubjectHash.AsSpan()).ToLowerInvariant());
+        }
+
+        (string Generation, string SubjectHash) before;
+        string closure;
+        await using (var first = await connect())
+        {
+            before = await Exchange(first, "outbound", "inbound");
+            EmitReadmission(new { stage = "before-cut", generation = before.Generation, subjectHash = before.SubjectHash,
+                bytesSent = 60, bytesReceived = 60, revalidated = true });
+            try
+            {
+                if (await first.ReadAsync(stop) is not null)
+                    throw new InvalidDataException("Unexpected first-tunnel payload during the cut");
+                closure = "eof";
+            }
+            catch (WebSocketException error) when (!stop.IsCancellationRequested &&
+                error.WebSocketErrorCode == WebSocketError.ConnectionClosedPrematurely)
+            {
+                closure = "websocket-closed-prematurely";
+            }
+        }
+        EmitReadmission(new { stage = "closed", closure });
+        if (!WssInteropProbe.Take(input).AsSpan().SequenceEqual("reconnect"u8))
+            throw new InvalidDataException("Reconnect barrier not released");
+
+        await using var second = await connect();
+        var after = await Exchange(second, "outboundAfter", "inboundAfter");
+        if (before.Generation == after.Generation || before.SubjectHash != after.SubjectHash)
+            throw new AuthenticationException("WSS readmission did not renew the same subject's generation");
+        EmitReadmission(new { stage = "readmitted", generation = after.Generation, subjectHash = after.SubjectHash,
+            bytesSent = 60, bytesReceived = 60, revalidated = true });
+    }
+
+    private static void EmitReadmission<T>(T result)
+    {
+        Console.WriteLine(JsonSerializer.Serialize(result));
+        Console.Out.Flush();
     }
 
     private static bool HasAuthenticationFailure(Exception error)
