@@ -1,8 +1,36 @@
 # Matrice de performance du 12 décembre 2026
 
-**Les mesures de référence montrent une hausse de latence sous TCP P4 sans hausse du débit médian.** Le phénomène est modéré dans la fixture WireGuard noyau et nettement plus dispersé dans la référence SSTP SoftEther. Les deux fournisseurs de référence ont été rejoués dans des namespaces Linux privés. Les lignes Windows du produit installé restent dans leurs propres séries. [Matrice CSV de 157 cellules](matrice-performance-20261212.csv) · [48 fenêtres WireGuard/SSTP expurgées](references-wg-sstp-20261212.json)
+Pour la recette du lundi 14, le trajet **TLS/TCP L3 direct, routes signées seules**, est la voie de transit mesurée dans les deux sens sur serveur 1.0.74 et client Wintun 1.0.26. La cellule **TLS/TCP L2 Npcap/DHCP** sur 1.0.73/1.0.25 exerce le pont et présente une asymétrie TCP persistante. [Matrice CSV de 181 cellules](matrice-performance-20261212.csv)
+
+## Windows installé, mesures natives de Maxwell
+
+Chaque valeur ci-dessous vient d’une fenêtre par sens et charge, 60 s nominales après 1 s omise. Chaque émetteur initie sa mesure TCP à un flux. Les charges UDP utilisent 1 200 octets. Les valeurs sont des débits utiles au récepteur.
+
+### TLS/TCP L2 Npcap, serveur 1.0.73 et TAP 1.0.25
+
+| Orientation, étape et révision | TCP (Mbit/s) | UDP 4 offert (Mbit/s · pertes) | UDP 16 offert (Mbit/s · pertes) |
+| --- | ---: | ---: | ---: |
+| LAN → TAP, A1G ordinaire r10 | 1,048 | 4,000 · 0 % | 9,519 · 40,123 % |
+| LAN → TAP, B1G quota pont r11 | 1,031 | 4,000 · 0 % | 16,000 · 0 % |
+| LAN → TAP, A2G ordinaire rétabli r14 | 1,048 | 4,000 · 0 % | 9,481 · 40,757 % |
+| TAP → LAN, A1G ordinaire r10 | 10,508 | 3,999 · 0 % | 9,385 · 40,702 % |
+| TAP → LAN, B2G quota sujet r13 | 19,915 | 3,999 · 0 % | 15,997 · 0 % |
+| TAP → LAN, A2G ordinaire rétabli r14 | 10,502 | 4,000 · 0 % | 9,548 · 39,671 % |
+
+En LAN → TAP, le seul opt-in signé du pont ramène les refus d’entrée de quota à zéro et résorbe les pertes UDP à 16 Mbit/s. Le TCP reste autour de 1,05 Mbit/s et la série enregistre 980 à 992 captures hors taille. En TAP → LAN, le seul opt-in signé du sujet résorbe les pertes UDP et porte le TCP à 19,915 Mbit/s. Chaque série confirme la stabilité de la session sur sa fenêtre. Les deltas de pont et de hub couvrent les trois charges de leur série. Le retour aux deux réglages ordinaires est attesté en r14, puis OFF laisse zéro socket extérieure. Le LAN Hyper-V couvre la cellule Access virtuelle. La mesure physique du trunk 802.1Q et un témoin SoftEther apparié restent à qualifier. [Reçu Windows et compteurs](../maxwell/p0-modes/npcap-1073-quota-comparison.json)
+
+### TLS/TCP L3 direct, serveur 1.0.74, Wintun 1.0.26 et TAP 1.0.25
+
+| Orientation | TCP (Mbit/s) | UDP 4 offert (Mbit/s · pertes) | UDP 16 offert (Mbit/s · pertes) | RTT ICMP avant charge, médiane / p95 |
+| --- | ---: | ---: | ---: | ---: |
+| TAP → Wintun | 10,860 | 3,999 · 0,012 % | 9,534 · 40,394 % | 1 / 3 ms |
+| Wintun → TAP | 10,470 | 3,996 · 0,092 % | 9,512 · 40,000 % | 1 / 2 ms |
+
+La r5 accorde une route /32 seule entre deux hubs, au réglage ordinaire. Les deux sens comptent huit réponses ICMP et une MTU de 1 500. La portée du RTT est l’avant-charge et les deux p95 sont calculés sur huit échos chacun. Les six mesures établissent le débit du trajet routé de recette et montrent un plateau UDP proche de 9,5 Mbit/s à l’offre de 16. Les reçus WSS direct et CONNECT prouvent le transit par échange de 1 Mio SHA-256 dans chaque sens, avec OFF et restitution. Le fournisseur Windows testé refuse le DNS signé avant mutation faute de retrait conditionnel sûr. [Charge L3 r5](../maxwell/p0-modes/wintun-long-r5.json) · [WSS direct](../maxwell/p0-modes/wintun-wss-direct.json) · [WSS via CONNECT](../maxwell/p0-modes/wintun-wss-connect.json) · [TLS/TCP via CONNECT](../maxwell/p0-modes/wintun-tls-connect.json) · [Refus DNS](../maxwell/p0-modes/wintun-dns-refusal-1074-1026.json)
 
 ## WireGuard et SSTP de référence sous charge
+
+Les références locales montrent une hausse de latence sous TCP P4 sans hausse du débit médian. L’écart est modéré pour WireGuard noyau et plus dispersé pour SSTP SoftEther. Les deux fournisseurs de référence ont été rejoués dans des namespaces Linux privés. [48 fenêtres WireGuard/SSTP expurgées](references-wg-sstp-20261212.json)
 
 Trois répétitions par sens. Chaque charge mesure 5 s après 1 s omise. Les deux émetteurs initient leur propre flux. Dans chaque charge, 20 sondes ICMP partent après le premier intervalle iperf mesuré. Le lot ICMP se termine avant la réception du résultat de fin iperf. Une mesure ICMP au repos précède la série du même sens et du même passage. Les trois passages font tourner l’ordre des charges et alternent l’ordre des orientations. Le p95 ci-dessous est la médiane des trois p95, avec la plage entre passages pour P4. Les deux fixtures ont chacune rendu les 480 réponses ICMP.
 
@@ -27,7 +55,9 @@ La charge est sur le même noyau WSL2 que les pairs. Ces fenêtres établissent 
 | OpenVPN, L2TP et IKEv2 instrumentés | Fenêtres TCP P4 de 3 s, comptage des rejets aux frontières locales, variantes de charge et MSS identifiées | Les variantes comparées gardent le même fournisseur de référence. Les répétitions OpenVPN avec tampon connu concernent le fournisseur Community de référence. |
 | Natif Windows Speed8 sans VPN | P1/P4, deux sens, trois passages de 15 s, UDP 2/10 et endurance P4 de 60 s | Témoin de son trajet Windows virtuel seulement. RTT avant charge au pas de 1 ms. |
 | TLS L2 TAP↔TAP 1.0.71 / 1.0.23 | TCP P1, UDP 4/16 à 1 200 octets, deux émetteurs, 10 s | Plafond ordinaire du même duo. La 1.0.72 a un contrôle d’intégrité de 1 Mio sur le duo. Ce reçu de candidat ne contient pas la série de débit correspondante. |
-| Npcap A1 1.0.72 / 1.0.24 r8 | TCP P1, UDP 4/16 à 1 200 octets, 60 s pour chaque sens, compteurs de pont et hub | Asymétrie du trajet A1. Les stades B et A2 sont différés après la recette L3. Le reçu MSS à 1 200 sur ce trajet reste à produire sur le banc. |
+| Npcap A1 1.0.72 / 1.0.24 r8 | TCP P1, UDP 4/16 à 1 200 octets, 60 s pour chaque sens, compteurs de pont et hub | Asymétrie du trajet initial. Référence historique antérieure à la série appariée 1.0.73 / 1.0.25. |
+| Npcap 1.0.73 / 1.0.25, A1G/B1G ou B2G/A2G | 18 fenêtres de 60 s et compteurs par série, un quota signé à la fois, puis restitution | Comparer les étapes dans le même sens. Chacune a trois charges. |
+| TLS/TCP L3 direct 1.0.74 / 1.0.26, pair TAP 1.0.25 | Six fenêtres de 60 s et huit échos au repos par sens, route /32 seule | Débits par sens et par charge au réglage ordinaire. WSS et CONNECT ont des reçus d’intégrité séparés. |
 | TLS/WSS sur boucle Windows | Deux pairs de fixture, 600 trames par fenêtre, délai applicatif unidirectionnel par trame | TLS/WSS du fabric local. Le p95 n’est pas un RTT ICMP. L’échange fonctionnel CONNECT reste une preuve distincte. |
 | Windows → Linux du 10 novembre | TCP P1, trois fenêtres de 15 s, pilote QEMU/KVM et passerelle Linux | Repère historique avec ses nœuds, son outil et sa durée propres. |
 | Produit installé WireGuardNT, SSTP, OpenVPN et modes IPsec actuels | Réceptions, supervision et recettes à des états différents selon le fournisseur. Les mesures de ce lot viennent des références ci-dessus. | Pour former une paire de comparaison installée, relever le chemin, les exécutables, le même plan de charge et les compteurs pendant le créneau de Maxwell. |
