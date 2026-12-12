@@ -1588,26 +1588,25 @@ async fn status(
         return Err(StatusCode::SERVICE_UNAVAILABLE);
     }
     let mut hubs: BTreeMap<String, Vec<PortStatus>> = BTreeMap::new();
+    let mut add_port = |organization: &str, hub: &str, id: u32| {
+        if organization != source.organization_id {
+            return;
+        }
+        let key = (organization.to_owned(), hub.to_owned(), id);
+        let connected = engine.sessions.get(&key).is_some_and(|session| session.is_admitted_now());
+        hubs.entry(key.1).or_default().push(PortStatus {
+            id,
+            state: if connected { "connected" } else { "disconnected" },
+        });
+    };
     for binding in &engine.policy.bindings {
-        if binding.organization_id == source.organization_id {
-            let connected = engine
-                .sessions
-                .get(&(
-                    binding.organization_id.clone(),
-                    binding.hub_id.clone(),
-                    binding.port_id,
-                ))
-                .is_some_and(|session| session.is_admitted_now());
-            hubs.entry(binding.hub_id.clone())
-                .or_default()
-                .push(PortStatus {
-                    id: binding.port_id,
-                    state: if connected {
-                        "connected"
-                    } else {
-                        "disconnected"
-                    },
-                });
+        add_port(&binding.organization_id, &binding.hub_id, binding.port_id);
+    }
+    if source.mode == "COMMERCIAL" {
+        if let Some(policy) = &engine.verified_policy {
+            for binding in policy.subject_bindings() {
+                add_port(&binding.organization_id, &binding.hub_id, binding.port_id);
+            }
         }
     }
     if let Some(control) = &engine.control {
@@ -2431,6 +2430,10 @@ mod tests {
         let response = get_request(address, &token, "/internal/v1/status?organization=org-a").await;
         assert!(response.starts_with("HTTP/1.1 200"), "{:?}", response.lines().next());
         let value: serde_json::Value = serde_json::from_str(response.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        // A Password/AD binding is as much a real fabric port as a certificate binding.
+        assert_eq!(value["hubs"][0]["id"], "hub-a");
+        assert_eq!(value["hubs"][0]["ports"][0]["id"], 1);
+        assert_eq!(value["hubs"][0]["ports"][0]["state"], "disconnected");
         assert_eq!(value["bridges"][0]["counters"], serde_json::json!({
             "policyRevision":"1", "capturedFrames":"8", "injectedFrames":"3",
             "oversizedCaptureRejections":"18446744073709551615", "ingressRateLimitRejections":"7"
@@ -3265,6 +3268,18 @@ mod tests {
                     value["sessions"].as_array().unwrap().clone()
                 }
             };
+            let ports = || async {
+                let response = get_request(address, &"a".repeat(32), "/internal/v1/status?organization=org-a").await;
+                assert!(response.starts_with("HTTP/1.1 200"));
+                let value: serde_json::Value = serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap();
+                assert!(!response.contains(certificate_subject) && !response.contains(sid));
+                value["hubs"][0]["ports"].as_array().unwrap().clone()
+            };
+            let current = ports().await;
+            assert_eq!(current.len(), 2);
+            assert_eq!(current[0]["id"], 1);
+            assert_eq!(current[1]["id"], 2);
+            assert!(current.iter().all(|port| port["state"] == "connected"));
             let before = snapshot(true).await;
             let named = before.iter().find(|session| session["portId"] == 1).unwrap();
             assert_eq!(named["local_account_id"], certificate_subject);
@@ -3285,6 +3300,9 @@ mod tests {
             let after = snapshot(true).await;
             assert_eq!(after.len(), 1);
             assert_eq!(after[0]["portId"], 2);
+            let current = ports().await;
+            assert_eq!(current[0]["state"], "disconnected");
+            assert_eq!(current[1]["state"], "connected");
 
             let mut next = cert_client.connect(name(), tokio::net::TcpStream::connect(a2).await.unwrap()).await.unwrap();
             let mut wire = b"KVP5\0\x05\x02\x05\x03".to_vec();
@@ -3301,6 +3319,7 @@ mod tests {
             let named = reconnected.iter().find(|session| session["portId"] == 1).unwrap();
             assert_eq!(named["local_account_id"], certificate_subject);
             assert_ne!(named["generation"], generation);
+            assert!(ports().await.iter().all(|port| port["state"] == "connected"));
             dir.write_all(&packet).await.unwrap();
             tokio::time::timeout(Duration::from_secs(5), next.read_exact(&mut received)).await.unwrap().unwrap();
             assert_eq!(received, packet);
