@@ -307,6 +307,7 @@ internal static partial class Program
         });
         Test("dial-projection-layout-fixture-validation", ProjectionFixtures);
         Test("dial-projection-native-buffer-and-errors", ProjectionReaderFixtures);
+        RasWitnessFixtures();
         Test("dial-eap-identity-buffer-bounded-and-zeroed", EapIdentityFixtures);
         Test("dial-server-auth-and-ipv6-drift-stops-candidate", () =>
         {
@@ -422,6 +423,12 @@ internal static partial class Program
         { var r = native.Status(0); Console.WriteLine($"NATIVE adapter_null_status_error={r.Error}"); Check(r.Error == 6); });
         Test("dial-native-readonly-null-projection-adapter", () =>
         { var r = native.Projection(0); Console.WriteLine($"NATIVE adapter_null_projection_error={r.Error}"); Check(r.Error == 6 && !r.IsPpp); });
+        Test("dial-native-readonly-connection-witness", () =>
+        {
+            var witness = RasConnectionWitnessReader.Read();
+            Console.WriteLine($"NATIVE ras_witness_available={witness is not null} count={witness?.Count ?? 0}");
+            Check(witness is not null);
+        });
         Test("dial-native-gate-denies-before-any-ras-start", () =>
         { using var lease = new FixtureDialLease(); Check(native.Start(lease, _ => throw new InvalidOperationException()) == new DialStart(5,0,DialOwnership.None)); });
         Console.WriteLine($"NATIVE ras_dial_params_bytes={Marshal.SizeOf<RASDIALPARAMSW>()}; ras_extensions_bytes={Marshal.SizeOf<RASDIALEXTENSIONS>()}");
