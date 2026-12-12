@@ -386,7 +386,11 @@ public static partial class EngineProvisionApi
     private static EngineObservationScope ReadEngineObservationScope(string root)
     {
         using var engine = JsonDocument.Parse(Read(EngineConfig(root), 65536, true));
-        var config = engine.RootElement;
+        return ReadEngineObservationScope(engine.RootElement);
+    }
+
+    private static EngineObservationScope ReadEngineObservationScope(JsonElement config)
+    {
         var admin = config.GetProperty("administration");
         var listeners = ReadCommercialListenerConfiguration(config);
         return new(config.GetProperty("policy_organization").GetString()!, admin.GetProperty("port").GetInt32(),

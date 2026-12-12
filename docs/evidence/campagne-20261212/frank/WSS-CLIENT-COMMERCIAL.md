@@ -14,10 +14,11 @@ Le proxy enregistre exactement une requête CONNECT et une connexion amont par c
 
 ## Export, import et sélection
 
-Le serveur exporte une URI WSS après observation de l’écoute demandée et de sa révision. La portée d’authentification est héritée de l’écoute principale. Le client impose la revue du transport, de la cible, de l’empreinte et du proxy explicite, puis réutilise la sélection L2/L3. Les profils WSS refusent le repli TLS/TCP ou QUIC. La vérification inclut l’empreinte de la cible, la chaîne, le nom TLS, la révocation et les droits admis.
+Le serveur exporte une URI WSS après observation de l’écoute demandée, de sa révision et du certificat effectivement chargé. Une empreinte divergente ou une observation indisponible bloque l’export. La portée d’authentification est héritée de l’écoute principale. Le client impose la revue du transport, de la cible, de l’empreinte et du proxy explicite, puis réutilise la sélection L2/L3. Les profils WSS refusent le repli TLS/TCP ou QUIC. La vérification inclut l’empreinte de la cible, la chaîne, le nom TLS, la révocation et les droits admis.
 
 - La reprise vérifie TypeScript et Vite 7.3.7 sur le panneau d’export, puis `--protocol-selection`, `--commercial-profile-import` et le projet `WssData.Tests`. Les 133 contrôles d’import passent. Le parcours de publication vers un dossier protégé est ignoré sur ce processus non élevé.
 - La relève a conservé les six contrôles WPF, trois échanges export/import et le test navigateur de l’export WSS terminés avant redémarrage.
+- Le cas Rust d’ajout à chaud vérifie l’empreinte chargée par le moteur via le service d’état et le refus d’un jeton tiers. Le compilateur C# et la fixture d’export TCP/WSS Password et certificat passent. L’export administrateur sur un service installé reste à exercer.
 - Le contrôle historique `valid-no-grant` ouvre WSS sur le harnais sans droits et reçoit le refus Rust `Unauthorized`. Il reste distinct de l’essai commercial.
 
 ## Reproduction

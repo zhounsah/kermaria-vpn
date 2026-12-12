@@ -361,7 +361,8 @@ public static partial class CommercialPolicyAuthoringApi
                         selected.Authentication, selected.ClientCertificateSha256.Length > 0) ??
                         throw new ProfileExportRefused("profile_listener_unavailable");
                     if (request.WssListenerPort is { } wssPort &&
-                        !await EngineProvisionApi.ObserveProfileWssListener(root, organization, selected.Authentication, wssPort, stop))
+                        !await EngineProvisionApi.ObserveProfileWssListener(root, organization, selected.Authentication, wssPort,
+                            Hash(endpoint.ServerCertificateDer), stop))
                         throw new ProfileExportRefused("profile_wss_listener_unavailable");
                     var profile = BuildHubProfile(policy, organization, hub, selected, endpoint, request);
                     var repeated = await CommercialSessionsApi.ReadLocalPolicy(root, organization, hub, stop);
@@ -385,19 +386,26 @@ public static partial class EngineProvisionApi
     internal sealed record ClientProfileEndpoint(ushort Port, byte[] ServerCertificateDer, byte[]? ClientCaDer);
 
     internal static async Task<bool> ObserveProfileWssListener(string root, string organization, string authentication,
-        ushort wssPort, CancellationToken stop)
+        ushort wssPort, string expectedServerCertificateSha256, CancellationToken stop)
     {
         if (wssPort == 0) return false;
         using var engine = JsonDocument.Parse(Read(EngineConfig(root), 65536, true));
-        var mode = engine.RootElement.GetProperty("authentication").GetProperty("type").GetString();
+        var config = engine.RootElement;
+        if (!Equal(config.GetProperty("server_certificate_sha256").GetString() ?? "", expectedServerCertificateSha256))
+            return false;
+        var mode = config.GetProperty("authentication").GetProperty("type").GetString();
         // Additional sockets inherit the primary verifier, including in mixed mode.
         if (authentication == "CommercialCertificate" ? mode != "certificate" :
             authentication != "DirectoryPassword" || !UsesDirectoryBroker(mode)) return false;
-        var scope = ReadEngineObservationScope(root);
+        var scope = ReadEngineObservationScope(config);
         if (scope.Organization != organization || !scope.WssPorts.Contains(wssPort)) return false;
         var observed = await CommercialSessionsApi.ReadBoundTlsListeners(scope.Organization, scope.Port, scope.ReadTokenFile,
             scope.Listeners, scope.WssPorts, stop);
-        return observed?.Revision == scope.ListenerRevision;
+        if (observed?.Revision != scope.ListenerRevision) return false;
+        // A restart or certificate activation can leave a valid listener layout
+        // running with a different certificate from the one prepared for export.
+        var loaded = await CommercialSessionsApi.ReadBoundServerCertificate(scope.Organization, scope.Port, scope.ReadTokenFile, stop);
+        return loaded is not null && Equal(loaded, expectedServerCertificateSha256);
     }
 
     internal static ClientProfileEndpoint? ReadClientProfileEndpoint(string root, string organization, string authorityId,
