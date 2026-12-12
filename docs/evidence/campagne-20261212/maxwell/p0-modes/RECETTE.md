@@ -48,7 +48,9 @@ Serveur 1.0.73 et client 1.0.25 constants. Le quota du pont en r11 et celui du s
 | TAP → LAN, quota sujet r13 | 19,915 Mbit/s | 15,997 Mbit/s | 0 % |
 | TAP → LAN, ordinaire rétabli r14 | 10,502 Mbit/s | 9,548 Mbit/s | 39,671 % |
 
-À 4 Mbit/s offerts, l’UDP passe sans perte sur les six fenêtres. Dans le sens LAN vers TAP, le quota pont supprime les pertes UDP à 16 Mbit/s et les refus de quota de la série. Le TCP et les captures hors taille, 980 à 992 par série, demeurent du même ordre. La preuve situe l’autre limitation au voisinage de la capture. L’attribution à des trames TCP particulières et le résultat d’une cellule à MSS borné restent à qualifier. Les preuves concernent le LAN virtuel isolé et un vrai pont Npcap. La cellule physique 802.1Q et un témoin SoftEther de trajet équivalent restent ouverts.
+À 4 Mbit/s offerts, l’UDP passe sans perte sur les six fenêtres. Dans le sens LAN vers TAP, le quota pont supprime les pertes UDP à 16 Mbit/s et les refus de quota de la série. Le TCP et les captures hors taille, 980 à 992 par série, demeurent du même ordre. Les preuves concernent le LAN virtuel isolé et un vrai pont Npcap. La cellule physique 802.1Q et un témoin SoftEther de trajet équivalent restent ouverts.
+
+Sur la r14 conservée, le contrôle du MSS sur la seule socket donne deux fenêtres TCP de 60 s LAN→TAP, sous la même politique et avec les deux MTU d’interface à 1 500. À MSS effectif 1 460, le débit reçu est 2,460 Mbit/s et 1 964 captures sont hors taille. À MSS 1 200, le débit reçu est 0,853 Mbit/s et 974 captures restent hors taille. Les deux fenêtres n’enregistrent aucun refus de quota du pont ni du hub. Le MSS borné ne rétablit pas le débit dans cette mesure. Le diagnostic isole un écart de capture distinct du quota et laisse ouverte la cause de chaque indication hors taille. Les débits de cette sonde et d’iperf sont consignés comme mesures différentes. [MSS effectif, octets et compteurs](npcap-1073-socket-mss.json)
 
 ## Serveur 1.0.74, témoin L2 et diagnostic Windows
 
@@ -90,3 +92,7 @@ La revue explicite du profil de proxy conserve le même signataire, le même suj
 En refus 407, le même profil déjà approuvé n’obtient aucun amont. Windows relève le client en défaut sans adaptateur actif, sans route et sans socket direct observé vers l’écoute WSS. OFF rend Idle, l’écoute et la règle du proxy sont retirées. Le témoin L2 en TLS/TCP est relu à la même génération, avec le même socket et le même PID moteur. [WSS L3 et CONNECT 407](wintun-wss-connect-407.json)
 
 Le profil officiel TLS/TCP distinct est revu avec le proxy attribué. Le proxy accepte l’unique demande vers l’écoute TLS/TCP et ouvre un amont. Le superviseur observe `tls_tcp`. Les deux transferts de 1 Mio passent avec les mêmes empreintes au départ et à l’arrivée. OFF et restitution du proxy passent. [TLS/TCP L3 et CONNECT 200](wintun-tls-connect.json)
+
+## Restitution du LAB
+
+Les quatre invités de cette recette ont retrouvé leurs points d’origine à l’arrêt. La filiation de chaque disque et les interfaces attendues ont été vérifiées. Les points des candidats L2 et L3 sont conservés à froid, ainsi que le dernier état de continuité CRL. La réserve du LAB revient à 12 Gio sur 24 après un maximum de 24 Gio. [Reçu de restitution](restitution-p0-native.json)

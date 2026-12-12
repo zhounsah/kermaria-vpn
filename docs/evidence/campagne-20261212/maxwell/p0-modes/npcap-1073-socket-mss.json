@@ -1,0 +1,48 @@
+{
+  "server": "1.0.73",
+  "client": "1.0.25",
+  "direction": "LAN virtuel vers TAP",
+  "policyRevision": 14,
+  "policySha256": "9609a0718288c6cdc4f0706f034a9184626cf787ae8574dc16465401829a591c",
+  "scope": "Two separate native admitted sessions on the same isolated topology. One 60 s reference per condition.",
+  "samples": [
+    {
+      "kind": "default",
+      "interfaceMtu": 1500,
+      "socketMtu": 1500,
+      "effectiveMss": 1460,
+      "receivedBytes": 18743296,
+      "receiverSeconds": 60.9511809,
+      "receiverMbps": 2.4601060354517266,
+      "captureCounters": {
+        "Captured": 12846,
+        "Injected": 11187,
+        "Oversize": 1964,
+        "BridgeQuota": 0,
+        "HubQuota": 0
+      }
+    },
+    {
+      "kind": "reduced",
+      "interfaceMtu": 1500,
+      "socketMtu": 1240,
+      "effectiveMss": 1200,
+      "receivedBytes": 6422528,
+      "receiverSeconds": 60.2371534,
+      "receiverMbps": 0.8529656715152812,
+      "captureCounters": {
+        "Captured": 5359,
+        "Injected": 5024,
+        "Oversize": 974,
+        "BridgeQuota": 0,
+        "HubQuota": 0
+      }
+    }
+  ],
+  "noBridgeOrHubQuotaRefusalsInEitherSample": true,
+  "sourceScopeRestored": true,
+  "privateReceiptSha256": {
+    "default": "F3CAB19F2517DD73890140A0B4157F9EFF20118D7004F0094DB55AD8CB13EEF6",
+    "reduced": "166A6BEC79B000BDACC5D941D89E7BD7D4126E9F9FC6136F9C04732337250880"
+  }
+}
