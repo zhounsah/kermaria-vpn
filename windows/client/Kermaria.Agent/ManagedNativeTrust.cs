@@ -47,7 +47,8 @@ internal static class ManagedNativeTrust
     internal static void User(ManagedNativeUserAuthorization value, ManagedNativeStageRequest request, ManagedNativeTemplate template,
         ManagedNativeSettings settings, Guid machine, string sid)
     {
-        ManagedNativeContract.Validate(value, DateTimeOffset.UtcNow);
+        if (template.Protocol == "sstp") ManagedNativeContract.ValidateSstpUserCandidate(value, DateTimeOffset.UtcNow);
+        else ManagedNativeContract.Validate(value, DateTimeOffset.UtcNow);
         Identity(value.Organization, value.ClientId, value.MachineId, value.SubjectSid, value.ClientCertificateSha256, value.Hub, template, settings, machine, sid);
         if (value.ProfileId != template.Id || value.Protocol != template.Protocol || value.LeaseId != request.LeaseId || value.RequestSha256 != ManagedNativeContract.RequestDigest(request))
             throw new AuthenticationException("Préautorisation native non liée à la requête");

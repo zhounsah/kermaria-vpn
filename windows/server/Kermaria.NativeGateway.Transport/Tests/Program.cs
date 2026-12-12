@@ -46,6 +46,7 @@ checks += PppIpv4NegotiatorTests.Run();
 checks += MsChapV2Tests.Run();
 checks += L2tpControlTests.Run();
 checks += PppCoordinatorTests.Run();
+checks += L2tpKernelObservationTests.Run();
 Check(ExclusiveProtocolGate.TargetCounts("ikev2")== (1,0),"One IKE uniquement");
 Check(ExclusiveProtocolGate.TargetCounts("l2tp_ipsec")== (0,1),"One L2TP uniquement");
 Check(ExclusiveProtocolGate.TargetCounts("wireguard")== (0,0),"WG ferme les deux RAS");

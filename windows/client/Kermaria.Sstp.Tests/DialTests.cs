@@ -38,7 +38,7 @@ internal static partial class Program
         internal DialStart StartResult = new(0, 123, DialOwnership.Exclusive);
         internal DialStatus StatusResult = new(0, SstpDialLifecycle.Connected, 0);
         internal DialStatus StopResult = new(6, 0, 0);
-        internal DialProjection ProjectionResult = new(0, true, 0, 0x0afefe02) { EapAuthenticated = true, EapTypeId = 13 };
+        internal DialProjection ProjectionResult = new(0, true, 0, 0x0afefe02) { ClientAuthenticationProtocol = 0xc227, EapTypeId = 13 };
         internal uint HangError;
         internal Action<DialNotice>? Callback;
         internal Action? OnStart;
@@ -231,8 +231,9 @@ internal static partial class Program
         Test("dial-negotiated-eap-type-and-single-link-required", () =>
         {
             foreach (var p in new[] { new DialProjection(0,true,0,0x0afefe02),
-                new DialProjection(0,true,0,0x0afefe02) { EapAuthenticated = true, EapTypeId = 25 },
-                new DialProjection(0,true,0,0x0afefe02) { EapAuthenticated = true, EapTypeId = 13, Multilink = true } })
+                new DialProjection(0,true,0,0x0afefe02) { ClientAuthenticationProtocol = 0xc227, EapTypeId = 0 },
+                new DialProjection(0,true,0,0x0afefe02) { ClientAuthenticationProtocol = 0xc227, EapTypeId = 25 },
+                new DialProjection(0,true,0,0x0afefe02) { ClientAuthenticationProtocol = 0xc227, EapTypeId = 13, Multilink = true } })
             { var b = new DialBench(); b.Native.ProjectionResult = p; Check(b.Connect().Reason == SstpLifecycleReason.EvidenceRejected); }
         });
         Test("dial-route-missing-default-unexpected-duplicate-and-foreign-overlap", () =>
@@ -305,6 +306,24 @@ internal static partial class Program
             Check(!new DialTiming(TimeSpan.Zero,TimeSpan.FromSeconds(1),TimeSpan.FromSeconds(1)).IsValid);
         });
         Test("dial-projection-layout-fixture-validation", ProjectionFixtures);
+        Test("dial-projection-native-buffer-and-errors", ProjectionReaderFixtures);
+        Test("dial-eap-identity-buffer-bounded-and-zeroed", EapIdentityFixtures);
+        Test("dial-server-auth-and-ipv6-drift-stops-candidate", () =>
+        {
+            foreach (int kind in Enumerable.Range(0, 5))
+            {
+                var b = new DialBench(); Check(b.Connect().Phase == SstpLifecyclePhase.QualifiedCandidate);
+                var original = b.Native.ProjectionResult;
+                b.Native.ProjectionResult = kind switch {
+                    0 => original with { ServerAuthenticationProtocol = 0xc227 },
+                    1 => original with { ServerEapTypeId = 25 },
+                    2 => original with { Ipv6Error = 720 },
+                    3 => original with { CcpError = 733 },
+                    _ => original with { ServerIpv4 = 0x0afefe01 }
+                };
+                Check(b.Cycle.RevalidateAsync().Result.Reason == SstpLifecycleReason.EvidenceRejected && b.Native.Hangs == 1);
+            }
+        });
     }
 
     private static Action<FixtureDialLease>[] AuthorityChanges() =>
@@ -326,12 +345,65 @@ internal static partial class Program
         p.Anonymous.ppp.dwAuthenticationProtocol = RASPPP_PROJECTION_INFO_SERVER_AUTH_PROTOCOL.RASLCPAP_EAP;
         p.Anonymous.ppp.dwEapTypeId = 13;
         uint bytes = (uint)sizeof(RAS_PROJECTION_INFO);
-        Check(NativeRasDialAdapter.DecodeProjection(p,bytes) == new DialProjection(0,true,0,0x0afefe02) { EapAuthenticated = true, EapTypeId = 13 });
+        Check(NativeRasDialAdapter.DecodeProjection(p,bytes) == new DialProjection(0,true,0,0x0afefe02) { ClientAuthenticationProtocol = 0xc227, EapTypeId = 13 });
         p.Anonymous.ppp.dwIPv4NegotiationError = 691;
-        Check(NativeRasDialAdapter.DecodeProjection(p,bytes).Ipv4Error == 691);
+        Check(NativeRasDialAdapter.DecodeProjection(p,bytes).Ipv4Error == 691 && NativeRasDialAdapter.DecodeProjection(p,bytes).ClientIpv4 == 0);
         Check(NativeRasDialAdapter.DecodeProjection(p,bytes-1).Error == 13);
+        Check(NativeRasDialAdapter.DecodeProjection(p,bytes+1).Error == 13);
         p.type = RASPROJECTION_INFO_TYPE.PROJECTION_INFO_TYPE_IKEv2;
         Check(!NativeRasDialAdapter.DecodeProjection(p,bytes).IsPpp);
+    }
+
+    private static unsafe void ProjectionReaderFixtures()
+    {
+        // Check the generated x64 layout against the published ras.h fields, not just managed round trips.
+        Check(sizeof(RASPPP_PROJECTION_INFO) == 100);
+        Check((int)Marshal.OffsetOf<RASPPP_PROJECTION_INFO>("dwAuthenticationProtocol") == 48);
+        Check((int)Marshal.OffsetOf<RASPPP_PROJECTION_INFO>("dwServerAuthenticationProtocol") == 56);
+        Check((int)Marshal.OffsetOf<RASPPP_PROJECTION_INFO>("dwEapTypeId") == 64);
+        Check((int)Marshal.OffsetOf<RASPPP_PROJECTION_INFO>("dwServerEapTypeId") == 68);
+        int calls = 0;
+        uint Read(nint handle, RAS_PROJECTION_INFO* p, uint* bytes)
+        {
+            calls++;
+            Check(handle == 123 && *bytes == sizeof(RAS_PROJECTION_INFO) && p->version == RASAPIVERSION.RASAPIVERSION_601);
+            p->type = RASPROJECTION_INFO_TYPE.PROJECTION_INFO_TYPE_PPP;
+            p->Anonymous.ppp.ipv4Address.S_un.S_un_b.s_b1 = 10;
+            p->Anonymous.ppp.ipv4Address.S_un.S_un_b.s_b4 = 2;
+            p->Anonymous.ppp.ipv4ServerAddress.S_un.S_un_b.s_b1 = 10;
+            p->Anonymous.ppp.ipv4ServerAddress.S_un.S_un_b.s_b4 = 1;
+            p->Anonymous.ppp.dwIPv6NegotiationError = 720;
+            p->Anonymous.ppp.dwCcpError = 733;
+            p->Anonymous.ppp.dwAuthenticationProtocol = RASPPP_PROJECTION_INFO_SERVER_AUTH_PROTOCOL.RASLCPAP_EAP;
+            p->Anonymous.ppp.dwEapTypeId = 13;
+            p->Anonymous.ppp.dwServerAuthenticationProtocol = RASPPP_PROJECTION_INFO_SERVER_AUTH_PROTOCOL.RASLCPAP_EAP;
+            p->Anonymous.ppp.dwServerEapTypeId = 25;
+            return 0;
+        }
+        var good = NativeRasDialAdapter.ReadProjection(123, Read);
+        Check(calls == 1 && good.IsPpp && good.ClientUsesEap && good.EapTypeId == 13 && good.ServerEapTypeId == 25 &&
+            good.ClientIpv4 == 0x0a000002 && good.ServerIpv4 == 0x0a000001 && good.Ipv6Error == 720 && good.CcpError == 733);
+        Check(good.ToString() == "DialProjection [masquée]");
+        uint Failed(nint handle, RAS_PROJECTION_INFO* p, uint* bytes)
+        { calls++; *bytes = uint.MaxValue; return 603; }
+        var failed = NativeRasDialAdapter.ReadProjection(123, Failed);
+        Check(calls == 2 && failed.Error == 603 && !failed.IsPpp && failed.EapTypeId == 0);
+        uint Short(nint handle, RAS_PROJECTION_INFO* p, uint* bytes)
+        { calls++; p->type = RASPROJECTION_INFO_TYPE.PROJECTION_INFO_TYPE_PPP; *bytes -= 1; return 0; }
+        Check(NativeRasDialAdapter.ReadProjection(123, Short).Error == 13 && calls == 3);
+
+        var raw = new RAS_PROJECTION_INFO { version = RASAPIVERSION.RASAPIVERSION_601,
+            type = RASPROJECTION_INFO_TYPE.PROJECTION_INFO_TYPE_PPP };
+        raw.Anonymous.ppp.dwAuthenticationProtocol = RASPPP_PROJECTION_INFO_SERVER_AUTH_PROTOCOL.RASLCPAP_CHAP;
+        raw.Anonymous.ppp.dwEapTypeId = 13; // invalid for CHAP, must not be surfaced as EAP
+        raw.Anonymous.ppp.dwServerEapTypeId = 25; // no server EAP, ignored
+        var chap = NativeRasDialAdapter.DecodeProjection(raw, (uint)sizeof(RAS_PROJECTION_INFO));
+        Check(!chap.ClientUsesEap && chap.EapTypeId == 0 && chap.ServerEapTypeId is null && chap.ClientAuthenticationData is not null);
+        raw.Anonymous.ppp.dwServerAuthenticationProtocol = RASPPP_PROJECTION_INFO_SERVER_AUTH_PROTOCOL.RASLCPAP_EAP;
+        raw.Anonymous.ppp.dwServerEapTypeId = 0;
+        Check(NativeRasDialAdapter.DecodeProjection(raw, (uint)sizeof(RAS_PROJECTION_INFO)).Error == 13);
+        raw.version = default;
+        Check(NativeRasDialAdapter.DecodeProjection(raw, (uint)sizeof(RAS_PROJECTION_INFO)).Error == 13);
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]

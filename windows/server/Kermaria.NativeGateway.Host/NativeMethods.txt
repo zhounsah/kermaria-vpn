@@ -7,3 +7,5 @@ ConvertInterfaceLuidToGuid
 MIB_IPINTERFACE_ROW
 MIB_IF_ROW2
 ADDRESS_FAMILY
+GetIpForwardTable2
+FreeMibTable

@@ -101,6 +101,7 @@ internal static class ProjectionDecoder
             (flags & ~documentedFlags) == 0 && (flags & 0x01) == 0 && (flags & 0x10) != 0
             ? RrasProjectionProtocol.Ikev2 : RrasProjectionProtocol.Unknown;
     }
+    internal static string? TextOrNull(ReadOnlySpan<char> text) => TextValid(text) ? Text(text) : null;
     private static string Text(ReadOnlySpan<char> text) => text[..text.IndexOf('\0')].ToString();
     private static bool TextValid(ReadOnlySpan<char> text)
     {

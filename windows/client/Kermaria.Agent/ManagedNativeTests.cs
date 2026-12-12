@@ -54,6 +54,8 @@ foreach (string protocol in new[] { "ikev2", "l2tp_ipsec", "wireguard" })
     var origin = new Uri(stage.Origin);
     ManagedNativeTrust.Stage(stage, secret, template, settings, machine, sid, user, origin); count++;
     var envelope = ManagedNativeContract.Sign(stage, signing);
+    Check(!Encoding.UTF8.GetString(Convert.FromBase64String(envelope.Payload)).Contains("sstpEap", StringComparison.Ordinal));
+    Reject(() => ManagedNativeContract.Validate(stage with { SstpEap = new ManagedNativeSstpEap(13, "user@example.test", new('E',64)) }, now));
     Check(ManagedNativeContract.Verify<ManagedNativeStage>(envelope, settings.PublicKey) == stage || ManagedNativeContract.Verify<ManagedNativeStage>(envelope, settings.PublicKey).LeaseId == stage.LeaseId);
     Reject(() => ManagedNativeContract.Verify<ManagedNativeStage>(envelope with { Signature = Convert.ToBase64String(new byte[64]) }, settings.PublicKey));
     Reject(() => ManagedNativeTrust.Stage(stage with { SecretSha256 = new('0',64) }, secret, template, settings, machine, sid, user, origin));
@@ -70,6 +72,77 @@ foreach (string protocol in new[] { "ikev2", "l2tp_ipsec", "wireguard" })
     Reject(() => ManagedNativeTrust.Lease(lease with { ClientIp = "10.99.0.3" }, stage, envelope, "10.99.0.2"));
     Reject(() => ManagedNativeTrust.Lease(lease with { Sequence = 0 }, stage, envelope, "10.99.0.2"));
     CryptographicOperations.ZeroMemory(secret); Check(secret.All(b => b == 0));
+}
+// SSTP candidate: signed expectations only; no template, provider, PBK, dial or host activation.
+{
+    Check(!ManagedNativeContract.Protocol("sstp") && !ManagedNativeTemplates.From([p]).Any(t => t.Protocol == "sstp"));
+    var template = new ManagedNativeTemplate("sstp-fixture", "sstp", p);
+    var request = new ManagedNativeStageRequest("client", template.Id, "sstp", machine, ["10.20.0.53"], Guid.NewGuid());
+    var user = new ManagedNativeUserAuthorization(ManagedNativeContract.UserAuthorizationSchema, ManagedNativeContract.Mode,
+        "org", "client", template.Id, machine, sid, cert, "hub", "sstp", ManagedNativeContract.RequestDigest(request),
+        null, 5, 10, now.AddSeconds(-5), now.AddSeconds(55));
+    byte[] secret = [];
+    var stage = new ManagedNativeStage(ManagedNativeContract.StageSchema, ManagedNativeContract.Mode, request.RequestId,
+        "org", "client", template.Id, machine, sid, cert, "hub", "sstp", 5, 10,
+        "https://vpn.example.test:5093/", p.ServerName, p.TransportRemoteIp, 443, "10.99.0.1", "10.99.0.0/24", null,
+        new('D',40), ["10.20.0.0/24"], ["10.20.0.53"], null, null, null,
+        Convert.ToHexString(SHA256.HashData(secret)), now.AddSeconds(-5), now.AddSeconds(110))
+        { SstpEap = new ManagedNativeSstpEap(13, "user@example.test", new('E',64)) };
+    var origin = new Uri(stage.Origin);
+    var userEnvelope = ManagedNativeContract.Sign(user, signing);
+    var stageEnvelope = ManagedNativeContract.Sign(stage, signing);
+    void Verify(ManagedNativeStage s, ManagedNativeUserAuthorization u, ManagedNativeStageRequest r) =>
+        ManagedNativeSstpTrust.VerifyStage(ManagedNativeContract.Sign(s, signing), ManagedNativeContract.Sign(u, signing),
+            secret, r, template, settings, machine, sid, origin);
+    var candidate = ManagedNativeSstpTrust.VerifyStage(stageEnvelope, userEnvelope, secret, request, template, settings, machine, sid, origin);
+    Check(candidate.LeaseId == request.RequestId && candidate.SstpEap?.TypeId == 13);
+    Check(candidate.SstpEap!.ToString() == "ManagedNativeSstpEap [masquée]");
+    Reject(() => ManagedNativeContract.Validate(user, now));
+    Reject(() => ManagedNativeContract.Validate(stage, now));
+    Reject(() => ManagedNativeContract.ProfileId(p.Id, "sstp"));
+    Reject(() => ManagedNativeSstpTrust.VerifyStage(stageEnvelope with { Signature = Convert.ToBase64String(new byte[64]) },
+        userEnvelope, secret, request, template, settings, machine, sid, origin));
+    Reject(() => ManagedNativeSstpTrust.VerifyStage(stageEnvelope, userEnvelope with { Signature = Convert.ToBase64String(new byte[64]) },
+        secret, request, template, settings, machine, sid, origin));
+    var changedPayload = ManagedNativeContract.Sign(stage with { SstpEap = stage.SstpEap! with { TypeId = 25 } }, signing).Payload;
+    Reject(() => ManagedNativeSstpTrust.VerifyStage(stageEnvelope with { Payload = changedPayload }, userEnvelope,
+        secret, request, template, settings, machine, sid, origin));
+    Reject(() => Verify(stage with { LeaseId = Guid.NewGuid() }, user, request));
+    Reject(() => Verify(stage, user, request with { RequestId = Guid.NewGuid() }));
+    var otherMachineRequest = request with { MachineId = Guid.NewGuid() };
+    Reject(() => Verify(stage, user with { RequestSha256 = ManagedNativeContract.RequestDigest(otherMachineRequest) }, otherMachineRequest));
+    var otherClientRequest = request with { ClientId = "other" };
+    Reject(() => Verify(stage, user with { RequestSha256 = ManagedNativeContract.RequestDigest(otherClientRequest) }, otherClientRequest));
+    Reject(() => Verify(stage, user with { SubjectSid = "S-1-5-21-1-2-3-1002" }, request));
+    Reject(() => Verify(stage with { SubjectSid = "S-1-5-21-1-2-3-1002" }, user, request));
+    Reject(() => Verify(stage with { PolicyRevision = 6 }, user, request));
+    Reject(() => Verify(stage with { Sequence = 11 }, user, request));
+    Reject(() => Verify(stage with { Protocol = "ikev2" }, user, request));
+    Reject(() => Verify(stage, user with { Protocol = "ikev2" }, request));
+    Reject(() => Verify(stage with { SstpEap = null }, user, request));
+    Reject(() => Verify(stage with { SstpEap = stage.SstpEap! with { TypeId = 0 } }, user, request));
+    Verify(stage with { SstpEap = stage.SstpEap! with { TypeId = 1 } }, user, request); count++;
+    Verify(stage with { SstpEap = stage.SstpEap! with { TypeId = 255 } }, user, request); count++;
+    Reject(() => Verify(stage with { SstpEap = stage.SstpEap! with { TypeId = 256 } }, user, request));
+    Reject(() => Verify(stage with { SstpEap = stage.SstpEap! with { TypeId = uint.MaxValue } }, user, request));
+    Reject(() => Verify(stage with { SstpEap = stage.SstpEap! with { Identity = "" } }, user, request));
+    Reject(() => Verify(stage with { SstpEap = stage.SstpEap! with { ConfigurationSha256 = "invalid" } }, user, request));
+    Reject(() => Verify(stage with { UserName = "another" }, user, request));
+    Reject(() => Verify(stage with { SecretSha256 = new('0',64) }, user, request));
+    Reject(() => Verify(stage with { EndpointIp = "192.0.2.1" }, user, request));
+    Reject(() => Verify(stage with { DnsServers = [] }, user, request));
+    Reject(() => Verify(stage with { AllowedPrefixes = ["0.0.0.0/0"] }, user, request));
+    Reject(() => Verify(stage with { ExpiresAt = now.AddSeconds(-1) }, user, request));
+    int closes = 0;
+    Task Close(CancellationToken token) { Check(!token.IsCancellationRequested); closes++; return Task.CompletedTask; }
+    ManagedNativeSstpTrust.CloseVerifiedAsync(() => { }, Close).GetAwaiter().GetResult();
+    Check(closes == 1);
+    Reject(() => ManagedNativeSstpTrust.CloseVerifiedAsync(() => throw new AuthenticationException(), Close).GetAwaiter().GetResult());
+    Check(closes == 2);
+    Reject(() => ManagedNativeSstpTrust.CloseVerifiedAsync(() => { }, _ => throw new AuthenticationException()).GetAwaiter().GetResult());
+    var authorization = new ManagedNativeDeadline(now.AddSeconds(30));
+    Reject(() => ManagedNativeRas.StartAsync(stage, secret, authorization, CancellationToken.None).GetAwaiter().GetResult());
+    authorization.Close();
 }
 ManagedNativeTrust.PrivateRights(["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"], ["10.1.1.1"]); count++;
 Reject(() => ManagedNativeTrust.PrivateRights(["172.0.0.0/8"], []));

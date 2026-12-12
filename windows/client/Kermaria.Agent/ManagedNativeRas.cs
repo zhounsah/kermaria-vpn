@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Security;
+using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Text;
 using Kermaria.NativeVpn;
@@ -13,6 +14,8 @@ internal static class ManagedNativeRas
     private sealed record Draft(string Mode, Guid EntryId, string EntryName, string PhonebookPath);
     internal static async Task<INativeSession> StartAsync(ManagedNativeStage stage, byte[] secret, INativeAuthorization authorization, CancellationToken stop)
     {
+        // Never reinterpret an unsupported protocol, including dormant SSTP, as L2TP.
+        if (stage.Protocol is not ("ikev2" or "l2tp_ipsec")) throw new AuthenticationException("Protocole RAS non pris en charge");
         authorization.Check();
         string script = Path.Combine(AppContext.BaseDirectory, "Provisionner-Pbk-Managed.ps1");
         // AllSigned is enforced by the inbox host. No server-supplied script,

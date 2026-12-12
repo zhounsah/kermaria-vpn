@@ -28,6 +28,17 @@ internal static class ManagedNativeSession
         ManagedNativeStage stage;
         try
         {
+            if (template.Protocol == "sstp")
+            {
+                stage = ManagedNativeSstpTrust.VerifyStage(reply.Stage, user.Envelope, reply.SecretMaterial, request,
+                    template, control.Settings, control.Machine, control.Subject, origin);
+                await ManagedNativeSstpTrust.CloseVerifiedAsync(
+                    () => replay.Accept("stage", stage.PolicyRevision, stage.Sequence),
+                    token => control.CloseAsync(new(stage.LeaseId, reply.Stage), token));
+                // This slice cannot produce EAP identity, exclusive ownership, or native SSTP evidence.
+                // Stop before endpoint routes, PBK, native dial, confirmation, or publication.
+                throw new AuthenticationException("Fournisseur SSTP et preuve native indisponibles");
+            }
             stage = ManagedNativeContract.Verify<ManagedNativeStage>(reply.Stage, control.Settings.PublicKey);
             ManagedNativeTrust.Stage(stage, reply.SecretMaterial, template, control.Settings, control.Machine, control.Subject, user.Value, origin);
             if (stage.EndpointIp != template.Base.TransportRemoteIp) throw new AuthenticationException("Endpoint natif différent du serveur configuré");

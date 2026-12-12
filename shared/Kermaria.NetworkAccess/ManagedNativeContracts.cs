@@ -20,13 +20,22 @@ public sealed record ManagedNativeConfirmRequest(Guid LeaseId, string ClientIp, 
 public sealed record ManagedNativeLeaseRequest(Guid LeaseId, ManagedNativeEnvelope Lease,
     ManagedNativeStageRequest? UserRequest = null, ManagedNativeEnvelope? UserAuthorization = null);
 public sealed record ManagedNativeStageReply(ManagedNativeEnvelope Stage, byte[] SecretMaterial);
+// Signed expectations only. This does not attest EAP consumption, identity or transport.
+public sealed record ManagedNativeSstpEap(uint TypeId, string Identity, string ConfigurationSha256)
+{
+    public override string ToString() => "ManagedNativeSstpEap [masquée]";
+}
 public sealed record ManagedNativeStage(string Schema, string Mode, Guid LeaseId, string Organization,
     string ClientId, string ProfileId, Guid MachineId, string SubjectSid, string ClientCertificateSha256,
     string Hub, string Protocol, long PolicyRevision, long Sequence, string Origin, string ServerName,
     string EndpointIp, ushort EndpointPort, string PeerIp, string ClientPool, string? AssignedClientIp,
     string ServerCertificateThumbprint, string[] AllowedPrefixes, string[] DnsServers,
     string? UserName, string? Domain, string? WireGuardPeerPublicKey, string SecretSha256,
-    DateTimeOffset NotBefore, DateTimeOffset ExpiresAt);
+    DateTimeOffset NotBefore, DateTimeOffset ExpiresAt)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ManagedNativeSstpEap? SstpEap { get; init; }
+}
 public sealed record ManagedNativeLease(string Schema, string Mode, Guid LeaseId, string Organization,
     string ClientId, string ProfileId, Guid MachineId, string SubjectSid, string ClientCertificateSha256,
     string Hub, string Protocol, string StageSha256, string ClientIp, string PeerIp,
@@ -82,11 +91,18 @@ public static class ManagedNativeContract
     public static string Digest(ManagedNativeEnvelope envelope) => Convert.ToHexString(SHA256.HashData(Convert.FromBase64String(envelope.Payload)));
     public static string RequestDigest(ManagedNativeStageRequest request) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(request, Json)));
     public static void Validate(ManagedNativeUserAuthorization user, DateTimeOffset now)
+        => ValidateUser(user, now, sstpCandidate: false);
+
+    // Narrow validation for a dormant SSTP candidate; Protocol() and availability remain closed.
+    public static void ValidateSstpUserCandidate(ManagedNativeUserAuthorization user, DateTimeOffset now)
+        => ValidateUser(user, now, sstpCandidate: true);
+
+    private static void ValidateUser(ManagedNativeUserAuthorization user, DateTimeOffset now, bool sstpCandidate)
     {
         Lifetime(user.NotBefore, user.ExpiresAt, now, TimeSpan.FromSeconds(90));
         if (user.Schema != UserAuthorizationSchema || user.Mode != Mode || !Id(user.Organization) || !Id(user.ClientId) ||
             !Id(user.ProfileId) || user.MachineId == Guid.Empty || !Sid(user.SubjectSid) || !Hash(user.ClientCertificateSha256) ||
-            !Id(user.Hub) || !Protocol(user.Protocol) || !Hash(user.RequestSha256) || user.LeaseId == Guid.Empty || user.PolicyRevision <= 0 || user.Sequence <= 0)
+            !Id(user.Hub) || !(sstpCandidate ? user.Protocol == "sstp" : Protocol(user.Protocol)) || !Hash(user.RequestSha256) || user.LeaseId == Guid.Empty || user.PolicyRevision <= 0 || user.Sequence <= 0)
             throw new InvalidDataException("Preautorisation Kerberos native invalide");
     }
 
@@ -120,11 +136,18 @@ public static class ManagedNativeContract
             throw new InvalidDataException("Droit natif gere expire ou incoherent");
     }
     public static void Validate(ManagedNativeStage stage, DateTimeOffset now)
+        => ValidateStage(stage, now, sstpCandidate: false);
+
+    // Does not verify a signature and does not authorize or enable a tunnel.
+    public static void ValidateSstpStageCandidate(ManagedNativeStage stage, DateTimeOffset now)
+        => ValidateStage(stage, now, sstpCandidate: true);
+
+    private static void ValidateStage(ManagedNativeStage stage, DateTimeOffset now, bool sstpCandidate)
     {
         Lifetime(stage.NotBefore, stage.ExpiresAt, now, TimeSpan.FromMinutes(3));
         if (stage.Schema != StageSchema || stage.Mode != Mode || stage.LeaseId == Guid.Empty || stage.MachineId == Guid.Empty ||
             !Id(stage.Organization) || !Id(stage.ClientId) || !Id(stage.ProfileId) || !Id(stage.Hub) || !Sid(stage.SubjectSid) ||
-            !Hash(stage.ClientCertificateSha256) || !Protocol(stage.Protocol) || stage.PolicyRevision <= 0 || stage.Sequence <= 0 ||
+            !Hash(stage.ClientCertificateSha256) || !(sstpCandidate ? stage.Protocol == "sstp" : Protocol(stage.Protocol)) || stage.PolicyRevision <= 0 || stage.Sequence <= 0 ||
             stage.EndpointPort == 0 || !Hash(stage.SecretSha256) || stage.ServerCertificateThumbprint is not { Length: 40 } || !stage.ServerCertificateThumbprint.All(Uri.IsHexDigit) ||
             Uri.CheckHostName(stage.ServerName) != UriHostNameType.Dns)
             throw new InvalidDataException("Plan natif gere incoherent");
@@ -133,6 +156,15 @@ public static class ManagedNativeContract
         if (!pool.Contains(IPAddress.Parse(stage.PeerIp)) || stage.AssignedClientIp is not null && !pool.Contains(IPAddress.Parse(stage.AssignedClientIp)))
             throw new InvalidDataException("Adresses natives hors pool du hub");
         Rights(stage.AllowedPrefixes, stage.DnsServers, stage.ClientPool);
+        if (sstpCandidate)
+        {
+            var eap = stage.SstpEap;
+            if (eap is null || eap.TypeId is 0 or > byte.MaxValue || !Hash(eap.ConfigurationSha256) ||
+                eap.Identity is not { Length: > 0 and <= 256 } || eap.Identity.Any(c => char.IsControl(c) || char.IsSurrogate(c)) ||
+                stage.UserName is not null || stage.Domain is not null || stage.WireGuardPeerPublicKey is not null)
+                throw new InvalidDataException("Attentes EAP SSTP invalides");
+        }
+        else if (stage.SstpEap is not null) throw new InvalidDataException("Attentes SSTP hors protocole");
         if (stage.Protocol == "wireguard")
         {
             if (stage.UserName is not null || stage.Domain is not null || stage.AssignedClientIp is null || stage.WireGuardPeerPublicKey is null ||

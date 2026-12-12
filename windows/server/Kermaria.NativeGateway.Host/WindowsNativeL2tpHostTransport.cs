@@ -22,6 +22,7 @@ internal sealed class WindowsNativeL2tpHostTransport : INativeHostTransport
     private readonly IPAddress assigned;
     private readonly int prefixLength;
     private readonly TimeProvider clock;
+    private readonly WindowsL2tpResourceClaims claims = new();
     private Holder? active;
     private bool disposed;
 
@@ -81,9 +82,13 @@ internal sealed class WindowsNativeL2tpHostTransport : INativeHostTransport
         string domain = Environment.MachineName;
         var password = CreatePassword();
         byte[] secret = Encoding.ASCII.GetBytes(password);
-        var holder = new Holder(context, profile, account, domain, password);
+        Holder? holder = null;
         try
         {
+            var claim = claims.Reserve(context.LeaseId, registration.WintunName, registration.WintunInterfaceId, gateway, assigned);
+            holder = new Holder(context, profile, account, domain, password, claim);
+            // Stage may have taken effect even if its acknowledgement is lost.
+            // Keep the claim on failure; the broker retains its recovery intent.
             await controller.StageAsync(context.LeaseId, context.Protocol, profile, token).ConfigureAwait(false);
             active = holder;
             holder.Worker = Task.Run(() => RunLeaseAsync(holder));
@@ -92,7 +97,8 @@ internal sealed class WindowsNativeL2tpHostTransport : INativeHostTransport
         }
         catch
         {
-            holder.Dispose();
+            if (holder is null) CryptographicOperations.ZeroMemory(MemoryMarshal.AsBytes(password.AsSpan()));
+            else holder.Dispose();
             CryptographicOperations.ZeroMemory(secret);
             throw;
         }
@@ -225,6 +231,14 @@ internal sealed class WindowsNativeL2tpHostTransport : INativeHostTransport
             HostInterfaceIdentity.RestoreWintunForwarding(changed);
             holder.EnabledForwarding = null;
         }
+        claims.ReleaseAfterVerification(holder.Claim, () =>
+        {
+            if (!holder.Worker.IsCompleted || holder.Path is { Completion.IsCompleted: false })
+                throw new IOException("L2TP owner is still active.");
+            if (registration.CreateWintunPerLease)
+                WindowsL2tpDataPath.EnsureNewAdapterScope(registration.WintunName,
+                    registration.WintunInterfaceId, gateway, assigned);
+        });
         active = null;
         holder.Dispose();
         if (localFailure is not null)
@@ -260,8 +274,9 @@ internal sealed class WindowsNativeL2tpHostTransport : INativeHostTransport
     }
 
     private sealed class Holder(NativeBackendContext context, WindowsIpsecProfile profile, string account,
-        string domain, char[] password) : IDisposable
+        string domain, char[] password, WindowsL2tpResourceClaims.Claim claim) : IDisposable
     {
+        internal WindowsL2tpResourceClaims.Claim Claim { get; } = claim;
         internal NativeBackendContext Context { get; } = context;
         internal WindowsIpsecProfile Profile { get; } = profile;
         internal string Account { get; } = account;

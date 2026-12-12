@@ -80,10 +80,19 @@ internal sealed unsafe class NativeRasDialAdapter : IRasDialAdapter
     }
 
     public DialProjection Projection(nint handle)
+        => ReadProjection(handle, ReadProjectionNative);
+
+    // The test seam is internal; production calls only RasGetProjectionInfoEx with the cycle's handle.
+    internal unsafe delegate uint ProjectionReader(nint handle, RAS_PROJECTION_INFO* projection, uint* bytes);
+
+    private static uint ReadProjectionNative(nint handle, RAS_PROJECTION_INFO* projection, uint* bytes) =>
+        PInvoke.RasGetProjectionInfoEx(new HRASCONN((void*)handle), projection, bytes);
+
+    internal static DialProjection ReadProjection(nint handle, ProjectionReader read)
     {
         var projection = new RAS_PROJECTION_INFO { version = RASAPIVERSION.RASAPIVERSION_601 };
         uint bytes = (uint)sizeof(RAS_PROJECTION_INFO);
-        uint error = PInvoke.RasGetProjectionInfoEx(new HRASCONN((void*)handle), &projection, &bytes);
+        uint error = read(handle, &projection, &bytes);
         if (error != 0) return new(error, false, 0, 0);
         return DecodeProjection(projection, bytes);
     }
@@ -96,10 +105,24 @@ internal sealed unsafe class NativeRasDialAdapter : IRasDialAdapter
         var ppp = projection.Anonymous.ppp;
         var address = ppp.ipv4Address.S_un.S_un_b;
         uint client = ((uint)address.s_b1 << 24) | ((uint)address.s_b2 << 16) | ((uint)address.s_b3 << 8) | address.s_b4;
-        return new(0, true, ppp.dwIPv4NegotiationError, client)
+        var remote = ppp.ipv4ServerAddress.S_un.S_un_b;
+        uint server = ((uint)remote.s_b1 << 24) | ((uint)remote.s_b2 << 16) | ((uint)remote.s_b3 << 8) | remote.s_b4;
+        const RASPPP_PROJECTION_INFO_SERVER_AUTH_PROTOCOL Eap = RASPPP_PROJECTION_INFO_SERVER_AUTH_PROTOCOL.RASLCPAP_EAP;
+        const RASPPP_PROJECTION_INFO_SERVER_AUTH_PROTOCOL Chap = RASPPP_PROJECTION_INFO_SERVER_AUTH_PROTOCOL.RASLCPAP_CHAP;
+        if (ppp.dwServerAuthenticationProtocol == Eap && ppp.dwServerEapTypeId == 0)
+            return new(13, false, 0, 0);
+        return new(0, true, ppp.dwIPv4NegotiationError, ppp.dwIPv4NegotiationError == 0 ? client : 0)
         {
-            EapAuthenticated = ppp.dwAuthenticationProtocol == RASPPP_PROJECTION_INFO_SERVER_AUTH_PROTOCOL.RASLCPAP_EAP,
-            EapTypeId = ppp.dwEapTypeId,
+            // IPv4 addresses are valid only when IPCP succeeded. A zero server address means unavailable.
+            ServerIpv4 = ppp.dwIPv4NegotiationError == 0 && server != 0 ? server : null,
+            Ipv6Error = ppp.dwIPv6NegotiationError,
+            CcpError = ppp.dwCcpError,
+            ClientAuthenticationProtocol = (uint)ppp.dwAuthenticationProtocol,
+            ClientAuthenticationData = ppp.dwAuthenticationProtocol == Chap ? (uint)ppp.dwAuthenticationData : null,
+            ServerAuthenticationProtocol = (uint)ppp.dwServerAuthenticationProtocol,
+            ServerAuthenticationData = ppp.dwServerAuthenticationProtocol == Chap ? (uint)ppp.dwServerAuthenticationData : null,
+            EapTypeId = ppp.dwAuthenticationProtocol == Eap ? ppp.dwEapTypeId : 0,
+            ServerEapTypeId = ppp.dwServerAuthenticationProtocol == Eap ? ppp.dwServerEapTypeId : null,
             Multilink = ppp.fBundled || ppp.fMultilink
         };
     }
