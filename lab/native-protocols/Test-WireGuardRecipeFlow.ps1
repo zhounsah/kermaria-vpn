@@ -10,7 +10,6 @@ $mock = @{
     'Read-HostIdentity' = 'function Read-HostIdentity { return (''A'' * 64) }'
     'Read-HostState' = 'function Read-HostState([string]$Name) { return ($global:fixturePhase -ne ''Active'') }'
     'Read-Ledger' = 'function Read-Ledger([string]$PhaseName,[string]$LeaseHash,[string]$PeerHash,[string]$AdapterGuid,[string]$Local,[string]$Peer,[uint64]$Luid) { if ($PhaseName -eq ''Active'' -and ($PeerHash -ne (''B''*64) -or $Luid -ne 11)) { throw ''fixture ledger mismatch'' }; $state = switch ($PhaseName) { ''Baseline'' { ''idle'' } ''Active'' { ''active'' } ''Closed'' { ''closed'' } }; return [pscustomobject]@{ State=$state; LeaseIdSha256=(''C''*64) } }'
-    'Read-Peer' = 'function Read-Peer($Adapter,[byte[]]$PeerAddress) { $global:fixtureReads++; $value = if ($global:fixtureNoTraffic) { 1 } else { $global:fixtureReads }; $hash = if ($global:fixturePeerChanged -and ($global:fixtureReads % 2 -eq 0)) { ''D''*64 } else { ''B''*64 }; return [pscustomobject]@{ PeerSha256=$hash; InterfaceLuid=[uint64]11; DriverVersion=123; Tx=[uint64]$value; Rx=[uint64]$value; LastHandshakeUtc=[DateTime]::UtcNow } }'
     'Write-Receipt' = 'function Write-Receipt($Value) { $global:fixtureResult = $Value }'
     'Read-Receipt' = 'function Read-Receipt([string]$Path,[string]$ExpectedPhase) { return $global:fixtureReceipts[$Path] }'
 }
@@ -19,8 +18,20 @@ $functions = @($ast.FindAll({ param($x) $x -is [Management.Automation.Language.F
 if ($functions.Count -ne $mock.Count) { throw 'mock target missing' }
 foreach ($fn in $functions) { $source = $source.Remove($fn.Extent.StartOffset,$fn.Extent.EndOffset-$fn.Extent.StartOffset).Insert($fn.Extent.StartOffset,$mock[$fn.Name]) }
 $source = $source.Replace('Add-Type -LiteralPath (Join-Path $PSScriptRoot ''WireGuardRecipeNative.cs'')', '$null = 1')
+$source = $source.Replace('[WireGuardRecipeNative]::Read($LibraryPath,$LibrarySha256,$Adapter.Name,[uint32]$Adapter.ifIndex,$PeerAddress)', '(Invoke-FixturePeer)')
 $source = $source.Replace('Start-Sleep -Seconds $SampleSeconds','$null = 1').Replace('exit 0','return').Replace('exit 1','throw ''fixture phase failed''')
+Add-Type -LiteralPath (Join-Path $PSScriptRoot 'WireGuardRecipeNative.cs')
 $fixtureScript = [scriptblock]::Create($source)
+function Invoke-FixturePeer {
+    if ($global:fixtureObservationCode -ceq 'native_missing') {
+        return [WireGuardRecipeNative]::Read($global:fixtureMissingPath,('A'*64),'unused',42,[byte[]](10,42,0,2))
+    }
+    if ($global:fixtureObservationCode) { throw [WireGuardRecipeNative+ObservationException]::new($global:fixtureObservationCode) }
+    $global:fixtureReads++
+    $value = if ($global:fixtureNoTraffic) { 1 } else { $global:fixtureReads }
+    $hash = if ($global:fixturePeerChanged -and ($global:fixtureReads % 2 -eq 0)) { 'D'*64 } else { 'B'*64 }
+    return [pscustomobject]@{ PeerSha256=$hash; InterfaceLuid=[uint64]11; DriverVersion=123; Tx=[uint64]$value; Rx=[uint64]$value; LastHandshakeUtc=[DateTime]::UtcNow }
+}
 function Get-NetAdapter {
     param([switch]$IncludeHidden)
     if ($global:fixturePhase -eq 'Active') { return [pscustomobject]@{ Name='Kermaria VPN 1234567890abcdef1234567890abcdef'; ifIndex=42; InterfaceGuid='{ae8ddf5a-8ec0-4c03-9f63-c08fab300001}' } }
@@ -35,7 +46,8 @@ function Find-NetRoute {
     $index = if ($global:fixtureBadRoute) { 43 } else { 42 }
     return [pscustomobject]@{DestinationPrefix='10.42.0.2/32';InterfaceIndex=$index;NextHop='0.0.0.0'}
 }
-$global:fixtureReceipts=@{}; $global:fixtureReads=0; $global:fixtureNoTraffic=$false; $global:fixturePeerChanged=$false; $global:fixtureBadRoute=$false
+$global:fixtureReceipts=@{}; $global:fixtureReads=0; $global:fixtureNoTraffic=$false; $global:fixturePeerChanged=$false; $global:fixtureBadRoute=$false; $global:fixtureObservationCode=''
+$global:fixtureMissingPath = [IO.Path]::Combine([IO.Path]::GetPathRoot($env:SystemRoot), ('wireguard-recipe-absent-' + [guid]::NewGuid().ToString('N')), 'wireguard.dll')
 $run = [guid]::NewGuid()
 function Run-Phase([string]$Phase) {
     $global:fixturePhase = $Phase; $global:fixtureResult = $null
@@ -68,6 +80,17 @@ $rejected = $false
 try { Run-Phase 'Active' 2>$null | Out-Null } catch { $rejected = $true }
 if (-not $rejected) { throw 'wrong route accepted' }
 $global:fixtureBadRoute = $false
+foreach ($code in @('wireguard_dll_file_unavailable','wireguard_dll_hash_check_failed','wireguard_dll_load_failed',
+    'wireguard_dll_exports_unavailable','wireguard_running_driver_unavailable','wireguard_adapter_open_failed',
+    'wireguard_interface_identity_unavailable_or_mismatch','wireguard_peer_query_failed','wireguard_peer_response_invalid')) {
+    $global:fixtureObservationCode = $code; $rejected = $false
+    try { Run-Phase 'Active' 2>$null | Out-Null } catch { $rejected = $true }
+    if (-not $rejected -or $global:fixtureResult.verdict -ne 'FAIL' -or $global:fixtureResult.errorCode -cne $code) { throw "observation stage not preserved: $code" }
+}
+$global:fixtureObservationCode = 'native_missing'; $rejected = $false
+try { Run-Phase 'Active' 2>$null | Out-Null } catch { $rejected = $true }
+if (-not $rejected -or $global:fixtureResult.errorCode -cne 'wireguard_dll_file_unavailable') { throw 'native exception did not reach receipt' }
+$global:fixtureObservationCode = ''
 $global:fixtureReceipts['closed'].hostIdentitySha256 = 'D' * 64
 $rejected = $false
 try { Run-Phase 'Compare' 2>$null | Out-Null } catch { $rejected = $true }

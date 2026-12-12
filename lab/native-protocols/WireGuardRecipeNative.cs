@@ -11,6 +11,12 @@ using System.Threading;
 // Recipe helper. Never returns raw configuration or keys.
 public static class WireGuardRecipeNative
 {
+    // Only the stage is exposed to the operator, never native errors, paths or configuration.
+    public sealed class ObservationException : Exception
+    {
+        public string Code { get; }
+        public ObservationException(string code) : base(code) { Code = code; }
+    }
     public sealed class Sample
     {
         public string PeerSha256 { get; set; }
@@ -57,16 +63,18 @@ public static class WireGuardRecipeNative
     // Called only on Maxwell's authorized target. Opens an existing adapter; never creates or configures one.
     public static Sample Read(string dllPath, string expectedHash, string adapterName, uint expectedIndex, byte[] expectedPeerIp)
     {
-        if (dllPath == null || dllPath.Length < 4 || !Char.IsLetter(dllPath[0]) || dllPath[1] != ':' || dllPath[2] != '\\' ||
-            dllPath.IndexOf(':', 3) >= 0 || dllPath.IndexOf('/') >= 0 ||
-            !String.Equals(Path.GetFullPath(dllPath), dllPath, StringComparison.OrdinalIgnoreCase) ||
-            GetDriveTypeW(dllPath.Substring(0, 3)) != 3 || expectedHash == null || expectedHash.Length != 64 ||
-            String.IsNullOrWhiteSpace(adapterName) || expectedIndex == 0) throw new ArgumentException("Invalid scope.");
         IntPtr module = IntPtr.Zero, adapter = IntPtr.Zero, nativeBuffer = IntPtr.Zero;
         var directories = new List<SafeFileHandle>();
         byte[] buffer = new byte[216 + 256 * 24];
+        string stage = "wireguard_scope_invalid";
         try
         {
+            if (dllPath == null || dllPath.Length < 4 || !Char.IsLetter(dllPath[0]) || dllPath[1] != ':' || dllPath[2] != '\\' ||
+                dllPath.IndexOf(':', 3) >= 0 || dllPath.IndexOf('/') >= 0 ||
+                !String.Equals(Path.GetFullPath(dllPath), dllPath, StringComparison.OrdinalIgnoreCase) ||
+                GetDriveTypeW(dllPath.Substring(0, 3)) != 3 || expectedHash == null || expectedHash.Length != 64 ||
+                String.IsNullOrWhiteSpace(adapterName) || expectedIndex == 0) throw new ArgumentException("Invalid scope.");
+            stage = "wireguard_dll_file_unavailable";
             string root = dllPath.Substring(0, 3); directories.Add(OpenPinned(root, true));
             string[] parts = dllPath.Substring(3).Split('\\'); string current = root;
             for (int i = 0; i < parts.Length; i++)
@@ -79,28 +87,36 @@ public static class WireGuardRecipeNative
             using (var handle = OpenPinned(dllPath, false))
             using (var stream = new FileStream(handle, FileAccess.Read, 4096, false))
             {
+                stage = "wireguard_dll_hash_check_failed";
                 string hash; using (var sha = SHA256.Create()) hash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
                 if (!String.Equals(hash, expectedHash, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("DLL hash mismatch.");
+                stage = "wireguard_dll_load_failed";
                 module = LoadLibraryExW(dllPath, IntPtr.Zero, 0x00000800);
                 if (module == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+                stage = "wireguard_dll_exports_unavailable";
                 var open = Export<Open>(module, "WireGuardOpenAdapter");
                 var close = Export<Close>(module, "WireGuardCloseAdapter");
                 var luid = Export<Luid>(module, "WireGuardGetAdapterLUID");
                 var get = Export<Get>(module, "WireGuardGetConfiguration");
                 var version = Export<Version>(module, "WireGuardGetRunningDriverVersion");
+                stage = "wireguard_running_driver_unavailable";
                 uint driver = version();
                 if (driver == 0) throw new InvalidDataException("Running WireGuardNT version unavailable.");
+                stage = "wireguard_adapter_open_failed";
                 adapter = open(adapterName);
                 if (adapter == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
                 try
                 {
+                    stage = "wireguard_interface_identity_unavailable_or_mismatch";
                     ulong value; luid(adapter, out value); uint index;
                     uint error = ConvertInterfaceLuidToIndex(ref value, out index);
                     if (error != 0 || index != expectedIndex) throw new InvalidDataException("Interface identity differs.");
                     nativeBuffer = Marshal.AllocHGlobal(buffer.Length);
                     Marshal.Copy(buffer, 0, nativeBuffer, buffer.Length);
                     uint size = (uint)buffer.Length;
+                    stage = "wireguard_peer_query_failed";
                     if (!get(adapter, nativeBuffer, ref size)) throw new Win32Exception(Marshal.GetLastWin32Error());
+                    stage = "wireguard_peer_response_invalid";
                     if (size > buffer.Length) throw new InvalidDataException("Driver response too large.");
                     Marshal.Copy(nativeBuffer, buffer, 0, checked((int)size));
                     var sample = Parse(buffer, size, index, expectedPeerIp); sample.DriverVersion = driver; sample.InterfaceLuid = value; return sample;
@@ -108,6 +124,7 @@ public static class WireGuardRecipeNative
                 finally { close(adapter); adapter = IntPtr.Zero; }
             }
         }
+        catch (Exception) { throw new ObservationException(stage); }
         finally
         {
             Array.Clear(buffer, 0, buffer.Length);
