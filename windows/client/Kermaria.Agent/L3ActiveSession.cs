@@ -330,9 +330,13 @@ internal static class L3ActiveSession
         if (directoryCredential is not null && p.NetworkAccessEndpoint is not null)
             throw new AuthenticationException("Droits réseau signés liés au sujet AD indisponibles");
         var networkProfile = managedAdapter is null ? p : p with { DnsServers = managedAdapter.Network.DnsServers.ToArray() };
-        using var network = p.NetworkAccessEndpoint is null ? null :
+        var network = p.NetworkAccessEndpoint is null ? null :
             await BetaNetworkClient.OpenAsync(networkProfile, client ?? throw new AuthenticationException("Les droits réseau exigent actuellement un certificat client"), root, freshRevocation, stop, windowsIdentity,
                 managedAdapter?.Network.Routes.ToArray(), managedAdapter?.Mode == TrafficMode.FullTunnel);
+        // A route lease may already have reported uncertain cleanup. Preserve
+        // that failure and the session cause if disposing its owner fails too.
+        await WintunDevice.RunWithCleanupAsync(async () =>
+        {
         if(networkProfile.DnsServers is {Length:>0}&&network is null)throw new InvalidDataException("DNS explicites réservés aux droits réseau signés");
         if (proxy is not null) TlsTransportActive.ValidateEndpoint(new IPEndPoint(lip, 0), proxy.Endpoint, p.ServerName, labAuthorization);
         foreach (var endpoint in tlsEndpoints)
@@ -584,5 +588,6 @@ internal static class L3ActiveSession
                 () => !ActiveTransportBinding.IsAssigned(lip, interfaceAlias), callerStop);
         }
         else await RunOwnedL3();
+        }, () => { network?.Dispose(); return ValueTask.CompletedTask; });
     }
 }
