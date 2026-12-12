@@ -153,6 +153,10 @@ internal sealed class WindowsNativeOpenVpnTransport : INativeHostTransport, IOpe
         OpenVpnPeerEvidence.Verify(context, binding, null, config.RasFirstClientIp, holder.StageHash);
         var current = await ObserveAsync(holder, binding.ClientIp, token).ConfigureAwait(false);
         if (current?.OpenVpnPeer != binding.OpenVpnPeer) throw Refused();
+        var remaining = context.ExpiresAt - clock.GetUtcNow();
+        if (remaining <= TimeSpan.Zero || remaining > TimeSpan.FromSeconds(60)) throw Refused();
+        await holder.Controller.RenewAsync(checked((uint)remaining.TotalMilliseconds), token).ConfigureAwait(false);
+
     }
 
     public async Task CloseAsync(object value, CancellationToken token)

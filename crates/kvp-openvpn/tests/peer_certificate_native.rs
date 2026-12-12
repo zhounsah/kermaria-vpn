@@ -37,6 +37,8 @@ fn real_peer_certificate_and_same_ca_wrong_peer() {
         "wrong_stage_refused=true",
         "live_stage_denied=true",
         "authorized_traffic_each_way=true",
+        "bound_mtls_confirmation=true",
+        "wrong_confirmation_peer_refused=true",
         "isolated_baselines_restored=true",
     ] {
         assert!(stdout.contains(label), "{label}: {stdout}");

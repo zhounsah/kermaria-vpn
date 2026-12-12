@@ -33,6 +33,7 @@ internal sealed class ManagedOpenVpnClientRuntime : INativeSession
     private readonly INativeAuthorization authorization;
     private readonly ManagedOpenVpnClientPlan plan;
     private readonly string assigned;
+    private readonly Guid leaseId;
     private readonly string directory;
     private readonly (string Path, string Hash)[] files;
     private WorkerObservation? peer;
@@ -41,7 +42,7 @@ internal sealed class ManagedOpenVpnClientRuntime : INativeSession
     private bool disposed;
 
     private ManagedOpenVpnClientRuntime(Process worker, FileStream image, FileStream driver, string directory,
-        (string Path, string Hash)[] files, ManagedOpenVpnClientPlan plan, string assigned, INativeAuthorization authorization)
+        (string Path, string Hash)[] files, ManagedOpenVpnClientPlan plan, string assigned, Guid leaseId, INativeAuthorization authorization)
     {
         this.worker = worker;
         this.image = image;
@@ -50,6 +51,7 @@ internal sealed class ManagedOpenVpnClientRuntime : INativeSession
         this.files = files;
         this.plan = plan;
         this.assigned = assigned;
+        this.leaseId = leaseId;
         this.authorization = authorization;
         stderr = worker.StandardError.BaseStream.CopyToAsync(Stream.Null);
     }
@@ -114,7 +116,7 @@ internal sealed class ManagedOpenVpnClientRuntime : INativeSession
             authorization.Check();
             limit.Token.ThrowIfCancellationRequested();
             process = Process.Start(start) ?? throw Refused();
-            result = new(process, binary, driver, directory, created.ToArray(), plan, stage.AssignedClientIp!, authorization);
+            result = new(process, binary, driver, directory, created.ToArray(), plan, stage.AssignedClientIp!, stage.LeaseId, authorization);
             await CommunityWorkerFrames.WriteAsync(result.Input, open, limit.Token).ConfigureAwait(false);
             if ((await CommunityWorkerFrames.ReadAsync<WorkerState>(result.Output, limit.Token).ConfigureAwait(false)).State != "held")
                 throw Refused();
@@ -139,6 +141,25 @@ internal sealed class ManagedOpenVpnClientRuntime : INativeSession
             throw;
         }
         finally { CryptographicOperations.ZeroMemory(credentialBytes); }
+    }
+
+    internal async Task SetLeaseDeadlineAsync(ManagedNativeLease lease, CancellationToken token)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        authorization.Check();
+        var remaining = lease.ExpiresAt - DateTimeOffset.UtcNow;
+        if (lease.LeaseId != leaseId || lease.Protocol != "openvpn" || lease.ClientIp != assigned ||
+            remaining <= TimeSpan.Zero || remaining > TimeSpan.FromSeconds(60))
+            throw Refused();
+        await CommunityWorkerFrames.WriteAsync(Input, new
+        {
+            operation = "renew", leaseId = leaseId.ToString("D"),
+            lifetimeMs = checked((uint)remaining.TotalMilliseconds)
+        }, token).ConfigureAwait(false);
+        if ((await CommunityWorkerFrames.ReadAsync<WorkerState>(Output, token).ConfigureAwait(false)).State != "renewed")
+            throw Refused();
+        authorization.Check();
+        _ = CaptureInterface().Check();
     }
 
     public async Task<NativeObservation> ObserveAsync(CancellationToken cancellationToken)

@@ -84,6 +84,12 @@ enum Command {
         #[serde(rename = "interfaceLuid")]
         interface_luid: u64,
     },
+    Renew {
+        #[serde(rename = "leaseId")]
+        lease_id: String,
+        #[serde(rename = "lifetimeMs")]
+        lifetime_ms: u32,
+    },
     Observe,
     Stop,
 }
@@ -93,6 +99,7 @@ enum Command {
 enum Reply<'a> {
     Held,
     Released,
+    Renewed,
     Candidate {
         challenge: &'a str,
         #[serde(rename = "clientId")]
@@ -185,7 +192,7 @@ fn run(input: Receiver<Input>, open: Open, output: &mut impl Write) -> io::Resul
     if !(1..=115_000).contains(&open.stage.lifetime_ms) || !valid_id(&open.stage.lease_id) {
         return Err(refused());
     }
-    let deadline = Instant::now() + Duration::from_millis(u64::from(open.stage.lifetime_ms));
+    let mut deadline = Instant::now() + Duration::from_millis(u64::from(open.stage.lifetime_ms));
     let expected_peer = unhex::<32>(&open.stage.peer_certificate_sha256)?;
     let stage_digest = unhex::<32>(&open.stage.stage_secret_sha256)?;
     let mut admission = SinglePeerAdmission::new(
@@ -279,6 +286,17 @@ fn run(input: Receiver<Input>, open: Open, output: &mut impl Write) -> io::Resul
                 )?;
                 write_peer(output, peer)?;
             }
+            Command::Renew {
+                lease_id,
+                lifetime_ms,
+            } => {
+                let renewed =
+                    renewal_deadline(&lease_id, &open.stage.lease_id, lifetime_ms, deadline)?;
+                let peer = backend.observe_peer(deadline)?;
+                check_deadline(renewed)?;
+                deadline = renewed;
+                write_peer(output, peer)?;
+            }
             Command::Observe => {
                 check_deadline(deadline)?;
                 let peer = backend.observe_peer(deadline)?;
@@ -312,6 +330,12 @@ struct ClientOpen {
 #[serde(tag = "operation", rename_all = "kebab-case", deny_unknown_fields)]
 enum ClientCommand {
     Release,
+    Renew {
+        #[serde(rename = "leaseId")]
+        lease_id: String,
+        #[serde(rename = "lifetimeMs")]
+        lifetime_ms: u32,
+    },
     Observe,
     Stop,
 }
@@ -365,7 +389,7 @@ pub fn run_client_stdio() -> io::Result<()> {
     if !(1..=115_000).contains(&open.lifetime_ms) || !valid_id(&open.lease_id) {
         return Err(refused());
     }
-    let deadline = Instant::now() + Duration::from_millis(u64::from(open.lifetime_ms));
+    let mut deadline = Instant::now() + Duration::from_millis(u64::from(open.lifetime_ms));
     let package = open_package(&open.package)?;
     let profile = WindowsCommunityClientProfile {
         endpoint: open.endpoint,
@@ -403,6 +427,16 @@ pub fn run_client_stdio() -> io::Result<()> {
             ClientCommand::Release => {
                 backend.release(deadline)?;
                 write_frame(&mut output, &Reply::Released)?;
+            }
+            ClientCommand::Renew {
+                lease_id,
+                lifetime_ms,
+            } => {
+                let renewed =
+                    renewal_deadline(&lease_id, &profile.lease_id, lifetime_ms, deadline)?;
+                backend.renew(renewed)?;
+                deadline = renewed;
+                write_frame(&mut output, &Reply::Renewed)?;
             }
             ClientCommand::Observe => {
                 let observation = backend.observe(deadline)?;
@@ -509,6 +543,21 @@ fn unhex<const N: usize>(text: &str) -> io::Result<[u8; N]> {
     Ok(bytes)
 }
 
+fn renewal_deadline(
+    lease_id: &str,
+    expected: &str,
+    lifetime_ms: u32,
+    current: Instant,
+) -> io::Result<Instant> {
+    check_deadline(current)?;
+    // The existing broker's active grant is at most 60 seconds. Keep the
+    // worker bounded to it, including when confirmation shortens its stage.
+    if lease_id != expected || !(1..=60_000).contains(&lifetime_ms) {
+        return Err(refused());
+    }
+    Ok(Instant::now() + Duration::from_millis(u64::from(lifetime_ms)))
+}
+
 fn check_deadline(deadline: Instant) -> io::Result<()> {
     if Instant::now() >= deadline {
         return Err(io::ErrorKind::TimedOut.into());
@@ -551,6 +600,17 @@ mod tests {
         assert!(read_frame::<Command>(&mut Cursor::new([1u8, 128, 0, 0])).is_err());
         assert!(read_frame::<Command>(&mut Cursor::new([0u8, 0, 0, 0])).is_err());
         assert!(read_frame::<Command>(&mut Cursor::new([10u8, 0, 0, 0, b'{'])).is_err());
+    }
+
+    #[test]
+    fn renewal_cannot_replace_the_lease_or_exceed_the_active_grant() {
+        let now = Instant::now();
+        let current = now + Duration::from_secs(30);
+        assert!(renewal_deadline("current", "current", 60_000, current).is_ok());
+        assert!(renewal_deadline("other", "current", 30_000, current).is_err());
+        assert!(renewal_deadline("current", "current", 60_001, current).is_err());
+        assert!(renewal_deadline("current", "current", 0, current).is_err());
+        assert!(renewal_deadline("current", "current", 30_000, now).is_err());
     }
 
     #[test]

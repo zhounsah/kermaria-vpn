@@ -128,6 +128,17 @@ internal sealed class OpenVpnWorkerChannel : IAsyncDisposable
         return peer;
     }
 
+    internal async Task RenewAsync(uint lifetimeMs, CancellationToken token)
+    {
+        if (closed || waiting is not { } candidate || current is not { } previous || lifetimeMs is 0 or > 60000)
+            throw Refused();
+        await CommunityWorkerFrames.WriteAsync(Input, new { operation = "renew", leaseId = stage.LeaseId, lifetimeMs }, token)
+            .ConfigureAwait(false);
+        var peer = await CommunityWorkerFrames.ReadAsync<CommunityWorkerPeer>(Output, token).ConfigureAwait(false);
+        ValidatePeer(candidate, peer, previous);
+        current = peer;
+    }
+
     internal async Task StopAsync(CancellationToken token)
     {
         if (closed) throw Refused();

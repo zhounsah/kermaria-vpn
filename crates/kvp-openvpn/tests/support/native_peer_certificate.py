@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import secrets
 import socket
+import ssl
 import stat
 import subprocess
 import sys
@@ -55,6 +56,76 @@ def close(child):
         except subprocess.TimeoutExpired:
             child.kill()
             child.wait(3)
+
+
+def tls_context(root, subject, server):
+    role = ssl.PROTOCOL_TLS_SERVER if server else ssl.PROTOCOL_TLS_CLIENT
+    context = ssl.SSLContext(role)
+    context.minimum_version = context.maximum_version = ssl.TLSVersion.TLSv1_3
+    context.verify_mode = ssl.CERT_REQUIRED
+    context.verify_flags |= ssl.VERIFY_CRL_CHECK_LEAF
+    context.load_verify_locations(cafile=str(root / "ca-and-crl.pem"))
+    context.load_cert_chain(str(root / (subject + ".pem")), str(root / (subject + ".key")))
+    return context
+
+
+def tunnel_confirmation_server(root, expected):
+    context = tls_context(root, "server", True)
+    with socket.socket() as listener:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, b"kvpsrv\0")
+        listener.bind(("10.253.0.1", 0))
+        listener.listen(1)
+        listener.settimeout(4)
+        print(listener.getsockname()[1], flush=True)
+        for should_match in (False, True):
+            raw, address = listener.accept()
+            with raw:
+                raw.settimeout(4)
+                lab.require(address[0] == "10.253.0.17", "confirmation-wrong-source")
+                with context.wrap_socket(raw, server_side=True) as secured:
+                    lab.require(secured.version() == "TLSv1.3", "confirmation-wrong-tls-version")
+                    actual = hashlib.sha256(secured.getpeercert(binary_form=True)).hexdigest()
+                    lab.require((actual == expected) == should_match, "confirmation-wrong-client-verdict")
+                    if should_match:
+                        payload = secured.recv(128)
+                        lab.require(payload == b"managed-native-confirmation", "confirmation-request-missing")
+                        secured.sendall(b"managed-native-confirmation-ack")
+
+
+def tunnel_confirmation_client(root, subject, port):
+    context = tls_context(root, subject, False)
+    with socket.socket() as raw:
+        raw.settimeout(4)
+        raw.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, b"kvpcli\0")
+        raw.bind(("10.253.0.17", 0))
+        raw.connect(("10.253.0.1", port))
+        with context.wrap_socket(raw, server_hostname="server") as secured:
+            if subject == "enrolled":
+                secured.sendall(b"managed-native-confirmation")
+                lab.require(secured.recv(128) == b"managed-native-confirmation-ack", "confirmation-reply-missing")
+            else:
+                lab.require(not secured.recv(128), "wrong-confirmation-peer-admitted")
+
+
+def confirmation(root, ns_a, ns_b, expected):
+    script = str(Path(__file__).resolve())
+    with (root / "ca-and-crl.pem").open("wb") as bundle:
+        bundle.write((root / "ca.pem").read_bytes() + (root / "crl.pem").read_bytes())
+    worker = subprocess.Popen(ns_a.prefix() + ["/usr/bin/python3", "-B", script, "--confirm-server", str(root), expected],
+                              pass_fds=(ns_a.fd,), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              preexec_fn=lambda parent=os.getpid(): lab.backend_parent_death(parent))
+    try:
+        import select
+        lab.require(select.select([worker.stdout], [], [], 4)[0], "confirmation-service-unavailable")
+        port = worker.stdout.readline(8).strip().decode("ascii")
+        lab.require(port.isdigit() and 0 < int(port) <= 65535, "confirmation-bind-refused")
+        for subject in ("other", "enrolled"):
+            ns_b.run("/usr/bin/python3", "-B", script, "--confirm-client", str(root), subject, port)
+        lab.require(worker.wait(4) == 0, "confirmation-peer-refused")
+        print("bound_mtls_confirmation=true wrong_confirmation_peer_refused=true")
+    finally:
+        close(worker)
+        worker.stdout.close()
 
 
 def exchange(root, ns_a, ns_b, image, verifier, expected, role):
@@ -119,6 +190,7 @@ def exchange(root, ns_a, ns_b, image, verifier, expected, role):
                                                 (ns_b, "10.253.0.17", "10.253.0.1")):
                         ping = side.run("/usr/bin/ping", "-n", "-c", "2", "-W", "2", "-I", source, dest, timeout=6)
                         lab.require(b"2 packets transmitted, 2 received" in ping, "traffic-not-observed")
+                    confirmation(root, ns_a, ns_b, expected)
                     print("peer_certificate_admitted=true authorized_traffic_each_way=true")
                 else:
                     lab.require("Initialization Sequence Completed" not in result, "foreign-peer-admitted")
@@ -175,7 +247,12 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        if len(sys.argv) == 4 and sys.argv[1] == "--confirm-server":
+            tunnel_confirmation_server(Path(sys.argv[2]), sys.argv[3])
+        elif len(sys.argv) == 5 and sys.argv[1] == "--confirm-client":
+            tunnel_confirmation_client(Path(sys.argv[2]), sys.argv[3], int(sys.argv[4]))
+        else:
+            main()
     except Exception as error:
         print("local_fixture_refused=" + (str(error) if isinstance(error, lab.Refused) else type(error).__name__),
               file=sys.stderr)

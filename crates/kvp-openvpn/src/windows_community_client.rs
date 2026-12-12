@@ -174,6 +174,18 @@ impl HeldWindowsCommunityClient {
         result
     }
 
+    pub(crate) fn renew(&mut self, deadline: Instant) -> io::Result<()> {
+        let until = self.deadline.min(deadline);
+        let observation = self.observe(until)?;
+        check_deadline(deadline)?;
+        if !observation.initialized {
+            self.child.stop()?;
+            return Err(refused());
+        }
+        self.deadline = deadline;
+        Ok(())
+    }
+
     fn check_process(&self) -> io::Result<()> {
         check_deadline(self.deadline)?;
         observe_peer(self.channel.stream(), self.child.pid(), || {

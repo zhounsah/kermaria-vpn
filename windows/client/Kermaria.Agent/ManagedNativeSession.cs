@@ -124,6 +124,8 @@ internal static class ManagedNativeSession
                 lease = ManagedNativeContract.Verify<ManagedNativeLease>(leaseEnvelope, control.Settings.PublicKey);
                 ManagedNativeTrust.Lease(lease, stage, reply.Stage, iface.Local.ToString());
                 replay.Accept("lease", lease.PolicyRevision, lease.Sequence);
+                if (session is ManagedOpenVpnClientRuntime community)
+                    await community.SetLeaseDeadlineAsync(lease, stop);
                 authorization.Set(lease.ExpiresAt); authorization.Check(); iface.Check(); routes?.Check(); underlay.Check();
             }, () => session.ObserveAsync(stop), template.Protocol, iface.Index, iface.Local.ToString());
             // Keep the bootstrap mTLS/CRL exchange on the existing resolver path.
@@ -152,6 +154,8 @@ internal static class ManagedNativeSession
                 var next = ManagedNativeContract.Verify<ManagedNativeLease>(nextEnvelope, control.Settings.PublicKey);
                 ManagedNativeTrust.Lease(next, stage, reply.Stage, iface.Local.ToString());
                 replay.Accept("lease", next.PolicyRevision, next.Sequence);
+                if (session is ManagedOpenVpnClientRuntime community)
+                    await community.SetLeaseDeadlineAsync(next, stop);
                 authorization.Check(); authorization.Set(next.ExpiresAt); leaseEnvelope = nextEnvelope; lease = next; renewal = Stopwatch.GetTimestamp();
             }
         }
