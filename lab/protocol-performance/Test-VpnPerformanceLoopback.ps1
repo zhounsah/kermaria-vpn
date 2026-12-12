@@ -3,7 +3,8 @@
 param(
     [Parameter(Mandatory)][string]$IperfPath,
     [Parameter(Mandatory)][string]$OutputDirectory,
-    [ValidateRange(1,3)][int]$Passes = 1
+    [ValidateRange(1,3)][int]$Passes = 1,
+    [switch]$SkipServerOutput
 )
 
 $ErrorActionPreference = 'Stop'
@@ -87,6 +88,7 @@ try {
         PingCount = 5
         TcpStreams = @(1)
         UdpMbps = @(10)
+        SkipServerOutput = $SkipServerOutput
     }
     $null = & (Join-Path $PSScriptRoot 'Invoke-VpnPerformance.ps1') @options
     if ($job.State -ne 'Running') { Receive-Job $job; throw 'Collector ended early.' }

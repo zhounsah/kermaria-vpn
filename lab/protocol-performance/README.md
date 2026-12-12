@@ -50,6 +50,8 @@ Le scénario documente les sessions du moteur réellement observées. Quatre flu
 
 Si le mode retour iperf échoue pendant l’échange de résultats, lancer la mesure avec -Directions forward, fermer le pair, puis inverser les rôles physiques et recommencer. Attribuer une identité de scénario par orientation. Conserver les mêmes binaires, les ports, la MTU et les charges. Le manifeste enregistre les sens demandés. Un ancien manifeste sans cette propriété attend les deux sens.
 
+Le lanceur demande par défaut le compte rendu du pair avec `--get-server-output`. Pour isoler son effet dans un passage distinct, utiliser `-SkipServerOutput`. Les résultats de contrôle iperf et le résumé du récepteur restent exigés. La matrice ne compare que les résultats du même mode. Une endurance aller dans ce mode perd ses intervalles récepteur embarqués, sauf collecte distincte sur le pair.
+
 La reprise du banc TAP illustre ce parcours et le relevé des refus du quota de trames. [Deux fenêtres indépendantes et mesures UDP](../../docs/evidence/campagne-20261212/maxwell/reprise/RECETTE.md)
 
 ## CPU, mémoire et compteurs de transport
