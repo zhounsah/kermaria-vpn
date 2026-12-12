@@ -130,12 +130,29 @@ class ComparisonTests(unittest.TestCase):
         raw_path = root / "forward.json"
         raw = json.loads(raw_path.read_text(encoding="utf-8"))
         raw["start"]["test_start"].update(protocol="UDP", target_bitrate=16000000, blksize=1200)
-        raw["end"]["sum_received"].update(packets=5000, lost_packets=1250, lost_percent=25, jitter_ms=0.1)
+        # Same shape as the 3.22 client JSON when the omit boundaries differ.
+        raw["end"]["sum_sent"].update(packets=4975)
+        raw["end"]["sum_received"].update(packets=5000, lost_packets=1250, lost_percent=1250 / 4975 * 100,
+                                         jitter_ms=0.1)
+        row["lossPercent"] = raw["end"]["sum_received"]["lost_percent"]
+        put(cells, {"rows": [row]})
         put(raw_path, raw)
         measurement = aggregate([root])["matrix"][0]["stages"]["After"]
         self.assertAlmostEqual(measurement["offeredPacketsPerSecond"], 1666.6666667)
-        self.assertEqual(measurement["udpReceivedPacketsTotal"], 3750)
-        self.assertEqual(measurement["udpLostPacketsTotal"], 1250)
+        self.assertEqual(measurement["udpPayloadDatagramsReceivedTotal"], 3750)
+        self.assertEqual(measurement["udpSenderPacketsTotal"], 4975)
+        self.assertEqual(measurement["udpReceiverSequenceSpanTotal"], 5000)
+        self.assertEqual(measurement["udpReceiverGapPacketsTotal"], 1250)
+        self.assertEqual(measurement["udpReceiverGapPercent"], 25)
+        self.assertAlmostEqual(measurement["lossPercentMedian"], 1250 / 4975 * 100)
+        # The delivered count comes from receive bytes even if it differs from sequence gaps.
+        row["receivedBytes"] -= 1200
+        row["receiverMbps"] = row["receivedBytes"] * 8 / 3e6
+        raw["end"]["sum_received"].update(bytes=row["receivedBytes"], bits_per_second=row["receiverMbps"] * 1e6)
+        put(raw_path, raw)
+        put(cells, {"rows": [row]})
+        observed = aggregate([root])["matrix"][0]["stages"]["After"]
+        self.assertEqual(observed["udpPayloadDatagramsReceivedTotal"], 3749)
         row["lostPackets"] = 1251
         put(cells, {"rows": [row]})
         with self.assertRaisesRegex(ValueError, "inconsistent UDP packet counts"):
