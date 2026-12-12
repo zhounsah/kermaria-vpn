@@ -210,6 +210,14 @@ foreach($p in @($env:KVP_CHECK_CONFIG,$env:KVP_CHECK_GUARD,$env:KVP_POLICY,$env:
         let mut config_bytes = Vec::new(); config_file.read_to_end(&mut config_bytes)?;
         let mode: serde_json::Value = serde_json::from_slice(&config_bytes)?;
         if mode.get("mode").and_then(|v| v.as_str()) == Some("COMMERCIAL") {
+            // The SCM host holds its verified startup handle until this child is ready.
+            // Thereafter only a verified local withdrawal can change the running policy.
+            if args[1] == "--run-service" && config_path.file_name().is_some_and(|name| name == "engine.json")
+                && config_path.parent().and_then(Path::file_name).is_some_and(|name| name == "engine-provision")
+                && mode.get("production_authority").is_some_and(|value| value.get("publication_directory").is_none())
+            {
+                drop(config_file);
+            }
             return super::commercial::main(&args[1], config_path, &config_bytes).await;
         }
         if args[1] == "--verify-administration-journal" || args[1] == "--check-package-rebind" || args[1] == "--check-package-rebind-target" || args[1] == "--check-local-rights-preflight" || args[1] == "--check-local-rights-journal" {

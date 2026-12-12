@@ -2248,6 +2248,41 @@ impl VerifiedPolicy {
         }
     }
 
+    /// A signed successor can retire a Password L2 port without replacing the
+    /// fabric. All surviving policy fields, including other ACLs and quotas,
+    /// must remain identical.
+    pub fn local_l2_withdrawal_of<'a>(&self, previous: &'a Self, now: u64) -> Option<&'a SubjectBinding> {
+        let (next, mut old): (SignedPolicyDocument, SignedPolicyDocument) = (
+            serde_json::from_slice(self.document()).ok()?,
+            serde_json::from_slice(previous.document()).ok()?,
+        );
+        if old.lab_only || next.lab_only || old.revision.checked_add(1) != Some(next.revision)
+            || now < old.issued_at || now >= old.expires_at || next.issued_at < old.issued_at
+            || next.issued_at > now || next.expires_at < old.expires_at
+            || next.subject_bindings.len().checked_add(1) != Some(old.subject_bindings.len())
+        {
+            return None;
+        }
+        let removed = previous.subject_bindings().iter().find(|binding| {
+            !next.subject_bindings.iter().any(|current| current.organization_id == binding.organization_id
+                && current.hub_id == binding.hub_id && current.subject_sid == binding.subject_sid)
+        })?;
+        if !removed.subject_sid.starts_with("local:") || removed.signed_certificate.is_some()
+            || removed.allowed_modes.as_slice() != [SubjectMode::L2]
+        {
+            return None;
+        }
+        old.subject_bindings.retain(|binding| !(binding.organization_id == removed.organization_id
+            && binding.hub_id == removed.hub_id && binding.port_id == removed.port_id));
+        old.rules.retain(|rule| !(rule.organization_id == removed.organization_id
+            && rule.hub_id == removed.hub_id
+            && (rule.from_port == removed.port_id || rule.to_port == removed.port_id)));
+        old.revision = next.revision;
+        old.issued_at = next.issued_at;
+        old.expires_at = next.expires_at;
+        (serde_json::to_vec(&old).ok()? == serde_json::to_vec(&next).ok()?).then_some(removed)
+    }
+
     /// Signed entries; an absent hub uses the ten-second default.
     pub fn local_account_freshness(&self) -> &[LocalAccountFreshness] { &self.0.local_account_freshness }
 

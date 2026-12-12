@@ -577,12 +577,21 @@ pub struct PolicySource {
     verified_fingerprint: String,
     active_candidate: bool,
     production: Option<ProductionPolicySource>,
+    local_withdrawal_reader: Option<LocalWithdrawalReader>,
     audit_mode: AuditMode,
 }
+struct PolicyUpdate {
+    verified: VerifiedPolicy,
+    local_withdrawal: bool,
+}
+
 type ProductionMaterialGuard = fn(
     &kvp_policy::production::ProductionPolicyFiles,
     &std::path::Path,
 ) -> Result<(), kvp_policy::production::Error>;
+
+type LocalWithdrawalReader = Box<dyn FnMut(&kvp_policy::production::ProductionPolicyFiles, u64)
+    -> Result<Option<(kvp_policy::production::ProductionPolicyFiles, VerifiedPolicy)>, kvp_policy::production::Error> + Send>;
 
 struct ProductionPolicySource {
     files: kvp_policy::production::ProductionPolicyFiles,
@@ -662,7 +671,8 @@ impl PolicySource {
         let seen = format!("{}:{}", kvp_policy::fingerprint(verified.document()), kvp_policy::fingerprint(verified.signature()));
         Ok((Self { document: PathBuf::new(), signature: PathBuf::new(), public_key: trust.issuer_public_key,
             organization: trust.organization_id, store: Arc::new(Mutex::new(store)), verified_fingerprint: seen.clone(), seen,
-            active_candidate: true, production: Some(production), audit_mode: AuditMode::from_verified(&verified) }, verified))
+            active_candidate: true, production: Some(production), local_withdrawal_reader: None,
+            audit_mode: AuditMode::from_verified(&verified) }, verified))
     }
     pub fn open(
         document: PathBuf,
@@ -748,32 +758,59 @@ impl PolicySource {
                 seen,
                 active_candidate,
                 production: None,
+                local_withdrawal_reader: None,
                 audit_mode: AuditMode::from_verified(&verified),
             },
             verified,
         ))
     }
+    /// The commercial host supplies a protected reader for committed local
+    /// withdrawals. Indexed custody keeps its existing checkpoint mechanism.
+    pub fn set_local_withdrawal_reader(&mut self, reader: impl FnMut(
+        &kvp_policy::production::ProductionPolicyFiles, u64,
+    ) -> Result<Option<(kvp_policy::production::ProductionPolicyFiles, VerifiedPolicy)>,
+        kvp_policy::production::Error> + Send + 'static) {
+        self.local_withdrawal_reader = Some(Box::new(reader));
+    }
+
     fn reload(
         &mut self,
         control_hubs: Option<&BTreeSet<String>>,
-    ) -> Result<Option<VerifiedPolicy>, kvp_policy::Error> {
-        if let Some(production) = &self.production {
-            // Recheck independent public floor even when raw policy is unchanged.
-            // Missing/expired authority is terminal, never a fallback to old data.
-            let (trust, p) = production.verify(unix_now().ok_or(kvp_policy::Error::Time)?)
-                .map_err(|_| kvp_policy::Error::Store)?;
+    ) -> Result<Option<PolicyUpdate>, kvp_policy::Error> {
+        if let Some(production) = &mut self.production {
+            let now = unix_now().ok_or(kvp_policy::Error::Time)?;
+            // Recheck the independent floor even when the publication is unchanged.
+            let (trust, previous) = production.verify(now).map_err(|_| kvp_policy::Error::Store)?;
             if trust.issuer_public_key != self.public_key || trust.organization_id != self.organization {
                 return Err(kvp_policy::Error::Store);
             }
+            let candidate = match &mut self.local_withdrawal_reader {
+                Some(reader) => reader(&production.files, now).map_err(|_| {
+                    event(self.audit_mode, "local_withdrawal_handoff_refused", &self.organization, "", 0);
+                    kvp_policy::Error::Store
+                })?,
+                None => None,
+            };
+            let p = if let Some((_, policy)) = &candidate {
+                if policy.local_l2_withdrawal_of(&previous, now).is_none() {
+                    return Err(kvp_policy::Error::Denied);
+                }
+                policy
+            } else { &previous };
             let seen = format!("{}:{}", kvp_policy::fingerprint(p.document()), kvp_policy::fingerprint(p.signature()));
             if seen == self.verified_fingerprint { self.seen = seen; return Ok(None); }
+            let mut store = self.store.lock().map_err(|_| kvp_policy::Error::Store)?;
+            let local_withdrawal = candidate.is_some();
+            if local_withdrawal && !store.matches_current_policy(previous.policy().revision, previous.document()) {
+                return Err(kvp_policy::Error::Store);
+            }
             let verified = VerifiedPolicy::verify_active_candidate_and_commit_checked_with_subjects(p.document(), p.signature(),
                 &self.public_key, &self.organization, unix_now().ok_or(kvp_policy::Error::Time)?,
-                &mut *self.store.lock().map_err(|_| kvp_policy::Error::Store)?,
-                |policy, subjects| prepare_policy_with_subjects(policy, subjects, control_hubs))?;
+                &mut store, |policy, subjects| prepare_policy_with_subjects(policy, subjects, control_hubs))?;
+            if let Some((files, _)) = candidate { production.files = files; }
             self.verified_fingerprint = seen.clone();
             self.seen = seen;
-            return Ok(Some(verified));
+            return Ok(Some(PolicyUpdate { verified, local_withdrawal }));
         }
         let bytes = match std::fs::read(&self.document) {
             Ok(v) => v,
@@ -814,7 +851,7 @@ impl PolicySource {
         match result {
             Ok(p) => {
                 self.verified_fingerprint = seen;
-                Ok(Some(p))
+                Ok(Some(PolicyUpdate { verified: p, local_withdrawal: false }))
             },
             Err(kvp_policy::Error::Store) => Err(kvp_policy::Error::Store),
             Err(_) => {
@@ -1192,10 +1229,15 @@ impl Server {
 
     fn install_commercial_policy(
         &mut self,
-        next: VerifiedPolicy,
+        update: PolicyUpdate,
         observed: &CommercialListener,
     ) -> Result<(), ServerError> {
-        let preserve = unix_now().is_some_and(|now| next.is_time_only_renewal_of(&self.policy, now));
+        let now = unix_now().ok_or(ServerError::InvalidPolicy)?;
+        let next = update.verified;
+        let withdrawal = if update.local_withdrawal {
+            Some(next.local_l2_withdrawal_of(&self.policy, now).ok_or(ServerError::InvalidPolicy)?)
+        } else { None };
+        let preserve = withdrawal.is_some() || next.is_time_only_renewal_of(&self.policy, now);
         let replacement = if preserve {
             None
         } else {
@@ -1205,6 +1247,15 @@ impl Server {
             Some((fabric, grants, router))
         };
         let mut state = self.state.lock().expect("state lock");
+        if let Some(removed) = withdrawal {
+            let key = (removed.organization_id.clone(), removed.hub_id.clone(), removed.port_id);
+            state.fabric.hub_mut(&key.0, &key.0, &key.1)
+                .map_err(|_| ServerError::InvalidPolicy)?
+                .detach_port(key.2)
+                .map_err(|_| ServerError::InvalidPolicy)?;
+            state.sessions.remove(&key);
+            event(AuditMode::Commercial, "local_l2_port_withdrawn", &key.0, &key.1, key.2);
+        }
         if let Some((mut fabric, grants, router)) = replacement {
             if let Some(control) = &state.control {
                 merge_control_hubs(&mut fabric, &control.organization, &control.hubs)
@@ -1321,10 +1372,8 @@ impl Server {
                     local_session_access::expire(&mut self.state.lock().expect("state lock"), Instant::now());
                     let now = match unix_now() { Some(now) => now, None => break };
                     self.expire_commercial_admissions(now);
-                    let next = {
-                        let state = self.state.lock().expect("state lock");
-                        source.reload(state.control.as_ref().map(|c| &c.hubs))
-                    };
+                    let control_hubs = self.state.lock().expect("state lock").control.as_ref().map(|c| c.hubs.clone());
+                    let next = source.reload(control_hubs.as_ref());
                     match next {
                         Ok(Some(next)) => {
                             if self.install_commercial_policy(next, &observed).is_err() { break; }
@@ -1402,7 +1451,8 @@ impl Server {
                 // Serialize each write poll with policy replacement and revocation.
                 let result = std::future::poll_fn(|cx| {
                     let shared = state.lock().expect("state lock");
-                    if shared.epoch != epoch || shared.commercial_admission_epoch() != Some(admission_epoch)
+                    if shared.epoch != epoch || shared.policy.revision != revision
+                        || shared.commercial_admission_epoch() != Some(admission_epoch)
                         || unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at)
                         || shared.sessions.get(&key).is_none_or(|s| s.generation != generation || !s.access_is_current(Instant::now())) {
                         return std::task::Poll::Ready(Err(kvp_transport_quic::Error::Unauthorized));
@@ -1416,7 +1466,8 @@ impl Server {
                 session.set_metrics(metrics);
                 let current = {
                     let mut shared = state.lock().expect("state lock");
-                    if shared.epoch != epoch || shared.commercial_admission_epoch() != Some(admission_epoch) ||
+                    if shared.epoch != epoch || shared.policy.revision != revision
+                        || shared.commercial_admission_epoch() != Some(admission_epoch) ||
                         unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at) { false }
                     else if let Some(active) = shared.sessions.get_mut(&key) {
                         if active.generation == generation && active.access_is_current(Instant::now()) { active.admitted = true; true } else { false }
@@ -1480,7 +1531,8 @@ impl Server {
                 // Serialize each write poll with policy replacement and revocation.
                 let result = std::future::poll_fn(|cx| {
                     let shared = state.lock().expect("state lock");
-                    if shared.epoch != epoch || shared.commercial_admission_epoch() != Some(admission_epoch)
+                    if shared.epoch != epoch || shared.policy.revision != revision
+                        || shared.commercial_admission_epoch() != Some(admission_epoch)
                         || unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at)
                         || shared.sessions.get(&key).is_none_or(|s| s.generation != generation || !s.access_is_current(Instant::now())) {
                         return std::task::Poll::Ready(Err(kvp_transport_quic::Error::Unauthorized));
@@ -1494,7 +1546,8 @@ impl Server {
                 session.set_metrics(metrics);
                 let current = {
                     let mut shared = state.lock().expect("state lock");
-                    if shared.epoch != epoch || shared.commercial_admission_epoch() != Some(admission_epoch) ||
+                    if shared.epoch != epoch || shared.policy.revision != revision
+                        || shared.commercial_admission_epoch() != Some(admission_epoch) ||
                         unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at) { false }
                     else if let Some(active) = shared.sessions.get_mut(&key) {
                         if active.generation == generation && active.access_is_current(Instant::now()) { active.admitted = true; true } else { false }
@@ -1551,10 +1604,8 @@ impl Server {
                     local_session_access::expire(&mut self.state.lock().expect("state lock"), Instant::now());
                     let now = match unix_now() { Some(now) => now, None => break };
                     self.expire_commercial_admissions(now);
-                    let next = {
-                        let state = self.state.lock().expect("state lock");
-                        source.reload(state.control.as_ref().map(|c| &c.hubs))
-                    };
+                    let control_hubs = self.state.lock().expect("state lock").control.as_ref().map(|c| c.hubs.clone());
+                    let next = source.reload(control_hubs.as_ref());
                     match next {
                         Ok(Some(next)) => {
                             if self.install_commercial_policy(next, &observed).is_err() { break; }
@@ -1630,7 +1681,8 @@ impl Server {
                 // Serialize each write poll with policy replacement and revocation.
                 let result = std::future::poll_fn(|cx| {
                     let shared = state.lock().expect("state lock");
-                    if shared.epoch != epoch || shared.commercial_admission_epoch() != Some(admission_epoch)
+                    if shared.epoch != epoch || shared.policy.revision != revision
+                        || shared.commercial_admission_epoch() != Some(admission_epoch)
                         || unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at)
                         || shared.sessions.get(&key).is_none_or(|s| s.generation != generation || !s.access_is_current(Instant::now())) {
                         return std::task::Poll::Ready(Err(kvp_transport_quic::Error::Unauthorized));
@@ -1644,7 +1696,8 @@ impl Server {
                 session.set_metrics(metrics);
                 let current = {
                     let mut shared = state.lock().expect("state lock");
-                    if shared.epoch != epoch || shared.commercial_admission_epoch() != Some(admission_epoch) ||
+                    if shared.epoch != epoch || shared.policy.revision != revision
+                        || shared.commercial_admission_epoch() != Some(admission_epoch) ||
                         unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at) { false }
                     else if let Some(active) = shared.sessions.get_mut(&key) {
                         if active.generation == generation && active.access_is_current(Instant::now()) { active.admitted = true; true } else { false }
@@ -1695,10 +1748,8 @@ impl Server {
                 _ = timer.tick() => {
                     let now = match unix_now() { Some(now) => now, None => break };
                     self.expire_commercial_admissions(now);
-                    let next = {
-                        let state = self.state.lock().expect("state lock");
-                        source.reload(state.control.as_ref().map(|c| &c.hubs))
-                    };
+                    let control_hubs = self.state.lock().expect("state lock").control.as_ref().map(|c| c.hubs.clone());
+                    let next = source.reload(control_hubs.as_ref());
                     match next {
                         Ok(Some(next)) => {
                             if self.install_commercial_policy(next, &observed).is_err() { break; }
@@ -1769,7 +1820,8 @@ impl Server {
                 // Serialize each write poll with policy replacement and revocation.
                 let result = std::future::poll_fn(|cx| {
                     let shared = state.lock().expect("state lock");
-                    if shared.epoch != epoch || shared.commercial_admission_epoch() != Some(admission_epoch)
+                    if shared.epoch != epoch || shared.policy.revision != revision
+                        || shared.commercial_admission_epoch() != Some(admission_epoch)
                         || unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at)
                         || shared.sessions.get(&key).is_none_or(|s| s.generation != generation || !s.access_is_current(Instant::now())) {
                         return std::task::Poll::Ready(Err(kvp_transport_quic::Error::Unauthorized));
@@ -1783,7 +1835,8 @@ impl Server {
                 session.set_metrics(metrics);
                 let current = {
                     let mut shared = state.lock().expect("state lock");
-                    if shared.epoch != epoch || shared.commercial_admission_epoch() != Some(admission_epoch) ||
+                    if shared.epoch != epoch || shared.policy.revision != revision
+                        || shared.commercial_admission_epoch() != Some(admission_epoch) ||
                         unix_now().is_none_or(|n| n < shared.policy.issued_at || n >= shared.policy.expires_at) { false }
                     else if let Some(active) = shared.sessions.get_mut(&key) {
                         if active.generation == generation && active.access_is_current(Instant::now()) { active.admitted = true; true } else { false }
@@ -1870,6 +1923,7 @@ impl Server {
                             Err(_) => { event(audit_mode, "policy_store_failed", "", "", 0); break; }
                         };
                         if let Some(next) = next {
+                            let next = next.verified;
                             #[cfg(any(test, feature = "lab-tools"))]
                             if let Some((stop, task)) = host.take() {
                                 stop.send_replace(true);

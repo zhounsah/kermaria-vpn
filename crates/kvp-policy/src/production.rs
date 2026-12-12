@@ -774,6 +774,37 @@ impl ProductionPolicyFiles {
         verify_binding(&trust, &p, document, signature, key, organization)?;
         Ok(p)
     }
+    /// Verify a change of immutable publication pointers under the existing
+    /// local authority. An equally signed fork is not a successor.
+    pub fn verify_local_successor(
+        &self,
+        previous: &Self,
+        document: &[u8],
+        signature: &[u8],
+        key: &[u8],
+        organization: &str,
+        now: u64,
+    ) -> Result<VerifiedPolicy, Error> {
+        if self.publication_directory.is_some() || previous.publication_directory.is_some()
+            || self.trust_anchor != previous.trust_anchor
+            || self.trust_anchor_sha256 != previous.trust_anchor_sha256
+            || self.profile_sha256 != previous.profile_sha256
+        {
+            return Err(Error::Trust);
+        }
+        let floor: Checkpoint = read_json(&previous.checkpoint, 4096)?;
+        let (trust, statement, policy, history) = self.verify_history_checked(|_| Ok(()))?;
+        let predecessor = history.len().checked_sub(2).and_then(|index| history.get(index)).ok_or(Error::Replay)?;
+        if predecessor.checkpoint()? != floor || floor.revision.checked_add(1) != Some(statement.revision) {
+            return Err(Error::Replay);
+        }
+        if now < statement.issued_at || now >= statement.expires_at {
+            return Err(Error::Time);
+        }
+        verify_binding(&trust, &policy, document, signature, key, organization)?;
+        Ok(policy)
+    }
+
     pub fn verify_expired_bound(
         &self,
         document: &[u8],

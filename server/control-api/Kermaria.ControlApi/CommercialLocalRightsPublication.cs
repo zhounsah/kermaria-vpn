@@ -23,7 +23,7 @@ public static partial class CommercialPolicyAuthoringApi
         bool AcceptPhysicalBridgeMembership = false);
     sealed record LocalRightsReview(string Actor, DateTimeOffset Expires, string ConfirmationSha256,
         string SignerConfirmation, LocalRightsSelection Selection, AuthoringRequest Request, string? ObservedRevision, ManagedInputs? Managed,
-        AutoLocalNetwork? Network, RenewalInputs? Renewal, EthernetSegment[] PhysicalBridgeMemberships);
+        AutoLocalNetwork? Network, RenewalInputs? Renewal, EthernetSegment[] PhysicalBridgeMemberships, bool LiveLocalWithdrawal);
     sealed record RenewalInputs(ulong ConfigurationRevision, ulong IdentityRevision, RenewalHub[] Hubs);
     sealed record RenewalHub(string HubId, string AttachmentRevision, AutoLocalNetwork Network,
         IReadOnlySet<(string User, string? Group)> VerifiedMembers);
@@ -1142,7 +1142,13 @@ public static partial class CommercialPolicyAuthoringApi
                 if (pair.Value.Expires <= DateTimeOffset.UtcNow) PendingLocalRights.TryRemove(pair);
             if (PendingLocalRights.Count >= 128) return Results.StatusCode(429);
             string confirmation = FreshReview("KERMARIA-LOCAL-RIGHTS-REVIEW-V1", signerConfirmation!);
-            PendingLocalRights[session] = new(who, expires, confirmation, signerConfirmation!, selection, request, observedRevision, managed, network, renewal, physicalMemberships);
+            bool liveLocalWithdrawal = selection.RevokeLocalSubjectId is not null && plan.RetiredLocalVlan is null &&
+                plan.Changes is [{ PreviousModes: ["l2"], NextModes: [] } change] &&
+                previous.SubjectBindings.Any(binding => binding.HubId == selection.HubId &&
+                    binding.SubjectSid == change.SubjectId && binding.SignedCertificate is null) &&
+                plan.AddedBindings.Length == 0 && plan.AddedRules.Length == 0;
+            PendingLocalRights[session] = new(who, expires, confirmation, signerConfirmation!, selection, request, observedRevision,
+                managed, network, renewal, physicalMemberships, liveLocalWithdrawal);
             return Results.Ok(new { selection.HubId, selection.AccountRevision, baseRevision = previous.Revision, plan.Changes, plan.Blockers,
                 plan.RemovedRules, plan.AddedBindings, plan.AddedRules, managedChanges, selection.ManagedAttachmentRevision, plan.CreatedLocalVlan, plan.RetiredLocalVlan,
                 bridgeChanged = selection.Bridge is not null,
@@ -1316,7 +1322,7 @@ public static partial class CommercialPolicyAuthoringApi
                         {
                             queued = await EngineProvisionApi.QueueConfirmedRightsApplication(root, product, reviewed.Approval,
                                 reviewed.Policy.Revision, selection.BasePolicySha256, trust, who, selection.RevocationScope,
-                                input.StartWhenStopped, context.RequestAborted);
+                                input.StartWhenStopped, context.RequestAborted, liveLocalWithdrawal: pending.LiveLocalWithdrawal);
                         }
                         catch (InvalidDataException) { return Results.Conflict(new { error = "confirmed_rights_application_unavailable" }); }
                         if (!queued)

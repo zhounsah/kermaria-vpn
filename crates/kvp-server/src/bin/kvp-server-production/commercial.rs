@@ -1,5 +1,8 @@
 //! Commercial bootstrap is separate from the historical receipt-guarded mode.
 //! Trust assumes a signed package and administrator-protected provisioning.
+#[path = "commercial_local_withdrawal.rs"]
+mod local_withdrawal;
+
 use kvp_server::{
     directory_broker::Broker, listeners::ListenerConfig, ControlConfig, PolicySource, Server,
     StatusConfig,
@@ -258,13 +261,17 @@ fn mixed_config_requires_distinct_ports_pki_and_broker() {
 }
 
 fn read_file(path: &Path, min: u64, max: u64) -> Result<Vec<u8>, Failure> {
+    read_file_shared(path, min, max, 1)
+}
+
+fn read_file_shared(path: &Path, min: u64, max: u64, share: u32) -> Result<Vec<u8>, Failure> {
     use std::{
         io::Read,
         os::windows::fs::{MetadataExt, OpenOptionsExt},
     };
     let mut f = std::fs::OpenOptions::new()
         .read(true)
-        .share_mode(1)
+        .share_mode(share)
         .custom_flags(0x0020_0000)
         .open(path)?;
     let m = f.metadata()?;
@@ -814,7 +821,7 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
             listener_revision: listeners.revision, bound_listeners: Vec::new(),
         }, c.administration.port, &addresses, stopped).await;
     }
-    let (source, verified) = if c.production_authority.publication_directory.is_some() {
+    let (mut source, verified) = if c.production_authority.publication_directory.is_some() {
         PolicySource::open_production_guarded_at_checkpoint(c.production_authority.clone(), c.policy_state.clone(),
             &journal_key, check_indexed_policy_material, startup_checkpoint.as_ref())?
     } else {
@@ -871,6 +878,13 @@ pub async fn main(operation: &std::ffi::OsStr, path: &Path, bytes: &[u8]) -> Res
     let validation_config = listener_config.clone();
     server.enable_commercial_listener_append(c.listeners_file.clone(), primary_sockets,
         move |next| validation_config.listener_addresses(next).is_ok())?;
+    if operation == "--run-service" && c.production_authority.publication_directory.is_none()
+        && path.file_name().is_some_and(|name| name == "engine.json")
+        && path.parent().and_then(Path::file_name).is_some_and(|name| name == "engine-provision")
+    {
+        let mut reader = local_withdrawal::CommittedWithdrawal::new(path, bytes)?;
+        source.set_local_withdrawal_reader(move |previous, now| reader.read(previous, now));
+    }
     server.set_policy_source(source);
     server.enable_control(ControlConfig {
         organization_id: c.policy_organization.clone(),

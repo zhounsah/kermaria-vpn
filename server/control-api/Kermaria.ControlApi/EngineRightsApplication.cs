@@ -10,7 +10,7 @@ public static partial class EngineProvisionApi
         IndexedCheckpoint Before, string PreviousPolicySha256, ulong Revision, string PolicySha256, string TrustSha256,
         ulong SigningApprovalExpires, string? CustodianPin = null, string? Outcome = null, bool StartWhenStopped = false,
         AutomaticRenewalSettings? Renewal = null, DateTimeOffset? RenewalPreparedAt = null,
-        CommercialPolicyAuthoringApi.DirectoryGroupRefresh? DirectoryRefresh = null)
+        CommercialPolicyAuthoringApi.DirectoryGroupRefresh? DirectoryRefresh = null, bool LiveLocalWithdrawal = false)
     {
         internal bool Pending => Outcome is null;
         internal bool LocalCustody => CustodianPin is null;
@@ -29,6 +29,7 @@ public static partial class EngineProvisionApi
                 Renewal is { Valid: true, Enabled: true, LocalCustody: true } && Renewal.OrganizationId == OrganizationId &&
                 Renewal.AuthorityId == AuthorityId && Renewal.Owner == Actor && Renewal.TrustAnchorSha256 == TrustSha256) &&
             (DirectoryRefresh is null || DirectoryRefresh.Valid && LocalCustody && !StartWhenStopped && Renewal is null) &&
+            (!LiveLocalWithdrawal || LocalCustody && Renewal is null && DirectoryRefresh is null) &&
             Outcome is null or "applied" or "not_published";
     }
 
@@ -69,7 +70,7 @@ public static partial class EngineProvisionApi
     internal static async Task<bool> QueueConfirmedRightsApplication(string root, ConfigurationStore store,
         CommercialPolicyAuthoringApi.Approval approval, ulong revision, string previousPolicySha256, string trustSha256,
         string actor, string reason, bool startWhenStopped, CancellationToken stop, AutomaticRenewalSettings? renewal = null,
-        CommercialPolicyAuthoringApi.DirectoryGroupRefresh? directoryRefresh = null)
+        CommercialPolicyAuthoringApi.DirectoryGroupRefresh? directoryRefresh = null, bool liveLocalWithdrawal = false)
     {
         try
         {
@@ -105,7 +106,8 @@ public static partial class EngineProvisionApi
                 AdmissionScope(owner.OperationId, owner.EngineConfigSha256, approval.OrganizationId),
                 before, previousPolicySha256, revision, approval.PolicySha256, trustSha256, approval.ExpiresAt,
                 CustodianPin: custody?.ServerCertificateSha256, StartWhenStopped: local is not null && startWhenStopped,
-                Renewal: renewal, RenewalPreparedAt: renewal is null ? null : DateTimeOffset.UtcNow, DirectoryRefresh: directoryRefresh);
+                Renewal: renewal, RenewalPreparedAt: renewal is null ? null : DateTimeOffset.UtcNow, DirectoryRefresh: directoryRefresh,
+                LiveLocalWithdrawal: local is not null && liveLocalWithdrawal);
             if (!application.Valid || application.SigningApprovalExpires <= (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds())
                 throw new Refusal("confirmed_rights_application_invalid");
             stop.ThrowIfCancellationRequested();

@@ -7,7 +7,7 @@ public static partial class EngineProvisionApi
     private sealed record InstalledLocalRightsSource(string TrustPath, string TrustSha256, string CheckpointPath,
         byte[] CheckpointBytes, IndexedCheckpoint Floor, string ProfileSha256, string PolicySha256,
         int Port, string ControlTokenFile);
-    private sealed record LocalRightsTransitionReceipt(string Directory, bool RestartAuthorized);
+    private sealed record LocalRightsTransitionReceipt(string Directory, bool RestartAuthorized, bool LiveWithdrawal);
 
     private static InstalledLocalRightsSource? ReadInstalledLocalRightsSource(string root, string organization, string authorityId,
         string trustSha256, Owned owner)
@@ -127,7 +127,7 @@ public static partial class EngineProvisionApi
                     StartWhenStopped: pending.StartWhenStopped || binding?.RestartPriorRunningEngine == true);
                 bool ordinaryLocalRights = pending.DirectoryRefresh is null && pending.Renewal is null;
                 var transition = await PrepareTransitionPlan(request, store, root, pending.Actor, pending.Scope, stop,
-                    ordinaryLocalRights: ordinaryLocalRights);
+                    ordinaryLocalRights: ordinaryLocalRights, liveLocalWithdrawal: pending.LiveLocalWithdrawal);
                 if (transition.Revision != pending.Revision || !Equal(Hash(transition.OldEngine), owner.EngineConfigSha256))
                     throw new Refusal("confirmed_rights_application_scope_changed");
                 string id = Path.GetFileName(transition.Directory)["transition-".Length..];
@@ -205,8 +205,9 @@ public static partial class EngineProvisionApi
             if (origin is null || origin.TargetPublicationSha256 != source.Floor.PublicationSha256) return null;
             startWhenStopped |= origin.RestartPriorRunningEngine;
         }
-        return ReadLocalRightsStartWhenStopped(intent) == startWhenStopped ?
-            new(directory, intent.GetProperty("wasRunning").GetBoolean() || startWhenStopped) : null;
+        bool live = intent.TryGetProperty("liveLocalWithdrawal", out var liveValue) && liveValue.GetBoolean();
+        return ReadLocalRightsStartWhenStopped(intent) == startWhenStopped && (!live || application.LiveLocalWithdrawal) ?
+            new(directory, intent.GetProperty("wasRunning").GetBoolean() || startWhenStopped, live) : null;
     }
 
     private static bool ReadLocalRightsStartWhenStopped(JsonElement intent)
@@ -235,7 +236,7 @@ public static partial class EngineProvisionApi
             pending.PolicySha256, stop, pending.RenewalTarget, pending.Renewal?.RecoverAfterExpiry == true);
         using var service = new ServiceController(ServiceName);
         service.Refresh();
-        if (!File.Exists(resolved) &&
+        if (!File.Exists(resolved) && (!receipt.LiveWithdrawal || service.Status != ServiceControllerStatus.Running) &&
             (!File.Exists(startAttempted) || receipt.RestartAuthorized && service.Status == ServiceControllerStatus.Stopped))
         {
             if (service.Status != ServiceControllerStatus.Stopped)

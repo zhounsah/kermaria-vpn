@@ -2471,7 +2471,7 @@ mod tests {
             "oversizedCaptureRejections":"18446744073709551615", "ingressRateLimitRejections":"7",
             "deliveryQueue":{"policyRevision":"1", "full":"0", "closed":"0"}
         }));
-        server.install_commercial_policy(revoked, &observed).unwrap();
+        server.install_commercial_policy(crate::PolicyUpdate { verified: revoked, local_withdrawal: false }, &observed).unwrap();
         assert!(server.state.lock().unwrap().fabric.hub("org-a", "org-a", "hub-a").is_err());
         let response = get_request(address, &token, "/internal/v1/status?organization=org-a").await;
         assert!(response.starts_with("HTTP/1.1 200"), "{:?}", response.lines().next());
@@ -3063,13 +3063,20 @@ mod tests {
     }
 
     #[cfg(windows)]
-    enum MixedTlsScenario { Directory, LocalEpoch, AdAccount, AdGroup, AdUnavailable, Renewal, SignedDisconnect, Wss, SubjectQuota { local: bool, quota: Option<u32> } }
+    enum MixedTlsScenario { Directory, LocalEpoch, AdAccount, AdGroup, AdUnavailable, Renewal, SignedDisconnect, Wss, ScopedWithdrawal, SubjectQuota { local: bool, quota: Option<u32> } }
 
     #[cfg(windows)]
     #[tokio::test]
     async fn commercial_wss_hot_add_password_frames_revocation_and_maintenance() {
         tokio::time::timeout(std::time::Duration::from_secs(20),
             mixed_tls_commercial_fabric(MixedTlsScenario::Wss)).await.unwrap();
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn signed_local_withdrawal_preserves_live_witness_traffic_and_refuses_readmission() {
+        tokio::time::timeout(std::time::Duration::from_secs(20),
+            mixed_tls_commercial_fabric(MixedTlsScenario::ScopedWithdrawal)).await.unwrap();
     }
 
     #[cfg(windows)]
@@ -3080,7 +3087,9 @@ mod tests {
         use rustls::pki_types::{CertificateRevocationListDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         use std::time::Duration;
-        let local_account = matches!(scenario, MixedTlsScenario::LocalEpoch | MixedTlsScenario::SubjectQuota { local: true, .. });
+        let scoped_withdrawal = matches!(scenario, MixedTlsScenario::ScopedWithdrawal);
+        let local_account = scoped_withdrawal ||
+            matches!(scenario, MixedTlsScenario::LocalEpoch | MixedTlsScenario::SubjectQuota { local: true, .. });
         let wss = matches!(scenario, MixedTlsScenario::Wss);
         let ad_account = wss || matches!(scenario, MixedTlsScenario::AdAccount | MixedTlsScenario::SubjectQuota { local: false, .. });
         let ad_unavailable = matches!(scenario, MixedTlsScenario::AdUnavailable);
@@ -3107,6 +3116,7 @@ mod tests {
         };
         let (server_cert, server_key) = issue("localhost", ExtendedKeyUsagePurpose::ServerAuth);
         let (client_cert, client_key) = issue("client", ExtendedKeyUsagePurpose::ClientAuth);
+        let witness = scoped_withdrawal.then(|| issue("witness", ExtendedKeyUsagePurpose::ClientAuth));
         let crl = CertificateRevocationListParams { this_update: date_time_ymd(2020, 1, 1), next_update: date_time_ymd(2040, 1, 1),
             crl_number: SerialNumber::from(1), issuing_distribution_point: None, revoked_certs: vec![], key_identifier_method: KeyIdMethod::Sha256 }.signed_by(&ca, &ca_key).unwrap();
         let sid = if local_account { "local:0123456789abcdef0123456789abcdef" } else { "S-1-5-21-1-2-3-1001" };
@@ -3117,6 +3127,20 @@ mod tests {
             "subject_bindings":[{"organization_id":"org-a","hub_id":"hub","subject_sid":sid,"port_id":2,"vlan_id":10,"source_mac":[2,0,0,0,0,2],"allowed_modes":["l2"]}],
             "certificate_mode_grants":[{"hub_id":"hub","certificate_sha256":kvp_policy::fingerprint(client_cert.as_ref()),"allowed_modes":["l2"]}],
             "rules":[{"organization_id":"org-a","hub_id":"hub","from_port":1,"to_port":2},{"organization_id":"org-a","hub_id":"hub","from_port":2,"to_port":1}],"revoked_subjects":[]});
+        if let Some((certificate, _)) = &witness {
+            signed_policy["bindings"].as_array_mut().unwrap().push(serde_json::json!({
+                "certificate_der": certificate.as_ref(), "organization_id": "org-a",
+                "hub_id": "hub", "port_id": 3, "vlan_id": 10, "source_mac": [2,0,0,0,0,3]
+            }));
+            signed_policy["certificate_mode_grants"].as_array_mut().unwrap().push(serde_json::json!({
+                "hub_id": "hub", "certificate_sha256": kvp_policy::fingerprint(certificate.as_ref()), "allowed_modes": ["l2"]
+            }));
+            for (from, to) in [(1, 3), (3, 1)] {
+                signed_policy["rules"].as_array_mut().unwrap().push(serde_json::json!({
+                    "organization_id": "org-a", "hub_id": "hub", "from_port": from, "to_port": to
+                }));
+            }
+        }
         if ad_account { signed_policy["subject_bindings"][0]["require_directory_freshness"] = true.into(); }
         if let Some(group) = ad_group { signed_policy["subject_bindings"][0]["required_group_sid"] = group.into(); }
         if let MixedTlsScenario::SubjectQuota { quota: Some(quota), .. } = scenario {
@@ -3188,7 +3212,17 @@ mod tests {
         std::fs::write(&files.trust_anchor, trust_bytes).unwrap();
         std::fs::write(&files.history, serde_json::to_vec(&history).unwrap()).unwrap();
         store_files(&history);
-        let (source, verified) = crate::PolicySource::open_production(files.clone(), revision_path.clone(), &[7; 32]).unwrap();
+        let (mut source, verified) = crate::PolicySource::open_production(files.clone(), revision_path.clone(), &[7; 32]).unwrap();
+        let handoff = Arc::new(std::sync::Mutex::new(None::<(ProductionPolicyFiles, Vec<u8>, Vec<u8>)>));
+        if scoped_withdrawal {
+            let committed = handoff.clone();
+            let key = signer.public_key().as_ref().to_vec();
+            source.set_local_withdrawal_reader(move |previous, now| {
+                let Some((files, document, signature)) = committed.lock().unwrap().take() else { return Ok(None); };
+                let policy = files.verify_local_successor(previous, &document, &signature, &key, "org-a", now)?;
+                Ok(Some((files, policy)))
+            });
+        }
         assert_eq!(verified.document(), document);
         let mut server = crate::Server::new_commercial(verified).unwrap();
         server.set_policy_source(source);
@@ -3380,6 +3414,85 @@ mod tests {
         packet[2..16].copy_from_slice(&[2,0,0,0,0,1, 2,0,0,0,0,2, 0x88,0xb5]);
         dir.write_all(&packet).await.unwrap(); let mut received=[0;62];
         tokio::time::timeout(std::time::Duration::from_secs(5), cert.read_exact(&mut received)).await.unwrap().unwrap(); assert_eq!(received,packet);
+        if let Some((certificate, key)) = witness {
+            let mut roots = rustls::RootCertStore::empty();
+            roots.add(ca.der().clone()).unwrap();
+            let mut config = rustls::ClientConfig::builder().with_root_certificates(roots)
+                .with_client_auth_cert(vec![certificate], key.into()).unwrap();
+            config.alpn_protocols = vec![b"kermaria/5".to_vec()];
+            let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
+            let mut survivor = connector.connect(name(), tokio::net::TcpStream::connect(a2).await.unwrap()).await.unwrap();
+            let mut request = b"KVP5\0\x05\x02\x05\x03".to_vec();
+            request.extend_from_slice(&[21; 16]);
+            request.extend_from_slice(b"org-ahub");
+            survivor.write_all(&request).await.unwrap();
+            let mut certificate_reply = [0; 109];
+            survivor.read_exact(&mut certificate_reply).await.unwrap();
+            assert_eq!(&certificate_reply[..4], b"KVA5");
+
+            let survivor_keys = [1, 3].map(|port| ("org-a".into(), "hub".into(), port));
+            let generations = {
+                let state = engine_state.lock().unwrap();
+                survivor_keys.each_ref().map(|key| state.sessions[key].generation)
+            };
+            let mut next = signed_policy.clone();
+            next["revision"] = 2.into();
+            next["issued_at"] = crate::unix_now().unwrap().into();
+            next["subject_bindings"] = serde_json::json!([]);
+            next["rules"].as_array_mut().unwrap().retain(|rule| rule["from_port"] != 2 && rule["to_port"] != 2);
+            let next_document = serde_json::to_vec(&next).unwrap();
+            let base = history[0].checkpoint().unwrap();
+            let advance = approve(Operation::Advance, &next, &next_document, Some(base.clone()));
+            let publication = production::issue(&advance, &next_document, &history, Some(&trust),
+                crate::unix_now().unwrap(), |_, sign| sign(&signer)).unwrap();
+            let next_files = ProductionPolicyFiles {
+                history: fixture.path().join("withdrawal-history.json"),
+                checkpoint: fixture.path().join("withdrawal-checkpoint.json"),
+                ..files.clone()
+            };
+            std::fs::write(&next_files.checkpoint, serde_json::to_vec(&publication.checkpoint().unwrap()).unwrap()).unwrap();
+            history.push(publication);
+            std::fs::write(&next_files.history, serde_json::to_vec(&history).unwrap()).unwrap();
+            let next_signature = signer.sign(&next_document).as_ref().to_vec();
+            *handoff.lock().unwrap() = Some((next_files, next_document, next_signature));
+            tokio::time::timeout(Duration::from_secs(5), async {
+                loop {
+                    if engine_state.lock().unwrap().policy.revision == 2 { break; }
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            }).await.unwrap();
+            {
+                let state = engine_state.lock().unwrap();
+                assert_eq!(state.sessions.len(), 2);
+                for (key, generation) in survivor_keys.iter().zip(generations) {
+                    assert_eq!(state.sessions[key].generation, generation);
+                    assert!(state.sessions[key].admitted);
+                }
+            }
+            assert!(tokio::time::timeout(Duration::from_secs(3), dir.read_exact(&mut received)).await.unwrap().is_err());
+            // The broker still grants the credential in this fixture. The committed
+            // signed policy must independently deny a new admission of this subject.
+            let mut denied = password_client.connect(name(), tokio::net::TcpStream::connect(a1).await.unwrap()).await.unwrap();
+            denied.write_all(&password_request("hub", "password", 22)).await.unwrap();
+            assert!(tokio::time::timeout(Duration::from_secs(3), denied.read_exact(&mut reply)).await.unwrap().is_err());
+
+            let mut surviving_frame = [0u8; 62];
+            surviving_frame[..2].copy_from_slice(&60u16.to_be_bytes());
+            surviving_frame[2..8].copy_from_slice(&[2,0,0,0,0,3]);
+            surviving_frame[8..14].copy_from_slice(&[2,0,0,0,0,1]);
+            surviving_frame[14..16].copy_from_slice(&[0x88,0xb5]);
+            cert.write_all(&surviving_frame).await.unwrap();
+            tokio::time::timeout(Duration::from_secs(3), survivor.read_exact(&mut received)).await.unwrap().unwrap();
+            assert_eq!(received, surviving_frame);
+            surviving_frame[2..8].copy_from_slice(&[2,0,0,0,0,1]);
+            surviving_frame[8..14].copy_from_slice(&[2,0,0,0,0,3]);
+            survivor.write_all(&surviving_frame).await.unwrap();
+            tokio::time::timeout(Duration::from_secs(3), cert.read_exact(&mut received)).await.unwrap().unwrap();
+            assert_eq!(received, surviving_frame);
+            stop.send(()).unwrap();
+            tokio::time::timeout(Duration::from_secs(5), engine).await.unwrap().unwrap();
+            return;
+        }
         if ad_unavailable {
             assert!(access.lock().unwrap().allowed_checks > 0);
             access.lock().unwrap().directory_unavailable = true;

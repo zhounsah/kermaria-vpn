@@ -112,7 +112,11 @@ internal sealed class CommercialEngineService(HostConfigurationPath path,IHostAp
             binary=VerifiedBinary.Open(c.EnginePath,c.EngineSha256,c.SignerSha256);
             config=VerifiedBinary.OpenHash(c.EngineConfig,c.EngineConfigSha256);
             RequireRightsCutoverBeforeStarting(path.Path);
+            bool allowLocalPublication;
             using(var doc=JsonDocument.Parse(config)){
+                allowLocalPublication = string.Equals(Path.GetFileName(c.EngineConfig), "engine.json", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(Path.GetFileName(Path.GetDirectoryName(c.EngineConfig)), "engine-provision", StringComparison.OrdinalIgnoreCase) &&
+                    !doc.RootElement.GetProperty("production_authority").TryGetProperty("publication_directory", out _);
                 if(doc.RootElement.GetProperty("mode").GetString()!="COMMERCIAL")throw new InvalidDataException("Commercial mode required");
                 string dataRoot=Path.GetDirectoryName(Path.GetDirectoryName(path.Path)!)
                     ?? throw new InvalidDataException("Engine data directory required");
@@ -134,7 +138,15 @@ internal sealed class CommercialEngineService(HostConfigurationPath path,IHostAp
             var exit=child.WaitForExitAsync();using var deadline=CancellationTokenSource.CreateLinkedTokenSource(stop);deadline.CancelAfter(TimeSpan.FromSeconds(30));
             var first=await Task.WhenAny(ready.Task,exit,output,error).WaitAsync(deadline.Token);
             if(first!=ready.Task||child.HasExited)throw new IOException("Engine readiness unavailable");
-            await ready.Task;monitor=Monitor(exit);
+            await ready.Task;
+            // Keep the exact configuration pinned through the child's verified
+            // startup. Only then allow atomic on-disk policy pointer replacement.
+            if (allowLocalPublication)
+            {
+                config.Dispose();
+                config = null;
+            }
+            monitor = Monitor(exit);
         }catch{job?.Dispose();if(child is not null){try{await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(2));}catch{}}Cleanup();throw;}
     }
 
