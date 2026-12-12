@@ -16,4 +16,10 @@ L’administration refuse un prédécesseur expiré, une révision non adjacente
 | `node --experimental-transform-types --test src/policyTransition.test.mjs` | 11 succès. La console distingue l’application à chaud et le consentement d’interruption des transitions historiques. |
 | `L3QualificationRouting` | ARP lié et encodage par préfixe autorisé sur fixtures. Le parcours Password legacy refuse les IPv4 hors /30, un DNS non signé dans le profil et l’endpoint V1 certificat. Aucun trajet natif Wintun/DNS testé ici. |
 
-Le maintien du PID et du socket L2 après publication réelle dans le service Windows reste une cellule native pour Maxwell. Relever avant et après la révision et l’empreinte appliquées, les générations L2, les compteurs ou charges effectivement reçues, le retrait L3 et la restitution Wintun/NRPT. Le remplacement de clé est couvert ici sur une nouvelle émission. Les grants déjà acceptés restent bornés par leur session, leur révision et leur échéance. Aucune intervention sur un annuaire réel ni sur un banc dans ce worktree.
+À ce stade, le remplacement de clé est couvert sur une nouvelle émission. Les grants déjà acceptés restent bornés par leur session, leur révision et leur échéance. Aucune intervention sur un annuaire réel ni sur un banc dans ce worktree.
+
+## Relecture du témoin TAP sur le moteur signé 1.0.74
+
+12 décembre, 17 h 20 à 17 h 22 Paris. La cellule fraîche retire seulement le DNS des droits réseau signés, de la révision 2 à la révision 3. La revue officielle indique qu’aucune interruption de service n’est requise. La confirmation écrit la configuration et rend `pending`. Le premier contrôle (reçu `fresh-1074-route-only-transition.json`) voit encore la révision 2 et le même témoin TAP.
+
+La relecture séparée (reçu `fresh-1074-route-only-effective.json`) atteste la révision 3 `applied` et le hash exact publié. Le PID et la socket du témoin TLS ainsi que la génération de sa session TAP correspondent à ceux d’avant la transition. Le témoin reste admis. Cette fenêtre atteste l’application à chaud et la continuité d’identité de la session sur le moteur installé avec le client 1.0.25. Il reste à observer les octets du tunnel routé et le retour effectif après OFF.
