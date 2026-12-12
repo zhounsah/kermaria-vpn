@@ -11,7 +11,7 @@ $mock = @{
     'Read-HostState' = 'function Read-HostState([string]$Name) { return ($global:fixturePhase -ne ''Active'') }'
     'Read-Ledger' = 'function Read-Ledger([string]$PhaseName,[string]$LeaseHash,[string]$PeerHash,[string]$AdapterGuid,[string]$Local,[string]$Peer,[uint64]$Luid) { if ($PhaseName -eq ''Active'' -and ($PeerHash -ne (''B''*64) -or $Luid -ne 11)) { throw ''fixture ledger mismatch'' }; $state = switch ($PhaseName) { ''Baseline'' { ''idle'' } ''Active'' { ''active'' } ''Closed'' { ''closed'' } }; return [pscustomobject]@{ State=$state; LeaseIdSha256=(''C''*64) } }'
     'Write-Receipt' = 'function Write-Receipt($Value) { $global:fixtureResult = $Value }'
-    'Read-Receipt' = 'function Read-Receipt([string]$Path,[string]$ExpectedPhase) { return $global:fixtureReceipts[$Path] }'
+    'Read-ReceiptBytes' = 'function Read-ReceiptBytes([string]$Path) { return ,([Text.Encoding]::UTF8.GetBytes(($global:fixtureReceipts[$Path] | ConvertTo-Json -Depth 8))) }'
 }
 $functions = @($ast.FindAll({ param($x) $x -is [Management.Automation.Language.FunctionDefinitionAst] },$true) |
     Where-Object { $mock.ContainsKey($_.Name) } | Sort-Object { $_.Extent.StartOffset } -Descending)
@@ -30,7 +30,8 @@ function Invoke-FixturePeer {
     $global:fixtureReads++
     $value = if ($global:fixtureNoTraffic) { 1 } else { $global:fixtureReads }
     $hash = if ($global:fixturePeerChanged -and ($global:fixtureReads % 2 -eq 0)) { 'D'*64 } else { 'B'*64 }
-    return [pscustomobject]@{ PeerSha256=$hash; InterfaceLuid=[uint64]11; DriverVersion=123; Tx=[uint64]$value; Rx=[uint64]$value; LastHandshakeUtc=[DateTime]::UtcNow }
+    $handshake = if (-not $global:fixtureNoHandshake) { [DateTime]::UtcNow }
+    return [pscustomobject]@{ PeerSha256=$hash; InterfaceLuid=[uint64]11; DriverVersion=123; Tx=[uint64]$value; Rx=[uint64]$value; LastHandshakeUtc=$handshake }
 }
 function Get-NetAdapter {
     param([switch]$IncludeHidden)
@@ -47,6 +48,7 @@ function Find-NetRoute {
     return [pscustomobject]@{DestinationPrefix='10.42.0.2/32';InterfaceIndex=$index;NextHop='0.0.0.0'}
 }
 $global:fixtureReceipts=@{}; $global:fixtureReads=0; $global:fixtureNoTraffic=$false; $global:fixturePeerChanged=$false; $global:fixtureBadRoute=$false; $global:fixtureObservationCode=''
+$global:fixtureNoHandshake = $false
 $global:fixtureMissingPath = [IO.Path]::Combine([IO.Path]::GetPathRoot($env:SystemRoot), ('wireguard-recipe-absent-' + [guid]::NewGuid().ToString('N')), 'wireguard.dll')
 $run = [guid]::NewGuid()
 function Run-Phase([string]$Phase) {
@@ -58,6 +60,13 @@ function Run-Phase([string]$Phase) {
     if ($null -eq $global:fixtureResult) { throw 'no fixture receipt' }
     return $global:fixtureResult
 }
+function Assert-FixtureRefusal([string]$Phase, [string]$ExpectedCode) {
+    $rejected = $false
+    try { Run-Phase $Phase 2>$null | Out-Null } catch { $rejected = $true }
+    if (-not $rejected -or $global:fixtureResult.verdict -cne 'FAIL' -or $global:fixtureResult.errorCode -cne $ExpectedCode) {
+        throw "Fixture did not get expected refusal: $Phase / $ExpectedCode"
+    }
+}
 $global:fixtureReceipts['baseline'] = Run-Phase 'Baseline'
 $global:fixtureReceipts['active'] = Run-Phase 'Active'
 $sha = [Security.Cryptography.SHA256]::Create()
@@ -66,12 +75,36 @@ finally { $sha.Dispose() }
 if ($global:fixtureReceipts['active'].interfaceIdSha256 -cne $expectedInterfaceHash) { throw 'interface GUID canonicalization mismatch' }
 $global:fixtureReceipts['closed'] = Run-Phase 'Closed'
 $combined = Run-Phase 'Compare'
-if ($combined.verdict -ne 'PASS' -or $global:fixtureReceipts['active'].ledgerState -ne 'active') { throw 'fixture workflow failed' }
+if ($combined.verdict -ne 'PASS' -or $combined.scope -cne 'server_native_observation_only' -or
+    $global:fixtureReceipts['active'].ledgerState -ne 'active') { throw 'fixture workflow or proof scope differs' }
+$activeStream = [IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes(($global:fixtureReceipts['active'] | ConvertTo-Json -Depth 8)))
+try { $expectedActiveHash = (Get-FileHash -InputStream $activeStream -Algorithm SHA256).Hash }
+finally { $activeStream.Dispose() }
+if ($global:fixtureReceipts['closed'].activeReceiptSha256 -cne $expectedActiveHash -or
+    $combined.activeReceiptSha256 -cne $expectedActiveHash) { throw 'Closed or Compare digest differs from the Active receipt bytes' }
+
+# Keep the run, host, lease and samples unchanged. Swap only the active network observation.
+$originalIndex = $global:fixtureReceipts['active'].interfaceIndex
+$global:fixtureReceipts['active'].interfaceIndex = $originalIndex + 1
+Assert-FixtureRefusal 'Compare' 'closed_active_receipt_mismatch'
+$global:fixtureReceipts['active'].interfaceIndex = $originalIndex
+
+$global:fixtureReceipts['closed'].Remove('activeReceiptSha256')
+Assert-FixtureRefusal 'Compare' 'closed_active_receipt_mismatch'
+$global:fixtureReceipts['closed'].activeReceiptSha256 = $expectedActiveHash
+$originalLease = $global:fixtureReceipts['closed'].leaseIdSha256
+$global:fixtureReceipts['closed'].leaseIdSha256 = 'D' * 64
+Assert-FixtureRefusal 'Compare' 'receipt_sequence_invalid'
+$global:fixtureReceipts['closed'].leaseIdSha256 = $originalLease
+$global:fixtureReceipts['active'].verdict = 'FAIL'
+Assert-FixtureRefusal 'Compare' 'receipt_invalid'
+$global:fixtureReceipts['active'].verdict = 'PASS'
+
 $global:fixtureNoTraffic = $true
-$rejected = $false
-try { Run-Phase 'Active' 2>$null | Out-Null } catch { $rejected = $true }
-if (-not $rejected -or $global:fixtureResult.verdict -ne 'FAIL' -or $global:fixtureResult.errorCode -ne 'bidirectional_counters_not_increasing') { throw 'missing counter increase accepted or incorrectly reported' }
-$global:fixtureNoTraffic = $false; $global:fixturePeerChanged = $true
+Assert-FixtureRefusal 'Active' 'bidirectional_counters_not_increasing'
+$global:fixtureNoTraffic = $false; $global:fixtureNoHandshake = $true
+Assert-FixtureRefusal 'Active' 'handshake_missing_or_stale'
+$global:fixtureNoHandshake = $false; $global:fixturePeerChanged = $true
 $rejected = $false
 try { Run-Phase 'Active' 2>$null | Out-Null } catch { $rejected = $true }
 if (-not $rejected) { throw 'peer change accepted' }
@@ -95,4 +128,4 @@ $global:fixtureReceipts['closed'].hostIdentitySha256 = 'D' * 64
 $rejected = $false
 try { Run-Phase 'Compare' 2>$null | Out-Null } catch { $rejected = $true }
 if (-not $rejected) { throw 'host identity change accepted' }
-Write-Output 'PASS recipe phase flow with isolated mocks; no pipe, adapter, driver or network queried.'
+Write-Output 'PASS SYNTHETIC recipe flow: exact Active receipt correlation, evidence scope and expected refusals. No pipe, adapter, driver or network queried.'
