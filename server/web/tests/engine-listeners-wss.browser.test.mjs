@@ -12,8 +12,13 @@ test("commercial listener panel requires explicit WSS and verifies its transport
     load(id) {
       if (id === "\0commercial-listeners") return `import React from "react"; import { createRoot } from "react-dom/client";
         import { LanguageProvider } from "/src/i18n.tsx"; import Panel from "/src/EngineListenersPanel.tsx";
-        createRoot(document.getElementById("root")).render(React.createElement(LanguageProvider, null, React.createElement(Panel,
-          {organizations:[{id:"fixture",name:"LAB_ONLY"}], token:"", disabled:false, onEditingChange:()=>{}})));`;
+        import HubProfileExport from "/src/HubProfileExport.tsx";
+        const view = location.search === "?export"
+          ? React.createElement(HubProfileExport, { organizationId:"fixture", hubId:"hub", token:"", disabled:false,
+              target:{id:"user", name:"LAB_ONLY", modes:["l2"], usesClientCertificate:false}, onClose:()=>{} })
+          : React.createElement(Panel,
+              {organizations:[{id:"fixture",name:"LAB_ONLY"}], token:"", disabled:false, onEditingChange:()=>{}});
+        createRoot(document.getElementById("root")).render(React.createElement(LanguageProvider, null, view));`;
     },
     configureServer(server) {
       server.middlewares.use("/commercial-listeners-test", async (_req, res) => {
@@ -36,9 +41,20 @@ test("commercial listener panel requires explicit WSS and verifies its transport
   const primary = { address: "192.0.2.10", port: 443, bound: true };
   let supportsWss = false;
   const requests = [];
+  let exports = 0;
   await page.route("**/api/**", async route => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith("/automatic-renewal")) return route.fulfill({ json: { state: "disabled" } });
+    if (path === "/api/v1/hubs/fixture/hub/users/user/profile") {
+      const body = route.request().postDataJSON();
+      assert.equal(body.wssListenerPort, 8443);
+      assert.equal(body.externalPort, 7443);
+      exports++;
+      const profile = { Organization: "fixture", Hub: "hub", TransportRemoteIp: primary.address,
+        ServerName: "vpn.example.test", AdapterName: "Kermaria VPN", EthernetDhcp: true, TransportRemotePort: 7443,
+        WssEndpoint: exports === 1 ? undefined : "wss://vpn.example.test:7443/kermaria/data/v1" };
+      return route.fulfill({ json: { Mode: "ACTIVE_CANDIDATE", Profiles: [profile] } });
+    }
     assert.equal(path, "/api/v1/engine-setup/provision/listeners");
     if (route.request().method() === "POST") {
       const body = route.request().postDataJSON();
@@ -74,5 +90,19 @@ test("commercial listener panel requires explicit WSS and verifies its transport
   assert.equal(await page.title(), "Commercial listener fixture");
   assert.equal(await page.locator("vite-error-overlay").count(), 0);
   assert.equal(await page.getByRole("row").count(), 3);
+  await page.goto(url + "?export");
+  await protocol.selectOption("wss_data");
+  await page.getByLabel("Port d’écoute WSS du moteur").fill("8443");
+  await page.getByLabel("Adresse IPv4 du serveur utilisée par le client").fill(primary.address);
+  await page.getByLabel("Nom DNS du certificat serveur").fill("vpn.example.test");
+  await page.getByText("Options avancées de connexion").click();
+  await page.getByLabel("Port TCP externe si différent du port d’écoute").fill("7443");
+  const download = page.getByRole("button", { name: "Télécharger le profil VPN" });
+  await download.click();
+  await page.getByRole("alert").waitFor();
+  const received = page.waitForEvent("download");
+  await download.click();
+  assert.equal((await received).suggestedFilename(), "kermaria-profile.json");
+  assert.equal(exports, 2);
   assert.deepEqual(errors, []);
 });

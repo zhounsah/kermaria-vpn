@@ -23,6 +23,12 @@ if (args is ["--managed-policy-compilation"])
     return;
 }
 
+if (args is ["--wss-profile-export-fixture", var tcpProfile, var wssProfile, var wssCertificateProfile])
+{
+    HubProfileExportTests.Run(Path.GetFullPath(tcpProfile), splitOutput: Path.GetFullPath(wssCertificateProfile),
+        wssOutput: Path.GetFullPath(wssProfile));
+    return;
+}
 if (args is ["--hub-profile-export-fixture", var profileExportFixture])
 {
     HubProfileExportTests.Run(Path.GetFullPath(profileExportFixture));

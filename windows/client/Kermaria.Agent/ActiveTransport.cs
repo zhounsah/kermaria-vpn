@@ -171,20 +171,7 @@ internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocation
             if (tls.SslProtocol != SslProtocols.Tls13 || tls.NegotiatedApplicationProtocol != alpn || server is null)
                 throw new AuthenticationException("TLS ou ALPN invalide");
             if (fresh is not null) await fresh.CheckAsync(client, server, root, stop).ConfigureAwait(false);
-            // Admission has its own deadline after TLS and revocation have completed.
-            using var admissionDeadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
-            // The Password/Directory broker can take up to 20 seconds. The
-            // server still needs time to send its response on the TLS stream.
-            admissionDeadline.CancelAfter(TimeSpan.FromSeconds(directoryCredential is null ? 5 : 25));
-            QuicAdmissionV3Lab admission;
-            try { admission = commercialCertificate
-                    ? await CertificateAdmissionV5.AdmitAsync(tls, org, hub, layer, client!.RawData, admissionDeadline.Token).ConfigureAwait(false)
-                    : directoryCredential is null
-                    ? await QuicAdmissionV3Lab.AdmitAsync(tls, org, hub, client!.RawData, admissionDeadline.Token).ConfigureAwait(false)
-                    : await DirectoryAdmissionV4.AdmitAsync(tls, org, hub, layer, directoryCredential, admissionDeadline.Token).ConfigureAwait(false); }
-            catch (OperationCanceledException e) when (!stop.IsCancellationRequested && admissionDeadline.IsCancellationRequested)
-            { throw new AuthenticationException("Délai de réponse à l’admission dépassé", e); }
-            catch (Exception e) when (!stop.IsCancellationRequested) { throw new AuthenticationException("Admission refusée ou indéterminée", e); }
+            var admission = await AdmitDataAsync(tls, org, hub, layer, client, directoryCredential, commercialCertificate, stop).ConfigureAwait(false);
             return new(socket, tls, server, root, client, admission, fresh);
         }
         catch (Exception original)
@@ -193,6 +180,31 @@ internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocation
             catch (Exception cleanup) { socket.Dispose(); server?.Dispose(); throw new AuthenticationException("Fermeture TLS non confirmée", new AggregateException(original, cleanup)); }
             throw;
         }
+    }
+
+    // The directory broker can take up to 20 seconds. Keep admission separate
+    // from the TLS handshake, WebSocket upgrade and online CRL validation.
+    internal static readonly TimeSpan PasswordAdmissionTimeout = TimeSpan.FromSeconds(25);
+
+    internal static async Task<QuicAdmissionV3Lab> AdmitDataAsync(Stream stream, string org, string hub, byte layer,
+        X509Certificate2? client, DirectoryCredential? credentials, bool commercialCertificate, CancellationToken stop)
+    {
+        if (client is null && credentials is null || commercialCertificate && (client is null || credentials is not null))
+            throw new AuthenticationException("Identité client absente ou incompatible");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        deadline.CancelAfter(credentials is null ? TimeSpan.FromSeconds(5) : PasswordAdmissionTimeout);
+        try
+        {
+            if (credentials is not null)
+                return await DirectoryAdmissionV4.AdmitAsync(stream, org, hub, layer, credentials, deadline.Token).ConfigureAwait(false);
+            if (commercialCertificate)
+                return await CertificateAdmissionV5.AdmitAsync(stream, org, hub, layer, client!.RawData, deadline.Token).ConfigureAwait(false);
+            return await QuicAdmissionV3Lab.AdmitAsync(stream, org, hub, client!.RawData, deadline.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException error) when (!stop.IsCancellationRequested && deadline.IsCancellationRequested)
+        { throw new AuthenticationException("Délai de réponse à l’admission dépassé", error); }
+        catch (Exception error) when (!stop.IsCancellationRequested)
+        { throw new AuthenticationException("Admission refusée ou indéterminée", error); }
     }
 
     internal static X509ChainPolicy ServerChainPolicy(X509Certificate2 root)
@@ -229,8 +241,9 @@ internal sealed class TlsTransportActive : IActiveTransport, IPeriodicRevocation
     }
     public Task RevalidateAsync(CancellationToken stop) => client is not null
         ? SessionCertificateRevalidation.CheckAsync(client, server, root, fresh, stop)
-        : CheckServerAsync(stop);
-    private async Task CheckServerAsync(CancellationToken stop)
+        : CheckServerAsync(server, root, fresh, stop);
+    internal static async Task CheckServerAsync(X509Certificate2 server, X509Certificate2 root,
+        CandidateVpnRevocation? fresh, CancellationToken stop)
     {
         using var serverCopy = X509CertificateLoader.LoadCertificate(server.RawData);
         using var rootCopy = X509CertificateLoader.LoadCertificate(root.RawData);

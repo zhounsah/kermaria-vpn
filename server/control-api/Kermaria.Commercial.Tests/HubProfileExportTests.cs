@@ -7,7 +7,7 @@ using ProfileApi = CommercialPolicyAuthoringApi;
 
 internal static class HubProfileExportTests
 {
-    internal static void Run(string output, string? splitOutput = null, string? directoryOutput = null, string? groupOutput = null)
+    internal static void Run(string output, string? splitOutput = null, string? directoryOutput = null, string? groupOutput = null, string? wssOutput = null)
     {
         const string organization = "fixture-org", hub = "fixture-hub";
         const string dns = "vpn.example.test", revocation = "http://pki.example.test/root.crl";
@@ -63,8 +63,8 @@ internal static class HubProfileExportTests
         Deny(account, policy with { SubjectBindings = [] }, Observation(true));
         object Identity(ushort vlan, string pin = "", byte[]? storedClient = null) => PrivateRecord(typeof(ProfileApi), "HubProfileIdentity",
             "fixture-account", "DirectoryPassword", 22U, vlan, clientMac, pin, storedClient?.Select(value => (int)value).ToArray(), null);
-        object Request(string mode, string server = dns, string? crl = null, string? clientDer = null) => PrivateRecord(typeof(ProfileApi), "HubProfileRequest",
-            mode, "192.0.2.10", server, "Fixture VPN", (ushort)8443, Convert.ToBase64String(issuerDer), crl, clientDer, null, false, null, null);
+        object Request(string mode, string server = dns, string? crl = null, string? clientDer = null, ushort? wssPort = null) => PrivateRecord(typeof(ProfileApi), "HubProfileRequest",
+            mode, "192.0.2.10", server, "Fixture VPN", (ushort)8443, Convert.ToBase64String(issuerDer), crl, clientDer, null, false, null, null, wssPort);
         object Endpoint(byte[]? clientCa) => PrivateRecord(typeof(EngineProvisionApi), "ClientProfileEndpoint", (ushort)443, serverDer, clientCa);
         ProfileApi.ActiveProfile Build(object identity, object request, object endpoint) =>
             (ProfileApi.ActiveProfile)build.Invoke(null, [policy, organization, hub, identity, endpoint, request])!;
@@ -82,6 +82,16 @@ internal static class HubProfileExportTests
             ethernet.TrustedRootDerBase64 != Convert.ToBase64String(issuerDer) || ethernet.RevocationListUrl != revocation)
             throw new InvalidOperationException("TCP, Ethernet or revocation values did not match the selected policy and certificate");
 
+        if (ethernet.WssEndpoint is not null) throw new InvalidOperationException("WSS enabled by default");
+        if (wssOutput is not null)
+        {
+            var wss = Build(Select(account, policy, Observation(true)), Request("l2", wssPort: 7443), Endpoint(null));
+            if (wss.WssEndpoint?.AbsoluteUri != $"wss://{dns}:8443/kermaria/data/v1" ||
+                wss.TlsServerCertificateSha256 != ethernet.TlsServerCertificateSha256 || wss.Authentication != ethernet.Authentication)
+                throw new InvalidOperationException("WSS export lost its reviewed external port or TLS identity");
+            using var wssFile = new FileStream(wssOutput, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            JsonSerializer.Serialize(wssFile, new { Mode = "ACTIVE_CANDIDATE", Profiles = new[] { wss } });
+        }
         const string ad = "S-1-5-21-1-2-3-1001";
         var adSetup = new ProfileApi.ManagedAttachment("ad", ad, 7, "", ["l2"], JoinedEthernet: true);
         var allocator = typeof(ProfileApi).GetMethod("AssignManagedSourceMacs", methods)!;
@@ -207,7 +217,9 @@ internal static class HubProfileExportTests
             if (certificateOnly.Authentication != "CommercialCertificate" || certificateOnly.ClientCertificateAuthority != split.ClientCertificateAuthority)
                 throw new InvalidOperationException("Signed certificate account exported a profile with the wrong identity method or issuer");
             using var second = new FileStream(splitOutput, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            JsonSerializer.Serialize(second, new { Mode = "ACTIVE_CANDIDATE", Profiles = new[] { split } });
+            var candidate = wssOutput is null ? split :
+                Build(forAuthority, Request("l2", wssPort: 7443), Endpoint(clientIssuer.RawData));
+            JsonSerializer.Serialize(second, new { Mode = "ACTIVE_CANDIDATE", Profiles = new[] { candidate } });
             Console.WriteLine("PASS distinct client issuer profile and exact public certificate association");
         }
     }

@@ -455,7 +455,7 @@ internal static class L3ActiveControlPipe
                             {
                                 review = profileImporter.Review(WindowsCommercialProfileImportStore.ReadSource(request.ProfileImport!.FilePath!),
                                     request.ProfileImport.CrlUrl, sid!, request.ProfileImport.SupportsEndpointPins, request.ProfileImport.SupportsEndpointPinSets,
-                                    request.ProfileImport.SupportsHttpProxyReview, request.ProfileImport.HttpProxy);
+                                    request.ProfileImport.SupportsHttpProxyReview, request.ProfileImport.HttpProxy, request.ProfileImport.SupportsWssReview);
                                 result = "import_reviewed";
                             }
                             else { profileImporter.Confirm(request.ProfileImport!.ReviewToken!, sid!); result = "profile_imported"; }

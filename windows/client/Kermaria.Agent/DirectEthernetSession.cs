@@ -38,7 +38,7 @@ internal static class DirectEthernetSession
         try
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
-            deadline.CancelAfter(TimeSpan.FromSeconds(10));
+            deadline.CancelAfter(TlsTransportActive.PasswordAdmissionTimeout);
             var admission = await DirectoryAdmissionV4.AdmitAsync(tls, null, request.Hub, 2, credentials, deadline.Token);
             transport = new DirectTransport(tls, admission);
         }

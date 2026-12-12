@@ -13,7 +13,7 @@ public static partial class CommercialPolicyAuthoringApi
     private sealed record HubProfileRequest(string Mode, string ServerAddress, string ServerName, string AdapterName,
         ushort? ExternalPort = null, string? RootCertificateDerBase64 = null, string? RevocationListUrl = null,
         string? ClientCertificateDerBase64 = null, string? ClientRevocationListUrl = null, bool DirectoryAccount = false,
-        string? DirectoryGroupSid = null, string? ManagedAttachmentRevision = null);
+        string? DirectoryGroupSid = null, string? ManagedAttachmentRevision = null, ushort? WssListenerPort = null);
     private sealed record HubProfileIdentity(string Name, string Authentication, uint Port, ushort Vlan,
         int[] Mac, string ClientCertificateSha256, int[]? ClientCertificateDer = null, string? ClientAuthoritySha256 = null);
 
@@ -250,7 +250,7 @@ public static partial class CommercialPolicyAuthoringApi
     {
         if (!IPAddress.TryParse(request.ServerAddress, out var address) || address.AddressFamily != AddressFamily.InterNetwork ||
             address.ToString() != request.ServerAddress || IPAddress.IsLoopback(address) || address.Equals(IPAddress.Any) ||
-            address.GetAddressBytes()[0] >= 224 || request.ExternalPort == 0 ||
+            address.GetAddressBytes()[0] >= 224 || request.ExternalPort == 0 || request.WssListenerPort == 0 ||
             !Text(request.ServerName, 253) || !Text(request.AdapterName, 127))
             throw new ProfileExportRefused("profile_endpoint_invalid");
         byte[]? suppliedRoot = null;
@@ -266,10 +266,11 @@ public static partial class CommercialPolicyAuthoringApi
         var clientAuthority = ResolveClientAuthority(identity, endpoint, request, root, revocationUrl);
         var network = ProfileNetwork(policy, hub, identity, request.Mode);
         string name = identity.Name.Length <= 100 ? identity.Name : identity.Name[..100];
+        ushort targetPort = request.ExternalPort ?? request.WssListenerPort ?? endpoint.Port;
         var input = new ProfileInput(name, organization, hub, organization,
             Convert.ToHexString(identity.Mac.Select(value => checked((byte)value)).ToArray()), network.PeerMac,
             network.LocalIp, network.PeerIp, identity.Port, identity.Vlan, policy.Revision, request.AdapterName,
-            "0.0.0.0", request.ServerAddress, request.ExternalPort ?? endpoint.Port, request.ServerName,
+            "0.0.0.0", request.ServerAddress, targetPort, request.ServerName,
             null, null, null, true, identity.Authentication,
             RootCertificateDerBase64: Convert.ToBase64String(root),
             ServerCertificateDerBase64: Convert.ToBase64String(endpoint.ServerCertificateDer),
@@ -280,6 +281,7 @@ public static partial class CommercialPolicyAuthoringApi
         {
             ClientSha256 = identity.ClientCertificateSha256.ToUpperInvariant(),
             RevocationListUrl = revocationUrl,
+            WssEndpoint = request.WssListenerPort is null ? null : new UriBuilder("wss", request.ServerName, targetPort, "/kermaria/data/v1").Uri,
             ClientCertificateAuthority = clientAuthority
         };
     }
@@ -358,6 +360,9 @@ public static partial class CommercialPolicyAuthoringApi
                     var endpoint = EngineProvisionApi.ReadClientProfileEndpoint(root, organization, authority,
                         selected.Authentication, selected.ClientCertificateSha256.Length > 0) ??
                         throw new ProfileExportRefused("profile_listener_unavailable");
+                    if (request.WssListenerPort is { } wssPort &&
+                        !await EngineProvisionApi.ObserveProfileWssListener(root, organization, selected.Authentication, wssPort, stop))
+                        throw new ProfileExportRefused("profile_wss_listener_unavailable");
                     var profile = BuildHubProfile(policy, organization, hub, selected, endpoint, request);
                     var repeated = await CommercialSessionsApi.ReadLocalPolicy(root, organization, hub, stop);
                     if (repeated?.PolicySha256 != observed.PolicySha256 || repeated.PolicyRevision != observed.PolicyRevision)
@@ -378,6 +383,22 @@ public static partial class CommercialPolicyAuthoringApi
 public static partial class EngineProvisionApi
 {
     internal sealed record ClientProfileEndpoint(ushort Port, byte[] ServerCertificateDer, byte[]? ClientCaDer);
+
+    internal static async Task<bool> ObserveProfileWssListener(string root, string organization, string authentication,
+        ushort wssPort, CancellationToken stop)
+    {
+        if (wssPort == 0) return false;
+        using var engine = JsonDocument.Parse(Read(EngineConfig(root), 65536, true));
+        var mode = engine.RootElement.GetProperty("authentication").GetProperty("type").GetString();
+        // Additional sockets inherit the primary verifier, including in mixed mode.
+        if (authentication == "CommercialCertificate" ? mode != "certificate" :
+            authentication != "DirectoryPassword" || !UsesDirectoryBroker(mode)) return false;
+        var scope = ReadEngineObservationScope(root);
+        if (scope.Organization != organization || !scope.WssPorts.Contains(wssPort)) return false;
+        var observed = await CommercialSessionsApi.ReadBoundTlsListeners(scope.Organization, scope.Port, scope.ReadTokenFile,
+            scope.Listeners, scope.WssPorts, stop);
+        return observed?.Revision == scope.ListenerRevision;
+    }
 
     internal static ClientProfileEndpoint? ReadClientProfileEndpoint(string root, string organization, string authorityId,
         string authentication, bool hasClientCertificate)

@@ -111,12 +111,14 @@ internal static class CommercialProfileImportTests
         var profile = CommercialProfileImport.Validate(document);
         var store = new Store();
         var import = new CommercialProfileImport(store);
-        var review = import.Review(document, null, "fixture-admin", supportsEndpointPins: true);
+        var review = import.Review(document, null, "fixture-admin", supportsEndpointPins: true, supportsWssReview: true);
         import.Confirm(review.Token, "fixture-admin");
         var imported = CommercialProfileImport.ParseDocument(store.Bytes!).Profiles.Single();
         if (profile.RevocationListUrl != review.CrlUrl || store.Trusts[profile.Id] != profile.RevocationListUrl ||
             InstalledPolicy.Hash(imported) != review.ProfileHash || !imported.AutomaticTransportBinding ||
-            imported.TransportLocalIp != "0.0.0.0" || store.Writes != 1)
+            imported.TransportLocalIp != "0.0.0.0" || store.Writes != 1 ||
+            profile.WssEndpoint != imported.WssEndpoint || imported.WssEndpoint != review.WssEndpoint ||
+            !ActiveProtocol.ValidEndpointReview(review))
             throw new InvalidOperationException("The exported hub profile did not reach the client's import format or revocation binding");
         if (profile.ClientCertificateAuthority is { } client &&
             (review.ClientCertificateAuthority is not { } confirmed || confirmed.IssuerSha256 != client.IssuerSha256 ||
@@ -156,6 +158,27 @@ internal static class CommercialProfileImportTests
         var configuredProxy = new ActiveHttpProxy("192.0.2.42", 8080);
         var proxyProfile = profile with { HttpProxy = configuredProxy };
         Check(CommercialProfileImport.Validate(Document(proxyProfile)).HttpProxy == configuredProxy);
+        var wssProfile = proxyProfile with
+        {
+            WssEndpoint = new Uri("wss://vpn.example.test/kermaria/data/v1"),
+            TlsEndpoints = [new("192.0.2.20", 443), new("192.0.2.21", 443, new string('C', 64))]
+        };
+        Check(CommercialProfileImport.Validate(Document(wssProfile)).WssEndpoint == wssProfile.WssEndpoint);
+        Reject(() => CommercialProfileImport.Validate(Document(wssProfile with { TlsServerCertificateSha256 = null })));
+        foreach (var endpoint in new[] { "wss://vpn.example.test:8443/kermaria/data/v1",
+            "wss://wrong.example.test/kermaria/data/v1", "wss://vpn.example.test/other",
+            "wss://vpn.example.test/kermaria/data/v1?v=1", "ws://vpn.example.test/kermaria/data/v1" })
+            Reject(() => CommercialProfileImport.Validate(Document(wssProfile with { WssEndpoint = new Uri(endpoint) })));
+        var wssStore = new Store();
+        var wssImporter = new CommercialProfileImport(wssStore);
+        Reject(() => wssImporter.Review(Document(wssProfile), "http://crl.example.test/root.crl", "admin-a"),
+            "wss_review_required");
+        var wssReview = wssImporter.Review(Document(wssProfile), "http://crl.example.test/root.crl", "admin-a",
+            supportsEndpointPins: true, supportsHttpProxyReview: true, supportsWssReview: true);
+        Check(wssReview.WssEndpoint == wssProfile.WssEndpoint && wssReview.HttpProxy?.Port == configuredProxy.Port &&
+            wssReview.Endpoints?.Length == 2 && wssReview.ProfileHash == InstalledPolicy.Hash(wssProfile));
+        wssImporter.Confirm(wssReview.Token, "admin-a");
+        Check(CommercialProfileImport.ParseDocument(wssStore.Bytes!).Profiles.Single().WssEndpoint == wssProfile.WssEndpoint);
         var proxyStore = new Store();
         var proxyImporter = new CommercialProfileImport(proxyStore);
         var requestedProxy = new CommercialProfileHttpProxy(configuredProxy.Address, configuredProxy.Port);
@@ -339,6 +362,11 @@ internal static class CommercialProfileImportTests
         Reject(() => new CommercialProfileImportInput(ReviewToken: "bad").Validate("ImportCommercialProfile"));
         var reply = new Response(1, "ACTIVE_CANDIDATE", "Idle", "import_reviewed", null, ImportReview: review with { ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(1) });
         Check(ActiveProtocol.Parse(JsonSerializer.Serialize(reply), "ReviewCommercialProfile").ImportReview?.ProfileId == profile.Id);
+        var wssReply = reply with { ImportReview = wssReview };
+        Check(ActiveProtocol.Parse(JsonSerializer.Serialize(wssReply), "ReviewCommercialProfile").ImportReview?.WssEndpoint == wssProfile.WssEndpoint);
+        Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(wssReply with
+            { ImportReview = wssReview with { WssEndpoint = new Uri("wss://unexpected.invalid/kermaria/data/v1") } }), "ReviewCommercialProfile"));
+        Reject(() => new CommercialProfileImportInput(ReviewToken: challenge, SupportsWssReview: true).Validate("ImportCommercialProfile"));
         var proxyReply = reply with { ImportReview = reviewProxy };
         Check(ActiveProtocol.Parse(JsonSerializer.Serialize(proxyReply), "ReviewCommercialProfile").ImportReview?.HttpProxy == requestedProxy);
         Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(proxyReply with

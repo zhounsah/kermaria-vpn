@@ -2298,6 +2298,10 @@ async fn change_hub(
     ))
 }
 
+#[cfg(all(test, windows))]
+#[path = "status/commercial_wss_cross.rs"]
+mod commercial_wss_cross;
+
 #[cfg(test)]
 mod tests {
     use super::*;

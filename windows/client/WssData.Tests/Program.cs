@@ -51,6 +51,11 @@ static class Program
         }
         var tls13 = System.Security.Authentication.SslProtocols.Tls13;
         Check(true, tls13, true, true, local, remote, remote, pin);
+        WssDataTransport.RequireTlsEvidence(true, tls13, true, false, null, remote, remote, "", passwordOnly: true);
+        Reject(() => WssDataTransport.RequireTlsEvidence(true, tls13, true, false, null, remote, [7], "", passwordOnly: true));
+        Reject(() => WssDataTransport.RequireTlsEvidence(true, tls13, true, true, local, remote, remote, pin, passwordOnly: true));
+        Reject(() => WssDataTransport.RequireTlsEvidence(true, tls13, true, false, null, remote, remote, pin, passwordOnly: true));
+        Reject(() => Check(true, tls13, true, false, null, remote, remote, ""));
         Reject(() => Check(false, tls13, true, true, local, remote, remote, pin));
         Reject(() => Check(true, System.Security.Authentication.SslProtocols.Tls12, true, true, local, remote, remote, pin));
         Reject(() => Check(true, tls13, false, true, local, remote, remote, pin));

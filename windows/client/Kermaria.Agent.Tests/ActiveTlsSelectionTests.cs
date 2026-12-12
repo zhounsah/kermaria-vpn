@@ -70,6 +70,20 @@ internal static class ActiveTlsSelectionTests
                 { TlsEndpoints = [primaryWithSet with { AdditionalServerCertificateSha256 = invalid }, fallbackWithSet] }));
         Reject(() => ActiveTlsSelection.ProfileEndpoints(withSets with { LabAuthorization = "lab" }));
         Reject(() => WssDataTransport.ProfileEndpoint(withSets with { WssEndpoint = new Uri("wss://vpn.example/kermaria/data/v1") }));
+        var wssCommercial = withSets with { Authentication = "DirectoryPassword", DeploymentScope = "fixture",
+            WssEndpoint = new Uri("wss://vpn.example/kermaria/data/v1") };
+        var wssPins = new List<(int Port, string? Base, string? Extra)>();
+        var fresh = new CandidateVpnRevocation(new("fixture", "fixture", new string('A', 64), "http://fixture.invalid/crl", "unused"));
+        _ = await WssDataTransport.SelectAsync(wssCommercial, fresh, null,
+            (_, _) => throw new Exception("WSS attempted to fall back to raw TLS"), (uri, path, _) =>
+            {
+                Check(uri.Port == path.Target.Port && uri.IdnHost == wssCommercial.ServerName);
+                wssPins.Add((uri.Port, path.EffectiveServerPin(wssCommercial), path.AdditionalServerCertificateSha256?.Single()));
+                return uri.Port == 443
+                    ? Task.FromException<ActiveTlsPath>(new ActiveConnectivityException("offline", new IOException()))
+                    : Task.FromResult(path);
+            }, CancellationToken.None);
+        Check(wssPins.SequenceEqual([(443, primaryPin, primaryExtra), (9443, backupPin, backupExtra)]));
         var seenPins = new List<(string? Base, string? Extra)>();
         _ = await WssDataTransport.SelectAsync(withSets, null, null, (path, _) =>
         {

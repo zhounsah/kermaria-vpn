@@ -91,9 +91,15 @@ internal static class ActiveProtocol
     internal static bool ValidHash(string? hash) => hash is { Length: 64 } && hash.All(Uri.IsHexDigit);
     internal static bool ValidEndpointReview(CommercialProfileImportReview review)
     {
-        if (review.Endpoints is null) return review.HttpProxy is null;
+        if (review.Endpoints is null) return review.HttpProxy is null && review.WssEndpoint is null;
+        if (review.WssEndpoint is { } wss &&
+            (!wss.IsAbsoluteUri || wss.Scheme != "wss" || wss.UserInfo.Length != 0 || wss.Fragment.Length != 0 ||
+             wss.Query.Length != 0 || wss.AbsolutePath != "/kermaria/data/v1" ||
+             !string.Equals(wss.IdnHost, review.Server, StringComparison.OrdinalIgnoreCase) ||
+             review.Endpoints.Length == 0 || wss.Port != review.Endpoints[0]?.Port))
+            return false;
         return review.Endpoints.Length is >= 1 and <= 8 &&
-            (review.HttpProxy is not null || review.Endpoints.Length > 1 || review.Endpoints[0]?.AdditionalServerCertificateSha256 is not null) &&
+            (review.HttpProxy is not null || review.WssEndpoint is not null || review.Endpoints.Length > 1 || review.Endpoints[0]?.AdditionalServerCertificateSha256 is not null) &&
             review.Endpoints.All(endpoint => endpoint is not null && endpoint.Port != 0 &&
                 System.Net.IPAddress.TryParse(endpoint.Address, out var address) &&
                 address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && address.ToString() == endpoint.Address &&
@@ -163,8 +169,8 @@ internal static class ActiveProtocol
                     throw new InvalidDataException("Revue d’import invalide.");
             }
             else if (result.ImportReview is not null || result.Result == "profile_imported" && (operation != "ImportCommercialProfile" || result.ImportError is not null) ||
-                result.Result == "import_refused" && (result.ImportError is not ("invalid_profile" or "revocation_required" or "configuration_changed" or "import_unavailable" or "review_expired" or "profile_exists" or "endpoint_review_required" or "endpoint_pin_set_review_required" or "http_proxy_review_required" or "http_proxy_conflict") ||
-                    (result.ImportError is "endpoint_review_required" or "endpoint_pin_set_review_required" or "http_proxy_review_required" or "http_proxy_conflict") && operation != "ReviewCommercialProfile") ||
+                result.Result == "import_refused" && (result.ImportError is not ("invalid_profile" or "revocation_required" or "configuration_changed" or "import_unavailable" or "review_expired" or "profile_exists" or "endpoint_review_required" or "endpoint_pin_set_review_required" or "http_proxy_review_required" or "http_proxy_conflict" or "wss_review_required") ||
+                    (result.ImportError is "endpoint_review_required" or "endpoint_pin_set_review_required" or "http_proxy_review_required" or "http_proxy_conflict" or "wss_review_required") && operation != "ReviewCommercialProfile") ||
                 result.Result is not ("profile_imported" or "import_refused")) throw new InvalidDataException("Résultat d’import invalide.");
         }
         else if (result.ImportReview is not null || result.ImportError is not null || result.Result is "import_reviewed" or "profile_imported" or "import_refused")
