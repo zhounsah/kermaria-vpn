@@ -1,5 +1,10 @@
 using System.Net;
 using Kermaria.Agent;
+if (args.Contains("--transport-loopback-benchmark"))
+{
+    await TransportLoopbackBenchmark.RunAsync();
+    return;
+}
 if (args.Contains("--direct-session-status"))
 {
     await DirectSessionStatusTests.RunAsync();
