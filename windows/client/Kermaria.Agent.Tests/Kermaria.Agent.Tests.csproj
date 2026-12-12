@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="artifacts/**/*.cs" />
     <Compile Remove="L3QualificationRouting.cs;L3QualificationTests.cs;L3QualificationIdentityTests.cs" />
     <ProjectReference Include="../Kermaria.Agent/Kermaria.Agent.csproj" />
     <Compile Include="../Kermaria.Client/PilotControlClient.cs" Link="PilotControlClient.cs" />
