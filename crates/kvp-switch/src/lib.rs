@@ -183,6 +183,8 @@ pub struct Hub {
     reserved: BTreeMap<(VlanId, Mac), PortId>,
     rate: BTreeMap<PortId, (u64, u32)>,
     unicast_rate: BTreeMap<PortId, (u64, u32)>,
+    // Directional, independently accounted pairs; never creates an ACL.
+    peer_unicast_rate: BTreeMap<(PortId, PortId), (u32, u64, u32)>,
     limits: Limits,
     last_time_ms: u64,
     stats: Stats,
@@ -197,6 +199,7 @@ impl Hub {
             reserved: BTreeMap::new(),
             rate: BTreeMap::new(),
             unicast_rate: BTreeMap::new(),
+            peer_unicast_rate: BTreeMap::new(),
             limits,
             last_time_ms: 0,
             stats: Stats::default(),
@@ -220,6 +223,7 @@ impl Hub {
         self.acl.retain(|&(from, to)| from != id && to != id);
         self.rate.remove(&id);
         self.unicast_rate.remove(&id);
+        self.peer_unicast_rate.retain(|&(from, to), _| from != id && to != id);
         Ok(())
     }
     pub fn allow(&mut self, from: PortId, to: PortId) -> Result<(), Error> {
@@ -231,6 +235,23 @@ impl Hub {
     }
     pub fn deny(&mut self, from: PortId, to: PortId) {
         self.acl.remove(&(from, to));
+    }
+    /// Configure an existing permitted client pair without granting access.
+    /// The caller must install this only from validated, signed policy.
+    pub fn set_peer_unicast_quota(&mut self, from: PortId, to: PortId, limit: u32) -> Result<(), Error> {
+        if from == to || !(1..=65536).contains(&limit)
+            || !self.acl.contains(&(from, to))
+            || !self.ports.get(&from).is_some_and(|p| p.kind == PortKind::Client)
+            || !self.ports.get(&to).is_some_and(|p| p.kind == PortKind::Client)
+            || !self.ports.get(&from).zip(self.ports.get(&to)).is_some_and(|(a, b)|
+                matches!((&a.vlan, &b.vlan), (VlanPolicy::Access(x), VlanPolicy::Access(y)) if x == y))
+            || self.peer_unicast_rate.contains_key(&(from, to))
+            || self.peer_unicast_rate.len() >= 4096
+        {
+            return Err(Error::GuardDenied);
+        }
+        self.peer_unicast_rate.insert((from, to), (limit, 0, 0));
+        Ok(())
     }
     /// True only when no virtual port is attached.
     pub fn is_empty(&self) -> bool {
@@ -278,7 +299,7 @@ impl Hub {
         frame: &[u8],
         now_ms: u64,
     ) -> Result<Vec<Delivery>, Error> {
-        self.forward_accounted(ingress, frame, now_ms, false, None)
+        self.forward_accounted(ingress, frame, now_ms, false, None, None)
     }
     /// Only a live, admitted VPN destination can use the bridge's separate
     /// unicast quota. The caller checks admission in the same dispatch.
@@ -289,7 +310,19 @@ impl Hub {
         now_ms: u64,
         admitted_destination: impl Fn(PortId) -> bool,
     ) -> Result<Vec<Delivery>, Error> {
-        self.forward_accounted(ingress, frame, now_ms, false, Some(&admitted_destination))
+        self.forward_accounted(ingress, frame, now_ms, false, Some(&admitted_destination), None)
+    }
+
+    /// Eligible peer quotas require reserved destination and two live L2 sessions.
+    /// The caller checks both admissions under the same lock as dispatch.
+    pub fn forward_peer(
+        &mut self,
+        ingress: PortId,
+        frame: &[u8],
+        now_ms: u64,
+        admitted: impl Fn(PortId) -> bool,
+    ) -> Result<Vec<Delivery>, Error> {
+        self.forward_accounted(ingress, frame, now_ms, false, None, Some(&admitted))
     }
 
     /// A routed session with a reserved MAC has a static destination and
@@ -300,7 +333,7 @@ impl Hub {
         frame: &[u8],
         now_ms: u64,
     ) -> Result<Vec<Delivery>, Error> {
-        self.forward_accounted(ingress, frame, now_ms, true, None)
+        self.forward_accounted(ingress, frame, now_ms, true, None, None)
     }
     fn forward_accounted(
         &mut self,
@@ -309,10 +342,11 @@ impl Hub {
         now_ms: u64,
         routed: bool,
         bridge_admitted: Option<&dyn Fn(PortId) -> bool>,
+        peer_admitted: Option<&dyn Fn(PortId) -> bool>,
     ) -> Result<Vec<Delivery>, Error> {
         self.stats.received = self.stats.received.saturating_add(1);
         self.stats.received_bytes = self.stats.received_bytes.saturating_add(frame.len() as u64);
-        let result = self.forward_inner(ingress, frame, now_ms, routed, bridge_admitted);
+        let result = self.forward_inner(ingress, frame, now_ms, routed, bridge_admitted, peer_admitted);
         match &result {
             Ok(deliveries) => {
                 self.stats.forwarded = self.stats.forwarded.saturating_add(deliveries.len() as u64);
@@ -342,6 +376,7 @@ impl Hub {
         now_ms: u64,
         routed: bool,
         bridge_admitted: Option<&dyn Fn(PortId) -> bool>,
+        peer_admitted: Option<&dyn Fn(PortId) -> bool>,
     ) -> Result<Vec<Delivery>, Error> {
         if now_ms < self.last_time_ms {
             return Err(Error::TimeWentBackwards);
@@ -400,19 +435,37 @@ impl Hub {
                         || reserved_destination == Some(target)
                             && bridge_admitted.is_some_and(|admitted| admitted(target)))
             });
-        let (rates, rate_limit) = if known_unicast {
-            (&mut self.unicast_rate, unicast_limit.unwrap())
+        let peer_target = target.filter(|&target| {
+            port.kind == PortKind::Client
+                && target != ingress
+                && reserved == Some(&ingress)
+                && reserved_destination == Some(target)
+                && self.acl.contains(&(ingress, target))
+                && self.ports.get(&target).is_some_and(|output| output.kind == PortKind::Client
+                    && output.enabled && egress_tagged(&output.vlan, vlan).is_some())
+                && peer_admitted.is_some_and(|admitted| admitted(ingress) && admitted(target))
+                && self.peer_unicast_rate.contains_key(&(ingress, target))
+        });
+        if let Some(target) = peer_target {
+            let rate = self.peer_unicast_rate.get_mut(&(ingress, target)).expect("pair exists");
+            if now_ms.saturating_sub(rate.1) >= 1000 { rate.1 = now_ms; rate.2 = 0; }
+            if rate.2 >= rate.0 { return Err(Error::RateLimited); }
+            rate.2 += 1;
         } else {
-            (&mut self.rate, ordinary_limit)
-        };
-        let rate = rates.entry(ingress).or_insert((now_ms, 0));
-        if now_ms.saturating_sub(rate.0) >= 1000 {
-            *rate = (now_ms, 0);
+            let (rates, rate_limit) = if known_unicast {
+                (&mut self.unicast_rate, unicast_limit.unwrap())
+            } else {
+                (&mut self.rate, ordinary_limit)
+            };
+            let rate = rates.entry(ingress).or_insert((now_ms, 0));
+            if now_ms.saturating_sub(rate.0) >= 1000 {
+                *rate = (now_ms, 0);
+            }
+            if rate.1 >= rate_limit {
+                return Err(Error::RateLimited);
+            }
+            rate.1 += 1;
         }
-        if rate.1 >= rate_limit {
-            return Err(Error::RateLimited);
-        }
-        rate.1 += 1;
         // Ingress time is monotonic. A refresh can only postpone expiration,
         // so an early scan is safe and an entry can never outlive its deadline.
         if now_ms.saturating_sub(self.oldest_seen_ms) >= self.limits.aging_ms {
@@ -989,6 +1042,161 @@ mod tests {
         assert_eq!(hub.forward(1, &lan, 1).unwrap()[0].port, 3);
         hub.deny(1, 3);
         assert_eq!(hub.forward(1, &lan, 1), Err(Error::RateLimited));
+    }
+}
+
+#[cfg(test)]
+mod peer_quota_tests {
+    use super::*;
+
+    fn mac(id: u8) -> Mac { [2, 0, 0, 0, 0, id] }
+    fn frame(src: u8, dst: Mac) -> Vec<u8> {
+        let mut f = vec![0; 60];
+        f[..6].copy_from_slice(&dst);
+        f[6..12].copy_from_slice(&mac(src));
+        f[12..14].copy_from_slice(&0x0800u16.to_be_bytes());
+        f
+    }
+    fn hub() -> Hub {
+        let mut h = Hub::new(Limits::default());
+        for id in 1..=3 {
+            let mut p = Port::access(PortKind::Client, 7);
+            p.allowed_sources = Some([mac(id as u8)].into_iter().collect());
+            p.max_unicast_frames_per_second = Some(7_000);
+            p.unicast_quota_bridge_only = true;
+            h.attach_port(id, p).unwrap();
+            h.reserve_mac(7, mac(id as u8), id).unwrap();
+        }
+        for pair in [(1, 2), (2, 1), (1, 3)] { h.allow(pair.0, pair.1).unwrap(); }
+        h
+    }
+    fn send(h: &mut Hub, from: u8, to: Mac, now: u64) -> Result<Vec<Delivery>, Error> {
+        h.forward_peer(from.into(), &frame(from, to), now, |_| true)
+    }
+    #[test]
+    fn directional_pairs_have_independent_exact_limits_and_ordinary_bucket() {
+        let mut h = hub();
+        h.set_peer_unicast_quota(1, 2, 1200).unwrap();
+        h.set_peer_unicast_quota(1, 3, 1100).unwrap();
+        for _ in 0..1200 { assert_eq!(send(&mut h, 1, mac(2), 1).unwrap()[0].port, 2); }
+        assert_eq!(send(&mut h, 1, mac(2), 1), Err(Error::RateLimited));
+        for _ in 0..1100 { assert_eq!(send(&mut h, 1, mac(3), 1).unwrap()[0].port, 3); }
+        assert_eq!(send(&mut h, 1, mac(3), 1), Err(Error::RateLimited));
+        for _ in 0..1000 { assert_eq!(send(&mut h, 2, mac(1), 1).unwrap()[0].port, 1); }
+        assert_eq!(send(&mut h, 2, mac(1), 1), Err(Error::RateLimited));
+        for n in 0..1000 {
+            let dst = match n % 3 { 0 => [255; 6], 1 => [1, 0, 94, 0, 0, 1], _ => mac(99) };
+            send(&mut h, 1, dst, 1).unwrap();
+        }
+        assert_eq!(send(&mut h, 1, mac(99), 1), Err(Error::RateLimited));
+        assert_eq!(send(&mut h, 1, mac(2), 1001).unwrap()[0].port, 2);
+        h.set_peer_unicast_quota(2, 1, 1200).unwrap();
+        for _ in 0..1200 { assert_eq!(send(&mut h, 2, mac(1), 1001).unwrap()[0].port, 1); }
+        assert_eq!(send(&mut h, 2, mac(1), 1001), Err(Error::RateLimited));
+    }
+
+    #[test]
+    fn requires_admission_reservation_acl_and_matching_vlan() {
+        for missing in [1, 2] {
+            let mut h = hub();
+            h.set_peer_unicast_quota(1, 2, 1200).unwrap();
+            for _ in 0..1000 {
+                h.forward_peer(1, &frame(1, mac(2)), 1, |id| id != missing).unwrap();
+            }
+            assert_eq!(h.forward_peer(1, &frame(1, mac(2)), 1, |id| id != missing), Err(Error::RateLimited));
+        }
+        let mut h = hub();
+        h.set_peer_unicast_quota(1, 2, 1200).unwrap();
+        h.deny(1, 2);
+        for _ in 0..1000 { assert!(send(&mut h, 1, mac(2), 1).unwrap().is_empty()); }
+        assert_eq!(send(&mut h, 1, mac(2), 1), Err(Error::RateLimited));
+        let mut other_vlan = Hub::new(Limits::default());
+        other_vlan.attach_port(1, Port::access(PortKind::Client, 7)).unwrap();
+        other_vlan.attach_port(2, Port::access(PortKind::Client, 8)).unwrap();
+        other_vlan.allow(1, 2).unwrap();
+        other_vlan.reserve_mac(8, mac(2), 2).unwrap();
+        assert_eq!(other_vlan.set_peer_unicast_quota(1, 2, 1200), Err(Error::GuardDenied));
+        for _ in 0..1000 { assert!(send(&mut other_vlan, 1, mac(2), 1).unwrap().is_empty()); }
+        assert_eq!(send(&mut other_vlan, 1, mac(2), 1), Err(Error::RateLimited));
+        assert_eq!(send(&mut h, 9, mac(2), 1001), Err(Error::UnknownPort));
+        assert_eq!(h.forward_peer(1, &frame(2, mac(2)), 1001, |_| true), Err(Error::MacSpoof));
+    }
+
+    #[test]
+    fn learned_or_expired_fdb_and_detached_ports_cannot_enable_pair_quota() {
+        let mut h = Hub::new(Limits { aging_ms: 10, ..Limits::default() });
+        for id in 1..=2 { h.attach_port(id, Port::access(PortKind::Client, 7)).unwrap(); }
+        h.allow(1, 2).unwrap();
+        h.set_peer_unicast_quota(1, 2, 1200).unwrap();
+        h.forward(2, &frame(2, [255; 6]), 0).unwrap();
+        for _ in 0..1000 { send(&mut h, 1, mac(2), 1).unwrap(); }
+        assert_eq!(send(&mut h, 1, mac(2), 1), Err(Error::RateLimited));
+        for _ in 0..1000 { send(&mut h, 1, mac(2), 1001).unwrap(); }
+        assert_eq!(send(&mut h, 1, mac(2), 1001), Err(Error::RateLimited));
+        h.detach_port(2).unwrap();
+        h.attach_port(2, Port::access(PortKind::Client, 7)).unwrap();
+        h.reserve_mac(7, mac(2), 2).unwrap();
+        h.allow(1, 2).unwrap();
+        for _ in 0..1000 { send(&mut h, 1, mac(2), 2001).unwrap(); }
+        assert_eq!(send(&mut h, 1, mac(2), 2001), Err(Error::RateLimited));
+    }
+
+    #[test]
+    fn both_source_and_destination_must_be_reserved() {
+        let mut h = Hub::new(Limits::default());
+        for id in 1..=2 { h.attach_port(id, Port::access(PortKind::Client, 7)).unwrap(); }
+        h.reserve_mac(7, mac(2), 2).unwrap();
+        h.allow(1, 2).unwrap();
+        h.set_peer_unicast_quota(1, 2, 1200).unwrap();
+        for _ in 0..1000 { send(&mut h, 1, mac(2), 1).unwrap(); }
+        assert_eq!(send(&mut h, 1, mac(2), 1), Err(Error::RateLimited));
+        h.reserve_mac(7, mac(1), 1).unwrap();
+        for _ in 0..1200 { assert_eq!(send(&mut h, 1, mac(2), 1).unwrap()[0].port, 2); }
+        assert_eq!(send(&mut h, 1, mac(2), 1), Err(Error::RateLimited));
+    }
+
+    #[test]
+    fn quota_configuration_never_grants_acl_or_includes_a_bridge() {
+        let mut h = hub();
+        h.attach_port(4, Port::access(PortKind::Bridge, 7)).unwrap();
+        h.allow(1, 4).unwrap();
+        assert_eq!(h.set_peer_unicast_quota(1, 4, 1200), Err(Error::GuardDenied));
+        assert_eq!(h.set_peer_unicast_quota(3, 2, 1200), Err(Error::GuardDenied));
+        assert_eq!(h.set_peer_unicast_quota(1, 2, 0), Err(Error::GuardDenied));
+        assert_eq!(h.set_peer_unicast_quota(1, 2, 65537), Err(Error::GuardDenied));
+        assert_eq!(h.set_peer_unicast_quota(1, 1, 1200), Err(Error::GuardDenied));
+        h.set_peer_unicast_quota(1, 2, 1200).unwrap();
+        assert_eq!(h.set_peer_unicast_quota(1, 2, 1200), Err(Error::GuardDenied));
+    }
+
+    #[test]
+    fn peer_and_bridge_quotas_are_independent() {
+        let mut h = hub();
+        let mut bridge = Port::access(PortKind::Bridge, 7);
+        bridge.max_unicast_frames_per_second = Some(3);
+        h.attach_port(4, bridge).unwrap();
+        h.allow(1, 4).unwrap();
+        h.allow(4, 1).unwrap();
+        h.set_peer_unicast_quota(1, 2, 2).unwrap();
+        h.forward(4, &frame(4, [255; 6]), 0).unwrap();
+        for _ in 0..2 { assert_eq!(send(&mut h, 1, mac(2), 1).unwrap()[0].port, 2); }
+        assert_eq!(send(&mut h, 1, mac(2), 1), Err(Error::RateLimited));
+        for _ in 0..7000 { assert_eq!(send(&mut h, 1, mac(4), 1).unwrap()[0].port, 4); }
+        assert_eq!(send(&mut h, 1, mac(4), 1), Err(Error::RateLimited));
+        for _ in 0..3 {
+            assert_eq!(h.forward_bridge(4, &frame(4, mac(1)), 1, |id| id == 1).unwrap()[0].port, 1);
+        }
+        assert_eq!(h.forward_bridge(4, &frame(4, mac(1)), 1, |_| true), Err(Error::RateLimited));
+    }
+
+    #[test]
+    fn destination_readmission_does_not_reset_the_pair_counter() {
+        let mut h = hub();
+        h.set_peer_unicast_quota(1, 2, 2).unwrap();
+        assert_eq!(send(&mut h, 1, mac(2), 1).unwrap()[0].port, 2);
+        assert_eq!(h.forward_peer(1, &frame(1, mac(2)), 1, |id| id != 2).unwrap()[0].port, 2);
+        assert_eq!(send(&mut h, 1, mac(2), 1).unwrap()[0].port, 2);
+        assert_eq!(send(&mut h, 1, mac(2), 1), Err(Error::RateLimited));
     }
 }
 
