@@ -45,3 +45,5 @@ Si une lecture CIM est nulle sans code d’échec, la reprise peut demander une 
 Le MSI signé 1.0.26 préserve le journal lors de la mise à niveau. En r3 routes seules, le parcours normal libère le journal, ouvre Wintun et transporte des octets dans les deux sens. La relecture pendant la session ne trouve plus le journal. [Reçus r3 et restitution](L3-EMISSION-GRANT-DIAGNOSTIC.md)
 
 En r4 avec DNS signé, le reçu `fresh-1074-dns-refusal-1026.json` atteste le refus avant création de l’adaptateur, avec le code exact `signed_dns_restitution_unavailable`, zéro route de fixture, zéro règle NRPT locale ou effective et aucun journal. Le reçu `fresh-1074-cli-off-1026-R4Refusal.json` atteste ensuite `Idle`, zéro socket extérieure et aucun résidu de fixture. Ce résultat valide la garde de sécurité native. L’application positive du DNS par suffixe reste bloquée par la restitution conditionnelle.
+
+Les autres contrats Windows et les essais isolés de concurrence sont consignés dans [Restitution conditionnelle du DNS signé sous Windows](DNS-NRPT-RESTITUTION-CONDITIONNELLE.md).
