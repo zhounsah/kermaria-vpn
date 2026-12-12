@@ -26,6 +26,11 @@ static class WssInteropProbe
 
     static async Task Main(string[] args)
     {
+        if (args is ["--issue-cross-grant"])
+        {
+            CommercialCross.IssueFixtureGrant();
+            return;
+        }
         string keyName = "KVP-WSS-CROSS-" + Guid.NewGuid().ToString("N");
         var provider = CngProvider.MicrosoftSoftwareKeyStorageProvider;
         using var cng = CngKey.Create(CngAlgorithm.ECDsaP256, keyName, new CngKeyCreationParameters {

@@ -1,0 +1,245 @@
+{
+  "scope": "LOCAL_COMMERCIAL_WSS_CONNECT_FIXTURE",
+  "ephemeralFixturePolicyCreated": true,
+  "operationalSignerInvoked": false,
+  "caInstalled": false,
+  "privateKeyFilesWrittenByHarness": false,
+  "clientKeyStorage": "temporary named CurrentUser CNG, non-exportable; deletion verified",
+  "vpnNativeE2E": false,
+  "cases": [
+    {
+      "scenario": "commercial-password-l2",
+      "passed": true,
+      "client": {
+        "admitted": true,
+        "layer": 2,
+        "transport": "wss_data",
+        "port": 2,
+        "revision": 1,
+        "payloadBytes": 60,
+        "revalidated": true,
+        "signedRouteAndDns": false
+      },
+      "server": {
+        "admitted": true,
+        "observedWss": true,
+        "peerPayloadBytes": 60,
+        "routed": false,
+        "signedPolicyRevision": 1,
+        "tls13Required": true
+      },
+      "fixtureCngKeyDeleted": true,
+      "proxy": {
+        "connections": 1,
+        "targetExact": true,
+        "headersExact": true,
+        "upstreamConnections": 1,
+        "clientEof": true,
+        "clientReset": false,
+        "clientBytesAfterConnect": 912,
+        "pauseAcknowledged": false,
+        "forwardedAfterPause": 0,
+        "receiveBufferRequested": 4096
+      },
+      "crlHttpFetches": 3
+    },
+    {
+      "scenario": "commercial-password-l3",
+      "passed": true,
+      "client": {
+        "admitted": true,
+        "layer": 3,
+        "transport": "wss_data",
+        "port": 2,
+        "revision": 1,
+        "payloadBytes": 60,
+        "revalidated": true,
+        "signedRouteAndDns": true
+      },
+      "server": {
+        "admitted": true,
+        "observedWss": true,
+        "peerPayloadBytes": 60,
+        "routed": true,
+        "signedPolicyRevision": 1,
+        "tls13Required": true
+      },
+      "fixtureCngKeyDeleted": true,
+      "proxy": {
+        "connections": 1,
+        "targetExact": true,
+        "headersExact": true,
+        "upstreamConnections": 1,
+        "clientEof": true,
+        "clientReset": false,
+        "clientBytesAfterConnect": 1002,
+        "pauseAcknowledged": false,
+        "forwardedAfterPause": 0,
+        "receiveBufferRequested": 4096
+      },
+      "crlHttpFetches": 3
+    },
+    {
+      "scenario": "commercial-password-l3-unapproved",
+      "passed": true,
+      "client": {
+        "admitted": false,
+        "stage": "admission"
+      },
+      "server": {
+        "admitted": false,
+        "observedWss": false,
+        "peerPayloadBytes": 0,
+        "routed": true,
+        "signedPolicyRevision": 1,
+        "tls13Required": true
+      },
+      "fixtureCngKeyDeleted": true,
+      "proxy": {
+        "connections": 1,
+        "targetExact": true,
+        "headersExact": true,
+        "upstreamConnections": 1,
+        "clientEof": false,
+        "clientReset": false,
+        "clientBytesAfterConnect": 822,
+        "pauseAcknowledged": false,
+        "forwardedAfterPause": 0,
+        "receiveBufferRequested": 4096
+      },
+      "crlHttpFetches": 2
+    },
+    {
+      "scenario": "commercial-certificate-l2",
+      "passed": true,
+      "client": {
+        "admitted": true,
+        "layer": 2,
+        "transport": "wss_data",
+        "port": 2,
+        "revision": 1,
+        "payloadBytes": 60,
+        "revalidated": true,
+        "signedRouteAndDns": false
+      },
+      "server": {
+        "admitted": true,
+        "observedWss": true,
+        "peerPayloadBytes": 60,
+        "routed": false,
+        "signedPolicyRevision": 1,
+        "tls13Required": true
+      },
+      "fixtureCngKeyDeleted": true,
+      "proxy": {
+        "connections": 1,
+        "targetExact": true,
+        "headersExact": true,
+        "upstreamConnections": 1,
+        "clientEof": true,
+        "clientReset": false,
+        "clientBytesAfterConnect": 1476,
+        "pauseAcknowledged": false,
+        "forwardedAfterPause": 0,
+        "receiveBufferRequested": 4096
+      },
+      "crlHttpFetches": 5
+    },
+    {
+      "scenario": "commercial-certificate-l3",
+      "passed": true,
+      "client": {
+        "admitted": true,
+        "layer": 3,
+        "transport": "wss_data",
+        "port": 2,
+        "revision": 1,
+        "payloadBytes": 60,
+        "revalidated": true,
+        "signedRouteAndDns": false
+      },
+      "server": {
+        "admitted": true,
+        "observedWss": true,
+        "peerPayloadBytes": 60,
+        "routed": true,
+        "signedPolicyRevision": 1,
+        "tls13Required": true
+      },
+      "fixtureCngKeyDeleted": true,
+      "proxy": {
+        "connections": 1,
+        "targetExact": true,
+        "headersExact": true,
+        "upstreamConnections": 1,
+        "clientEof": true,
+        "clientReset": false,
+        "clientBytesAfterConnect": 1567,
+        "pauseAcknowledged": false,
+        "forwardedAfterPause": 0,
+        "receiveBufferRequested": 4096
+      },
+      "crlHttpFetches": 5
+    },
+    {
+      "scenario": "commercial-password-wrong-password",
+      "passed": true,
+      "client": {
+        "admitted": false,
+        "stage": "admission"
+      },
+      "server": {
+        "admitted": false,
+        "observedWss": false,
+        "peerPayloadBytes": 0,
+        "routed": false,
+        "signedPolicyRevision": 1,
+        "tls13Required": true
+      },
+      "fixtureCngKeyDeleted": true,
+      "proxy": {
+        "connections": 1,
+        "targetExact": true,
+        "headersExact": true,
+        "upstreamConnections": 1,
+        "clientEof": false,
+        "clientReset": false,
+        "clientBytesAfterConnect": 826,
+        "pauseAcknowledged": false,
+        "forwardedAfterPause": 0,
+        "receiveBufferRequested": 4096
+      },
+      "crlHttpFetches": 2
+    },
+    {
+      "scenario": "commercial-certificate-wrong-pin",
+      "passed": true,
+      "client": {
+        "admitted": false,
+        "stage": "tls-pin"
+      },
+      "server": {
+        "admitted": false,
+        "observedWss": false,
+        "peerPayloadBytes": 0,
+        "routed": false,
+        "signedPolicyRevision": 1,
+        "tls13Required": true
+      },
+      "fixtureCngKeyDeleted": true,
+      "proxy": {
+        "connections": 1,
+        "targetExact": true,
+        "headersExact": true,
+        "upstreamConnections": 1,
+        "clientEof": false,
+        "clientReset": false,
+        "clientBytesAfterConnect": 1116,
+        "pauseAcknowledged": false,
+        "forwardedAfterPause": 0,
+        "receiveBufferRequested": 4096
+      },
+      "crlHttpFetches": 1
+    }
+  ]
+}
