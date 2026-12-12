@@ -90,7 +90,7 @@ public static class WindowsWireGuardEngine
             authorization.Check();
             cancellationToken.ThrowIfCancellationRequested();
             if (!api.SetState(adapter, 1)) throw NativeError("Activation de la carte WireGuard impossible");
-            var session = new Session(library, api, adapter, network, authorization, index, configuration.LocalAddress.ToString(), peer);
+            var session = new Session(library, api, adapter, network, authorization, index, configuration.LocalAddress.ToString(), peer, configuration.AllowedIps);
             library = null; adapter = IntPtr.Zero; network = null;
             return Task.FromResult<INativeSession>(session);
         }
@@ -168,7 +168,8 @@ public static class WindowsWireGuardEngine
     }
 
     private sealed class Session(SecureWireGuardLibrary library, Api api, IntPtr adapter, IDisposable network,
-        INativeAuthorization authorization, uint index, string address, byte[] expectedPeer) : INativeSession
+        INativeAuthorization authorization, uint index, string address, byte[] expectedPeer,
+        IReadOnlyList<WireGuardAllowedIp> expectedAllowedIps) : INativeSession
     {
         private readonly object gate = new();
         private bool disposed;
@@ -185,8 +186,8 @@ public static class WindowsWireGuardEngine
                     uint size = (uint)bytes.Length;
                     if (!api.GetConfiguration(adapter, bytes, ref size)) throw NativeError("Lecture de la configuration WireGuard impossible");
                     if (size > bytes.Length) throw new InvalidDataException("Réponse WireGuard trop longue.");
-                    return Task.FromResult(WireGuardObservationParser.Parse(bytes.AsSpan(0, checked((int)size)), expectedPeer,
-                        index, address, DateTimeOffset.UtcNow, TimeSpan.FromMinutes(3)));
+                    return Task.FromResult(WireGuardObservationParser.ParseConfigured(bytes.AsSpan(0, checked((int)size)), expectedPeer,
+                        index, address, DateTimeOffset.UtcNow, TimeSpan.FromMinutes(3), expectedAllowedIps));
                 }
                 finally { CryptographicOperations.ZeroMemory(bytes); }
             }
