@@ -6,6 +6,7 @@ use std::io::{self, BufRead, Read, Write};
 pub mod client_auth;
 pub mod provenance;
 pub mod state_probe;
+pub mod udp_receive_buffer;
 pub mod version_probe;
 
 #[cfg(feature = "lab-probe")]
@@ -16,6 +17,9 @@ pub mod engine_binding;
 
 #[cfg(target_os = "linux")]
 pub mod supervisor;
+
+#[cfg(windows)]
+pub mod windows_community_package;
 
 #[cfg(windows)]
 pub mod windows_probe;

@@ -15,7 +15,7 @@ public static partial class EngineProvisionApi
     sealed record DirectoryTransition(string TokenCandidate,string TokenSha256,byte[] PipeConfig,ulong ConfigurationRevision);
     sealed record PipeRepin(byte[] Previous,byte[] Next);
     sealed record Transition(string Actor,string Session,DateTimeOffset Expires,string Root,string Directory,string Digest,
-        byte[] OldEngine,byte[] OldHost,byte[] OldMarker,byte[] NewEngine,byte[] NewHost,byte[] NewMarker,ulong Revision,string PolicySha256,string OrganizationId,string AuthorityId,string Reason,DirectoryTransition? DirectoryAuth,Guid? PreparedRebindId,bool StartWhenStopped,Payload Package,PipeRepin? BrokerPipe, bool LocalAuthorityMigration = false, bool OrdinaryLocalRights = false, bool LiveLocalPreflight = false, bool LiveLocalWithdrawal = false);
+        byte[] OldEngine,byte[] OldHost,byte[] OldMarker,byte[] NewEngine,byte[] NewHost,byte[] NewMarker,ulong Revision,string PolicySha256,string OrganizationId,string AuthorityId,string Reason,DirectoryTransition? DirectoryAuth,Guid? PreparedRebindId,bool StartWhenStopped,Payload Package,PipeRepin? BrokerPipe, bool LocalAuthorityMigration = false, bool OrdinaryLocalRights = false, bool LiveLocalPreflight = false, bool LiveLocalWithdrawal = false, bool LiveSubjectNetworks = false);
     static readonly ConcurrentDictionary<string,Transition> Transitions=new();
     const int CommercialPolicyDocumentLimit = 1_048_576;
     static string SessionBinding(HttpContext context,string who){string value=context.Request.Cookies["kermaria_admin"]??context.Request.Headers.Authorization.ToString();if(string.IsNullOrWhiteSpace(who)||string.IsNullOrWhiteSpace(value))throw new InvalidDataException();return Hash(Encoding.UTF8.GetBytes(who+"\0"+value));}
@@ -227,6 +227,47 @@ public static partial class EngineProvisionApi
         return (!authority.TryGetProperty("publication_directory", out var publication) || publication.ValueKind == JsonValueKind.Null) &&
             (!root.TryGetProperty("startup_checkpoint_custodian", out var custodian) || custodian.ValueKind == JsonValueKind.Null);
     }
+
+    internal enum SubjectNetworkTransition { Other, LiveSuccessor, RefusedSuccessor }
+
+    internal static SubjectNetworkTransition ClassifySubjectNetworkTransition(byte[] previous, byte[] next, ulong now)
+    {
+        var before = JsonNode.Parse(previous) as JsonObject;
+        var after = JsonNode.Parse(next) as JsonObject;
+        if (before?["router"] is not JsonObject beforeRouter || after?["router"] is not JsonObject afterRouter ||
+            JsonNode.DeepEquals(beforeRouter["subject_networks"] ?? new JsonArray(), afterRouter["subject_networks"] ?? new JsonArray()))
+            return SubjectNetworkTransition.Other;
+        bool live = before["lab_only"]?.GetValue<bool>() == false && after["lab_only"]?.GetValue<bool>() == false &&
+            before["revision"]?.GetValue<ulong>() is ulong revision && revision != ulong.MaxValue &&
+            after["revision"]?.GetValue<ulong>() == revision + 1 &&
+            before["issued_at"]?.GetValue<ulong>() is ulong issued &&
+            before["expires_at"]?.GetValue<ulong>() is ulong expiry && now >= issued && now < expiry &&
+            after["issued_at"]?.GetValue<ulong>() is ulong nextIssued && nextIssued >= issued && nextIssued <= now &&
+            after["expires_at"]?.GetValue<ulong>() is ulong nextExpiry && nextExpiry >= expiry;
+        beforeRouter.Remove("subject_networks");
+        afterRouter.Remove("subject_networks");
+        foreach (string field in new[] { "revision", "issued_at", "expires_at" })
+        {
+            before.Remove(field);
+            after.Remove(field);
+        }
+        if (!JsonNode.DeepEquals(before, after)) return SubjectNetworkTransition.Other;
+        return live ? SubjectNetworkTransition.LiveSuccessor : SubjectNetworkTransition.RefusedSuccessor;
+    }
+
+    private static bool IsLiveSubjectNetworkPlan(byte[] oldEngine, byte[] nextDocument)
+    {
+        using var config = JsonDocument.Parse(oldEngine);
+        if (!config.RootElement.TryGetProperty("policy_document", out var path) || path.GetString() is not { } previous || !Local(previous))
+            return false;
+        return ClassifySubjectNetworkTransition(Read(previous, CommercialPolicyDocumentLimit, false), nextDocument,
+            checked((ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds())) switch
+        {
+            SubjectNetworkTransition.LiveSuccessor => true,
+            SubjectNetworkTransition.RefusedSuccessor => throw new Refusal("subject_network_live_successor_refused"),
+            _ => false
+        };
+    }
     static void RemoveExactIfPresent(string path,string expected)
     {
         if(!File.Exists(path))return;
@@ -379,6 +420,11 @@ public static partial class EngineProvisionApi
                 throw new Refusal("confirmed_rights_checkpoint_changed");
             expectedCustodianPin = accepted.CustodianPin;
         }
+        var custody = automatic is null ? LoadConfiguredCheckpointCustodian(root, input.OrganizationId, input.AuthorityId, checkpoint) : null;
+        if (pending is null && custody is not null && installedFloor != target && IndexedPolicyPair(publication.History) is { } scopedPair &&
+            ClassifySubjectNetworkTransition(scopedPair.Previous, scopedPair.Next, checked((ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds()))
+                != SubjectNetworkTransition.Other)
+            throw new Refusal("subject_network_live_transition_requires_scoped_custody");
         string path = Path.Combine(directory, $"revision-{publication.Revision:00000000000000000000}-{publication.PublicationSha256}.json");
         string op = Guid.NewGuid().ToString("N");
         Audit(root, op, "indexed-stage-prepared", who, input.Reason);
@@ -387,7 +433,6 @@ public static partial class EngineProvisionApi
         var engine = new IndexedPolicyEngine(engineScope,
             admin.GetProperty("port").GetInt32(), admin.GetProperty("control_token_file").GetString() ?? "");
         IndexedPolicyChange? change = null;
-        var custody = automatic is null ? LoadConfiguredCheckpointCustodian(root, input.OrganizationId, input.AuthorityId, checkpoint) : null;
         if (pending is not null || custody is not null && installedFloor != target)
         {
             var pair = IndexedPolicyPair(publication.History) ?? throw new Refusal("indexed_policy_change_requires_exact_successor");
@@ -451,7 +496,8 @@ public static partial class EngineProvisionApi
         var owner=Owner(root);var payload=VerifyPayload();if(!Equal(owner.Command,Command(payload.Host,HostConfig(root))))throw new Refusal("service_identity_changed");
         byte[] oldEngine=Read(EngineConfig(root),65536,true),oldHost=Read(HostConfig(root),16384,true),oldMarker=Read(Marker(root),8192,true);
         var policy=await CommercialPolicyAuthoringApi.ResolveEnginePolicy(Path.Combine(root,"policy-authority"),input.OrganizationId,input.AuthorityId,RunPolicyAuthority,stop);
-        string policySha256=Hash(Read(policy["document"],CommercialPolicyDocumentLimit,false)).ToLowerInvariant();
+        byte[] nextDocument = Read(policy["document"], CommercialPolicyDocumentLimit, false);
+        string policySha256=Hash(nextDocument).ToLowerInvariant();
         if(input.ExpectedPolicySha256 is not null && input.ExpectedPolicySha256 != policySha256)
             throw new Refusal("reviewed_policy_document_changed");
         if(input.PreparedRebindId is not null&&!input.EnableDirectoryAuthentication)throw new Refusal("prepared_rebind_requires_directory_authentication");
@@ -472,6 +518,10 @@ public static partial class EngineProvisionApi
             next=RepinExistingBroker(next,payload);
             brokerPipe=PrepareBrokerPipeRepin(root,oldEngine,oldHost,owner,payload);
         }
+        bool liveSubjectNetworks = IsLiveSubjectNetworkPlan(oldEngine, nextDocument);
+        if (liveSubjectNetworks && (ordinaryLocalRights || localAuthorityMigration || directoryAuth is not null ||
+            input.PreparedRebindId is not null || brokerPipe is not null || !SupportsLiveLocalTransitionPreflight(next)))
+            throw new Refusal("subject_network_live_transition_unavailable");
         string candidate=Path.Combine(directory,"engine.candidate.json");Write(candidate,next);
         bool liveLocalPreflight = false;
         if (ordinaryLocalRights)
@@ -504,8 +554,8 @@ public static partial class EngineProvisionApi
             PipeConfigSha256=directoryAuth is not null?Hash(directoryAuth.PipeConfig):brokerPipe is not null?Hash(brokerPipe.Next):owner.PipeConfigSha256
         });
         string digest=Hash(Encoding.UTF8.GetBytes("KERMARIA-ENGINE-POLICY-TRANSITION-V3\0"+session+"\0"+Hash(oldEngine)+Hash(oldHost)+Hash(oldMarker)+Hash(next)+Hash(nextHost)+Hash(nextMarker)+policySha256+(input.StartWhenStopped?"1":"0")+input.Reason));
-        Write(Path.Combine(directory,"review.json"),JsonSerializer.SerializeToUtf8Bytes(new{actor=who,reason=input.Reason,at=DateTimeOffset.UtcNow,revision,policySha256,oldConfigSha256=Hash(oldEngine),newConfigSha256=Hash(next),confirmationSha256=digest,serviceInterruptionRequired=true}));
-        return new(who,session,DateTimeOffset.UtcNow.AddMinutes(2),root,directory,digest,oldEngine,oldHost,oldMarker,next,nextHost,nextMarker,revision,policySha256,input.OrganizationId,input.AuthorityId,input.Reason,directoryAuth,input.PreparedRebindId,input.StartWhenStopped,payload,brokerPipe,localAuthorityMigration,ordinaryLocalRights,liveLocalPreflight,liveLocalWithdrawal);
+        Write(Path.Combine(directory,"review.json"),JsonSerializer.SerializeToUtf8Bytes(new{actor=who,reason=input.Reason,at=DateTimeOffset.UtcNow,revision,policySha256,oldConfigSha256=Hash(oldEngine),newConfigSha256=Hash(next),confirmationSha256=digest,serviceInterruptionRequired=!liveSubjectNetworks}));
+        return new(who,session,DateTimeOffset.UtcNow.AddMinutes(2),root,directory,digest,oldEngine,oldHost,oldMarker,next,nextHost,nextMarker,revision,policySha256,input.OrganizationId,input.AuthorityId,input.Reason,directoryAuth,input.PreparedRebindId,input.StartWhenStopped,payload,brokerPipe,localAuthorityMigration,ordinaryLocalRights,liveLocalPreflight,liveLocalWithdrawal,liveSubjectNetworks);
     }
 
     private static async Task<IResult> ApplyTransitionPlan(Transition plan, string id, CancellationToken stop, bool confirmedLocalRights = false)
@@ -526,8 +576,11 @@ public static partial class EngineProvisionApi
             if(plan.BrokerPipe is { } reviewedPipe)
                 Write(Path.Combine(plan.Directory,"broker-pipe.previous.json"),reviewedPipe.Previous);
             var latest=await CommercialPolicyAuthoringApi.ResolveEnginePolicy(Path.Combine(root,"policy-authority"),plan.OrganizationId,plan.AuthorityId,RunPolicyAuthority,stop);
-            if(!Equal(Hash(Read(latest["document"],CommercialPolicyDocumentLimit,false)),plan.PolicySha256))
+            byte[] nextDocument = Read(latest["document"], CommercialPolicyDocumentLimit, false);
+            if(!Equal(Hash(nextDocument),plan.PolicySha256))
                 throw new Refusal("reviewed_policy_document_changed");
+            if (plan.LiveSubjectNetworks && !IsLiveSubjectNetworkPlan(plan.OldEngine, nextDocument))
+                throw new Refusal("subject_network_live_transition_changed");
             byte[] rebuilt=plan.PreparedRebindId is { } rebind
                 ?ReadPreparedRebind(root,rebind,who,plan.OldEngine,plan.OrganizationId,latest)
                 :plan.LocalAuthorityMigration ? CommercialPolicyAuthoringApi.BuildLocalAuthorityMigrationCandidate(plan.OldEngine,plan.OrganizationId,latest)
@@ -559,10 +612,12 @@ public static partial class EngineProvisionApi
             // Keep the installed configuration transaction and checkpoints. The
             // live engine commits its own protected journals for this narrow delta.
             bool liveWithdrawal = wasRunning && plan.LiveLocalWithdrawal;
-            if (liveWithdrawal)
+            bool liveSubjectNetworks = wasRunning && plan.LiveSubjectNetworks;
+            bool liveActivation = liveWithdrawal || liveSubjectNetworks;
+            if (liveActivation)
             {
                 if (plan.BrokerPipe is not null || plan.DirectoryAuth is not null)
-                    throw new Refusal("local_withdrawal_requires_unchanged_broker");
+                    throw new Refusal(liveSubjectNetworks ? "subject_network_requires_unchanged_broker" : "local_withdrawal_requires_unchanged_broker");
                 // The live engine retains exclusive ownership of both journals.
                 // Its cutover checks and advances the same authenticated revision store.
                 service.Refresh();
@@ -570,10 +625,10 @@ public static partial class EngineProvisionApi
                     !Equal(Hash(Read(candidate,65536,true)), Hash(plan.NewEngine)))
                     throw new Refusal("local_rights_preflight_changed");
             }
-            Write(Path.Combine(plan.Directory,"pending.json"),JsonSerializer.SerializeToUtf8Bytes(new{schema="kermaria-policy-transition-intent-v1",reviewId=id,actor=who,wasRunning,startWhenStopped=plan.StartWhenStopped,at=DateTimeOffset.UtcNow,oldEngineSha256=Hash(plan.OldEngine),newEngineSha256=Hash(plan.NewEngine),oldHostSha256=Hash(plan.OldHost),newHostSha256=Hash(plan.NewHost),oldMarkerSha256=Hash(plan.OldMarker),newMarkerSha256=Hash(plan.NewMarker),oldPipeSha256=plan.BrokerPipe is null?null:Hash(plan.BrokerPipe.Previous),newPipeSha256=plan.BrokerPipe is null?null:Hash(plan.BrokerPipe.Next),confirmedLocalRights,liveLocalWithdrawal=liveWithdrawal,policyRevision=plan.Revision,policySha256=plan.PolicySha256,replayJournalsMustNotBeRestored=true}));
+            Write(Path.Combine(plan.Directory,"pending.json"),JsonSerializer.SerializeToUtf8Bytes(new{schema="kermaria-policy-transition-intent-v1",reviewId=id,actor=who,wasRunning,startWhenStopped=plan.StartWhenStopped,at=DateTimeOffset.UtcNow,oldEngineSha256=Hash(plan.OldEngine),newEngineSha256=Hash(plan.NewEngine),oldHostSha256=Hash(plan.OldHost),newHostSha256=Hash(plan.NewHost),oldMarkerSha256=Hash(plan.OldMarker),newMarkerSha256=Hash(plan.NewMarker),oldPipeSha256=plan.BrokerPipe is null?null:Hash(plan.BrokerPipe.Previous),newPipeSha256=plan.BrokerPipe is null?null:Hash(plan.BrokerPipe.Next),confirmedLocalRights,liveLocalWithdrawal=liveWithdrawal,liveSubjectNetworks,policyRevision=plan.Revision,policySha256=plan.PolicySha256,replayJournalsMustNotBeRestored=true}));
             intentWritten=true;
-            if(wasRunning&&!liveWithdrawal){service.Stop();stopRequested=true;await Wait(service,ServiceControllerStatus.Stopped);}
-            if (!liveWithdrawal && (plan.OrdinaryLocalRights || plan.LiveLocalPreflight))
+            if(wasRunning&&!liveActivation){service.Stop();stopRequested=true;await Wait(service,ServiceControllerStatus.Stopped);}
+            if (!liveActivation && (plan.OrdinaryLocalRights || plan.LiveLocalPreflight))
             {
                 using var oldConfig = JsonDocument.Parse(plan.OldEngine);
                 using var nextConfig = JsonDocument.Parse(plan.NewEngine);
@@ -619,14 +674,14 @@ public static partial class EngineProvisionApi
             if(plan.BrokerPipe is { } pipe)ReplaceExact(PipeConfig(root),pipe.Previous,pipe.Next);
             ReplaceExact(HostConfig(root),plan.OldHost,plan.NewHost);
             ReplaceExact(Marker(root),plan.OldMarker,plan.NewMarker);
-            liveActivationPublished=liveWithdrawal;
+            liveActivationPublished=liveActivation;
             _=Owner(root);
             adminJournalLease?.Dispose(); adminJournalLease = null;
             rightsJournalLease?.Dispose(); rightsJournalLease = null;
             bool verified=false;
             bool start=wasRunning||plan.StartWhenStopped;
             if(start){
-                if (!liveWithdrawal)
+                if (!liveActivation)
                 {
                     Write(Path.Combine(plan.Directory,"start-attempted.json"),JsonSerializer.SerializeToUtf8Bytes(new{at=DateTimeOffset.UtcNow}));
                     startAttempted=true;service.Start();await Wait(service,ServiceControllerStatus.Running);
@@ -722,7 +777,7 @@ public static partial class EngineProvisionApi
                     allowedPeers=cfg.GetProperty("allowed_peers").EnumerateArray().Select(peer=>peer.GetString()).ToArray(),
                     serverCertificateSha256=cfg.GetProperty("server_certificate_sha256").GetString()
                 };
-                return Results.Json(new{ok=true,reviewId=id,confirmationSha256=plan.Digest,policyRevision=plan.Revision,policySha256=plan.PolicySha256,oldConfigSha256=Hash(plan.OldEngine),newConfigSha256=Hash(plan.NewEngine),directoryMigration=plan.DirectoryAuth is not null,organizationRebind=input.PreparedRebindId is not null,rebindEndpoint,startWhenStopped=input.StartWhenStopped,serviceInterruptionRequired=true,applied=false,automaticRollbackAfterStart=false});
+                return Results.Json(new{ok=true,reviewId=id,confirmationSha256=plan.Digest,policyRevision=plan.Revision,policySha256=plan.PolicySha256,oldConfigSha256=Hash(plan.OldEngine),newConfigSha256=Hash(plan.NewEngine),directoryMigration=plan.DirectoryAuth is not null,organizationRebind=input.PreparedRebindId is not null,rebindEndpoint,startWhenStopped=input.StartWhenStopped,serviceInterruptionRequired=!plan.LiveSubjectNetworks,applied=false,automaticRollbackAfterStart=false});
             }catch(Exception e)when(Known(e)){return Results.Conflict(new{ok=false,reason=e is Refusal?e.Message:"policy_transition_preflight_failed"});}
             finally{Gate.Release();}
         });
@@ -731,7 +786,8 @@ public static partial class EngineProvisionApi
             try{
                 if(!OperatingSystem.IsWindows())throw new InvalidDataException();
                 var input=await TransitionBody<TransitionConfirmation>(context);string who=actor(),session=SessionBinding(context,who);
-                if(!input.AcceptInterruption||!Transitions.TryRemove(input.ReviewId,out var plan)||plan.Actor!=who||plan.Session!=session||plan.Expires<=DateTimeOffset.UtcNow||plan.Digest!=input.ConfirmationSha256||plan.Root!=root)throw new InvalidOperationException("Review expired or changed");
+                if(!Transitions.TryRemove(input.ReviewId,out var plan)||plan.Actor!=who||plan.Session!=session||plan.Expires<=DateTimeOffset.UtcNow||plan.Digest!=input.ConfirmationSha256||plan.Root!=root||
+                    !input.AcceptInterruption&&!plan.LiveSubjectNetworks)throw new InvalidOperationException("Review expired or changed");
                 EnsureNoPendingPolicyTransition(root);_=Owner(root);
                 return await ApplyTransitionPlan(plan, input.ReviewId, context.RequestAborted);
             }catch(Exception e)when(Known(e)){

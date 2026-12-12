@@ -8,11 +8,15 @@ internal static partial class Program
     private sealed class FixtureDialLease : DialAuthorityLease
     {
         internal bool Current = true, Owns = true, Disposed;
-        internal override SstpInspectionRequest Request { get; } = Program.Request();
-        internal override Guid SessionId { get; } = Guid.NewGuid();
-        internal override Guid PolicyId { get; } = Guid.NewGuid();
-        internal override RouteSnapshotRequest Routes { get; } = RouteRequest();
-        internal override uint ApprovedEapTypeId => 13;
+        internal SstpInspectionRequest CurrentRequest = Program.Request();
+        internal Guid CurrentSession = Guid.NewGuid(), CurrentPolicy = Guid.NewGuid();
+        internal RouteSnapshotRequest CurrentRoutes = RouteRequest();
+        internal uint CurrentEapType = 13;
+        internal override SstpInspectionRequest Request => CurrentRequest;
+        internal override Guid SessionId => CurrentSession;
+        internal override Guid PolicyId => CurrentPolicy;
+        internal override RouteSnapshotRequest Routes => CurrentRoutes;
+        internal override uint ApprovedEapTypeId => CurrentEapType;
         internal override bool IsCurrent => Current;
         internal override bool OwnsExclusiveConnection => Owns;
         public override void Dispose() => Disposed = true;
@@ -60,12 +64,12 @@ internal static partial class Program
     {
         internal bool Baseline = true, Restored = true;
         internal int Baselines, Observations, Restorations;
-        internal Action? OnObserve;
+        internal Action? OnObserve, OnBaseline, OnRestore;
         internal Func<DialAuthorityLease, DialProjection, SessionRouteEvidence?>? Sample;
-        public bool CaptureBaseline(DialAuthorityLease lease) { Baselines++; return Baseline; }
+        public bool CaptureBaseline(DialAuthorityLease lease) { Baselines++; OnBaseline?.Invoke(); return Baseline; }
         public SessionRouteEvidence? Observe(DialAuthorityLease lease, nint handle, DialProjection projection)
         { Observations++; OnObserve?.Invoke(); return Sample is null ? GoodSample(lease, projection) : Sample(lease, projection); }
-        public bool ConfirmRoutesRestored(DialAuthorityLease lease) { Restorations++; return Restored; }
+        public bool ConfirmRoutesRestored(DialAuthorityLease lease) { Restorations++; OnRestore?.Invoke(); return Restored; }
     }
 
     private static SessionRouteEvidence GoodSample(DialAuthorityLease lease, DialProjection projection,
@@ -120,6 +124,40 @@ internal static partial class Program
         { var b = new DialBench(); b.Lease.Owns = false; Check(b.Connect().Reason == SstpLifecycleReason.AuthorityRejected); Check(b.Native.Starts == 0); });
         Test("dial-baseline-missing-before-native", () =>
         { var b = new DialBench(); b.Evidence.Baseline = false; Check(b.Connect().Reason == SstpLifecycleReason.EvidenceRejected); Check(b.Native.Starts == 0); });
+        Test("dial-authority-substitution-during-baseline-refused-before-native", () =>
+        {
+            foreach (Action<FixtureDialLease> change in AuthorityChanges())
+            {
+                var b = new DialBench(); b.Evidence.OnBaseline = () => change(b.Lease);
+                Check(b.Connect().Phase == SstpLifecyclePhase.Rejected && b.Native.Starts == 0 && b.Lease.Disposed);
+            }
+        });
+        Test("dial-authority-substitution-during-observation-stops-owned-handle", () =>
+        {
+            foreach (Action<FixtureDialLease> change in AuthorityChanges())
+            {
+                var b = new DialBench(); b.Evidence.OnObserve = () => change(b.Lease);
+                Check(b.Connect().Phase == SstpLifecyclePhase.Quarantine && b.Native.Hangs == 1 &&
+                    b.Native.Releases == 1 && b.Evidence.Restorations == 0 && !b.Lease.Disposed);
+            }
+        });
+        Test("dial-authority-substitution-after-candidate-stops-owned-handle", () =>
+        {
+            foreach (Action<FixtureDialLease> change in AuthorityChanges())
+            {
+                var b = new DialBench(); Check(b.Connect().Phase == SstpLifecyclePhase.QualifiedCandidate);
+                change(b.Lease);
+                Check(b.Cycle.RevalidateAsync().Result.Phase == SstpLifecyclePhase.Quarantine && b.Native.Hangs == 1 &&
+                    b.Native.Releases == 1 && b.Evidence.Restorations == 0 && !b.Lease.Disposed);
+            }
+        });
+        Test("dial-authority-substitution-during-restoration-quarantines", () =>
+        {
+            var b = new DialBench(); Check(b.Connect().Phase == SstpLifecyclePhase.QualifiedCandidate);
+            b.Evidence.OnRestore = () => b.Lease.CurrentPolicy = Guid.NewGuid();
+            Check(b.Stop().Reason == SstpLifecycleReason.TeardownUnconfirmed && b.Native.Hangs == 1 &&
+                b.Native.Releases == 1 && b.Evidence.Restorations == 1 && !b.Lease.Disposed);
+        });
         Test("dial-cancel-before-authority", () =>
         { var b = new DialBench(); Check(b.Cycle.ConnectAsync(new CancellationToken(true)).Result.Reason == SstpLifecycleReason.Cancelled); Check(b.Authority.Calls == 0); });
         Test("dial-cancel-during-authority-releases-lease", () =>
@@ -268,6 +306,15 @@ internal static partial class Program
         });
         Test("dial-projection-layout-fixture-validation", ProjectionFixtures);
     }
+
+    private static Action<FixtureDialLease>[] AuthorityChanges() =>
+    [
+        lease => lease.CurrentSession = Guid.NewGuid(),
+        lease => lease.CurrentPolicy = Guid.NewGuid(),
+        lease => lease.CurrentEapType = 25,
+        lease => lease.CurrentRequest = Request(host: "other.dev.invalid"),
+        lease => lease.CurrentRoutes = new RouteSnapshotRequest(42, 7, Prefix("10.253.253.0/24"))
+    ];
 
     private static unsafe void ProjectionFixtures()
     {

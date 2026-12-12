@@ -23,13 +23,13 @@ internal static class PppCoordinatorTests
         static ReadOnlySpan<byte> Body(byte[] b) => b.AsSpan(12);
         L2tpPppCoordinator New(DateTimeOffset expiry, TimeProvider? time = null) => new(Guid.NewGuid(), "attested", 100, 200, "server"u8,
             expiry, IPAddress.Parse("10.8.0.1"), IPAddress.Parse("10.8.0.2"), "User"u8, "clientPass", 7, 8, clock: time);
-        void Establish(L2tpPppCoordinator c)
+        void Establish(L2tpPppCoordinator c, string token = "attested")
         {
             var sccrq = Control(0, 0, 0, 0, A16(0, 1), A16(2, 0x100), A32(3, 3), new(true, false, 0, 7, "peer"u8.ToArray()), A16(9, 300));
-            Check(c.ProcessControl("attested", sccrq).Disposition == L2tpControlDisposition.Accepted, "SCCRQ");
-            Check(c.ProcessControl("attested", Control(100, 0, 1, 1, A16(0, 3))).Disposition == L2tpControlDisposition.Accepted, "SCCCN");
-            Check(c.ProcessControl("attested", Control(100, 0, 2, 1, A16(0, 10), A16(14, 400), A32(15, 1))).Disposition == L2tpControlDisposition.Accepted, "ICRQ");
-            Check(c.ProcessControl("attested", Control(100, 200, 3, 2, A16(0, 12), A32(24, 1000000), A32(19, 1))).Disposition == L2tpControlDisposition.Accepted, "ICCN");
+            Check(c.ProcessControl(token, sccrq).Disposition == L2tpControlDisposition.Accepted, "SCCRQ");
+            Check(c.ProcessControl(token, Control(100, 0, 1, 1, A16(0, 3))).Disposition == L2tpControlDisposition.Accepted, "SCCCN");
+            Check(c.ProcessControl(token, Control(100, 0, 2, 1, A16(0, 10), A16(14, 400), A32(15, 1))).Disposition == L2tpControlDisposition.Accepted, "ICRQ");
+            Check(c.ProcessControl(token, Control(100, 200, 3, 2, A16(0, 12), A32(24, 1000000), A32(19, 1))).Disposition == L2tpControlDisposition.Accepted, "ICCN");
         }
 
         var unit = new PppLcpNegotiator(5);
@@ -89,16 +89,48 @@ internal static class PppCoordinatorTests
         using var expired = New(time.GetUtcNow().AddSeconds(1), time);
         Establish(expired); time.Advance();
         Check(!expired.TryStartLcp("attested", 1, out _) && !expired.DataOpen, "expiry closes");
+        // The association tokens below are injected fixtures, not proof that
+        // Windows attaches a real IPsec SA to each received datagram.
+        L2tpPppCoordinator Isolated(string token, string address, string user) => new(Guid.NewGuid(), token, 100, 200, "server"u8,
+            DateTimeOffset.UtcNow.AddMinutes(2), IPAddress.Parse("10.8.0.1"), IPAddress.Parse(address),
+            System.Text.Encoding.ASCII.GetBytes(user), "clientPass", 7, 8);
+        void OpenPpp(L2tpPppCoordinator c, string token, string user, byte lastOctet)
+        {
+            Check(c.TryStartLcp(token, 1, out var request), "parallel LCP starts");
+            Check(c.ProcessData(token, Data(0xc021, [1, 2, 0, 8, 1, 4, 5, 220])).Accepted, "parallel peer LCP");
+            byte[] localAck = Body(request).ToArray(); localAck[0] = 2;
+            var chap = c.ProcessData(token, Data(0xc021, localAck));
+            Check(chap.Accepted && chap.Replies.Count == 1, "parallel CHAP challenge");
+            var auth = c.ProcessData(token, Data(0xc223, ClientResponse(Body(chap.Replies[0]), user)));
+            Check(auth.Accepted && auth.Replies.Count == 2, "parallel CHAP accepted");
+            byte[] localIpcp = Body(auth.Replies[1]).ToArray(); localIpcp[0] = 2;
+            Check(c.ProcessData(token, Data(0x8021, localIpcp)).Accepted, "parallel local IPCP");
+            Check(c.ProcessData(token, Data(0x8021, [1, 9, 0, 10, 3, 6, 10, 8, 0, lastOctet])).Accepted && c.DataOpen,
+                "parallel peer IPCP opens data");
+        }
+        using var first = Isolated("sa-a", "10.8.0.2", "User");
+        using var second = Isolated("sa-b", "10.8.0.3", "User2");
+        Establish(first, "sa-a"); Establish(second, "sa-b");
+        OpenPpp(first, "sa-a", "User", 2); OpenPpp(second, "sa-b", "User2", 3);
+        Check(first.LeaseId != second.LeaseId && first.DataOpen && second.DataOpen, "two independent PPP leases");
+        Check(!first.ProcessData("sa-b", Data(0x21, [0x45])).Accepted &&
+            !second.ProcessData("sa-a", Data(0x21, [0x45])).Accepted && first.DataOpen && second.DataOpen,
+            "crossed association tokens refused without closing the other PPP lease");
+        first.Dispose();
+        Check(!first.DataOpen && !first.TrySendIpv4("sa-a", [0x45], out _) && second.DataOpen &&
+            second.ProcessData("sa-b", Data(0x21, [0x45])).Accepted && second.TrySendIpv4("sa-b", [0x45], out _),
+            "closing first PPP lease leaves second usable");
         return n;
     }
 
     // Independent test-client calculation for the public RFC 2759 example password NT hash.
-    private static byte[] ClientResponse(ReadOnlySpan<byte> challenge)
+    private static byte[] ClientResponse(ReadOnlySpan<byte> challenge, string user = "User")
     {
         byte[] peer = Convert.FromHexString("21402324255E262A28295F2B3A337C7E");
-        byte[] input = new byte[36]; peer.CopyTo(input, 0); challenge.Slice(5, 16).CopyTo(input.AsSpan(16)); "User"u8.CopyTo(input.AsSpan(32));
+        byte[] name = System.Text.Encoding.ASCII.GetBytes(user);
+        byte[] input = new byte[32 + name.Length]; peer.CopyTo(input, 0); challenge.Slice(5, 16).CopyTo(input.AsSpan(16)); name.CopyTo(input, 32);
         byte[] digest = SHA1.HashData(input); byte[] hash = Convert.FromHexString("44EBBA8D5312B8D611474411F56989AE0000000000");
-        byte[] response = new byte[58]; response[0] = 2; response[1] = challenge[1]; response[3] = 58; response[4] = 49; peer.CopyTo(response, 5); "User"u8.CopyTo(response.AsSpan(54));
+        byte[] response = new byte[54 + name.Length]; response[0] = 2; response[1] = challenge[1]; response[3] = checked((byte)response.Length); response[4] = 49; peer.CopyTo(response, 5); name.CopyTo(response, 54);
         for (int i = 0; i < 3; i++)
         {
             var s = hash.AsSpan(i * 7, 7); byte[] k = new byte[8];

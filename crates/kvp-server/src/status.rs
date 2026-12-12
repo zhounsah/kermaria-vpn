@@ -4625,6 +4625,7 @@ mod tests {
             state.policy.router = Some(kvp_policy::RouterConfig {
                 interfaces: vec![],
                 permits: vec![],
+                subject_networks: vec![],
                 client_networks: vec![kvp_policy::ClientNetwork {
                     hub_id: "hub".into(),
                     port_id: 1,

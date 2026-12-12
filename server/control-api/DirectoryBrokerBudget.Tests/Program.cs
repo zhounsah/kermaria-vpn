@@ -1,5 +1,24 @@
 using Kermaria.Configuration;
 
+if (args is ["--password-network-grant-fixture", var passwordGrantFixture])
+{
+    PasswordNetworkGrantFixture.Run(passwordGrantFixture);
+    return;
+}
+
+if (args is ["--ad-batch-source-fixture", var directoryFixture])
+{
+    await BrokerMixedRevocationTests.RunDirectorySourceBatch(directoryFixture);
+    return;
+}
+
+if (args is ["--mixed-revocation-fixture", var mixedFixture])
+{
+    BrokerScopeIntegration.RequireFixtureParent(mixedFixture);
+    await BrokerMixedRevocationTests.Run(mixedFixture);
+    return;
+}
+
 if (args is ["--contention-only"])
 {
     await BrokerConnectionContention.Run();

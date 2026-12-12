@@ -340,6 +340,20 @@ pub struct RouterConfig {
     pub permits: Vec<RouterPermit>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub client_networks: Vec<ClientNetwork>,
+    /// Explicit routed rights for a password-authenticated subject; independent of V1 certificates.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subject_networks: Vec<SubjectNetwork>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct SubjectNetwork {
+    pub hub_id: String,
+    pub port_id: u32,
+    pub subject_sid: String,
+    pub routes: Vec<ClientRoute>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dns: Vec<ClientDns>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1038,6 +1052,7 @@ mod enrollment_proposal_tests {
                     servers: vec!["10.2.0.53".parse().unwrap()],
                 }],
             }],
+            subject_networks: vec![],
         };
         assert!(validate_client_networks(&p, &r).is_ok());
         let original = r.clone();
@@ -1537,6 +1552,85 @@ fn validate_client_networks(p: &Policy, router: &RouterConfig) -> Result<(), Err
             }) {
                 return Err(Error::Invalid);
             }
+        }
+    }
+    Ok(())
+}
+
+fn prefixes_overlap(a: (u32, u8), b: (u32, u8)) -> bool {
+    let bits = a.1.min(b.1);
+    a.0 >> (32 - bits) == b.0 >> (32 - bits)
+}
+
+/// Validate only explicit subject grants. Legacy certificate networks are unaffected.
+fn validate_subject_networks(p: &Policy, router: &RouterConfig, bindings: &[SubjectBinding]) -> Result<(), Error> {
+    if router.subject_networks.len() > 256 { return Err(Error::Invalid); }
+    let mut selectors = BTreeSet::new();
+    for grant in &router.subject_networks {
+        if grant.routes.is_empty() || grant.routes.len() > 32 || grant.dns.len() > 16
+            || !selectors.insert((&grant.hub_id, grant.port_id, &grant.subject_sid)) {
+            return Err(Error::Invalid);
+        }
+        let mut matches = bindings.iter().filter(|b| b.organization_id == p.organization_id
+            && b.hub_id == grant.hub_id && b.port_id == grant.port_id && b.subject_sid == grant.subject_sid
+            && b.signed_certificate.is_none() && b.allowed_modes.contains(&SubjectMode::L3));
+        let binding = matches.next().ok_or(Error::Invalid)?;
+        if matches.next().is_some() { return Err(Error::Invalid); }
+        let hash = subject_hash(&p.organization_id, &binding.subject_sid)?;
+        let hash_hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+        if p.revoked_subjects.contains(&hash_hex) { return Err(Error::Invalid); }
+
+        let mut ingress_matches = router.interfaces.iter().filter(|i| i.hub_id == binding.hub_id && i.vlan_id == binding.vlan_id);
+        let ingress = ingress_matches.next().ok_or(Error::Invalid)?;
+        if ingress_matches.next().is_some() { return Err(Error::Invalid); }
+        let pair = private_prefix(&format!("{}/{}", ingress.network, ingress.prefix)).ok_or(Error::Invalid)?;
+        if pair.1 != 30 { return Err(Error::Invalid); }
+        let router_addr = u32::from(ingress.address);
+        if router_addr != pair.0 + 1 && router_addr != pair.0 + 2 { return Err(Error::Invalid); }
+        let peer_addr = pair.0 + if router_addr == pair.0 + 1 { 2 } else { 1 };
+        if ingress.neighbors.iter().filter(|n| n.mac == binding.source_mac && u32::from(n.address) == peer_addr).count() != 1
+            || ingress.neighbors.iter().filter(|n| n.mac == binding.source_mac || u32::from(n.address) == peer_addr).count() != 1
+            || ![(binding.port_id, ingress.port_id), (ingress.port_id, binding.port_id)].iter().all(|(from, to)|
+                p.rules.iter().any(|r| r.organization_id == p.organization_id && r.hub_id == binding.hub_id && r.from_port == *from && r.to_port == *to)) {
+            return Err(Error::Invalid);
+        }
+        let mut routes = Vec::new();
+        for route in &grant.routes {
+            let prefix = private_prefix(&route.prefix).ok_or(Error::Invalid)?;
+            if route.next_hop != ingress.address || prefixes_overlap(prefix, pair)
+                || routes.iter().any(|existing| prefixes_overlap(*existing, prefix)) {
+                return Err(Error::Invalid);
+            }
+            let mut destination = None;
+            for interface in &router.interfaces {
+                let network = private_prefix(&format!("{}/{}", interface.network, interface.prefix)).ok_or(Error::Invalid)?;
+                if prefixes_overlap(prefix, network) {
+                    // A route must lie wholly inside one unambiguous signed interface.
+                    if interface.id == ingress.id || prefix.1 < network.1 || destination.is_some()
+                        || prefixes_overlap(pair, network) || !contains(network.0, network.1, interface.address) {
+                        return Err(Error::Invalid);
+                    }
+                    destination = Some(interface);
+                }
+            }
+            let destination = destination.ok_or(Error::Invalid)?;
+            if ![(ingress.id.as_str(), destination.id.as_str()), (destination.id.as_str(), ingress.id.as_str())]
+                .iter().all(|(from, to)| router.permits.iter().any(|permit| permit.from == *from && permit.to == *to)) {
+                return Err(Error::Invalid);
+            }
+            routes.push(prefix);
+        }
+        let mut suffixes: Vec<&str> = Vec::new();
+        for dns in &grant.dns {
+            if !valid_suffix(&dns.suffix) || dns.servers.is_empty() || dns.servers.len() > 4
+                || dns.servers.iter().collect::<BTreeSet<_>>().len() != dns.servers.len()
+                || dns.servers.iter().any(|server| !routes.iter().any(|&(network, bits)| contains(network, bits, *server)))
+                || suffixes.iter().any(|suffix| *suffix == dns.suffix
+                    || suffix.strip_suffix(dns.suffix.as_str()).is_some_and(|parent| parent.ends_with('.'))
+                    || dns.suffix.strip_suffix(*suffix).is_some_and(|parent| parent.ends_with('.'))) {
+                return Err(Error::Invalid);
+            }
+            suffixes.push(&dns.suffix);
         }
     }
     Ok(())
@@ -2227,6 +2321,7 @@ fn validate_document(
     }
     if let Some(router) = &p.router {
         validate_client_networks(&p, router)?;
+        validate_subject_networks(&p, router, &subject_bindings)?;
     }
     for binding in subject_bindings.iter().filter(|b| b.allowed_modes.contains(&SubjectMode::L3)) {
         let router = p.router.as_ref().ok_or(Error::Invalid)?;
@@ -2432,6 +2527,32 @@ impl VerifiedPolicy {
         }
     }
 
+    /// Only the private routes and DNS of existing subjects may differ.
+    /// All topology, other permissions, quotas and bindings remain identical.
+    pub fn is_subject_network_only_successor(&self, previous: &Self, now: u64) -> bool {
+        let classify = || -> Option<bool> {
+            let next: SignedPolicyDocument = serde_json::from_slice(self.document()).ok()?;
+            let mut old: SignedPolicyDocument = serde_json::from_slice(previous.document()).ok()?;
+            if old.lab_only || next.lab_only || old.revision.checked_add(1) != Some(next.revision)
+                || now < old.issued_at || now >= old.expires_at || next.issued_at < old.issued_at
+                || next.issued_at > now || next.expires_at < old.expires_at
+            {
+                return Some(false);
+            }
+            let before = &mut old.router.as_mut()?.subject_networks;
+            let after = &next.router.as_ref()?.subject_networks;
+            if before == after {
+                return Some(false);
+            }
+            *before = after.clone();
+            old.revision = next.revision;
+            old.issued_at = next.issued_at;
+            old.expires_at = next.expires_at;
+            Some(serde_json::to_vec(&old).ok()? == serde_json::to_vec(&next).ok()?)
+        };
+        classify().unwrap_or(false)
+    }
+
     /// A signed successor can retire a Password L2 port without replacing the
     /// fabric. All surviving policy fields, including other ACLs and quotas,
     /// must remain identical.
@@ -2496,6 +2617,15 @@ impl VerifiedPolicy {
         if organization != self.0.organization_id || self.0.revoked_subjects.contains(&hash_hex) { return Err(Error::Denied); }
         self.5.iter().find(|b| b.organization_id == organization && b.hub_id == hub && b.subject_sid == sid &&
             b.signed_certificate.is_none() && b.allowed_modes.contains(&mode)).ok_or(Error::Denied)
+    }
+
+    /// The caller must pass the subject authenticated by the password admission path.
+    /// No routes, DNS, or authorization are inferred when this signed selector is absent.
+    pub fn authorize_subject_network(&self, organization: &str, hub: &str, port: u32, sid: &str, now: u64) -> Result<&SubjectNetwork, Error> {
+        let binding = self.authorize_subject(organization, hub, sid, SubjectMode::L3, now)?;
+        if binding.port_id != port { return Err(Error::Denied); }
+        self.0.router.as_ref().and_then(|router| router.subject_networks.iter().find(|grant|
+            grant.hub_id == hub && grant.port_id == port && grant.subject_sid == sid)).ok_or(Error::Denied)
     }
 
     /// Call only with an identity and authority from successful TLS client authentication.

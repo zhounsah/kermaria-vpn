@@ -136,6 +136,16 @@ public sealed class NetworkGrantAuthority : IDisposable
     }
     internal ManagedNativeEnvelope SignNative<T>(T value, DateTimeOffset now)
     { lock (gate) { using var key = signer(now); return ManagedNativeContract.Sign(value, key.Key); } }
+    internal SignedNetworkGrant IssuePasswordL3(PasswordNetworkGrant grant, DateTimeOffset now)
+    {
+        lock (gate)
+        {
+            if (grant.Organization != organization) throw new MachineAuthorizationDeniedException();
+            UpdateStorageProtection.CheckDirectory(root);
+            using var key = signer(now);
+            return PasswordNetworkGrantVerifier.Sign(grant, key.Key, now);
+        }
+    }
     internal string NativePublicKey(DateTimeOffset now)
     { lock (gate) { using var key = signer(now); return Convert.ToBase64String(key.Key.ExportSubjectPublicKeyInfo()); } }
     private NetworkBindings ReadNativeBindings()

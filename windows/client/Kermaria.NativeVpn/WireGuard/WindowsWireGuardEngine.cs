@@ -183,14 +183,18 @@ public static class WindowsWireGuardEngine
                 ObjectDisposedException.ThrowIf(disposed, this);
                 cancellationToken.ThrowIfCancellationRequested();
                 authorization.Check();
+                if (network is IWireGuardNetworkLease managedNetwork) managedNetwork.Verify();
                 byte[] bytes = new byte[216 + 256 * 24];
                 try
                 {
                     uint size = (uint)bytes.Length;
                     if (!api.GetConfiguration(adapter, bytes, ref size)) throw NativeError("Lecture de la configuration WireGuard impossible");
                     if (size > bytes.Length) throw new InvalidDataException("Réponse WireGuard trop longue.");
-                    return Task.FromResult(WireGuardObservationParser.ParseConfigured(bytes.AsSpan(0, checked((int)size)), expectedPeer,
-                        index, address, DateTimeOffset.UtcNow, TimeSpan.FromMinutes(3), expectedAllowedIps));
+                    var observation = WireGuardObservationParser.ParseConfigured(bytes.AsSpan(0, checked((int)size)), expectedPeer,
+                        index, address, DateTimeOffset.UtcNow, TimeSpan.FromMinutes(3), expectedAllowedIps);
+                    if (network is IWireGuardNetworkLease managedNetworkAfterRead) managedNetworkAfterRead.Verify();
+                    authorization.Check();
+                    return Task.FromResult(observation);
                 }
                 finally { CryptographicOperations.ZeroMemory(bytes); }
             }

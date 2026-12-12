@@ -59,6 +59,9 @@
     <Compile Include="../Kermaria.ControlApi/ManagedNativeApiSettings.cs" Link="ManagedNativeApiSettings.cs" />
     <Compile Include="../Kermaria.ControlApi/NetworkAccessStore.cs" Link="NetworkAccessStore.cs" />
     <Compile Include="../Kermaria.ControlApi/NetworkGrantAuthority.cs" Link="NetworkGrantAuthority.cs" />
+    <Compile Include="../Kermaria.ControlApi/PasswordNetworkGrantSigner.cs" Link="PasswordNetworkGrantSigner.cs" />
+    <Compile Include="../Kermaria.ControlApi/PasswordNetworkGrantPipe.cs" Link="PasswordNetworkGrantPipe.cs" />
+    <Compile Include="../Kermaria.ControlApi/CommercialPasswordNetworkSignerApi.cs" Link="CommercialPasswordNetworkSignerApi.cs" />
     <Compile Include="../Kermaria.ControlApi/NativeWindowsAuthorization.cs" Link="NativeWindowsAuthorization.cs" />
     <Compile Include="../Kermaria.ControlApi/WindowsComputerGroupAuthorization.cs" Link="WindowsComputerGroupAuthorization.cs" />
     <Compile Include="../Kermaria.ControlApi/UpdateStorageProtection.cs" Link="UpdateStorageProtection.cs" />

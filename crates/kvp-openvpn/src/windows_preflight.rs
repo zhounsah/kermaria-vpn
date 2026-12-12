@@ -1,8 +1,7 @@
 //! Prévol Windows LAB_ONLY borné. Aucun processus n'est lancé, aucun octet
 //! management n'est échangé ; même un prévol réussi reste Unsupported.
-use crate::windows_image::{
-    cached_authenticode, check_deadline, read_bounded, require_amd64_executable, PinnedFile,
-};
+use crate::windows_community_package::pin_executable;
+use crate::windows_image::{check_deadline, read_bounded, PinnedFile};
 use crate::windows_job::KillJob;
 use crate::windows_lab::ExclusiveLabListener;
 use std::io;
@@ -168,19 +167,7 @@ pub fn prepare_community_held(
         ));
     }
     let deadline = Instant::now() + config.timeout;
-    let mut executable = PinnedFile::open(config.executable, 128 * 1024 * 1024, deadline)?;
-    let bytes = read_bounded(&mut executable, 128 * 1024 * 1024, deadline)?;
-    check_deadline(deadline)?;
-    if sha256(&bytes)? != config.executable_sha256 {
-        return Err(denied("executable digest mismatch"));
-    }
-    require_amd64_executable(&bytes)?;
-    drop(bytes);
-    if cached_authenticode(&executable, config.executable, deadline)? != 0 {
-        return Err(denied(
-            "cached Authenticode policy did not accept pinned image",
-        ));
-    }
+    let executable = pin_executable(config.executable, config.executable_sha256, deadline)?;
     let job = KillJob::new()?;
     let listener = ExclusiveLabListener::bind()?;
     check_deadline(deadline)?;

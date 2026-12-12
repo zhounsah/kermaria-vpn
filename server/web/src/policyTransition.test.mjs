@@ -17,7 +17,13 @@ test("ordinary rights confirmation requires server-owned application", async () 
  await assert.rejects(requestLocalRightsApplication(h,h,post({...pending,serverApplication:"applied"})),/publication_unconfirmed/);
  await assert.rejects(requestLocalRightsApplication(h,h,post({...pending,policySha256:"B".repeat(64)})),/publication_unconfirmed/);
 });
-test("accepts only the reviewed exact revision and interruption contract",()=>{assert.equal(parseTransitionReview(review,3).reviewId,id);for(const p of [{policyRevision:4},{serviceInterruptionRequired:false},{automaticRollbackAfterStart:true},{applied:true},{confirmationSha256:"bad"}])assert.throws(()=>parseTransitionReview({...review,...p},3));});
+test("accepts the exact reviewed revision and the reported interruption mode", () => {
+ assert.equal(parseTransitionReview(review,3).reviewId,id);
+ assert.equal(parseTransitionReview({...review,serviceInterruptionRequired:false},3).serviceInterruptionRequired,false);
+ assert.throws(() => parseTransitionReview({...review,serviceInterruptionRequired:false,directoryMigration:true},3,true));
+ for (const patch of [{policyRevision:4},{serviceInterruptionRequired:null},{automaticRollbackAfterStart:true},{applied:true},{confirmationSha256:"bad"}])
+  assert.throws(() => parseTransitionReview({...review,...patch},3));
+});
 test("result never asserts qualified traffic or restored replay journals",()=>{assert.equal(parseTransitionResult(result,3).engineVerified,true);for(const p of [{policyRevision:4},{vpnTrafficQualified:true},{replayJournalsRestored:true},{serviceState:"Stopped",engineVerified:true},{applied:false}])assert.throws(()=>parseTransitionResult({...result,...p},3));});
 test("a saved transition needs an exact engine observation before it is applied", () => {
  const pending = {...result, policySha256:h, configurationWritten:true, applied:false, applicationState:"pending", engineVerified:false, serviceState:"Stopped"};
@@ -93,7 +99,14 @@ test("indexed staging never places a checkpoint or falls back to restart", async
   assert.equal((await applyPublishedPolicy(target,"fixture","test",post)).applicationState,"applied");
   reply={...reply,policySha256:"c".repeat(64)};
   await assert.rejects(applyPublishedPolicy(target,"fixture","test",post),/invalid_stage_response/);
-  assert.equal(calls,3);
+  globalThis.fetch=async (url)=>{
+   calls++;
+   assert.ok(url.endsWith("/stage"));
+   return Response.json({reason:"subject_network_live_transition_requires_scoped_custody"}, {status:409});
+  };
+  await assert.rejects(applyPublishedPolicy(target,"fixture","test",post),
+   error => error instanceof TransitionRefused && error.detail.reason==="subject_network_live_transition_requires_scoped_custody");
+  assert.equal(calls,4);
  } finally {globalThis.fetch=original;}
 });
 

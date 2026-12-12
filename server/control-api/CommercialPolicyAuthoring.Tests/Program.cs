@@ -1,5 +1,67 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+
+if (args is ["--subject-network-dto"])
+{
+    foreach (var options in new[] { new JsonSerializerOptions(JsonSerializerDefaults.Web), new JsonSerializerOptions { PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower } })
+    {
+        string field=options.PropertyNamingPolicy==JsonNamingPolicy.SnakeCaseLower?"subject_networks":"subjectNetworks";
+        var oldRouter=new CommercialPolicyAuthoringApi.Router([],[]);
+        using var legacy=JsonDocument.Parse(JsonSerializer.Serialize(oldRouter,options));
+        if (legacy.RootElement.TryGetProperty(field,out _)) throw new Exception("Unexpected legacy subject networks");
+        var router=oldRouter with { SubjectNetworks=[new("fixture-hub",1,"local:0123456789abcdef0123456789abcdef",
+            [new("10.2.0.0/24","10.1.0.1")], [new("fixture.example", ["10.2.0.53"])])] };
+        string json=JsonSerializer.Serialize(router,options);
+        using var doc=JsonDocument.Parse(json);
+        if (doc.RootElement.GetProperty(field).GetArrayLength()!=1) throw new Exception("Subject network missing");
+        var decoded=JsonSerializer.Deserialize<CommercialPolicyAuthoringApi.Router>(json,options)!;
+        if (decoded.SubjectNetworks is not [{ HubId:"fixture-hub", PortId:1, Routes:[{ Prefix:"10.2.0.0/24", NextHop:"10.1.0.1" }],
+            Dns:[{ Suffix:"fixture.example", Servers:["10.2.0.53"] }] }])
+            throw new Exception("Subject network DTO roundtrip failed");
+    }
+    Console.WriteLine("PASS subject network DTO, web and signed JSON; legacy field absent.");
+    return;
+}
+
+if (args is ["--subject-network-transition"])
+{
+    const string before = """
+        {"version":2,"lab_only":false,"organization_id":"org","revision":4,"issued_at":10,"expires_at":100,
+        "max_sessions":4,"queue_capacity":8,"router":{"interfaces":[{"id":"a"},{"id":"b"}],"permits":[]},
+        "rules":[{"from_port":1,"to_port":2}],"subject_bindings":[{"port_id":1}]}
+        """;
+    byte[] Bytes(JsonNode value) => JsonSerializer.SerializeToUtf8Bytes(value);
+    var beforeNetworkChange = JsonNode.Parse(before)!;
+    var updated = beforeNetworkChange.DeepClone();
+    updated["revision"] = 5;
+    updated["issued_at"] = 20;
+    updated["router"]!["subject_networks"] = JsonNode.Parse("""
+        [{"hub_id":"a","port_id":1,"subject_sid":"fixture","routes":[{"prefix":"10.2.0.53/32","next_hop":"10.1.0.1"}],
+        "dns":[{"suffix":"fixture.example","servers":["10.2.0.53"]}]}]
+        """);
+    void Expect(JsonNode earlier, JsonNode later, EngineProvisionApi.SubjectNetworkTransition kind, ulong now = 25)
+    {
+        if (EngineProvisionApi.ClassifySubjectNetworkTransition(Bytes(earlier), Bytes(later), now) != kind)
+            throw new InvalidOperationException("The administration API misclassified the live L3 policy delta");
+    }
+    Expect(beforeNetworkChange, updated, EngineProvisionApi.SubjectNetworkTransition.LiveSuccessor);
+    var changeDns = updated.DeepClone();
+    changeDns["revision"] = 6;
+    changeDns["router"]!["subject_networks"]![0]!["dns"]![0]!["suffix"] = "new.fixture.example";
+    Expect(updated, changeDns, EngineProvisionApi.SubjectNetworkTransition.LiveSuccessor);
+    var withdrawn = beforeNetworkChange.DeepClone();
+    withdrawn["revision"] = 6;
+    withdrawn["issued_at"] = 20;
+    Expect(updated, withdrawn, EngineProvisionApi.SubjectNetworkTransition.LiveSuccessor);
+    Expect(beforeNetworkChange, updated, EngineProvisionApi.SubjectNetworkTransition.RefusedSuccessor, 100);
+    var gap = updated.DeepClone(); gap["revision"] = 7;
+    Expect(beforeNetworkChange, gap, EngineProvisionApi.SubjectNetworkTransition.RefusedSuccessor);
+    var mixed = updated.DeepClone(); mixed["max_sessions"] = 5;
+    Expect(beforeNetworkChange, mixed, EngineProvisionApi.SubjectNetworkTransition.Other);
+    Console.WriteLine("PASS live L3 administration classification: activation, DNS, withdrawal; refusal for expired/gapped predecessor and mixed scope.");
+    return;
+}
 
 if (args is ["--site-interface-forwarding", var indexText, var expectedText])
 {

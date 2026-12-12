@@ -55,10 +55,10 @@ internal sealed partial class SstpDialLifecycle
             if (result.Phase != SstpLifecyclePhase.QualifiedCandidate) return result;
             try
             {
-                if (lease is null || handle == 0 || !exclusive)
+                if (lease is null || approved is null || handle == 0 || !exclusive)
                     return Quarantine(SstpLifecycleReason.OwnershipUncertain);
                 if (stop.IsCancellationRequested) return await TeardownAsync(SstpLifecycleReason.Cancelled);
-                if (!lease.IsCurrent || !lease.OwnsExclusiveConnection)
+                if (!lease.IsCurrent || !lease.OwnsExclusiveConnection || !approved.Matches(lease))
                     return await TeardownAsync(SstpLifecycleReason.AuthorityRejected);
                 uint callback = CallbackError;
                 if (callback != 0) return await TeardownAsync(SstpLifecycleReason.NativeFailure, callback);
@@ -76,8 +76,8 @@ internal sealed partial class SstpDialLifecycle
                 if (stop.IsCancellationRequested) return await TeardownAsync(SstpLifecycleReason.Cancelled);
                 if (clock.GetElapsedTime(since) >= timing.ConnectTimeout)
                     return await TeardownAsync(SstpLifecycleReason.Deadline);
-                if (!Matches(lease, handle, projection, sample) || after != status || projectionAfter != projection ||
-                    CallbackError != 0 || !lease.IsCurrent || !lease.OwnsExclusiveConnection)
+                if (!Matches(approved, handle, projection, sample) || after != status || projectionAfter != projection ||
+                    CallbackError != 0 || !lease.IsCurrent || !lease.OwnsExclusiveConnection || !approved.Matches(lease))
                     return await TeardownAsync(SstpLifecycleReason.EvidenceRejected);
                 return result;
             }

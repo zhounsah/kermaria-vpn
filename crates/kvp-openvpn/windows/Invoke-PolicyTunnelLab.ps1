@@ -7,7 +7,8 @@ param(
     [Parameter(Mandatory)][string]$BinaryDirectory,
     [Parameter(Mandatory)][ValidatePattern('^[a-f0-9]{40}$')][string]$SourceRevision,
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9-]{1,24}$')][string]$RunId,
-    [ValidateSet('Positive','BadSignature','Replay','LeaseExpiry','Revoke','InvalidRefresh')][string]$Scenario='Positive'
+    [ValidateSet('Positive','BadSignature','Replay','LeaseExpiry','Revoke','InvalidRefresh')][string]$Scenario='Positive',
+    [ValidateRange(65536,1048576)][int]$WpfUdpReceiveBufferBytes
 )
 $ErrorActionPreference='Stop'
 $payload=@{}
@@ -15,8 +16,8 @@ foreach($name in 'kvp-openvpn-windows-tunnel-lab.exe','kvp-openvpn-tunnel-grant-
     $path=Join-Path $BinaryDirectory $name
     $payload[$name]=@{Bytes=[Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $path)));Hash=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}
 }
-Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $WpfCredential,$ServerCredential,$payload,$RunId,$Scenario,$SourceRevision -ScriptBlock {
-    param($wc,$sc,$payload,$runId,$scenario,$sourceRevision)
+Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $WpfCredential,$ServerCredential,$payload,$RunId,$Scenario,$SourceRevision,$WpfUdpReceiveBufferBytes -ScriptBlock {
+    param($wc,$sc,$payload,$runId,$scenario,$sourceRevision,$wpfUdpReceiveBufferBytes)
     $ErrorActionPreference='Stop'
     $sessions=@{};$prepared=@{};$result=[ordered]@{RunId=$runId;Scenario=$scenario;SourceRevision=$sourceRevision;ObservedUtc=[datetime]::UtcNow.ToString('o');ProductConnected=$false;ExternalBackups='NotVerified';CheckpointRestoreTested=$false;Rollback='Owned processes stopped; exact firewall filters checked; TAP baseline compared; no automatic checkpoint restore';Preflight=@();Native=@();Teardown=@();Failure=$null}
     try {
@@ -119,10 +120,14 @@ Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $WpfCredenti
         }
         foreach($side in 'server','wpf'){
             $other=if($side -eq 'server'){'wpf'}else{'server'}
-            $prepared[$side]=Invoke-Command -Session $sessions[$side] -ArgumentList $prepared[$other].OwnHash -ScriptBlock {
-                param($peerHash)
+            $prepared[$side]=Invoke-Command -Session $sessions[$side] -ArgumentList $prepared[$other].OwnHash,$(if($side -eq 'wpf'){$wpfUdpReceiveBufferBytes}else{0}) -ScriptBlock {
+                param($peerHash,$receiveBufferBytes)
                 & (Join-Path $root 'kvp-openvpn-tunnel-grant-lab.exe') LAB_ONLY config $role $root $peerHash
                 if($LASTEXITCODE -ne 0){throw 'Fixed configuration failed'}
+                if($receiveBufferBytes -gt 0){
+                    $option="rcvbuf " + $receiveBufferBytes.ToString([Globalization.CultureInfo]::InvariantCulture) + [char]10
+                    [IO.File]::AppendAllText((Join-Path $root 'lab.ovpn'),$option,[Text.UTF8Encoding]::new($false))
+                }
                 [pscustomobject]@{Side=$side;Role=$role;OwnDer=$ownDer;OwnHash=$ownHash;PeerHash=$peerHash;ConfigHash=(Get-FileHash -LiteralPath (Join-Path $root 'lab.ovpn') -Algorithm SHA256).Hash.ToLowerInvariant()}
             }
         }
@@ -303,5 +308,20 @@ Invoke-Command -ComputerName KERMARIA-SRV-01.home.bzh -ArgumentList $WpfCredenti
         foreach($session in $sessions.Values){Remove-PSSession -Session $session}
     }
     $result.BinaryHashes=@{};foreach($name in $payload.Keys){$result.BinaryHashes[$name]=$payload[$name].Hash}
+    if($wpfUdpReceiveBufferBytes -gt 0){
+        $bufferSamples=@(foreach($row in $result.Teardown | Where-Object Side -eq 'wpf'){
+            foreach($marker in $row.Markers){
+                if($marker -match '^LAB_ONLY udp_receive_buffer_requested=(\d+) udp_receive_buffer_previous=(\d+) udp_receive_buffer_effective=(\d+)$'){
+                    [pscustomobject]@{RequestedBytes=[int]$Matches[1];PreviousBytes=[int]$Matches[2];EffectiveBytes=[int]$Matches[3]}
+                }
+            }
+        })
+        $result.WpfUdpReceiveBuffer=$bufferSamples
+        if($scenario -eq 'Positive' -and !$result.Failure -and
+            ($bufferSamples.Count -ne 1 -or $bufferSamples[0].RequestedBytes -ne $wpfUdpReceiveBufferBytes -or
+             $bufferSamples[0].EffectiveBytes -lt $wpfUdpReceiveBufferBytes -or $bufferSamples[0].EffectiveBytes -gt 2097152)){
+            $result.Failure='Bounded UDP receive buffer was not observed on the authorized WPF socket'
+        }
+    }
     [pscustomobject]$result
 } | Select-Object * -ExcludeProperty PSComputerName,RunspaceId,PSShowComputerName

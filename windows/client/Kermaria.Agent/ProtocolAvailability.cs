@@ -1,3 +1,4 @@
+using Kermaria.NetworkAccess;
 using Kermaria.ServiceProtocol;
 
 namespace Kermaria.Agent;
@@ -7,7 +8,14 @@ internal static class ProtocolAvailability
     internal static VpnProtocolAvailability[] Read(IEnumerable<ClientConnectionProfile> profiles, VpnSessionSnapshot? session)
     {
         var configured = profiles.ToArray();
+        var openVpn = OpenVpnCommunityInventory.Read();
         var now = DateTimeOffset.UtcNow;
+        string openVpnInstallation = openVpn switch
+        {
+            OpenVpnCommunityInventory.ImageObserved => "payload_present",
+            OpenVpnCommunityInventory.NotRegistered => "registration_absent",
+            _ => VpnSessionContract.Unknown
+        };
         return VpnProtocols.Catalog().Select(p =>
         {
             // Presence is deliberately weaker than a verified DLL load or dial.
@@ -28,7 +36,8 @@ internal static class ProtocolAvailability
         }).Concat(new[]
         {
             new VpnProtocolAvailability("sstp","activation_disabled",VpnSessionContract.Unknown,"unconfigured",VpnSessionContract.Unknown,VpnSessionContract.Unknown,now,"provider_not_integrated"),
-            new VpnProtocolAvailability("openvpn","external_lab_only",VpnSessionContract.Unknown,"unconfigured",VpnSessionContract.Unknown,VpnSessionContract.Unknown,now,"provider_not_integrated")
+            new VpnProtocolAvailability("openvpn", "unavailable", openVpnInstallation, "unconfigured",
+                VpnSessionContract.Unknown, VpnSessionContract.Unknown, now, openVpn)
         }).ToArray();
     }
 }

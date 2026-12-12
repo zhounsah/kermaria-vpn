@@ -35,7 +35,7 @@ internal sealed class NetworkBackendRouter(INetworkChangeBackend routes, INetwor
     public void DeleteOwned(NetworkChangeSet set, NetworkOperation op) => For(op).DeleteOwned(set, op);
 }
 
-internal sealed class WindowsNrptBackend(INrptApi api) : INetworkChangeBackend
+internal sealed class WindowsNrptBackend(INrptApi api, string markerPrefix = "KermariaVPN-LAB_ONLY-") : INetworkChangeBackend
 {
     private sealed record Claim(string Profile, Guid Generation, string Adapter, NrptRule Snapshot);
     private readonly Dictionary<Guid, Claim> claims = [];
@@ -85,7 +85,7 @@ internal sealed class WindowsNrptBackend(INrptApi api) : INetworkChangeBackend
     {
         Check(op);
         if (Inspect(set, op) != NetworkObjectState.Absent) throw new InvalidOperationException("Conflit NRPT");
-        var marker = "KermariaVPN-LAB_ONLY-" + op.Id.ToString("N");
+        var marker = markerPrefix + op.Id.ToString("N");
         var rule = api.Create("." + op.Key, op.Value.Split(','), marker);
         if (string.IsNullOrWhiteSpace(rule.Id) || string.IsNullOrWhiteSpace(rule.Snapshot) || rule.Marker != marker ||
             !rule.Namespaces.SequenceEqual(new[] { "." + op.Key }) || !rule.Servers.SequenceEqual(op.Value.Split(',')))

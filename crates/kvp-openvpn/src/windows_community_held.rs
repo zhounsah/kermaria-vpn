@@ -8,8 +8,8 @@ mod password;
 #[path = "windows_community_tunnel.rs"]
 pub mod tunnel;
 
-use crate::windows_image::{cached_authenticode, check_deadline, read_bounded, PinnedFile};
-use crate::windows_preflight::{prepare_community_held, sha256, CommunityPreflightConfig};
+use crate::windows_image::{check_deadline, PinnedFile};
+use crate::windows_preflight::{prepare_community_held, CommunityPreflightConfig};
 use crate::windows_tcp_observation::observe_peer;
 use native::Process;
 use password::Password;
@@ -72,42 +72,13 @@ fn digest(text: &str) -> io::Result<[u8; 32]> {
 }
 
 fn pin_dependencies(directory: &Path, deadline: Instant) -> io::Result<Vec<PinnedFile>> {
-    // Pas de DLL injectÃƒÂ©e dans le dossier applicatif, de redirection .local ou
-    // de manifeste externe. Les deux DLL de service non importÃƒÂ©es sont exclues
-    // de la liste exÃƒÂ©cutable ; leurs noms ne sont jamais chargÃƒÂ©s par le banc.
-    for (index, entry) in std::fs::read_dir(directory)?.enumerate() {
-        if index >= 128 {
-            return Err(denied("image directory too large"));
-        }
-        check_deadline(deadline)?;
-        let entry = entry?;
-        let name = entry
-            .file_name()
-            .to_str()
-            .ok_or_else(invalid)?
-            .to_ascii_lowercase();
-        if name.ends_with(".local")
-            || name.ends_with(".manifest")
-            || (name.ends_with(".dll")
-                && !LIBRARIES.iter().any(|(n, _)| *n == name)
-                && !["libopenvpn_plap.dll", "openvpnservmsg.dll"].contains(&name.as_str()))
-        {
-            return Err(denied("unqualified image search directory"));
-        }
-    }
-    let mut pins = Vec::new();
-    for (name, hash) in LIBRARIES {
-        let path = directory.join(name);
-        let mut file = PinnedFile::open(&path, 16 * 1024 * 1024, deadline)?;
-        if sha256(&read_bounded(&mut file, 16 * 1024 * 1024, deadline)?)? != digest(hash)? {
-            return Err(denied("Community dependency pin mismatch"));
-        }
-        if cached_authenticode(&file, &path, deadline)? != 0 {
-            return Err(denied("Community dependency signature unavailable"));
-        }
-        pins.push(file);
-    }
-    Ok(pins)
+    let pins = [
+        digest(LIBRARIES[0].1)?,
+        digest(LIBRARIES[1].1)?,
+        digest(LIBRARIES[2].1)?,
+        digest(LIBRARIES[3].1)?,
+    ];
+    crate::windows_community_package::pin_dependencies(directory, pins, deadline)
 }
 
 /// Lecture sans tampon cachÃƒÂ©, ASCII et taille bornÃƒÂ©s. Le timeout absolu n'est

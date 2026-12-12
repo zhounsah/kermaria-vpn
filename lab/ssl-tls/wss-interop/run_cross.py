@@ -29,6 +29,7 @@ CONCURRENT_CASES = ("concurrent-isolation", "concurrent-revocation")
 LIVE_CASES = ("live-revoke-server", "live-http-503", "live-crl-replay")
 COMMERCIAL_CASES = (
     "commercial-password-l2", "commercial-password-l3",
+    "commercial-password-l3-unapproved",
     "commercial-certificate-l2", "commercial-certificate-l3",
     "commercial-password-wrong-password", "commercial-certificate-wrong-pin",
 )
@@ -147,8 +148,7 @@ def packet(*values):
     return b"".join(struct.pack(">I", len(value)) + value for value in values)
 
 
-def read_commercial_ready(pipe):
-    prefix = b"KVP_CROSS_READY "
+def read_commercial_ready(pipe, prefix=b"KVP_CROSS_READY "):
     for line in iter(pipe.readline, b""):
         _, marker, payload = line.partition(prefix)
         if marker:
@@ -245,6 +245,7 @@ def run_case(scenario, server_exe, client_dll):
     thread.start()
     server = None
     client_process = None
+    grant_issuer = None
     proxy = None
     try:
         now = datetime.now(timezone.utc)
@@ -348,6 +349,15 @@ def run_case(scenario, server_exe, client_dll):
             values.extend([url.encode("ascii"), str(Path.cwd() / ".codex" / "g4-wss-live-crl-20261114").encode("utf-8")])
         if commercial:
             proxy = FixedTargetProxy(ready["port"], "proxy-200")
+            if scenario == "commercial-password-l3":
+                grant_issuer = subprocess.Popen(
+                    ["dotnet", str(client_dll), "--issue-cross-grant"],
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                key_queue = queue.Queue()
+                threading.Thread(target=lambda: key_queue.put(grant_issuer.stdout.readline()), daemon=True).start()
+                spki = key_queue.get(timeout=5).strip()
+                assert 0 < len(spki) <= 256 and base64.b64decode(spki, validate=True)
+                ready["grantSpki"] = spki.decode("ascii")
             checkpoint_base = Path.cwd() / ".codex" / "builds" / "frank-wss" / "cross-crl"
             values.extend([json.dumps(ready).encode("ascii"), url.encode("ascii"),
                            str(checkpoint_base).encode("utf-8"), str(proxy.port).encode("ascii")])
@@ -356,7 +366,21 @@ def run_case(scenario, server_exe, client_dll):
             values.append(str(proxy.port).encode("ascii"))
             if scenario == "proxy-backpressure":
                 values.append((url + "/pause").encode("ascii"))
-        client_stdout, client_stderr = client_process.communicate(input=packet(*values), timeout=12)
+        if grant_issuer is not None:
+            client_process.stdin.write(packet(*values))
+            client_process.stdin.close()
+            client_process.stdin = None
+            requests = queue.Queue()
+            threading.Thread(target=lambda: requests.put(
+                read_commercial_ready(server.stdout, b"KVP_CROSS_GRANT ")), daemon=True).start()
+            request = requests.get(timeout=8)
+            assert request and "token" not in request, "live KVP4 coordinates not received"
+            envelope, _ = grant_issuer.communicate(input=packet(json.dumps(request).encode("ascii")), timeout=5)
+            assert grant_issuer.returncode == 0 and 0 < len(envelope.strip()) <= 8192, "grant issuer failed"
+            server.stdin.write(packet(envelope.strip()))
+            server.stdin.flush()
+        client_stdout, client_stderr = client_process.communicate(
+            input=None if grant_issuer is not None else packet(*values), timeout=12)
         assert client_process.returncode == 0, "C# probe process failed: " + client_stderr.decode("utf-8", errors="replace")
         client_lines = client_stdout.splitlines()
         client = json.loads(client_lines[0])
@@ -427,6 +451,9 @@ def run_case(scenario, server_exe, client_dll):
             "serverSha256": hashlib.sha256(der(server_cert)).hexdigest(),
             "clientSha256": hashlib.sha256(der(client_cert)).hexdigest()}
     finally:
+        if grant_issuer is not None and grant_issuer.poll() is None:
+            grant_issuer.kill()
+            grant_issuer.wait(timeout=5)
         if proxy and proxy.thread.is_alive():
             proxy.close()
         if server is not None and server.poll() is None:
@@ -453,6 +480,7 @@ def finish_commercial(scenario, server, proxy, client, fetched):
         layer = int(scenario[-1])
         assert client["admitted"] and client["revalidated"] and client["transport"] == "wss_data", client
         assert client["layer"] == layer and client["payloadBytes"] == peer["peerPayloadBytes"] == 60, (client, peer)
+        assert client["signedRouteAndDns"] == (scenario == "commercial-password-l3"), client
         assert peer["admitted"] and peer["observedWss"] and peer["routed"] == (layer == 3), peer
         assert fetched, "CRL must be fetched"
     else:

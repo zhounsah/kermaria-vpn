@@ -803,6 +803,10 @@ try{
  using var authenticated=new HttpClient{BaseAddress=new Uri(url)};
  authenticated.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",Encoding.ASCII.GetString(secret));
  authenticated.DefaultRequestHeaders.Add("Origin",url);
+ const string passwordSigner = "/api/v1/policy-authoring/password-network-signer/qa-org";
+ using (await Check("anonymous signer read denied", anonymous, passwordSigner, HttpStatusCode.Unauthorized)) { }
+ using (await Check("anonymous signer update denied", anonymous, passwordSigner, HttpStatusCode.Unauthorized,
+     HttpMethod.Put, """{"source":"disabled","certificateSha256":null}""", true, "0")) { }
  foreach(string path in new[]{"/api/v1/administration/capabilities","/api/v1/administration/diagnostics","/api/v1/administration/clients","/api/v1/administration/protocols","/api/v1/admin/session","/api/v1/engine-setup/server-certificates","/api/v1/engine-setup/policy/recovery","/api/v1/policy-authoring/state","/api/v1/directory-authentication/qa-org/users?query=qa"})
   using(await Check("anonymous denied "+path,anonymous,path,HttpStatusCode.Unauthorized)){}
  using(await Check("anonymous authority denied",anonymous,"/api/v1/policy-authoring/prepare",HttpStatusCode.Unauthorized,HttpMethod.Post,"{}")){}
@@ -871,6 +875,24 @@ try{
  string next=JsonSerializer.Serialize(new{schemaVersion=1,revision=0,organizations=new[]{new{id="qa-org",name="Explicit independent QA organization"}},hubs=Array.Empty<object>(),addressPools=Array.Empty<object>(),routes=Array.Empty<object>(),acl=Array.Empty<object>(),transports=Array.Empty<object>(),modules=Array.Empty<object>(),pkiProviders=Array.Empty<object>(),trustAnchors=Array.Empty<object>()});
  using(await Check("configuration requires audit",authenticated,"/api/v1/configuration",HttpStatusCode.BadRequest,HttpMethod.Put,next,match:"0")){}
  using(var stored=await Check("explicit fixture organization saved",authenticated,"/api/v1/configuration",HttpStatusCode.OK,HttpMethod.Put,next,true,"0"))if(stored.RootElement.GetProperty("revision").GetInt32()!=1)throw new InvalidOperationException("Revision not advanced");
+ const string disabledSigner = """{"source":"disabled","certificateSha256":null}""";
+ using (var signer = await Check("signer starts disabled", authenticated, passwordSigner, HttpStatusCode.OK))
+     if (signer.RootElement.GetProperty("revision").GetInt32() != 0 || signer.RootElement.GetProperty("signerAvailable").GetBoolean())
+         throw new InvalidOperationException("Absent signer configuration was activated");
+ using (await Check("signer update requires audit", authenticated, passwordSigner, HttpStatusCode.BadRequest,
+     HttpMethod.Put, disabledSigner, match: "0")) { }
+ using (await Check("signer update requires revision", authenticated, passwordSigner, HttpStatusCode.BadRequest,
+     HttpMethod.Put, disabledSigner, audit: true)) { }
+ using (await Check("unknown org signer update denied", authenticated, passwordSigner.Replace("qa-org", "other-org"),
+     HttpStatusCode.NotFound, HttpMethod.Put, disabledSigner, true, "0")) { }
+ using (await Check("commercial signer missing without fallback", authenticated, passwordSigner, HttpStatusCode.Conflict,
+     HttpMethod.Put, """{"source":"commercial_native","certificateSha256":null}""", true, "0")) { }
+ using (var signer = await Check("administrator updates signer at exact revision", authenticated, passwordSigner,
+     HttpStatusCode.OK, HttpMethod.Put, disabledSigner, true, "0"))
+     if (signer.RootElement.GetProperty("revision").GetInt32() != 1)
+         throw new InvalidOperationException("Signer update revision was not observed");
+ using (await Check("stale signer update denied", authenticated, passwordSigner, HttpStatusCode.Conflict,
+     HttpMethod.Put, disabledSigner, true, "0")) { }
  if(OperatingSystem.IsWindows())
  {
      using var refused=await Check("ordinary management process cannot enable startup",authenticated,automaticStartupPath,

@@ -56,8 +56,9 @@ fn receipt(stage: &str, data: Value) {
 async fn exercise() {
     let scenario = String::from_utf8(take()).unwrap();
     let certificate = scenario.contains("-certificate-");
-    let refusal = scenario.ends_with("-wrong-pin") || scenario.ends_with("-wrong-password");
-    let routed = scenario.ends_with("-l3");
+    let legacy_l3 = scenario == "commercial-password-l3-unapproved";
+    let refusal = scenario.ends_with("-wrong-pin") || scenario.ends_with("-wrong-password") || legacy_l3;
+    let routed = scenario.ends_with("-l3") || legacy_l3;
     let layer = if routed { 3u8 } else { 2u8 };
     let hub = if routed { "client" } else { "shared" };
     let peer_hub = if routed { "peer" } else { hub };
@@ -130,6 +131,14 @@ async fn exercise() {
             ],
             "permits":[{"from":"client","to":"peer"},{"from":"peer","to":"client"}],
         });
+        if !certificate {
+            policy["router"]["interfaces"][0]["prefix"] = json!(30);
+            policy["router"]["subject_networks"] = json!([{
+                "hub_id":hub,"port_id":2,"subject_sid":SUBJECT,
+                "routes":[{"prefix":"10.77.2.2/32","next_hop":"10.77.1.1"}],
+                "dns":[{"suffix":"fixture.example","servers":["10.77.2.2"]}]
+            }]);
+        }
     } else {
         policy["rules"] = json!([rule(hub, 2, 1), rule(hub, 1, 2)]);
     }
@@ -182,7 +191,19 @@ async fn exercise() {
         let endpoint = certificate_tls::Endpoint::bind(addresses[1], identity, root.clone(), crl)
             .await
             .unwrap();
-        let broker = Broker::fixture("local\\cross", b"fixture-password", SUBJECT);
+        let mut broker = Broker::fixture("local\\cross", b"fixture-password", SUBJECT);
+        if routed && !legacy_l3 {
+            // Only the test supervisor connects this one-shot issuer. Pass the
+            // live, reserved KVP4 coordinates without an operational pipe token.
+            broker.fixture_grant = Some(|request| {
+                receipt("GRANT", serde_json::to_value(request).map_err(|_| ())?);
+                let envelope = take();
+                if envelope.len() > directory_tls::MAX_NETWORK_GRANT_ENVELOPE {
+                    return Err(());
+                }
+                Ok(envelope)
+            });
+        }
         (
             tokio::spawn(server.run_commercial_mixed(
                 directory,

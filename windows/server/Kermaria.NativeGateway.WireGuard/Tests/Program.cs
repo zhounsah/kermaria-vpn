@@ -35,6 +35,28 @@ await using (var backend = new WireGuardSinglePeerBackend(options, _ => { }, nat
     var stage = await backend.StageAsync(context, new("10.254.87.2"), default);
     Check(stage.SecretMaterial.Length == 32 && Convert.FromBase64String(stage.WireGuardPeerPublicKey!).Length == 32, "stage keypair NSec");
     Check(inputKey!.All(b=>b==0), "copie clé serveur effacée"); CryptographicOperations.ZeroMemory(stage.SecretMaterial);
+    var counters = await backend.ObservePeerAsync(context.LeaseId, default);
+    Check(counters.LeaseId == context.LeaseId && counters.ClientAddress == "10.254.87.2" &&
+        counters.Observation.TxBytes == 21 && counters.Observation.RxBytes == 34 &&
+        counters.Observation.LastHandshake == session.Observation.LastHandshake && counters.ConfiguredPeerPublicKeySha256.Length == 64,
+        "observation du pair et compteurs conservés");
+    try { await backend.ObservePeerAsync(Guid.NewGuid(), default); throw new Exception("autre bail observé"); }
+    catch (InvalidOperationException) { }
+    session.Observation = session.Observation with { Negotiated = false, LastHandshake = null, Stage = "waiting_handshake" };
+    var pending = await backend.ObservePeerAsync(context.LeaseId, default);
+    Check(!pending.Observation.Negotiated && pending.Observation.LastHandshake is null &&
+        pending.Observation.TxBytes == 21 && pending.Observation.RxBytes == 34, "attente conservée sans faux handshake");
+    session.Observation = session.Observation with { Protocol = "other" };
+    try { await backend.ObservePeerAsync(context.LeaseId, default); throw new Exception("autre protocole observé"); }
+    catch (InvalidDataException) { }
+    session.Observation = session.Observation with { Protocol = "wireguard" };
+    session.Observation = session.Observation with { LocalAddress = "10.254.87.3" };
+    try { await backend.ObservePeerAsync(context.LeaseId, default); throw new Exception("autre interface observée"); }
+    catch (InvalidDataException) { }
+    session.Observation = session.Observation with { LocalAddress = "10.254.87.1", InterfaceIndex = 0 };
+    try { await backend.ObservePeerAsync(context.LeaseId, default); throw new Exception("index nul observé"); }
+    catch (InvalidDataException) { }
+    session.Observation = session.Observation with { InterfaceIndex = 42 };
     bool denied=false; try {await backend.StageAsync(Context(),new("10.254.87.3"),default);} catch(InvalidOperationException){denied=true;} Check(denied && calls==1,"deuxième pair refusé");
     denied=false; try {await backend.RenewAsync(context with {SubjectSid="S-1-5-21-1-2-3-1002"},default);} catch(UnauthorizedAccessException){denied=true;} Check(denied,"renouvellement identité refusé");
     await backend.RenewAsync(context with {ExpiresAt=DateTimeOffset.UtcNow.AddMinutes(2)},default);
@@ -42,6 +64,34 @@ await using (var backend = new WireGuardSinglePeerBackend(options, _ => { }, nat
     nat.Present=false;
     for(int i=0;i<100 && session.Closes==0;i++) await Task.Delay(20);
     Check(session.Closes==1,"disparition NAT ferme session");
+}
+var facadeBackend = new WireGuardSinglePeerBackend(options, _ => { }, new FakeNat(),
+    (c, p, a, t) => Task.FromResult<INativeSession>(new FakeSession()), Generate);
+await using (var facade = new WireGuardTransportFacade(facadeBackend, _ => new("10.254.87.2")))
+{
+    var opened = await facade.OpenAsync(Context(), default);
+    CryptographicOperations.ZeroMemory(opened.StageMaterial.SecretMaterial);
+    var sample = await facade.ObservePeerAsync(opened.Holder, default);
+    Check(sample.Observation.TxBytes == 21 && sample.Observation.RxBytes == 34, "facade expose les compteurs du holder");
+    var foreign = new WireGuardTransportFacade(facadeBackend, _ => new("10.254.87.2"));
+    try { await foreign.ObservePeerAsync(opened.Holder, default); throw new Exception("holder étranger accepté"); }
+    catch (UnauthorizedAccessException) { }
+    await opened.Holder.DisposeAsync();
+    try { await facade.ObservePeerAsync(opened.Holder, default); throw new Exception("holder fermé accepté"); }
+    catch (UnauthorizedAccessException) { }
+}
+var observationNat = new FakeNat();
+var observationSession = new FakeSession { DuringObserve = () => observationNat.Present = false };
+await using (var backend = new WireGuardSinglePeerBackend(options, _ => { }, observationNat,
+    (c, p, a, t) => Task.FromResult<INativeSession>(observationSession), Generate))
+{
+    var context = Context();
+    var stage = await backend.StageAsync(context, new("10.254.87.2"), default);
+    CryptographicOperations.ZeroMemory(stage.SecretMaterial);
+    try { await backend.ObservePeerAsync(context.LeaseId, default); throw new Exception("observation après retrait acceptée"); }
+    catch (InvalidOperationException) { }
+    Check(!observationNat.Present, "autorisation recontrôlée après la lecture asynchrone");
+    await backend.StopAsync(context.LeaseId, default);
 }
 int keyReads=0, nativeCalls=0;
 await using(var backend=new WireGuardSinglePeerBackend(options,_=>throw new UnauthorizedAccessException(),new FakeNat(),(c,p,a,t)=>{nativeCalls++;return Task.FromResult<INativeSession>(new FakeSession());},(a,t)=>{keyReads++;return Generate(a,t);}))
@@ -83,6 +133,8 @@ sealed class FakeNat : IBorrowedNativeNat { public volatile bool Present=true;pu
 sealed class FakeSession : INativeSession
 {
     public int Closes;public volatile bool FailClose;
+    public NativeObservation Observation = new("wireguard", true, 42, "10.254.87.1", 21, 34, DateTimeOffset.UtcNow, "fixture");
+    public Action? DuringObserve;
     public ValueTask DisposeAsync(){Interlocked.Increment(ref Closes);if(FailClose)throw new IOException("rollback fixture");return ValueTask.CompletedTask;}
-    public Task<NativeObservation> ObserveAsync(CancellationToken ct)=>Task.FromResult(new NativeObservation("wireguard",true,42,"10.254.87.1",0,0,null,"fixture"));
+    public Task<NativeObservation> ObserveAsync(CancellationToken ct) { DuringObserve?.Invoke(); return Task.FromResult(Observation); }
 }

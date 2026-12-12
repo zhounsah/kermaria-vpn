@@ -17,16 +17,17 @@ internal sealed class ProtectedNetworkJournal : INetworkJournal, IDisposable
         MaxDepth = 16
     };
 
-    internal ProtectedNetworkJournal(string directoryPath)
+    internal ProtectedNetworkJournal(string directoryPath, string name = "network-changes")
     {
-        if (!OperatingSystem.IsWindows() || !Path.IsPathFullyQualified(directoryPath) ||
+        if (name is not ("network-changes" or "password-network-dns") ||
+            !OperatingSystem.IsWindows() || !Path.IsPathFullyQualified(directoryPath) ||
             directoryPath.StartsWith(@"\\", StringComparison.Ordinal) ||
             new DriveInfo(Path.GetPathRoot(directoryPath)!).DriveType != DriveType.Fixed)
             throw new InvalidDataException("Répertoire du journal non local");
         directory = new DirectoryInfo(Path.GetFullPath(directoryPath));
         PilotProfilesLab.CheckDirectory(directory);
-        path = Path.Combine(directory.FullName, "network-changes.json");
-        var lockPath = Path.Combine(directory.FullName, "network-changes.lock");
+        path = Path.Combine(directory.FullName, name + ".json");
+        var lockPath = Path.Combine(directory.FullName, name + ".lock");
         CheckFileIfPresent(lockPath);
         journalLock = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None,
             4096, FileOptions.WriteThrough);

@@ -301,6 +301,11 @@ public static class CommercialDirectoryAuthenticationApi
             if (!config.Organizations.Any(org => org.Id == request.OrganizationId) ||
                 request.Checks.Any(check => !config.Hubs.Any(hub => hub.OrganizationId == request.OrganizationId && hub.Id == check.HubId)))
                 return UnavailableAuthorization();
+            // A batch can span several directory queries. A source change after
+            // an earlier query must invalidate the entire batch, even when each
+            // individual lookup observed a stable source of its own.
+            var directoryStore = new DirectoryAuthenticationStore(root);
+            var directoryAtStart = directoryStore.Read(request.OrganizationId);
             var allowed = new bool[request.Checks.Length];
             var localChecks = new List<ConfigurationStore.LocalAuthorizationCheck>();
             var localIndices = new List<int>();
@@ -339,6 +344,7 @@ public static class CommercialDirectoryAuthenticationApi
             }
             else if (!VerifyToken(root, request.Token)) return UnavailableAuthorization();
             cancellation.ThrowIfCancellationRequested();
+            if (directoryStore.Read(request.OrganizationId) != directoryAtStart) return UnavailableAuthorization();
             return JsonSerializer.SerializeToUtf8Bytes(new { available = true, allowed });
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { throw; }
@@ -349,7 +355,7 @@ public static class CommercialDirectoryAuthenticationApi
 
     sealed record PipeLogin(string Token,string OrganizationId,string Username,string Password,string? HubId = null,int? Layer = null,
         string? ClientCertificateSha256 = null);
-    static bool VerifyToken(string root,string? token)
+    internal static bool VerifyToken(string root,string? token)
     {
         if(token is not { Length: 64 } || token.Any(c=>c>127))return false;
         string path=Path.Combine(root,"engine-authentication.token");StorageSecurity.Verify(path,true);

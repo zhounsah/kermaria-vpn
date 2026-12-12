@@ -691,19 +691,37 @@ impl StrongSwan {
     /// The caller must revoke data permits before withdrawing this exact lease name.
     pub fn close_l2tp_lease(&self, lease_id: &str) -> Result<(), BackendError> {
         let name = l2tp_access_name(lease_id)?;
-        if self.connections()?.contains(&name) {
+        let mut expected: BTreeSet<_> = self.connections()?.into_iter().collect();
+        if expected.remove(&name) {
             self.unload_connection(&name)?;
         }
-        if self.connections()?.contains(&name) {
+        // A shared daemon may contain other access or site profiles. Refuse to
+        // claim success if any unrelated configuration changed during unload.
+        let after: BTreeSet<_> = self.connections()?.into_iter().collect();
+        if after != expected {
             return Err(BackendError::Protocol);
         }
-        if self.list()?.iter().any(|sa| sa.connection_name == name) {
+        if self.l2tp_has_association(&name)? {
             self.terminate(&name)?;
         }
-        if self.list()?.iter().any(|sa| sa.connection_name == name) {
+        if self.l2tp_has_association(&name)? {
             return Err(BackendError::Protocol);
         }
         Ok(())
+    }
+
+    fn l2tp_has_association(&self, name: &str) -> Result<bool, BackendError> {
+        let mut found = false;
+        self.visit_vici_sas(Some(name), |packet| {
+            for association in associations(packet)? {
+                if association.connection_name != name {
+                    return Err(BackendError::Protocol);
+                }
+                found = true;
+            }
+            Ok(())
+        })?;
+        Ok(found)
     }
 
     pub fn observe_l2tp_lease(
@@ -3866,5 +3884,151 @@ mod tests {
             b.load_private_key(&vec![0; 65536]),
             Err(BackendError::LimitExceeded)
         ));
+    }
+
+    // Simulate two independently named leases on the same daemon. No IKE daemon,
+    // network configuration, or Windows IPsec state is touched by this fixture.
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn l2tp_withdrawal_scopes_inventory_and_sa_queries_to_owned_lease() {
+        use std::io::{Read, Write};
+        let owned = "kvp-lease-00112233445566778899aabbccddeeff-l2tp";
+        let foreign = "kvp-lease-ffeeddccbbaa99887766554433221100-l2tp";
+        for scenario in [
+            "targeted",
+            "foreign-lost",
+            "foreign-sa",
+            "still-active",
+            "terminate-rejected",
+        ] {
+            let path = std::env::temp_dir().join(format!(
+                "kvp-l2tp-withdraw-{}-{}-{}.sock",
+                std::process::id(),
+                scenario,
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            #[cfg(unix)]
+            let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+            #[cfg(windows)]
+            let listener = {
+                use socket2::{Domain, SockAddr, Socket, Type};
+                let socket = Socket::new(Domain::UNIX, Type::STREAM, None).unwrap();
+                socket.bind(&SockAddr::unix(&path).unwrap()).unwrap();
+                socket.listen(3).unwrap();
+                socket
+            };
+            let worker = std::thread::spawn(move || {
+                fn receive(stream: &mut impl Read) -> Vec<u8> {
+                    let mut len = [0; 4];
+                    stream.read_exact(&mut len).unwrap();
+                    let mut request = vec![0; u32::from_be_bytes(len) as usize];
+                    stream.read_exact(&mut request).unwrap();
+                    request
+                }
+                fn send(stream: &mut impl Write, reply: &[u8]) {
+                    stream
+                        .write_all(&(reply.len() as u32).to_be_bytes())
+                        .unwrap();
+                    stream.write_all(reply).unwrap();
+                }
+                let count = match scenario {
+                    "foreign-lost" => 3,
+                    "foreign-sa" => 4,
+                    "terminate-rejected" => 5,
+                    _ => 6,
+                };
+                for step in 0..count {
+                    let (mut stream, _) = listener.accept().unwrap();
+                    let request = receive(&mut stream);
+                    match step {
+                        0 | 2 => {
+                            assert_eq!(request, test_request("get-conns", &[], None));
+                            let mut reply = vec![1, 4, 5];
+                            reply.extend_from_slice(b"conns");
+                            let names: &[&str] = if step == 0 {
+                                &[owned, foreign]
+                            } else if scenario == "foreign-lost" {
+                                &[]
+                            } else {
+                                &[foreign]
+                            };
+                            for name in names {
+                                reply.push(5);
+                                reply.extend_from_slice(&(name.len() as u16).to_be_bytes());
+                                reply.extend_from_slice(name.as_bytes());
+                            }
+                            reply.push(6);
+                            send(&mut stream, &reply);
+                        }
+                        1 => {
+                            assert_eq!(
+                                request,
+                                test_request("unload-conn", &[("name", owned.as_bytes())], None)
+                            );
+                            send(&mut stream, &response_success("yes"));
+                        }
+                        4 => {
+                            assert_eq!(
+                                request,
+                                test_request(
+                                    "terminate",
+                                    &[("ike", owned.as_bytes()), ("timeout", b"15000")],
+                                    None
+                                )
+                            );
+                            let mut reply = response_success("yes");
+                            kv(&mut reply, "matches", "1");
+                            kv(
+                                &mut reply,
+                                "terminated",
+                                if scenario == "terminate-rejected" {
+                                    "0"
+                                } else {
+                                    "1"
+                                },
+                            );
+                            send(&mut stream, &reply);
+                        }
+                        _ => {
+                            assert_eq!(request, b"\x03\x07list-sa");
+                            send(&mut stream, &[5]);
+                            assert_eq!(
+                                receive(&mut stream),
+                                test_request("list-sas", &[("ike", owned.as_bytes())], None)
+                            );
+                            if step == 3 || scenario == "still-active" {
+                                let mut event = vec![7, 7];
+                                event.extend_from_slice(b"list-sa");
+                                section(
+                                    &mut event,
+                                    if scenario == "foreign-sa" {
+                                        foreign
+                                    } else {
+                                        owned
+                                    },
+                                );
+                                kv(&mut event, "state", "ESTABLISHED");
+                                event.push(2);
+                                send(&mut stream, &event);
+                            }
+                            if scenario != "foreign-sa" {
+                                send(&mut stream, &[1]);
+                            }
+                        }
+                    }
+                }
+            });
+            let backend = StrongSwan {
+                swanctl: PathBuf::new(),
+                uri: format!("unix://{}", path.to_string_lossy().replace('\\', "/")),
+            };
+            let result = backend.close_l2tp_lease("00112233445566778899aabbccddeeff");
+            assert_eq!(result.is_ok(), scenario == "targeted", "{scenario}");
+            worker.join().unwrap();
+            std::fs::remove_file(path).unwrap();
+        }
     }
 }

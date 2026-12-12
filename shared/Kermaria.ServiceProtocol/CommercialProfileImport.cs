@@ -8,13 +8,16 @@ public sealed record CommercialProfileImportInput(string? FilePath = null, strin
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SupportsEndpointPinSets = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SupportsHttpProxyReview = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SupportsWssReview = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommercialProfileHttpProxy? HttpProxy = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommercialProfileHttpProxy? HttpProxy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SupportsPasswordGrantReview = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ConfirmPasswordGrantKeySha256 = null)
 {
     public void Validate(string operation)
     {
         if (operation == "ReviewCommercialProfile")
         {
-            if (ReviewToken is not null || (SupportsEndpointPinSets && !SupportsEndpointPins) || FilePath is not { Length: > 0 and <= 1024 } ||
+            if (ReviewToken is not null || ConfirmPasswordGrantKeySha256 is not null ||
+                (SupportsEndpointPinSets && !SupportsEndpointPins) || FilePath is not { Length: > 0 and <= 1024 } ||
                 !Path.IsPathFullyQualified(FilePath) || FilePath.StartsWith('\\') || FilePath.Any(char.IsControl) ||
                 !string.Equals(Path.GetExtension(FilePath), ".json", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Fichier de connexion local requis.");
@@ -23,7 +26,8 @@ public sealed record CommercialProfileImportInput(string? FilePath = null, strin
                 throw new InvalidDataException("Proxy HTTP CONNECT IPv4 invalide.");
         }
         else if (operation != "ImportCommercialProfile" || FilePath is not null || CrlUrl is not null || SupportsEndpointPins || SupportsEndpointPinSets ||
-            SupportsHttpProxyReview || SupportsWssReview || HttpProxy is not null ||
+            SupportsHttpProxyReview || SupportsWssReview || SupportsPasswordGrantReview || HttpProxy is not null ||
+            ConfirmPasswordGrantKeySha256 is { } digest && !ValidFingerprint(digest) ||
             ReviewToken is not { Length: 64 } || !ReviewToken.All(Uri.IsHexDigit))
             throw new InvalidDataException("Confirmation de profil invalide.");
     }
@@ -31,6 +35,8 @@ public sealed record CommercialProfileImportInput(string? FilePath = null, strin
     public static bool ValidCrlUrl(string? value) => value is { Length: > 0 and <= 2048 } &&
         !value.Any(char.IsControl) && Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
         uri.Scheme == Uri.UriSchemeHttp && uri.UserInfo.Length == 0 && uri.Fragment.Length == 0;
+
+    public static bool ValidFingerprint(string? value) => value is { Length: 64 } && value.All(Uri.IsHexDigit);
 }
 
 public sealed record CommercialProfileImportReview(string Token, DateTimeOffset ExpiresAt, string ProfileId,
@@ -39,7 +45,8 @@ public sealed record CommercialProfileImportReview(string Token, DateTimeOffset 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommercialProfileEndpointReview[]? Endpoints = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommercialProfileClientAuthorityReview? ClientCertificateAuthority = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CommercialProfileHttpProxy? HttpProxy = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Uri? WssEndpoint = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Uri? WssEndpoint = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PasswordGrantKeySha256 = null);
 
 public sealed record CommercialProfileHttpProxy(string Address, ushort Port)
 {

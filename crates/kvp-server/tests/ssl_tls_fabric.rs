@@ -736,6 +736,7 @@ async fn tls_tcp_signed_fabric_routes_ipv4_bidirectionally_and_rejects_expired_t
     };
     policy.router = Some(RouterConfig {
         client_networks: vec![],
+        subject_networks: vec![],
         interfaces: vec![
             interface("a", "lab", 100, ga, [192, 0, 2, 0], ra, ipa, a),
             interface("b", "remote", 200, gb, [192, 0, 3, 0], rb, ipb, b),

@@ -35,6 +35,19 @@ internal static class L3QualificationRouting
         byte[] routed = reverse.EncodePacket(normal);
         Packet("10.254.0.2", "10.253.0.1").CopyTo(routed, 14);
         Refuses(() => codec.DecodeFrame(routed), "routed source");
+        var granted = new IpOverEthernetAdapter(clientMac, routerMac, client, router, ["10.254.0.0/16"]);
+        var outbound = Packet("10.253.0.1", "10.254.0.2");
+        var frame = granted.EncodePacket(outbound);
+        if (!frame.AsSpan(0, 6).SequenceEqual(routerMac) || !frame.AsSpan(6, 6).SequenceEqual(clientMac))
+            throw new InvalidOperationException("routed packet must address the gateway MAC");
+        if (!granted.DecodeFrame(routed).SequenceEqual(Packet("10.254.0.2", "10.253.0.1")))
+            throw new InvalidOperationException("granted source refused");
+        Refuses(() => granted.EncodePacket(Packet("10.253.0.1", "10.255.0.2")), "destination outside grant");
+        Refuses(() => granted.EncodePacket(Packet("10.253.0.2", "10.254.0.2")), "spoofed local source");
+        var badRouter = routed.ToArray(); badRouter[6] ^= 0x10;
+        Refuses(() => granted.DecodeFrame(badRouter), "wrong router MAC");
+        var outside = routed.ToArray(); Packet("10.255.0.2", "10.253.0.1").CopyTo(outside, 14);
+        Refuses(() => granted.DecodeFrame(outside), "source outside grant");
         // ARP request format emitted by the server router, with broadcast
         // destination, authenticated router MAC, and the Wintun peer as target.
         byte[] arp = new byte[60]; Array.Fill(arp, (byte)0xff, 0, 6); routerMac.CopyTo(arp, 6);
@@ -115,8 +128,8 @@ internal static class L3QualificationRouting
             TrustedRootDerBase64: Convert.ToBase64String(der));
         static byte[] Document(L3ActiveProfile p) => JsonSerializer.SerializeToUtf8Bytes(new L3ActiveProfileDocument("ACTIVE_CANDIDATE", [p]));
         _ = CommercialProfileImport.Validate(Document(profile));
-        Refuses(() => CommercialProfileImport.Validate(Document(profile with { DnsServers = ["10.254.0.53"] })), "Password DNS");
-        Refuses(() => CommercialProfileImport.Validate(Document(profile with { NetworkAccessEndpoint = "https://example.test/" })), "Password signed route grant endpoint");
-        Console.WriteLine("PASS fixture: bound router ARP reply and refusals; routed IPv4, Password DNS and grant import remain blocked (not L3 qualification)");
+        Refuses(() => CommercialProfileImport.Validate(Document(profile with { DnsServers = ["10.254.0.53"] })), "unsigned DNS override in Password profile");
+        Refuses(() => CommercialProfileImport.Validate(Document(profile with { NetworkAccessEndpoint = "https://example.test/" })), "V1 certificate grant endpoint in Password profile");
+        Console.WriteLine("PASS routing fixtures: bound ARP and approved-prefix IPv4 framing; the legacy Password path refuses IPv4 outside the /30, unsigned DNS and the V1 certificate endpoint. Native Wintun/DNS were not exercised.");
     }
 }
