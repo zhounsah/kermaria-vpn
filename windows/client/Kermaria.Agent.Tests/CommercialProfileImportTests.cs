@@ -153,6 +153,33 @@ internal static class CommercialProfileImportTests
             TlsEndpoints: [new("192.0.2.20", 443), new("192.0.2.20", 9443)], TlsServerCertificateSha256: new string('B', 64),
             Authentication: "DirectoryPassword", TrustedRootDerBase64: Convert.ToBase64String(der), EthernetDhcp: true);
         byte[] Document(params L3ActiveProfile[] profiles) => JsonSerializer.SerializeToUtf8Bytes(new L3ActiveProfileDocument("ACTIVE_CANDIDATE", profiles));
+        var configuredProxy = new ActiveHttpProxy("192.0.2.42", 8080);
+        var proxyProfile = profile with { HttpProxy = configuredProxy };
+        Check(CommercialProfileImport.Validate(Document(proxyProfile)).HttpProxy == configuredProxy);
+        var proxyStore = new Store();
+        var proxyImporter = new CommercialProfileImport(proxyStore);
+        var requestedProxy = new CommercialProfileHttpProxy(configuredProxy.Address, configuredProxy.Port);
+        const string fixtureCrl = "http://crl.example.test/root.crl";
+        Reject(() => proxyImporter.Review(Document(proxyProfile), fixtureCrl, "admin-a"), "http_proxy_review_required");
+        Reject(() => proxyImporter.Review(Document(proxyProfile), fixtureCrl, "admin-a",
+            supportsHttpProxyReview: true, httpProxy: requestedProxy with { Port = 8081 }), "http_proxy_conflict");
+        var reviewProxy = proxyImporter.Review(Document(profile), fixtureCrl, "admin-a", supportsHttpProxyReview: true,
+            httpProxy: requestedProxy);
+        Check(reviewProxy.HttpProxy == requestedProxy && reviewProxy.ProfileHash == InstalledPolicy.Hash(proxyProfile) &&
+            reviewProxy.Endpoints!.Select(endpoint => (endpoint.Address, endpoint.Port))
+                .SequenceEqual(profile.TlsEndpoints!.Select(endpoint => (endpoint.Address, endpoint.Port))) && proxyStore.Writes == 0);
+        Reject(() => proxyImporter.Confirm(reviewProxy.Token, "admin-b"), "review_expired");
+        proxyImporter.Confirm(reviewProxy.Token, "admin-a");
+        Check(CommercialProfileImport.ParseDocument(proxyStore.Bytes!).Profiles.Single().HttpProxy == configuredProxy);
+        Reject(() => proxyImporter.Confirm(reviewProxy.Token, "admin-a"), "review_expired");
+        foreach (var invalid in new[] {
+            configuredProxy with { Address = profile.TransportLocalIp }, new(profile.TransportRemoteIp, profile.TransportRemotePort),
+            new("127.0.0.1", 8080), new("169.254.2.1", 8080), new("198.18.1.1", 8080),
+            new("192.0.2.042", 8080), new("192.0.2.42", 0), new("::1", 8080) })
+            Reject(() => CommercialProfileImport.Validate(Document(profile with { HttpProxy = invalid })));
+        var l3 = profile with { EthernetDhcp = false, LocalIp = "10.0.0.1", PeerIp = "10.0.0.2", PeerMac = "020000000002" };
+        Check(CommercialProfileImport.Validate(Document(l3 with { HttpProxy = configuredProxy })).HttpProxy == configuredProxy);
+        Reject(() => CommercialProfileImport.Validate(Document(l3 with { HttpProxy = new(l3.PeerIp, 8080) })));
         var store = new Store(); var now = DateTimeOffset.UtcNow;
         var importer = new CommercialProfileImport(store, () => now);
         byte[] source = Document(profile);
@@ -287,6 +314,14 @@ internal static class CommercialProfileImportTests
         var input = new CommercialProfileImportInput(FilePath: @"C:\fixture.json", CrlUrl: review.CrlUrl);
         var parsed = L3ActiveControlPipe.Parse(ActiveProtocol.Request("ReviewCommercialProfile", challenge, null, profileImport: input), challenge);
         Check(parsed.ProfileImport == input);
+        Check(CommercialProfileHttpProxy.Parse("192.0.2.42:8080") == requestedProxy);
+        Check(CommercialProfileHttpProxy.Parse("proxy.example.test:8080") is null);
+        Check(!JsonSerializer.Serialize(input).Contains("HttpProxy", StringComparison.Ordinal));
+        var proxyInput = input with { SupportsHttpProxyReview = true, HttpProxy = requestedProxy };
+        Check(L3ActiveControlPipe.Parse(ActiveProtocol.Request("ReviewCommercialProfile", challenge, null, profileImport: proxyInput),
+            challenge).ProfileImport == proxyInput);
+        Reject(() => (input with { HttpProxy = requestedProxy }).Validate("ReviewCommercialProfile"));
+        Reject(() => new CommercialProfileImportInput(ReviewToken: challenge, HttpProxy: requestedProxy).Validate("ImportCommercialProfile"));
         var pinSupport = input with { SupportsEndpointPins = true };
         Check(L3ActiveControlPipe.Parse(ActiveProtocol.Request("ReviewCommercialProfile", challenge, null, profileImport: pinSupport),
             challenge).ProfileImport == pinSupport);
@@ -304,6 +339,12 @@ internal static class CommercialProfileImportTests
         Reject(() => new CommercialProfileImportInput(ReviewToken: "bad").Validate("ImportCommercialProfile"));
         var reply = new Response(1, "ACTIVE_CANDIDATE", "Idle", "import_reviewed", null, ImportReview: review with { ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(1) });
         Check(ActiveProtocol.Parse(JsonSerializer.Serialize(reply), "ReviewCommercialProfile").ImportReview?.ProfileId == profile.Id);
+        var proxyReply = reply with { ImportReview = reviewProxy };
+        Check(ActiveProtocol.Parse(JsonSerializer.Serialize(proxyReply), "ReviewCommercialProfile").ImportReview?.HttpProxy == requestedProxy);
+        Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(proxyReply with
+            { ImportReview = reviewProxy with { HttpProxy = new("127.0.0.1", 8080) } }), "ReviewCommercialProfile"));
+        Reject(() => ActiveProtocol.Parse(JsonSerializer.Serialize(proxyReply with
+            { ImportReview = reviewProxy with { Endpoints = null } }), "ReviewCommercialProfile"));
         var pinReply = reply with { ImportReview = endpointReview with { ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(1) } };
         Check(ActiveProtocol.Parse(JsonSerializer.Serialize(pinReply), "ReviewCommercialProfile").ImportReview?.Endpoints?.Length == 2);
         var setReply = reply with { ImportReview = setReview with { ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(1) } };

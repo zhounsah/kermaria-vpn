@@ -13,6 +13,7 @@ internal sealed class CommercialProfileImportWindow : Window
 {
     private readonly Func<string, CommercialProfileImportInput, Task<Response>> send;
     private readonly TextBox file = new() { IsReadOnly = true, MinWidth = 300 };
+    private readonly TextBox httpProxy = new() { MaxLength = 21, Margin = new Thickness(0, 4, 0, 0) };
     private readonly TextBox crl = new() { MaxLength = 2048, Margin = new Thickness(0, 4, 0, 0) };
     private readonly Button browse = new() { Content = "Parcourir…", Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(10, 4, 10, 4) };
     private readonly Button verify = new() { Content = "Vérifier", IsDefault = true, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(8, 0, 0, 0) };
@@ -45,6 +46,8 @@ internal sealed class CommercialProfileImportWindow : Window
         var fileRow = new DockPanel { Margin = new Thickness(0, 4, 0, 12) }; DockPanel.SetDock(browse, Dock.Right); fileRow.Children.Add(browse); fileRow.Children.Add(file); panel.Children.Add(fileRow);
         panel.Children.Add(new TextBlock { Text = "URL de révocation CRL (HTTP, facultative)" }); panel.Children.Add(crl);
         panel.Children.Add(new TextBlock { Text = "Pour un fichier brut sans configuration de révocation, fournissez l’URL CRL indiquée par votre administrateur.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+        panel.Children.Add(new TextBlock { Text = ClientLanguage.Text("Proxy HTTP CONNECT (IPv4:port, facultatif)", "HTTP CONNECT proxy (IPv4:port, optional)"), Margin = new Thickness(0, 12, 0, 0) });
+        panel.Children.Add(httpProxy);
         panel.Children.Add(status); panel.Children.Add(reviewPanel);
         reviewPanel.Children.Add(new TextBlock { Text = "Informations à vérifier", FontWeight = FontWeights.SemiBold, FontSize = 16, Margin = new Thickness(0, 0, 0, 8) });
         reviewPanel.Children.Add(summary);
@@ -73,7 +76,12 @@ internal sealed class CommercialProfileImportWindow : Window
     private async Task VerifyAsync()
     {
         if (busy || review is not null) return;
-        var input = new CommercialProfileImportInput(FilePath: file.Text.Trim(), CrlUrl: string.IsNullOrWhiteSpace(crl.Text) ? null : crl.Text.Trim());
+        string proxyText = httpProxy.Text.Trim();
+        var proxy = CommercialProfileHttpProxy.Parse(proxyText);
+        if (proxyText.Length != 0 && proxy is null)
+        { status.Text = ClientLanguage.Text("Saisissez une adresse IPv4 et un port pour le proxy HTTP CONNECT.", "Enter an IPv4 address and port for the HTTP CONNECT proxy."); return; }
+        var input = new CommercialProfileImportInput(FilePath: file.Text.Trim(), CrlUrl: string.IsNullOrWhiteSpace(crl.Text) ? null : crl.Text.Trim(),
+            SupportsHttpProxyReview: proxy is not null, HttpProxy: proxy);
         try { input.Validate("ReviewCommercialProfile"); }
         catch (Exception e) when (e is System.IO.InvalidDataException or ArgumentException or NotSupportedException)
         { status.Text = "Choisissez un fichier JSON local et, si nécessaire, une URL CRL HTTP valide."; return; }
@@ -85,11 +93,20 @@ internal sealed class CommercialProfileImportWindow : Window
                 response = await send("ReviewCommercialProfile", input with { SupportsEndpointPins = true });
             if (response is { Result: "import_refused", ImportError: "endpoint_pin_set_review_required" })
                 response = await send("ReviewCommercialProfile", input with { SupportsEndpointPins = true, SupportsEndpointPinSets = true });
+            if (response is { Result: "import_refused", ImportError: "http_proxy_review_required" })
+                response = await send("ReviewCommercialProfile", input with
+                    { SupportsEndpointPins = true, SupportsEndpointPinSets = true, SupportsHttpProxyReview = true });
             if (response.Result != "import_reviewed" || response.ImportReview is null)
             { status.Text = ErrorMessage(response.ImportError); return; }
-            if (!ActiveProtocol.ValidEndpointReview(response.ImportReview)) throw new System.IO.InvalidDataException("Revue des cibles invalide.");
+            if (!ActiveProtocol.ValidEndpointReview(response.ImportReview) ||
+                response.ImportReview.HttpProxy is { } reviewed && !reviewed.IsValid() ||
+                proxy is not null && response.ImportReview.HttpProxy != proxy)
+                throw new System.IO.InvalidDataException("Revue des cibles ou du proxy invalide.");
             review = response.ImportReview;
             summary.Text = $"Profil : {review.Name}\nServeur : {review.Server}\nOrganisation : {review.Organization}\nHub : {review.Hub}\nAuthentification : {(review.Authentication == "DirectoryPassword" ? "Compte VPN et mot de passe" : "Certificat client déjà provisionné")}\nEthernet / DHCP : {(review.EthernetDhcp ? "oui" : "non")}\nAutorité racine : {review.RootSubject}\nURL CRL : {review.CrlUrl}\nRevue valable jusqu’au : {review.ExpiresAt.ToLocalTime():g}";
+            if (review.HttpProxy is { } reviewedProxy)
+                summary.Text += "\n" + ClientLanguage.Text("Proxy HTTP CONNECT sans authentification", "Unauthenticated HTTP CONNECT proxy") +
+                    $" : {reviewedProxy.Address}:{reviewedProxy.Port}";
             string serverPins = review.Endpoints is { } endpoints
                 ? string.Join("\n\n", endpoints.Select((endpoint, index) =>
                     $"Cible {(index == 0 ? "principale" : "de secours")} {endpoint.Address}:{endpoint.Port}\n{endpoint.ServerCertificateSha256}" +
@@ -142,7 +159,7 @@ internal sealed class CommercialProfileImportWindow : Window
     {
         bool reviewed = review is not null;
         bool valid = reviewed && DateTimeOffset.UtcNow < review!.ExpiresAt;
-        file.IsEnabled = !busy && !reviewed; browse.IsEnabled = !busy && !reviewed; crl.IsEnabled = !busy && !reviewed;
+        file.IsEnabled = !busy && !reviewed; browse.IsEnabled = !busy && !reviewed; crl.IsEnabled = !busy && !reviewed; httpProxy.IsEnabled = !busy && !reviewed;
         verify.Visibility = reviewed ? Visibility.Collapsed : Visibility.Visible; verify.IsEnabled = !busy; verify.IsDefault = !reviewed && !busy;
         modify.Visibility = reviewed ? Visibility.Visible : Visibility.Collapsed; modify.IsEnabled = !busy;
         import.Visibility = reviewed ? Visibility.Visible : Visibility.Collapsed; import.IsEnabled = !busy && valid && approve.IsChecked == true; import.IsDefault = import.IsEnabled;
@@ -162,6 +179,8 @@ internal sealed class CommercialProfileImportWindow : Window
         "profile_exists" => "Ce profil existe déjà.",
         "endpoint_review_required" => "La revue doit afficher les certificats de toutes les cibles TLS.",
         "endpoint_pin_set_review_required" => "La revue doit afficher toutes les empreintes de chaque cible TLS.",
+        "http_proxy_review_required" => ClientLanguage.Text("La revue doit afficher le proxy HTTP CONNECT.", "Review must show the HTTP CONNECT proxy."),
+        "http_proxy_conflict" => ClientLanguage.Text("Le proxy saisi diffère de celui indiqué dans le fichier de profil.", "The proxy entered differs from the proxy in the profile file."),
         _ => "L’opération a été refusée ou sa réponse est invalide. Contactez votre administrateur."
     };
 }
