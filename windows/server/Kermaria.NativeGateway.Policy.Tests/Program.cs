@@ -1,12 +1,34 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using Kermaria.NativeGateway.Policy;
 
 if (args is ["--prove-ipsec-loopback-ingress"]) { await IpsecIngressGuestProof.Run(); return; }
 if (args is ["--prove-ipsec-loopback-egress"]) { await IpsecEgressGuestProof.Run(); return; }
+if (args is ["--observe-ipsec2-loopback-socket"])
+{
+    // Query only. No WFP rules or IPsec options are installed by this probe.
+    using var listener = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+    using var peer = new UdpClient(AddressFamily.InterNetwork);
+    peer.Connect((IPEndPoint)listener.Client.LocalEndPoint!);
+    var observed = SocketIpsec2.Read(peer.Client);
+    Console.WriteLine($"IPSEC2 apiError={observed.Error} secured={observed.Secured} encrypted={observed.Encrypted}");
+    return;
+}
 if (args.Length != 0) { await WfpGuestProof.Run(args); return; }
 
 static void Check(bool condition, string message) { if (!condition) throw new Exception(message); }
 static void Reject(Action action) { try { action(); } catch (ArgumentException) { return; } throw new Exception("Refus attendu"); }
 static Ipv4Prefix P(string s) => Ipv4Prefix.Parse(s);
+Check(Marshal.SizeOf<SocketIpsec2.Query>() == 152 && Marshal.SizeOf<SocketIpsec2.Result>() == 64 &&
+      Marshal.OffsetOf<SocketIpsec2.Query>("FieldMask") == 144 &&
+      Marshal.OffsetOf<SocketIpsec2.Result>("QuickMode") == 32, "Win64 IPsec2 socket query layout");
+var layout = new SocketIpsec2.Result { Protocol = 2, Flags = 3, MainMode = 5, QuickMode = 6, LookupContext = Guid.NewGuid() };
+var socketIdentity = SocketIpsec2.Interpret(layout, 64);
+Check(socketIdentity.Secured && socketIdentity.Encrypted && socketIdentity.MainModeSaId == 5 && socketIdentity.QuickModeSaId == 6 &&
+    socketIdentity.LookupContext == layout.LookupContext, "IPsec2 preserves socket association metadata");
+Check(SocketIpsec2.Interpret(layout, 24).QuickModeSaId is null, "truncated IPsec1 result does not report IPsec2 identifiers");
+Console.WriteLine("PASS 3 observations IPsec2 sur fixtures");
 var plan = new NativePolicyPlan(new[] { P("10.210.0.0/24"), P("10.211.0.0/24") }, new[] { P("10.244.25.0/30") });
 Check(plan.Baseline.Count == 6 && plan.Baseline.All(x => !x.Permit), "baseline");
 var rules = plan.BuildClientPermit(P("10.210.0.2/32"), new[] { P("192.168.77.0/24") }, P("192.168.77.1/32"), 443, 1);

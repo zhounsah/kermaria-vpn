@@ -165,7 +165,7 @@
     <section class="snapshot" aria-labelledby="titre">
       <div class="intro">
         <div><h1 id="titre">Tableau d’avancement</h1><p>Campagne du 12 décembre sur le couple signé intégré. Les preuves Windows, les références de performance et les limites sont relevées par scénario.</p></div>
-        <div class="release"><strong>Serveur 1.0.71 et client 1.0.23</strong><p>Installés sur le LAB privé. Préproduction SRV-25 en 1.0.69/r6. <strong>NO-GO production.</strong></p></div>
+        <div class="release"><strong>Serveur 1.0.72 et client 1.0.23</strong><p>Dernier couple testé en LAB privé. Préproduction SRV-25 en 1.0.69/r6. <strong>NO-GO production.</strong></p></div>
       </div>
       <dl class="metrics">
         <div class="metric"><dt>Validé dans le périmètre</dt><dd>4</dd></div>
@@ -190,9 +190,9 @@
       <ul>
         <li>Les MSI serveur 1.0.71 et client 1.0.23 de la source <code>3fd1b1a7</code> sont signés, vérifiés au cabinet et installés sur le duo Windows privé.</li>
         <li>Le L2 direct, le WSS et le WSS via HTTP CONNECT livrent 1 Mio vérifié dans chaque sens. Le refus 407 laisse la session TLS témoin en service, sans amont ni repli direct du client refusé.</li>
-        <li>La reconnexion L2 après coupure privée reprend en 8,294 s. Le retrait du droit est appliqué en r3. Le moteur redémarre et ferme aussi la session témoin.</li>
+        <li>Sur la 1.0.71, la reconnexion L2 après coupure privée prend 8,294 s. Le retrait du droit en r3 redémarre le moteur et ferme aussi la session témoin.</li>
         <li>La reprise sur le MSI 1.0.72 confirme le retrait à chaud du seul port Password L2. Le témoin garde sa génération et son socket. Le moteur refuse la réadmission du compte retiré.</li>
-        <li>Les deux mesures TCP initiées depuis leurs émetteurs respectifs aboutissent autour de 9,98 Mbit/s. À 16 Mbit/s offerts en UDP, le débit utile converge vers le quota TAP ordinaire. Le redémarrage de contrôle conserve la r5. Le LAB est restitué à 12 Gio sur 24.</li>
+        <li>Sur la 1.0.71, les deux sens TCP atteignent 9,98 Mbit/s entre TAP. À 4 Mbit/s en UDP, aucune perte. À 16 Mbit/s offerts, environ 40 % des datagrammes sont perdus. Le quota ordinaire de 1 000 trames/s s’applique sur ce trajet sans pont Npcap.</li>
         <li>La référence TCP 1.0.68 donne 10,24 et 10,84 Mbit/s au récepteur. Les passages 1.0.69 et 1.0.70 sont incomplets. La mesure sur pont physique et la comparaison SoftEther restent ouvertes.</li>
         <li>IPv4 L3 sur Wintun installé, la HA et les parcours P1/P2 commerciaux restent à qualifier. Les services de préproduction conservent leur état.</li>
       </ul>

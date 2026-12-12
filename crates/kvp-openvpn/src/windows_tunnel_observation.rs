@@ -1,4 +1,4 @@
-//! Collecte LAB sur le même canal authentifié et le même processus détenu.
+//! Collecte sur le même canal authentifié et le même processus détenu.
 //! Les notifications sont activées AVANT HOLD release : le cache de 100 logs
 //! peut perdre le handshake pendant l'initialisation DHCP bloquante Windows.
 //! Source officielle OpenVPN v2.7.8, dc1f569087135894ac2703aeabd7a960ee9452d4 :
@@ -6,8 +6,9 @@
 //! produit son ACK avant le retour de management_hold et l'initialisation TLS.
 //! errlevel.h : D_MANAGEMENT_DEBUG = LOGLEV(3, 70, M_DEBUG), donc verb 3 suffit.
 //! Les epochs backend ne sont pas l'horloge UTC Rust (compat-gettimeofday.c).
+use crate::udp_receive_buffer::{ReceiveBuffer, ReceiveBufferObservation};
 use std::io::{self, BufRead, BufReader, Write};
-use std::net::TcpStream;
+use std::net::{Ipv4Addr, TcpStream};
 use std::time::{Duration, Instant};
 
 const MAX_LINE: usize = 4096;
@@ -29,6 +30,7 @@ fn invalid(reason: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, ObservationFailure(reason))
 }
 
+#[cfg(feature = "lab-probe")]
 pub(super) fn failure_reason(error: &io::Error) -> &'static str {
     if let Some(failure) = error
         .get_ref()
@@ -69,6 +71,7 @@ enum Phase {
 }
 
 impl Phase {
+    #[cfg(feature = "lab-probe")]
     fn name(self) -> &'static str {
         match self {
             Self::Held => "held",
@@ -89,7 +92,8 @@ const RELEASE_BARRIER: &str = "MANAGEMENT: CMD 'hold release'";
 
 #[derive(Debug)]
 pub(super) struct Evidence {
-    role: u8,
+    expected_ip: String,
+    require_assigned_ip: bool,
     phase: Phase,
     barrier: Option<u64>,
     last_log: u64,
@@ -99,16 +103,24 @@ pub(super) struct Evidence {
     connected: Option<u64>,
     tls: Option<u64>,
     aes: Option<u64>,
+    receive_buffer_request: Option<ReceiveBuffer>,
+    receive_buffer_observed: Option<ReceiveBufferObservation>,
     failed: bool,
 }
 
 impl Evidence {
+    #[cfg(feature = "lab-probe")]
     pub(super) fn new(role: u8) -> io::Result<Self> {
         if !(1..=2).contains(&role) {
             return Err(invalid("invalid observation role"));
         }
-        Ok(Self {
-            role,
+        Ok(Self::for_address(Ipv4Addr::new(10, 253, 125, role), false))
+    }
+
+    fn for_address(ip: Ipv4Addr, require_assigned_ip: bool) -> Self {
+        Self {
+            expected_ip: ip.to_string(),
+            require_assigned_ip,
             phase: Phase::Held,
             barrier: None,
             last_log: 0,
@@ -118,8 +130,10 @@ impl Evidence {
             connected: None,
             tls: None,
             aes: None,
+            receive_buffer_request: None,
+            receive_buffer_observed: None,
             failed: false,
-        })
+        }
     }
 
     fn fail<T>(&mut self, reason: &'static str) -> io::Result<T> {
@@ -127,7 +141,18 @@ impl Evidence {
         self.connected = None;
         self.tls = None;
         self.aes = None;
+        self.receive_buffer_observed = None;
         Err(invalid(reason))
+    }
+
+    #[cfg(feature = "lab-probe")]
+    pub(super) fn set_receive_buffer(&mut self, budget: Option<ReceiveBuffer>) {
+        self.receive_buffer_request = budget;
+    }
+
+    #[cfg(feature = "lab-probe")]
+    pub(super) fn receive_buffer(&self) -> Option<(ReceiveBuffer, ReceiveBufferObservation)> {
+        self.receive_buffer_request.zip(self.receive_buffer_observed)
     }
 
     fn begin_release(&mut self) -> io::Result<()> {
@@ -150,6 +175,7 @@ impl Evidence {
         self.phase == Phase::Released && self.barrier.is_some_and(|start| time >= start)
     }
 
+    #[cfg(feature = "lab-probe")]
     fn log_refusal_diagnostic(
         &self,
         category: &'static str,
@@ -187,12 +213,15 @@ impl Evidence {
             .next()
             .ok_or_else(|| invalid("missing log message"))?;
         let tls13_format = message.starts_with("Control Channel: TLSv1.3, cipher ");
+        #[cfg(feature = "lab-probe")]
         let aes256_format = message
             .strip_prefix("Data Channel: cipher 'AES-256-GCM'")
             .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with(", "));
         if !flags.bytes().all(|b| b"IFNWD".contains(&b)) || time < self.last_log {
+            #[cfg(feature = "lab-probe")]
             eprintln!("LAB_ONLY log_chronology_refused=true event_epoch={time} previous_epoch={} invalid_flags={}",
                 self.last_log, !flags.bytes().all(|b| b"IFNWD".contains(&b)));
+            #[cfg(feature = "lab-probe")]
             eprintln!(
                 "{}",
                 self.log_refusal_diagnostic("chronology", time, flags, tls13_format, aes256_format)
@@ -217,10 +246,25 @@ impl Evidence {
             self.barrier = Some(time);
             self.phase = Phase::AwaitingAck;
         }
+        if let Some(request) = self.receive_buffer_request {
+            if message.starts_with("NOTE: setsockopt SO_RCVBUF=") {
+                return self.fail("backend refused UDP receive buffer");
+            }
+            if message.starts_with("Socket Buffers:") {
+                if !self.current(time) || self.receive_buffer_observed.is_some() {
+                    return self.fail("UDP receive buffer outside current socket");
+                }
+                self.receive_buffer_observed = Some(match request.observe(message) {
+                    Ok(receipt) => receipt,
+                    Err(_) => return self.fail("effective UDP receive buffer not verified"),
+                });
+            }
+        }
         // Un dump d'options ou une ligne contenant seulement les bons mots
         // n'est pas une preuve de négociation. Seuls les messages natifs exacts.
         if message.starts_with("Control Channel:") {
             if !self.current(time) || !tls13_format || self.tls.is_some() {
+                #[cfg(feature = "lab-probe")]
                 eprintln!(
                     "{}",
                     self.log_refusal_diagnostic("tls", time, flags, tls13_format, aes256_format)
@@ -235,6 +279,7 @@ impl Evidence {
                 || !(suffix.is_empty() || suffix.starts_with(", "))
                 || self.aes.is_some()
             {
+                #[cfg(feature = "lab-probe")]
                 eprintln!(
                     "{}",
                     self.log_refusal_diagnostic("data", time, flags, tls13_format, aes256_format)
@@ -243,6 +288,7 @@ impl Evidence {
             }
             self.aes = Some(time);
         } else if message.starts_with("Data Channel:") {
+            #[cfg(feature = "lab-probe")]
             eprintln!(
                 "{}",
                 self.log_refusal_diagnostic("cipher", time, flags, tls13_format, aes256_format)
@@ -267,7 +313,7 @@ impl Evidence {
         let time = timestamp(fields[0])?;
         if fields
             .get(3)
-            .is_some_and(|ip| !ip.is_empty() && *ip != format!("10.253.125.{}", self.role))
+            .is_some_and(|ip| !ip.is_empty() && *ip != self.expected_ip)
         {
             return self.fail("unexpected management tunnel address");
         }
@@ -320,6 +366,9 @@ impl Evidence {
             return self.fail("invalid state chronology or session");
         }
         if fields[1] == "CONNECTED" {
+            if self.require_assigned_ip && fields.get(3) != Some(&self.expected_ip.as_str()) {
+                return self.fail("assigned address not observed");
+            }
             if fields[2] != "SUCCESS" {
                 return self.fail(match fields[2] {
                     "ERROR" => "backend CONNECTED with initialization errors",
@@ -351,8 +400,10 @@ impl Evidence {
                 .zip(self.tls)
                 .is_some_and(|(state, tls)| state >= tls)
             && self.aes.is_some()
+            && (self.receive_buffer_request.is_none() || self.receive_buffer_observed.is_some())
     }
 
+    #[cfg(feature = "lab-probe")]
     pub(super) fn binding(&self) -> io::Result<crate::engine_binding::FirstTlsSession> {
         if !self.ready() {
             return Err(invalid("first TLS session unavailable"));
@@ -369,6 +420,7 @@ impl Evidence {
         })
     }
 
+    #[cfg(feature = "lab-probe")]
     pub(super) fn diagnostic(&self) -> String {
         // Métadonnées numériques/catégories seulement ; aucun texte backend.
         format!(
@@ -423,6 +475,7 @@ pub(super) struct Channel {
 }
 
 impl Channel {
+    #[cfg(feature = "lab-probe")]
     pub(super) fn new(stream: TcpStream, role: u8) -> io::Result<Self> {
         Ok(Self {
             input: BufReader::new(stream),
@@ -431,6 +484,16 @@ impl Channel {
             state_on: false,
             last_wall: None,
         })
+    }
+
+    pub(super) fn for_client(stream: TcpStream, expected_ip: Ipv4Addr) -> Self {
+        Self {
+            input: BufReader::new(stream),
+            evidence: Evidence::for_address(expected_ip, true),
+            log_on: false,
+            state_on: false,
+            last_wall: None,
+        }
     }
 
     pub(super) fn stream(&self) -> &TcpStream {
@@ -573,7 +636,7 @@ impl Channel {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "lab-probe"))]
 mod tests {
     use super::*;
     use std::io::Read;
@@ -607,6 +670,38 @@ mod tests {
             .unwrap();
         evidence.acknowledge_release().unwrap();
         evidence
+    }
+
+    #[test]
+    fn udp_receive_buffer_is_observed_on_the_current_socket_before_ready() {
+        let budget = Some(ReceiveBuffer::new(1_048_576).unwrap());
+        let message = "102,I,Socket Buffers: R=[212992->1048576] S=[212992->212992]";
+        let mut current = evidence();
+        current.set_receive_buffer(budget);
+        current.log(TLS).unwrap();
+        current.log(AES).unwrap();
+        current.state(CONNECTED, StateSource::Notification).unwrap();
+        assert!(!current.ready());
+        current.log(message).unwrap();
+        assert!(current.ready());
+        assert_eq!(current.receive_buffer().unwrap().1.effective_bytes, 1_048_576);
+        assert!(current.log(message).is_err());
+        assert!(!current.ready());
+
+        let mut held = Evidence::new(1).unwrap();
+        held.set_receive_buffer(budget);
+        assert!(held.log(message).is_err());
+
+        for bad in [
+            "101,W,NOTE: setsockopt SO_RCVBUF=1048576 failed",
+            "101,I,Socket Buffers: R=[212992->212992] S=[212992->212992]",
+            "101,I,Socket Buffers: R=[212992->2097153] S=[212992->212992]",
+        ] {
+            let mut proof = evidence();
+            proof.set_receive_buffer(budget);
+            assert!(proof.log(bad).is_err());
+            assert!(!proof.ready());
+        }
     }
 
     #[test]

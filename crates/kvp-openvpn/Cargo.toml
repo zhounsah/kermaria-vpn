@@ -11,9 +11,13 @@ license = "UNLICENSED"
 [features]
 lab-tools = ["lab-probe", "test-backend"]
 test-backend = []
-lab-probe = ["dep:ring", "dep:base64", "dep:serde", "dep:serde_json", "dep:kvp-policy"]
+community-runtime = ["dep:ring", "dep:kvp-openvpn-readonly"]
+community-worker = ["community-runtime", "dep:serde", "dep:serde_json", "dep:subtle"]
+lab-probe = ["community-runtime", "dep:base64", "dep:serde", "dep:serde_json", "dep:kvp-policy"]
 
 [dependencies]
+subtle = { version = "2.6", optional = true }
+kvp-openvpn-readonly = { path = "../kvp-openvpn-readonly", optional = true }
 kvp-policy = { path = "../kvp-policy", optional = true }
 ring = { version = "0.17.14", optional = true }
 base64 = { version = "0.22.1", optional = true }
@@ -60,4 +64,11 @@ test = false
 name = "kvp-openvpn-fake-backend"
 path = "tests/fixtures/fake_backend.rs"
 required-features = ["lab-tools"]
+test = false
+
+
+[[bin]]
+name = "kvp-openvpn-client-worker"
+path = "src/bin/windows_community_client.rs"
+required-features = ["community-worker"]
 test = false

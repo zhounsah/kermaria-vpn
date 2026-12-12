@@ -402,6 +402,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "kvp-openvpn"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "kvp-openvpn-readonly",
+ "kvp-policy",
+ "ring",
+ "serde",
+ "serde_json",
+ "subtle",
+]
+
+[[package]]
 name = "kvp-openvpn-readonly"
 version = "0.1.0"
 
@@ -445,6 +458,7 @@ dependencies = [
  "hyper-util",
  "kvp-core",
  "kvp-ipsec",
+ "kvp-openvpn",
  "kvp-policy",
  "kvp-protocol",
  "kvp-router",

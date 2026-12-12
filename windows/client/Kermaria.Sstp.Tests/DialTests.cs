@@ -8,11 +8,15 @@ internal static partial class Program
     private sealed class FixtureDialLease : DialAuthorityLease
     {
         internal bool Current = true, Owns = true, Disposed;
-        internal override SstpInspectionRequest Request { get; } = Program.Request();
-        internal override Guid SessionId { get; } = Guid.NewGuid();
-        internal override Guid PolicyId { get; } = Guid.NewGuid();
-        internal override RouteSnapshotRequest Routes { get; } = RouteRequest();
-        internal override uint ApprovedEapTypeId => 13;
+        internal SstpInspectionRequest CurrentRequest = Program.Request();
+        internal Guid CurrentSession = Guid.NewGuid(), CurrentPolicy = Guid.NewGuid();
+        internal RouteSnapshotRequest CurrentRoutes = RouteRequest();
+        internal uint CurrentEapType = 13;
+        internal override SstpInspectionRequest Request => CurrentRequest;
+        internal override Guid SessionId => CurrentSession;
+        internal override Guid PolicyId => CurrentPolicy;
+        internal override RouteSnapshotRequest Routes => CurrentRoutes;
+        internal override uint ApprovedEapTypeId => CurrentEapType;
         internal override bool IsCurrent => Current;
         internal override bool OwnsExclusiveConnection => Owns;
         public override void Dispose() => Disposed = true;
@@ -34,7 +38,7 @@ internal static partial class Program
         internal DialStart StartResult = new(0, 123, DialOwnership.Exclusive);
         internal DialStatus StatusResult = new(0, SstpDialLifecycle.Connected, 0);
         internal DialStatus StopResult = new(6, 0, 0);
-        internal DialProjection ProjectionResult = new(0, true, 0, 0x0afefe02) { EapAuthenticated = true, EapTypeId = 13 };
+        internal DialProjection ProjectionResult = new(0, true, 0, 0x0afefe02) { ClientAuthenticationProtocol = 0xc227, EapTypeId = 13 };
         internal uint HangError;
         internal Action<DialNotice>? Callback;
         internal Action? OnStart;
@@ -60,12 +64,12 @@ internal static partial class Program
     {
         internal bool Baseline = true, Restored = true;
         internal int Baselines, Observations, Restorations;
-        internal Action? OnObserve;
+        internal Action? OnObserve, OnBaseline, OnRestore;
         internal Func<DialAuthorityLease, DialProjection, SessionRouteEvidence?>? Sample;
-        public bool CaptureBaseline(DialAuthorityLease lease) { Baselines++; return Baseline; }
+        public bool CaptureBaseline(DialAuthorityLease lease) { Baselines++; OnBaseline?.Invoke(); return Baseline; }
         public SessionRouteEvidence? Observe(DialAuthorityLease lease, nint handle, DialProjection projection)
         { Observations++; OnObserve?.Invoke(); return Sample is null ? GoodSample(lease, projection) : Sample(lease, projection); }
-        public bool ConfirmRoutesRestored(DialAuthorityLease lease) { Restorations++; return Restored; }
+        public bool ConfirmRoutesRestored(DialAuthorityLease lease) { Restorations++; OnRestore?.Invoke(); return Restored; }
     }
 
     private static SessionRouteEvidence GoodSample(DialAuthorityLease lease, DialProjection projection,
@@ -120,6 +124,40 @@ internal static partial class Program
         { var b = new DialBench(); b.Lease.Owns = false; Check(b.Connect().Reason == SstpLifecycleReason.AuthorityRejected); Check(b.Native.Starts == 0); });
         Test("dial-baseline-missing-before-native", () =>
         { var b = new DialBench(); b.Evidence.Baseline = false; Check(b.Connect().Reason == SstpLifecycleReason.EvidenceRejected); Check(b.Native.Starts == 0); });
+        Test("dial-authority-substitution-during-baseline-refused-before-native", () =>
+        {
+            foreach (Action<FixtureDialLease> change in AuthorityChanges())
+            {
+                var b = new DialBench(); b.Evidence.OnBaseline = () => change(b.Lease);
+                Check(b.Connect().Phase == SstpLifecyclePhase.Rejected && b.Native.Starts == 0 && b.Lease.Disposed);
+            }
+        });
+        Test("dial-authority-substitution-during-observation-stops-owned-handle", () =>
+        {
+            foreach (Action<FixtureDialLease> change in AuthorityChanges())
+            {
+                var b = new DialBench(); b.Evidence.OnObserve = () => change(b.Lease);
+                Check(b.Connect().Phase == SstpLifecyclePhase.Quarantine && b.Native.Hangs == 1 &&
+                    b.Native.Releases == 1 && b.Evidence.Restorations == 0 && !b.Lease.Disposed);
+            }
+        });
+        Test("dial-authority-substitution-after-candidate-stops-owned-handle", () =>
+        {
+            foreach (Action<FixtureDialLease> change in AuthorityChanges())
+            {
+                var b = new DialBench(); Check(b.Connect().Phase == SstpLifecyclePhase.QualifiedCandidate);
+                change(b.Lease);
+                Check(b.Cycle.RevalidateAsync().Result.Phase == SstpLifecyclePhase.Quarantine && b.Native.Hangs == 1 &&
+                    b.Native.Releases == 1 && b.Evidence.Restorations == 0 && !b.Lease.Disposed);
+            }
+        });
+        Test("dial-authority-substitution-during-restoration-quarantines", () =>
+        {
+            var b = new DialBench(); Check(b.Connect().Phase == SstpLifecyclePhase.QualifiedCandidate);
+            b.Evidence.OnRestore = () => b.Lease.CurrentPolicy = Guid.NewGuid();
+            Check(b.Stop().Reason == SstpLifecycleReason.TeardownUnconfirmed && b.Native.Hangs == 1 &&
+                b.Native.Releases == 1 && b.Evidence.Restorations == 1 && !b.Lease.Disposed);
+        });
         Test("dial-cancel-before-authority", () =>
         { var b = new DialBench(); Check(b.Cycle.ConnectAsync(new CancellationToken(true)).Result.Reason == SstpLifecycleReason.Cancelled); Check(b.Authority.Calls == 0); });
         Test("dial-cancel-during-authority-releases-lease", () =>
@@ -193,8 +231,9 @@ internal static partial class Program
         Test("dial-negotiated-eap-type-and-single-link-required", () =>
         {
             foreach (var p in new[] { new DialProjection(0,true,0,0x0afefe02),
-                new DialProjection(0,true,0,0x0afefe02) { EapAuthenticated = true, EapTypeId = 25 },
-                new DialProjection(0,true,0,0x0afefe02) { EapAuthenticated = true, EapTypeId = 13, Multilink = true } })
+                new DialProjection(0,true,0,0x0afefe02) { ClientAuthenticationProtocol = 0xc227, EapTypeId = 0 },
+                new DialProjection(0,true,0,0x0afefe02) { ClientAuthenticationProtocol = 0xc227, EapTypeId = 25 },
+                new DialProjection(0,true,0,0x0afefe02) { ClientAuthenticationProtocol = 0xc227, EapTypeId = 13, Multilink = true } })
             { var b = new DialBench(); b.Native.ProjectionResult = p; Check(b.Connect().Reason == SstpLifecycleReason.EvidenceRejected); }
         });
         Test("dial-route-missing-default-unexpected-duplicate-and-foreign-overlap", () =>
@@ -267,7 +306,35 @@ internal static partial class Program
             Check(!new DialTiming(TimeSpan.Zero,TimeSpan.FromSeconds(1),TimeSpan.FromSeconds(1)).IsValid);
         });
         Test("dial-projection-layout-fixture-validation", ProjectionFixtures);
+        Test("dial-projection-native-buffer-and-errors", ProjectionReaderFixtures);
+        RasWitnessFixtures();
+        Test("dial-eap-identity-buffer-bounded-and-zeroed", EapIdentityFixtures);
+        Test("dial-server-auth-and-ipv6-drift-stops-candidate", () =>
+        {
+            foreach (int kind in Enumerable.Range(0, 5))
+            {
+                var b = new DialBench(); Check(b.Connect().Phase == SstpLifecyclePhase.QualifiedCandidate);
+                var original = b.Native.ProjectionResult;
+                b.Native.ProjectionResult = kind switch {
+                    0 => original with { ServerAuthenticationProtocol = 0xc227 },
+                    1 => original with { ServerEapTypeId = 25 },
+                    2 => original with { Ipv6Error = 720 },
+                    3 => original with { CcpError = 733 },
+                    _ => original with { ServerIpv4 = 0x0afefe01 }
+                };
+                Check(b.Cycle.RevalidateAsync().Result.Reason == SstpLifecycleReason.EvidenceRejected && b.Native.Hangs == 1);
+            }
+        });
     }
+
+    private static Action<FixtureDialLease>[] AuthorityChanges() =>
+    [
+        lease => lease.CurrentSession = Guid.NewGuid(),
+        lease => lease.CurrentPolicy = Guid.NewGuid(),
+        lease => lease.CurrentEapType = 25,
+        lease => lease.CurrentRequest = Request(host: "other.dev.invalid"),
+        lease => lease.CurrentRoutes = new RouteSnapshotRequest(42, 7, Prefix("10.253.253.0/24"))
+    ];
 
     private static unsafe void ProjectionFixtures()
     {
@@ -279,12 +346,65 @@ internal static partial class Program
         p.Anonymous.ppp.dwAuthenticationProtocol = RASPPP_PROJECTION_INFO_SERVER_AUTH_PROTOCOL.RASLCPAP_EAP;
         p.Anonymous.ppp.dwEapTypeId = 13;
         uint bytes = (uint)sizeof(RAS_PROJECTION_INFO);
-        Check(NativeRasDialAdapter.DecodeProjection(p,bytes) == new DialProjection(0,true,0,0x0afefe02) { EapAuthenticated = true, EapTypeId = 13 });
+        Check(NativeRasDialAdapter.DecodeProjection(p,bytes) == new DialProjection(0,true,0,0x0afefe02) { ClientAuthenticationProtocol = 0xc227, EapTypeId = 13 });
         p.Anonymous.ppp.dwIPv4NegotiationError = 691;
-        Check(NativeRasDialAdapter.DecodeProjection(p,bytes).Ipv4Error == 691);
+        Check(NativeRasDialAdapter.DecodeProjection(p,bytes).Ipv4Error == 691 && NativeRasDialAdapter.DecodeProjection(p,bytes).ClientIpv4 == 0);
         Check(NativeRasDialAdapter.DecodeProjection(p,bytes-1).Error == 13);
+        Check(NativeRasDialAdapter.DecodeProjection(p,bytes+1).Error == 13);
         p.type = RASPROJECTION_INFO_TYPE.PROJECTION_INFO_TYPE_IKEv2;
         Check(!NativeRasDialAdapter.DecodeProjection(p,bytes).IsPpp);
+    }
+
+    private static unsafe void ProjectionReaderFixtures()
+    {
+        // Check the generated x64 layout against the published ras.h fields, not just managed round trips.
+        Check(sizeof(RASPPP_PROJECTION_INFO) == 100);
+        Check((int)Marshal.OffsetOf<RASPPP_PROJECTION_INFO>("dwAuthenticationProtocol") == 48);
+        Check((int)Marshal.OffsetOf<RASPPP_PROJECTION_INFO>("dwServerAuthenticationProtocol") == 56);
+        Check((int)Marshal.OffsetOf<RASPPP_PROJECTION_INFO>("dwEapTypeId") == 64);
+        Check((int)Marshal.OffsetOf<RASPPP_PROJECTION_INFO>("dwServerEapTypeId") == 68);
+        int calls = 0;
+        uint Read(nint handle, RAS_PROJECTION_INFO* p, uint* bytes)
+        {
+            calls++;
+            Check(handle == 123 && *bytes == sizeof(RAS_PROJECTION_INFO) && p->version == RASAPIVERSION.RASAPIVERSION_601);
+            p->type = RASPROJECTION_INFO_TYPE.PROJECTION_INFO_TYPE_PPP;
+            p->Anonymous.ppp.ipv4Address.S_un.S_un_b.s_b1 = 10;
+            p->Anonymous.ppp.ipv4Address.S_un.S_un_b.s_b4 = 2;
+            p->Anonymous.ppp.ipv4ServerAddress.S_un.S_un_b.s_b1 = 10;
+            p->Anonymous.ppp.ipv4ServerAddress.S_un.S_un_b.s_b4 = 1;
+            p->Anonymous.ppp.dwIPv6NegotiationError = 720;
+            p->Anonymous.ppp.dwCcpError = 733;
+            p->Anonymous.ppp.dwAuthenticationProtocol = RASPPP_PROJECTION_INFO_SERVER_AUTH_PROTOCOL.RASLCPAP_EAP;
+            p->Anonymous.ppp.dwEapTypeId = 13;
+            p->Anonymous.ppp.dwServerAuthenticationProtocol = RASPPP_PROJECTION_INFO_SERVER_AUTH_PROTOCOL.RASLCPAP_EAP;
+            p->Anonymous.ppp.dwServerEapTypeId = 25;
+            return 0;
+        }
+        var good = NativeRasDialAdapter.ReadProjection(123, Read);
+        Check(calls == 1 && good.IsPpp && good.ClientUsesEap && good.EapTypeId == 13 && good.ServerEapTypeId == 25 &&
+            good.ClientIpv4 == 0x0a000002 && good.ServerIpv4 == 0x0a000001 && good.Ipv6Error == 720 && good.CcpError == 733);
+        Check(good.ToString() == "DialProjection [masquée]");
+        uint Failed(nint handle, RAS_PROJECTION_INFO* p, uint* bytes)
+        { calls++; *bytes = uint.MaxValue; return 603; }
+        var failed = NativeRasDialAdapter.ReadProjection(123, Failed);
+        Check(calls == 2 && failed.Error == 603 && !failed.IsPpp && failed.EapTypeId == 0);
+        uint Short(nint handle, RAS_PROJECTION_INFO* p, uint* bytes)
+        { calls++; p->type = RASPROJECTION_INFO_TYPE.PROJECTION_INFO_TYPE_PPP; *bytes -= 1; return 0; }
+        Check(NativeRasDialAdapter.ReadProjection(123, Short).Error == 13 && calls == 3);
+
+        var raw = new RAS_PROJECTION_INFO { version = RASAPIVERSION.RASAPIVERSION_601,
+            type = RASPROJECTION_INFO_TYPE.PROJECTION_INFO_TYPE_PPP };
+        raw.Anonymous.ppp.dwAuthenticationProtocol = RASPPP_PROJECTION_INFO_SERVER_AUTH_PROTOCOL.RASLCPAP_CHAP;
+        raw.Anonymous.ppp.dwEapTypeId = 13; // invalid for CHAP, must not be surfaced as EAP
+        raw.Anonymous.ppp.dwServerEapTypeId = 25; // no server EAP, ignored
+        var chap = NativeRasDialAdapter.DecodeProjection(raw, (uint)sizeof(RAS_PROJECTION_INFO));
+        Check(!chap.ClientUsesEap && chap.EapTypeId == 0 && chap.ServerEapTypeId is null && chap.ClientAuthenticationData is not null);
+        raw.Anonymous.ppp.dwServerAuthenticationProtocol = RASPPP_PROJECTION_INFO_SERVER_AUTH_PROTOCOL.RASLCPAP_EAP;
+        raw.Anonymous.ppp.dwServerEapTypeId = 0;
+        Check(NativeRasDialAdapter.DecodeProjection(raw, (uint)sizeof(RAS_PROJECTION_INFO)).Error == 13);
+        raw.version = default;
+        Check(NativeRasDialAdapter.DecodeProjection(raw, (uint)sizeof(RAS_PROJECTION_INFO)).Error == 13);
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -303,6 +423,12 @@ internal static partial class Program
         { var r = native.Status(0); Console.WriteLine($"NATIVE adapter_null_status_error={r.Error}"); Check(r.Error == 6); });
         Test("dial-native-readonly-null-projection-adapter", () =>
         { var r = native.Projection(0); Console.WriteLine($"NATIVE adapter_null_projection_error={r.Error}"); Check(r.Error == 6 && !r.IsPpp); });
+        Test("dial-native-readonly-connection-witness", () =>
+        {
+            var witness = RasConnectionWitnessReader.Read();
+            Console.WriteLine($"NATIVE ras_witness_available={witness is not null} count={witness?.Count ?? 0}");
+            Check(witness is not null);
+        });
         Test("dial-native-gate-denies-before-any-ras-start", () =>
         { using var lease = new FixtureDialLease(); Check(native.Start(lease, _ => throw new InvalidOperationException()) == new DialStart(5,0,DialOwnership.None)); });
         Console.WriteLine($"NATIVE ras_dial_params_bytes={Marshal.SizeOf<RASDIALPARAMSW>()}; ras_extensions_bytes={Marshal.SizeOf<RASDIALEXTENSIONS>()}");

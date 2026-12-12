@@ -5,6 +5,32 @@ ConnectionSelectionTests.Run();
 static void Check(bool ok) { if (!ok) throw new Exception("Test échoué"); }
 static void Reject(Action action) { try { action(); } catch (InvalidDataException) { return; } throw new Exception("Refus attendu"); }
 string nonce = new('A', 64);
+// The GUI first asks for a legacy review. The agent can require explicit
+// signing-key review before returning the profile or accepting confirmation.
+string ImportRefusal(string error) => JsonSerializer.Serialize(
+    new Response(1, "ACTIVE_CANDIDATE", "Idle", "import_refused", null, ImportError: error));
+foreach (var (error, operation, otherOperation) in new[]
+{
+    ("password_grant_review_required", "ReviewCommercialProfile", "ImportCommercialProfile"),
+    ("password_grant_key_not_confirmed", "ImportCommercialProfile", "ReviewCommercialProfile")
+})
+{
+    var message = ImportRefusal(error);
+    Check(ActiveProtocol.Parse(message, operation).ImportError == error);
+    Reject(() => ActiveProtocol.Parse(message, otherOperation));
+    Reject(() => ActiveProtocol.Parse(message, "Status"));
+}
+Reject(() => ActiveProtocol.Parse(ImportRefusal("unknown_grant_error"), "ReviewCommercialProfile"));
+var grantReview = new Kermaria.ServiceProtocol.CommercialProfileImportReview(nonce, DateTimeOffset.UtcNow.AddMinutes(1),
+    "fixture", "Private fixture", "gateway.example.test", "org", "hub", "DirectoryPassword", false,
+    "Fixture CA", nonce, nonce, nonce, "http://ca.example.test/fixture.crl", PasswordGrantKeySha256: new string('B', 64));
+string Reviewed(Kermaria.ServiceProtocol.CommercialProfileImportReview value) => JsonSerializer.Serialize(
+    new Response(1, "ACTIVE_CANDIDATE", "Idle", "import_reviewed", null, ImportReview: value));
+Check(ActiveProtocol.Parse(Reviewed(grantReview), "ReviewCommercialProfile").ImportReview == grantReview);
+Reject(() => ActiveProtocol.Parse(Reviewed(grantReview with { PasswordGrantKeySha256 = "truncated" }), "ReviewCommercialProfile"));
+Reject(() => ActiveProtocol.Parse(Reviewed(grantReview with { Authentication = "CommercialCertificate" }), "ReviewCommercialProfile"));
+Reject(() => ActiveProtocol.Parse(Reviewed(grantReview with { EthernetDhcp = true }), "ReviewCommercialProfile"));
+Console.WriteLine("PASS L3 key review and confirmation refusals stay bound to the right IPC operation.");
 using (var req = JsonDocument.Parse(ActiveProtocol.Request("Connect", nonce, "site-1"))) { Check(req.RootElement.GetProperty("ProfileId").GetString() == "site-1"); Check(req.RootElement.EnumerateObject().Count() == 4); }
 using (var req = JsonDocument.Parse(ActiveProtocol.Request("Status", nonce, "ignored"))) Check(req.RootElement.EnumerateObject().Count() == 3);
 Reject(() => ActiveProtocol.Request("Connect", nonce, "../profil"));

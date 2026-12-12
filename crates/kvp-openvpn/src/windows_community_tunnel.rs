@@ -1,12 +1,13 @@
 //! Extension positive LAB_ONLY ; aucune entrée produit ni commande management libre.
 use super::*;
 use crate::engine_binding::{self, Binding, Stage};
+use crate::udp_receive_buffer::ReceiveBuffer;
+use crate::windows_image::read_bounded;
 use crate::windows_tunnel_grant::{self as authority, Grant};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use std::{fs::OpenOptions, path::PathBuf, sync::mpsc};
+use std::{fs::OpenOptions, io::Read, path::PathBuf, sync::mpsc};
 
-#[path = "windows_tunnel_observation.rs"]
-mod observation;
+use crate::windows_community_observation as observation;
 use observation::{Channel, Command};
 #[path = "windows_policy_admission.rs"]
 mod policy;
@@ -245,9 +246,13 @@ fn run_selected(
     let root_text = root.to_str().ok_or_else(invalid)?.replace('\\', "/");
     if authority::hash(&config) != grant.config_sha256
         || cert_hash(&cert)? != grant.own_cert_sha256
-        || config
-            != authority::configuration(grant.role, &root_text, &grant.peer_cert_sha256)?.as_bytes()
     {
+        return Err(authority::denied());
+    }
+    let template = authority::configuration(grant.role, &root_text, &grant.peer_cert_sha256)?;
+    let receive_buffer =
+        ReceiveBuffer::match_signed_template(&template, &config).map_err(|_| authority::denied())?;
+    if receive_buffer.is_some() && !use_policy {
         return Err(authority::denied());
     }
     // Journal de rejeu stable par compte DEV, jamais effacé par le contrôleur.
@@ -315,6 +320,7 @@ fn run_selected(
         observe_peer(&stream, child.pid(), || child.identity(Path::new(IMAGE)))?;
         admission.advance(Stage::Held, &child, None, startup)?;
         let mut channel = Channel::new(stream, grant.role)?;
+        channel.evidence.set_receive_buffer(receive_buffer);
         // Aucun historique relu : le processus neuf est encore en HOLD. Les
         // notifications couvrent toute la première session et ses transitions.
         channel.command(Command::StateOn, startup, || {
@@ -405,6 +411,12 @@ fn run_selected(
                     deadline,
                 )?;
                 ready = true;
+                if let Some((request, observed)) = channel.evidence.receive_buffer() {
+                    println!(
+                        "LAB_ONLY udp_receive_buffer_requested={} udp_receive_buffer_previous={} udp_receive_buffer_effective={}",
+                        request.bytes(), observed.previous_bytes, observed.effective_bytes
+                    );
+                }
                 println!("LAB_ONLY tls13=true aes256gcm=true backend_state_observed=true product_connected=false");
                 io::stdout().flush()?;
             }
@@ -438,7 +450,8 @@ fn run_selected(
     // Une erreur de collecte ou de bail demande aussi la fermeture native TAP.
     // Au plus trois secondes coopératives, puis destruction du Job sans repli.
     if let Some(mut stream) = authenticated_stop {
-        if child.live().is_ok() {
+        // Loss of engine authority must not give the data plane a grace period.
+        if (result.is_ok() || admission.engine.is_none()) && child.live().is_ok() {
             let _ = stream.set_write_timeout(Some(Duration::from_millis(200)));
             let _ = stream.write_all(b"signal SIGTERM\n");
             let stop = Instant::now() + Duration::from_secs(3);

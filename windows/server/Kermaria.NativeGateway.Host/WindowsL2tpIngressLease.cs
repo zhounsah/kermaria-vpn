@@ -19,6 +19,7 @@ internal sealed class WindowsL2tpIngressLease : IDisposable
     private readonly byte[] clientAddress;
     private int closed;
     private int processing;
+    private int sampledIpsec2;
 
     private WindowsL2tpIngressLease(Guid leaseId, ProtectedIpsecUdp ingress,
         WindowsL2tpIpsecEvidenceSource evidence, L2tpWfpTransportBinding binding,
@@ -162,6 +163,15 @@ internal sealed class WindowsL2tpIngressLease : IDisposable
             VerifyAssociation();
             int received = await ingress.ReceiveAsync(packet, cancellationToken).ConfigureAwait(false);
             VerifyAssociation();
+            if (received > 0 && HostAudit.Log.IsEnabled(System.Diagnostics.Tracing.EventLevel.Verbose,
+                    System.Diagnostics.Tracing.EventKeywords.None) &&
+                Interlocked.Exchange(ref sampledIpsec2, 1) == 0)
+            {
+                var socket = ingress.ObserveSocketSecurity();
+                HostAudit.Log.L2tpSocketIpsec2Observed(LeaseId.ToString("D"), socket.Error, socket.Secured, socket.Encrypted,
+                    socket.MainModeSaId ?? 0, socket.QuickModeSaId ?? 0, socket.NegotiationError ?? 0,
+                    socket.LookupContext?.ToString("D") ?? "");
+            }
             return received;
         }
         catch

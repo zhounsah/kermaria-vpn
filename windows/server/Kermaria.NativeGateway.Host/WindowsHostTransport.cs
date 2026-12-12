@@ -109,13 +109,21 @@ internal sealed class WindowsHostTransport : INativeHostTransport, IRrasLifecycl
         }
         else if (Directory.EnumerateFileSystemEntries(config.StateRoot, "exclusive-protocol-owner.json").Any())
             throw new InvalidOperationException("Reçu de rôle en attente de récupération.");
-        using var certificates=new X509Store(StoreName.My,StoreLocation.LocalMachine);certificates.Open(OpenFlags.ReadOnly);
-        var found=certificates.Certificates.Find(X509FindType.FindByThumbprint,config.ServerCertificateThumbprint,false);
+        _ = ReadServerCertificateSha256(config.ServerCertificateThumbprint);
+    }
+    internal static string ReadServerCertificateSha256(string thumbprint)
+    {
+        using var certificates = new X509Store(StoreName.My, StoreLocation.LocalMachine);
+        certificates.Open(OpenFlags.ReadOnly);
+        var found = certificates.Certificates.Find(X509FindType.FindByThumbprint, thumbprint, false);
         try
         {
-            if(found.Count!=1||!found[0].HasPrivateKey||DateTime.UtcNow<found[0].NotBefore.ToUniversalTime()||DateTime.UtcNow>=found[0].NotAfter.ToUniversalTime())throw new CryptographicException("Certificat serveur natif non disponible/expiré.");
+            if (found.Count != 1 || !found[0].HasPrivateKey || DateTime.UtcNow < found[0].NotBefore.ToUniversalTime() ||
+                DateTime.UtcNow >= found[0].NotAfter.ToUniversalTime())
+                throw new CryptographicException("Certificat serveur natif non disponible/expiré.");
+            return found[0].GetCertHashString(HashAlgorithmName.SHA256);
         }
-        finally{foreach(var cert in found)cert.Dispose();}
+        finally { foreach (var cert in found) cert.Dispose(); }
     }
     public void ValidateOpenContext(NativeBackendContext context)
     {
@@ -163,7 +171,11 @@ internal sealed class WindowsHostTransport : INativeHostTransport, IRrasLifecycl
             {
                 var actual=await WireGuard.ObserveBindingAsync(holder.Id,holder.AssignedClient!,token);
                 if(actual.InterfaceGuid!=guid||actual.InterfaceLuid!=observation.InterfaceLuid||!actual.ProtocolCreatedAfterStage||actual.Protocol!="wireguard")throw new UnauthorizedAccessException("Observation du peer créé différente.");
-                proof=new(holder.Id,actual.ClientIp,actual.PeerIp,actual.InterfaceLuid,actual.InterfaceGuid,actual.Protocol,actual.CryptoIdentityKind+":"+actual.ActualCryptoIdentity,true,true,DateTimeOffset.UtcNow);
+                var observedAt = DateTimeOffset.UtcNow;
+                proof=new(holder.Id,actual.ClientIp,actual.PeerIp,actual.InterfaceLuid,actual.InterfaceGuid,actual.Protocol,actual.CryptoIdentityKind+":"+actual.ActualCryptoIdentity,true,true,observedAt);
+                HostAudit.Log.WireGuardPeerObserved(holder.Id.ToString("D"), actual.InterfaceGuid.ToString("D"),
+                    observedAt.ToUnixTimeMilliseconds(), actual.LastHandshake.ToUnixTimeMilliseconds(),
+                    actual.TxBytes, actual.RxBytes);
             }
             else
             {

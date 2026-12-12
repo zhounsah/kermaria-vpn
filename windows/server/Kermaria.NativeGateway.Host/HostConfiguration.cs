@@ -43,10 +43,15 @@ internal static class HostConfiguration
     internal static bool WireGuardOnly(NativeGatewayRuntimeConfig config) =>
         config.WindowsIpsecRegistrationSha256 is null && config.EnabledProtocols is ["wireguard"];
 
+    internal static bool OpenVpnOnly(NativeGatewayRuntimeConfig config) =>
+        ManagedNativeContract.OpenVpnCandidateBuild && config.OpenVpnRegistrationSha256 is not null &&
+        config.EnabledProtocols is ["openvpn"];
+
     internal static bool UsesRras(NativeGatewayRuntimeConfig config) =>
-        config.WindowsIpsecRegistrationSha256 is null && !WireGuardOnly(config);
+        config.WindowsIpsecRegistrationSha256 is null && !WireGuardOnly(config) && !OpenVpnOnly(config);
 
     internal static bool AllowsProtocol(NativeGatewayRuntimeConfig config, string protocol) =>
+        protocol == "openvpn" ? OpenVpnOnly(config) :
         ManagedNativeContract.Protocol(protocol) &&
         (config.EnabledProtocols is null || config.EnabledProtocols.Contains(protocol, StringComparer.Ordinal));
 
@@ -61,6 +66,11 @@ internal static class HostConfiguration
             (protocols.Length > 3 || protocols.Any(p => !ManagedNativeContract.Protocol(p)) ||
              protocols.Distinct(StringComparer.Ordinal).Count() != protocols.Length))
             throw new InvalidDataException("Liste de protocoles natifs invalide.");
+        bool requestsOpenVpn = c.EnabledProtocols?.Contains("openvpn", StringComparer.Ordinal) == true;
+        if ((requestsOpenVpn || c.OpenVpnRegistrationSha256 is not null) &&
+            (!OpenVpnOnly(c) || c.OpenVpnRegistrationSha256 is not { } openVpnDigest ||
+             !ManagedNativeContract.Hash(openVpnDigest) || c.WindowsIpsecRegistrationSha256 is not null))
+            throw new InvalidDataException("OpenVPN exige un fournisseur candidat dédié et une inscription protégée.");
         if (c.WindowsIpsecRegistrationSha256 is not null &&
             (!ManagedNativeContract.Hash(c.WindowsIpsecRegistrationSha256) ||
              !WindowsIpsecRegistration.PrivateIpv4(c.PhysicalAddress) ||

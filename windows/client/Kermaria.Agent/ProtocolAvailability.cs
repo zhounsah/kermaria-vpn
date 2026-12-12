@@ -1,3 +1,4 @@
+using Kermaria.NetworkAccess;
 using Kermaria.ServiceProtocol;
 
 namespace Kermaria.Agent;
@@ -7,7 +8,18 @@ internal static class ProtocolAvailability
     internal static VpnProtocolAvailability[] Read(IEnumerable<ClientConnectionProfile> profiles, VpnSessionSnapshot? session)
     {
         var configured = profiles.ToArray();
+        var openVpn = OpenVpnCommunityInventory.Read();
         var now = DateTimeOffset.UtcNow;
+        string openVpnInstallation = openVpn switch
+        {
+            OpenVpnCommunityInventory.ImageObserved => "payload_present",
+            OpenVpnCommunityInventory.NotRegistered => "registration_absent",
+            _ => VpnSessionContract.Unknown
+        };
+        bool openVpnConfigured = configured.Any(c => c.Protocol == "openvpn");
+        bool openVpnActive = session is { State: "Connected", RequestedProtocol: "openvpn", Observation: { } live } &&
+            live.Protocol == "openvpn" && now - session.UpdatedAt < TimeSpan.FromSeconds(3) &&
+            live.AuthorizationExpiresAt > now;
         return VpnProtocols.Catalog().Select(p =>
         {
             // Presence is deliberately weaker than a verified DLL load or dial.
@@ -28,7 +40,13 @@ internal static class ProtocolAvailability
         }).Concat(new[]
         {
             new VpnProtocolAvailability("sstp","activation_disabled",VpnSessionContract.Unknown,"unconfigured",VpnSessionContract.Unknown,VpnSessionContract.Unknown,now,"provider_not_integrated"),
-            new VpnProtocolAvailability("openvpn","external_lab_only",VpnSessionContract.Unknown,"unconfigured",VpnSessionContract.Unknown,VpnSessionContract.Unknown,now,"provider_not_integrated")
+            new VpnProtocolAvailability("openvpn",
+                openVpnConfigured ? "candidate" : "unavailable",
+                openVpnInstallation,
+                openVpnConfigured ? "configured" : "unconfigured",
+                openVpnActive ? "authorized_session" : VpnSessionContract.Unknown,
+                openVpnActive ? "observed_session" : VpnSessionContract.Unknown,
+                now, openVpn)
         }).ToArray();
     }
 }

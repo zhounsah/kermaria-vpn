@@ -50,7 +50,11 @@ Le scénario documente les sessions du moteur réellement observées. Quatre flu
 
 Si le mode retour iperf échoue pendant l’échange de résultats, lancer la mesure avec -Directions forward, fermer le pair, puis inverser les rôles physiques et recommencer. Attribuer une identité de scénario par orientation. Conserver les mêmes binaires, les ports, la MTU et les charges. Le manifeste enregistre les sens demandés. Un ancien manifeste sans cette propriété attend les deux sens.
 
+Le lanceur demande par défaut le compte rendu du pair avec `--get-server-output`. Pour isoler son effet dans un passage distinct, utiliser `-SkipServerOutput`. Les résultats de contrôle iperf et le résumé du récepteur restent exigés. La matrice ne compare que les résultats du même mode. Une endurance aller dans ce mode perd ses intervalles récepteur embarqués, sauf collecte distincte sur le pair.
+
 La reprise du banc TAP illustre ce parcours et le relevé des refus du quota de trames. [Deux fenêtres indépendantes et mesures UDP](../../docs/evidence/campagne-20261212/maxwell/reprise/RECETTE.md)
+
+Pour attribuer les compteurs à un seul point UDP de la courbe, utiliser `-UdpOnly -Directions forward -Passes 1 -UdpMbps <valeur>` depuis son émetteur. Relever les compteurs immédiatement avant et après cette série et fournir son propre `queues.json`. Le JSON et le CSV incluent la cadence demandée en datagrammes/s, le compte émetteur et l’étendue des séquences du récepteur avec les trous signalés. Le nombre de datagrammes de charge utile comptabilisés est déduit des octets au récepteur à taille fixe lorsque la division est exacte. Le rapport ne déduit pas la livraison en soustrayant les trous de l’étendue des séquences. Dans le JSON du client iperf3 3.22, le pourcentage signalé peut utiliser le dénominateur émetteur. Examiner les comptes, les octets et les durées des deux extrémités avant de conclure à un écart de pertes, en particulier après omission ou fin de fenêtre décalée. [Relecture des bruts 1.0.71](../../docs/evidence/campagne-20261212/robert/IPERF-RETOUR-ET-QUOTA.md) La cadence demandée suppose un datagramme par trame pour le modèle de quota. Contrôler le MTU et les compteurs de trames pour appliquer cette hypothèse au trajet.
 
 ## CPU, mémoire et compteurs de transport
 
@@ -121,3 +125,7 @@ La fixture TAP utilise une nouvelle session PowerShell 7.4+ et compile en mémoi
 ```
 
 Ces profils isolent les coûts de traitement local. La mesure du débit VPN utilise le lanceur et le pair sur le trajet effectivement configuré.
+
+### Coût du fabric TLS et WSS
+
+`Measure-WssFabricCost.ps1` réemploie le serveur et les pairs de la fixture signée de `ssl_tls_fabric`. Il compile une copie privée du test et produit le CSV de 18 fenêtres directionnelles sur la boucle IPv4. La charge garde une seule trame en vol par direction. Le profil WSS avec TCP_NODELAY ne modifie que les sockets clientes de la fixture. [Résultats et commande](../../docs/evidence/campagne-20261212/robert/PERFORMANCE-MULTIPROTOCOLE.md)

@@ -11,6 +11,20 @@ namespace Kermaria.Agent;
 
 internal sealed record ManagedNativeInterface(uint Index, string Id, IPAddress Local)
 {
+    private TapWindows6Binding? ExpectedTap { get; init; }
+
+    internal static ManagedNativeInterface CaptureOpenVpn(TapWindows6Binding expected, IPAddress local)
+    {
+        TapWindows6NativeDevice.VerifyInstalledBinding(expected);
+        var adapter = NetworkInterface.GetAllNetworkInterfaces().Single(item =>
+            Guid.TryParse(item.Id, out var guid) && guid == expected.InterfaceId);
+        uint index = checked((uint)(adapter.GetIPProperties().GetIPv4Properties()?.Index ?? 0));
+        if (index == 0) throw new InvalidDataException("Index TAP OpenVPN absent.");
+        var observed = new ManagedNativeInterface(index, adapter.Id, local) { ExpectedTap = expected };
+        _ = observed.Check();
+        return observed;
+    }
+
     internal static ManagedNativeInterface Capture(uint index, IPAddress local)
     {
         var n = Find(index, local);
@@ -24,6 +38,17 @@ internal sealed record ManagedNativeInterface(uint Index, string Id, IPAddress L
     internal NetworkInterface Check()
     {
         var n = Find(Index, Local);
+        if (ExpectedTap is { } tap)
+        {
+            TapWindows6NativeDevice.VerifyInstalledBinding(tap);
+            var addresses = n.GetIPProperties().UnicastAddresses
+                .Where(item => item.Address.AddressFamily == AddressFamily.InterNetwork).ToArray();
+            if (!Guid.TryParse(n.Id, out var id) || id != tap.InterfaceId || n.OperationalStatus != OperationalStatus.Up ||
+                addresses.Length != 1 || !addresses[0].Address.Equals(Local) ||
+                addresses[0].DuplicateAddressDetectionState != DuplicateAddressDetectionState.Preferred)
+                throw new InvalidDataException("Carte ou adresse OpenVPN remplacée.");
+            return n;
+        }
         if (!n.Id.Equals(Id, StringComparison.OrdinalIgnoreCase) || !(n.NetworkInterfaceType is NetworkInterfaceType.Ppp or NetworkInterfaceType.Tunnel || (int)n.NetworkInterfaceType == 53 && n.Name.StartsWith("Kermaria VPN ", StringComparison.Ordinal)))
             throw new InvalidDataException("Identité de carte native modifiée");
         return n;

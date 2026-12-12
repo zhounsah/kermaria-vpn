@@ -1,0 +1,141 @@
+{
+  "StartRevision": {
+    "engineState": "administration_only",
+    "reason": "policy_expired",
+    "policyRevision": "6",
+    "policyExpiresAt": "1796817579",
+    "policySha256": "fd115ddf920128314da1e4edb275826a6bc27e7610a4bb4389ec98cd0b6f135f"
+  },
+  "Recovery": {
+    "state": "observed",
+    "revision": 7,
+    "observedAt": "2026-12-12T13:28:02.2937843+01:00",
+    "recoverAfterExpiry": true
+  },
+  "R7": {
+    "state": "applied",
+    "reason": "engine_rights_match",
+    "policyRevision": "7",
+    "policySha256": "da67275421abd67dc10119ed81e3fc578e360f5960621615466cbda10d4475b9",
+    "differences": []
+  },
+  "Crl": {
+    "At": "2026-12-12T13:35:55.6945174+01:00",
+    "IssuerSha256": "FC607942373415E48685C6F4D00214F3A475239E8D69D6BFB057526EF11BCFDD",
+    "BeforeNumber": 1,
+    "AfterNumber": 2,
+    "IssuedUnchanged": true,
+    "RevocationsUnchanged": true,
+    "ThisUpdate": "2026-12-12T13:34:56+01:00",
+    "NextUpdate": "2026-12-15T13:35:56+01:00",
+    "CrlSha256": "E8599B270FACB38EDF045E7518E62939CE28541D75AF25398F49A0A157DCA4CE",
+    "Http": 200,
+    "ServicePidUnchanged": true,
+    "Pass": true
+  },
+  "ClientVerifiedCrl": {
+    "At": "2026-12-12T13:37:54.502704+01:00",
+    "SourceBound": true,
+    "Port": 443,
+    "CRL": 200,
+    "CrlSha256": "E8599B270FACB38EDF045E7518E62939CE28541D75AF25398F49A0A157DCA4CE"
+  },
+  "Bridge": {
+    "state": "open",
+    "portId": 1,
+    "vlanId": 61,
+    "counters": {
+      "policyRevision": "7",
+      "capturedFrames": "0",
+      "injectedFrames": "0",
+      "oversizedCaptureRejections": "0",
+      "ingressRateLimitRejections": "0",
+      "deliveryQueue": {
+        "policyRevision": "7",
+        "full": "0",
+        "closed": "0"
+      }
+    }
+  },
+  "NpcapModules": [
+    {
+      "ModuleName": "wpcap.dll"
+    },
+    {
+      "ModuleName": "packet.dll"
+    }
+  ],
+  "R8": {
+    "state": "applied",
+    "reason": "engine_rights_match",
+    "policyRevision": "8",
+    "policySha256": "4e72d2aedde5caac10d05342ff164f070d37372a25d083af541193553b83f556",
+    "differences": []
+  },
+  "RealTapReview": {
+    "baseRevision": 7,
+    "blockers": [],
+    "bridgeChanged": false,
+    "physicalBridgeVlans": [
+      61
+    ],
+    "managedChanges": {
+      "bindingsChanged": 1,
+      "bindingsRemoved": 0,
+      "vlanSegmentsChanged": false,
+      "ipAclChanged": false
+    }
+  },
+  "L3ExportRefusal": {
+    "Http": 409,
+    "Reason": "profile_access_not_applied"
+  },
+  "Profile": {
+    "Mode": "ACTIVE_CANDIDATE",
+    "Auth": "DirectoryPassword",
+    "Dhcp": true,
+    "Vlan": 61,
+    "Revision": 8,
+    "Sha256": "6F715B2CE62D806B3E28C2BEA779E6146888A4920DD4A902464CAA6E129329DF",
+    "Root": "FC607942373415E48685C6F4D00214F3A475239E8D69D6BFB057526EF11BCFDD",
+    "Leaf": "79D5AC2F2F019E1D0C56B7CC40E0EBF70F4D7B77712DF072C95AA6D17D9F8978"
+  },
+  "L2Session": {
+    "At": "2026-12-12T13:43:28.3824421+01:00",
+    "PolicyRevision": 8,
+    "ProfileSha256": "6F715B2CE62D806B3E28C2BEA779E6146888A4920DD4A902464CAA6E129329DF",
+    "Review": {
+      "Result": "import_reviewed",
+      "State": "Idle",
+      "ImportError": null
+    },
+    "Import": {
+      "Result": "profile_imported",
+      "State": "Idle",
+      "ImportError": null
+    },
+    "Connect": {
+      "Result": "accepted",
+      "State": "Connecting"
+    },
+    "Status": {
+      "State": "Connected",
+      "Result": "accepted",
+      "Observation": {
+        "Protocol": "kermaria",
+        "Transport": "tls_tcp",
+        "TxBytes": 5084,
+        "RxBytes": 1368,
+        "LastHandshake": null
+      }
+    },
+    "Lease": {
+      "IPAddress": "198.51.100.101",
+      "PrefixLength": 24,
+      "PrefixOrigin": 3,
+      "InterfaceIndex": 4
+    },
+    "TapState": "Up",
+    "Pass": true
+  }
+}

@@ -193,6 +193,8 @@ pub struct Broker {
     fixture: Option<(String, Vec<u8>, String)>,
     #[cfg(test)]
     fixture_access: Option<std::sync::Arc<std::sync::Mutex<FixtureAccess>>>,
+    #[cfg(test)]
+    pub(crate) fixture_grant: Option<fn(&crate::password_network_grant::Request) -> Result<Vec<u8>, ()>>,
     #[cfg(all(test, windows))]
     fixture_certificate: Option<String>,
     #[cfg(all(test, windows))]
@@ -300,7 +302,15 @@ impl Broker {
     #[cfg(windows)]
     pub(crate) async fn issue_password_grant(&self, request: &crate::password_network_grant::Request) -> Result<Vec<u8>, &'static str> {
         #[cfg(test)]
-        if let Some(sign) = &self.fixture_grant_signer { return sign(request).map_err(|_| "broker_refused"); }
+        {
+            if let Some(sign) = &self.fixture_grant_signer {
+                return sign(request).map_err(|_| "broker_refused");
+            }
+            if self.fixture.is_some() {
+                let sign = self.fixture_grant.ok_or("broker_refused")?;
+                return sign(request).map_err(|_| "broker_refused");
+            }
+        }
         // The channel is verified using the service identity, signed image
         // and token ACLs. Bound this separately from the request wire exchange,
         // as for the directory authorization recheck channel.
@@ -360,6 +370,8 @@ impl Broker {
             fixture: None,
             #[cfg(test)]
             fixture_access: None,
+            #[cfg(test)]
+            fixture_grant: None,
             #[cfg(all(test, windows))]
             fixture_certificate: None,
             #[cfg(all(test, windows))]
@@ -371,6 +383,7 @@ impl Broker {
     pub(crate) fn fixture(username: &str, password: &[u8], sid: &str) -> Self {
         Self { pipe_name: String::new(), token_file: PathBuf::new(), executable: PathBuf::new(), executable_sha256: String::new(),
             fixture: Some((username.into(), password.to_vec(), sid.into())), fixture_access: None,
+            fixture_grant: None,
             #[cfg(windows)]
             fixture_certificate: None,
             #[cfg(windows)]

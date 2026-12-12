@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Reflection;
 using Kermaria.Configuration;
+using Kermaria.NetworkAccess;
 
 // The commercial host must authenticate every route in this group before calling Map.
 public static class CommercialAdministrationApi
@@ -53,7 +54,7 @@ public static class CommercialAdministrationApi
             new { id = "tls-tcp", implementation = "available", qualification = "unverified", reason = "runtime_per_organization" },
             new { id = "quic", implementation = "unavailable", qualification = "unverified", reason = "commercial_integration_unqualified" },
             new { id = "wss", implementation = "available", qualification = "unverified", reason = "runtime_per_organization" },
-            new { id = "openvpn", implementation = "unavailable", qualification = "unverified", reason = "commercial_integration_unqualified" },
+            new { id = "openvpn", implementation = "unavailable", qualification = "unverified", reason = OpenVpnCommunityInventory.Read() },
             new { id = "sstp", implementation = "unavailable", qualification = "unverified", reason = "commercial_integration_unqualified" }
         }});
         });

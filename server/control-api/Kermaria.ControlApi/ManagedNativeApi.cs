@@ -98,10 +98,10 @@ internal sealed class ManagedNativeApi : IDisposable
                 if (context.Request.Query.Count != 1 || context.Request.Query["clientId"].Count != 1) throw new InvalidDataException();
                 string client = context.Request.Query["clientId"].ToString();
                 var registration = config.Clients.SingleOrDefault(c => c.ClientId == client) ?? throw new MachineAuthorizationDeniedException();
-                var access = authority.ResolveNativeUser(identity, client, "wireguard", now);
-                if (access.Hub != config.Hub) throw new MachineAuthorizationDeniedException();
                 var health = await broker.Call(new(commercialHost ? "protocols" : "status", Guid.NewGuid(), Guid.Empty), context.RequestAborted);
                 var protocols = commercialHost ? (health.ProtocolSelection?.Enabled ?? []) : ["ikev2", "l2tp_ipsec", "wireguard"];
+                var access = authority.ResolveNativeUser(identity, client, protocols is ["openvpn"] ? "openvpn" : "wireguard", now);
+                if (access.Hub != config.Hub) throw new MachineAuthorizationDeniedException();
                 var capabilities = new ManagedNativeCapabilities(ManagedNativeContract.CapabilitiesSchema, ManagedNativeContract.Mode,
                     config.Organization, client, registration.MachineId, identity.User.Value, access.ClientCertificateSha256, access.Hub,
                     Origin, protocols, health.Success && health.State == "ready" && protocols.Length != 0, health.State, now.AddSeconds(-5), now.AddSeconds(55));
@@ -112,6 +112,14 @@ internal sealed class ManagedNativeApi : IDisposable
             if (context.Request.Path != UserPath || !HttpMethods.IsPost(context.Request.Method) || context.Request.Query.Count != 0)
             { context.Response.StatusCode = 400; return; }
             var request = await Read<ManagedNativeStageRequest>(context); Registration(request);
+            if (request.Protocol == "openvpn")
+            {
+                if (!commercialHost) throw new MachineAuthorizationDeniedException();
+                var gateway = await broker.Call(new("protocols", Guid.NewGuid(), Guid.Empty), context.RequestAborted);
+                if (!gateway.Success || gateway.State != "ready" ||
+                    gateway.ProtocolSelection is not { Provisioned: ["openvpn"], Enabled: ["openvpn"] })
+                    throw new MachineAuthorizationDeniedException();
+            }
             var issued = authority.SequenceNativeUser(identity, request.ClientId, request.Protocol, now);
             if (issued.Access.Hub != config.Hub) throw new MachineAuthorizationDeniedException(); Dns(issued.Access, request.DnsServers);
             var user = new ManagedNativeUserAuthorization(ManagedNativeContract.UserAuthorizationSchema, ManagedNativeContract.Mode,
@@ -164,8 +172,11 @@ internal sealed class ManagedNativeApi : IDisposable
                         rights.PolicyRevision, user.Sequence, Origin, settings.ServerName, config.PhysicalAddress, material.EndpointPort,
                         material.PeerIp, material.ClientPool, material.AssignedClientIp, material.ServerCertificateThumbprint,
                         rights.AllowedPrefixes, request.DnsServers, material.UserName, material.Domain, material.WireGuardPeerPublicKey,
-                        Convert.ToHexString(SHA256.HashData(material.SecretMaterial)), exists ? prior!.Stage.NotBefore : now.AddSeconds(-5), expiry);
-                    ManagedNativeContract.Validate(stage, now);
+                        Convert.ToHexString(SHA256.HashData(material.SecretMaterial)), exists ? prior!.Stage.NotBefore : now.AddSeconds(-5), expiry)
+                        { OpenVpnServerCertificateSha256 = material.OpenVpnServerCertificateSha256 };
+                    if (stage.Protocol == "openvpn")
+                        ManagedNativeContract.ValidateOpenVpnStageCandidate(stage, now);
+                    else ManagedNativeContract.Validate(stage, now);
                     var envelope = exists ? prior!.Envelope : authority.SignNative(stage, now);
                     if (exists) stage = prior!.Stage;
                     var actor = Actor(user.SubjectSid, config.Organization);
@@ -179,7 +190,10 @@ internal sealed class ManagedNativeApi : IDisposable
             if (operation == "/native/v1/confirm")
             {
                 var input = await Read<ManagedNativeConfirmRequest>(context);
-                var stage = ManagedNativeContract.Verify<ManagedNativeStage>(input.Stage, key); ManagedNativeContract.Validate(stage, now);
+                var stage = ManagedNativeContract.Verify<ManagedNativeStage>(input.Stage, key);
+                if (stage.Protocol == "openvpn")
+                    ManagedNativeContract.ValidateOpenVpnStageCandidate(stage, now);
+                else ManagedNativeContract.Validate(stage, now);
                 var entry = Owned(input.LeaseId, pin);
                 string remote = Address(context.Connection.RemoteIpAddress), local = Address(context.Connection.LocalIpAddress);
                 if (stage.LeaseId != input.LeaseId || ManagedNativeContract.Digest(input.Stage) != ManagedNativeContract.Digest(entry.Envelope) ||

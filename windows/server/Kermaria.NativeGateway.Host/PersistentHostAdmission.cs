@@ -59,7 +59,9 @@ internal sealed class PersistentHostAdmission : IHostAdmission
     {
         if(lease is not HostWfpPermit permit || permit.Completion.IsCompleted || permit.Failure is not null || RetainedWfpBackend.InspectFilters(permit.Filters).Any(f=>!f.Present||!f.Matches)) throw new UnauthorizedAccessException("Permission WFP effective perdue.");
     }
-    private static NativePeerBinding Peer(NativeHostCryptoBinding binding, string certificate) => new(Ipv4Prefix.Parse(binding.ClientIp + "/32"), binding.InterfaceLuid, certificate);
+    private static NativePeerBinding Peer(NativeHostCryptoBinding binding, string certificate) => new(Ipv4Prefix.Parse(binding.ClientIp + "/32"), binding.InterfaceLuid, binding.Protocol == "openvpn"
+            ? binding.OpenVpnPeer?.PeerCertificateSha256 ?? throw new UnauthorizedAccessException("Certificat pair OpenVPN absent.")
+            : certificate);
     public IDisposable Bootstrap(NativeHostCryptoBinding binding, IServerBootstrapAuthorization authorization, TimeSpan lifetime)
     {
         if (authorization is not HostPeerAuthorization host) throw new UnauthorizedAccessException("Attestation Host requise.");

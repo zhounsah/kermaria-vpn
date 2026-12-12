@@ -59,9 +59,9 @@ try
             await b.Cycle.RevalidateAsync(); await Terminal(b, SstpLifecyclePhase.Stopped, SstpLifecycleReason.NativeFailure);
         });
     foreach (var projection in new[] { new DialProjection(6, false, 0, 0),
-        new DialProjection(0, true, 0, 0x0afefe03) { EapAuthenticated = true, EapTypeId = 13 },
-        new DialProjection(0, true, 0, 0x0afefe02) { EapAuthenticated = true, EapTypeId = 25 },
-        new DialProjection(0, true, 0, 0x0afefe02) { EapAuthenticated = true, EapTypeId = 13, Multilink = true } })
+        new DialProjection(0, true, 0, 0x0afefe03) { ClientAuthenticationProtocol = 0xc227, EapTypeId = 13 },
+        new DialProjection(0, true, 0, 0x0afefe02) { ClientAuthenticationProtocol = 0xc227, EapTypeId = 25 },
+        new DialProjection(0, true, 0, 0x0afefe02) { ClientAuthenticationProtocol = 0xc227, EapTypeId = 13, Multilink = true } })
         await Test("projection changée : aucune réadoption", async () =>
         {
             var b = new Bench(); await Candidate(b); b.Native.CurrentProjection = projection;
@@ -200,7 +200,7 @@ sealed class Adapter : IRasDialAdapter
     internal bool Hanging;
     internal Action<DialNotice>? Callback;
     internal DialStatus CurrentStatus = new(0, SstpDialLifecycle.Connected, 0);
-    internal DialProjection CurrentProjection = new(0, true, 0, 0x0afefe02) { EapAuthenticated = true, EapTypeId = 13 };
+    internal DialProjection CurrentProjection = new(0, true, 0, 0x0afefe02) { ClientAuthenticationProtocol = 0xc227, EapTypeId = 13 };
     public DialStart Start(DialAuthorityLease lease, Action<DialNotice> callback) { Starts++; Callback = callback; return new(0, 123, DialOwnership.Exclusive); }
     public DialStatus Status(nint handle) => Hanging ? new(6, 0, 0) : CurrentStatus;
     public DialProjection Projection(nint handle) => CurrentProjection;

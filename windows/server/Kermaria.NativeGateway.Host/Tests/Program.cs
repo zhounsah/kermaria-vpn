@@ -9,6 +9,10 @@ using Kermaria.NativeGateway.Host;
 using Kermaria.NativeGateway.Policy;
 using Kermaria.NetworkAccess;
 
+OpenVpnPeerEvidenceTests.Run();
+await OpenVpnHostBootstrapTests.RunAsync();
+await OpenVpnWorkerChannelTests.RunAsync();
+
 if (args is ["--prove-wintun-owned-route", var driver])
 {
     await WintunOwnedRouteProof.RunAsync(driver);
@@ -41,7 +45,24 @@ Reject(() => NativeGatewayMsiCleanup.Validate(cleanupIntent, cleanupReceipt with
 Reject(() => NativeGatewayMsiCleanup.Validate(cleanupIntent, cleanupReceipt with { Receipt = cleanupReceipt.Receipt with { Filters = [cleanupReceipt.Receipt.Filters[0] with { SecurityFingerprint = "" }] } }), "nettoyage MSI refuse une empreinte de sécurité absente");
 Check(NativeGatewayMsiCleanup.AllAbsent(new WfpPolicyStatus(false, false, [new WfpObjectStatus(cleanupFilter, false, false)])), "nettoyage MSI accepte les objets enregistrés tous absents");
 Check(!NativeGatewayMsiCleanup.AllAbsent(new WfpPolicyStatus(false, false, [new WfpObjectStatus(cleanupFilter, true, false)])), "nettoyage MSI refuse une absence partielle");
+checks += HostPeerRouteTests.Run();
+checks += L2tpResourceClaimTests.Run();
 var cfg=Fixture.Config();HostConfiguration.Validate(cfg);Check(true,"configuration des sous-blocs et réservations");
+var communityConfig = cfg with { EnabledProtocols = ["openvpn"], OpenVpnRegistrationSha256 = new('D',64) };
+if (ManagedNativeContract.OpenVpnCandidateBuild)
+{
+    HostConfiguration.Validate(communityConfig);
+    Check(HostConfiguration.OpenVpnOnly(communityConfig) && !HostConfiguration.UsesRras(communityConfig),
+        "Community reste dédié et ne sélectionne aucun rôle RRAS");
+    Check(!HostConfiguration.AllowsProtocol(cfg, "openvpn"),
+        "aucune disponibilité Community sans inscription explicite");
+}
+else Reject(() => HostConfiguration.Validate(communityConfig), "Community n'est pas activable dans le paquet standard");
+Reject(() => HostConfiguration.Validate(communityConfig with { OpenVpnRegistrationSha256 = null }),
+    "Community sans inscription protégée refusé");
+Reject(() => HostConfiguration.Validate(communityConfig with { EnabledProtocols = ["openvpn", "wireguard"] }),
+    "Community incompatible avec le rôle natif mixte");
+
 var gatePlan = new Kermaria.NativeGateway.Transport.RrasTransportPlan(Environment.MachineName, cfg.ServerMachineId,
     cfg.Hub, cfg.RasPoolPrefix, cfg.RasGatewayIp, 500, 1701, cfg.ServerCertificateThumbprint, cfg.BorrowedNatName, cfg.BorrowedNatPrefix);
 var gateRole = new HostRoleOwnershipFile("kermaria-native-host-role-owner-v1", cfg.Mode, cfg.ServerMachineId,
@@ -286,6 +307,14 @@ await using (var ikeHost = new HostCoordinator(ikeOnly, ikeLedger, new FixtureAd
     var opened = Reply(await ikeHost.HandleAsync(new("open", Guid.NewGuid(), ike.LeaseId, ike), true, default));
     Check(opened is { Success: true, State: "staged" } && ikeProvider.OpenedProtocol == "ikev2",
         "IKEv2 atteint le fournisseur sélectionné sans repli");
+    var conflicting = ike with { ClientId = "other-client", DnsServers = ["10.1.1.1"] };
+    var deniedConflict = Reply(await ikeHost.HandleAsync(new("open", Guid.NewGuid(), conflicting.LeaseId, conflicting), true, default));
+    Check(deniedConflict is { Success: false, State: "request-rejected" } && ikeProvider.Closes == 0 &&
+        !ikeLedger.IsClosed(ike.LeaseId) && ikeLedger.Unclosed.Length == 1,
+        "une ouverture refusée réutilisant un identifiant ne ferme pas le bail détenu");
+    var foreignClose = Reply(await ikeHost.HandleAsync(new("close", Guid.NewGuid(), Guid.NewGuid()), true, default));
+    Check(foreignClose is { Success: false, State: "lease-not-owned" } && ikeProvider.Closes == 0,
+        "fermeture d'un bail étranger sans effet sur le bail détenu");
     var disable = new NativeBackendRequest("set-protocols", Guid.NewGuid(), Guid.Empty, ExpectedProtocolRevision: 1, EnabledProtocols: []);
     var inUse = Reply(await ikeHost.HandleAsync(disable, true, default));
     Check(inUse is { Success: false, State: "native-protocols-in-use" } && ikeProvider.Closes == 0,
@@ -346,6 +375,14 @@ await using(var host=new HostCoordinator(cfg,hostLedger,policy,provider,clock,(_
     Check(!Reply(await host.HandleAsync(statusRequest,true,default)).Success,"status idempotent ne rejoue pas un ancien ready");
 }
 
+clock=new();events=new();policy=new(events);provider=new(cfg,clock,events) { FailObservation = true };hostLedger=new(new MemoryStore(),digest);
+await using(var host=new HostCoordinator(cfg,hostLedger,policy,provider,clock,(_,_)=>{}))
+{
+    var ctx=Fixture.Context(clock,Guid.NewGuid());
+    var failed=Reply(await host.HandleAsync(new("open",Guid.NewGuid(),ctx.LeaseId,ctx),true,default));
+    Check(!failed.Success && provider.Opens==1 && provider.Closes==1 && hostLedger.IsClosed(ctx.LeaseId),
+        "une ouverture partielle ayant créé son holder est toujours nettoyée");
+}
 clock=new();events=new();policy=new(events);provider=new(cfg,clock,events);hostLedger=new(new MemoryStore(),digest);
 await using(var host=new HostCoordinator(cfg,hostLedger,policy,provider,clock,(_,_)=>{}))
 {
@@ -410,6 +447,7 @@ internal sealed class FixtureAdmission(ConcurrentQueue<string>events):IHostAdmis
 internal sealed class FixtureTransport(NativeGatewayRuntimeConfig config,TimeProvider clock,ConcurrentQueue<string>events):INativeHostTransport
 {
     internal int Opens,Closes,Renews;internal byte[]?LastSecret;
+    internal bool FailObservation;
     internal string? OpenedProtocol;
     public void EnsureRuntimeReady(){}
     public Task<NativeHostTransportOpen>OpenAsync(NativeBackendContext ctx,CancellationToken token)
@@ -425,10 +463,13 @@ internal sealed class FixtureTransport(NativeGatewayRuntimeConfig config,TimePro
             new(config.WireGuardGatewayIp, config.WireGuardPoolPrefix, config.WireGuardFirstClientIp, 51820,
                 config.ServerCertificateThumbprint, null, null, Convert.ToBase64String(new byte[32]), LastSecret)));
     }
-    public Task<NativeHostCryptoBinding?> ObserveAsync(object holder, string? client, CancellationToken token) =>
-        Task.FromResult<NativeHostCryptoBinding?>(OpenedProtocol == "ikev2" ? null :
+    public Task<NativeHostCryptoBinding?> ObserveAsync(object holder, string? client, CancellationToken token)
+    {
+        if (FailObservation) throw new IOException("fixture observation failure");
+        return Task.FromResult<NativeHostCryptoBinding?>(OpenedProtocol == "ikev2" ? null :
             new((Guid)holder, config.WireGuardFirstClientIp, config.WireGuardGatewayIp, 1,
                 new Guid("11111111-1111-1111-1111-111111111111"), "wireguard", "fixture-crypto-owned", true, true, clock.GetUtcNow()));
+    }
     public Task ConfirmAsync(object holder,NativeBackendContext ctx,NativeHostCryptoBinding binding,CancellationToken token){events.Enqueue("transport.confirm");return Task.CompletedTask;}
     public Task RenewAsync(object holder,NativeBackendContext ctx,NativeHostCryptoBinding binding,CancellationToken token){Renews++;events.Enqueue("transport.renew");return Task.CompletedTask;}
     public Task CloseAsync(object holder,CancellationToken token){Interlocked.Increment(ref Closes);events.Enqueue("transport.close");return Task.CompletedTask;}

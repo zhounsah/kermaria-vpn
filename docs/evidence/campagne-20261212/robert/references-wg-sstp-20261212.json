@@ -1,0 +1,895 @@
+{
+  "kernel": "6.18.33.2-microsoft-standard-WSL2",
+  "fixtures": [
+    {
+      "version": "WireGuard tools 1.0.20250521, noyau Linux",
+      "cleanupObserved": "peer removed; underlay up; reconnect; loopback interfaces and routes; namespace_refs=0; keys removed",
+      "receiptSha256": "88d478ba6f37e1c3d6d493350c7c9937ff8bb7eb3e8e9c11bf8ba52e2555e766",
+      "provider": "wireguard-linux-kernel",
+      "scope": "LAB_ONLY WSL private reference peers",
+      "iperfSha256": "41862b6f29d72eef193fe947d0f0451e377ea93374b3fe96b4808c64c7f3d4f6",
+      "nominalSeconds": 5,
+      "omitSeconds": 1,
+      "udpPayloadBytes": 1200,
+      "udpOfferedMbps": 10,
+      "deviceMtu": [
+        1420,
+        1420
+      ],
+      "passes": 3,
+      "windows": [
+        {
+          "pass": 1,
+          "direction": "a-b",
+          "load": "idle",
+          "icmpIdle": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 0.268,
+            "p95Ms": 0.33
+          }
+        },
+        {
+          "load": "tcp",
+          "streams": 1,
+          "receiverSeconds": 5.002451,
+          "receivedBytes": 846725120,
+          "receiverMbps": 1354.0964139378877,
+          "retransmissions": 0,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 1.745,
+            "p95Ms": 2.26
+          },
+          "direction": "a-b",
+          "pass": 1
+        },
+        {
+          "load": "tcp",
+          "streams": 4,
+          "receiverSeconds": 5.00404,
+          "receivedBytes": 853803008,
+          "receiverMbps": 1364.9819074188056,
+          "retransmissions": 0,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 2.9450000000000003,
+            "p95Ms": 3.48
+          },
+          "direction": "a-b",
+          "pass": 1
+        },
+        {
+          "load": "udp",
+          "streams": 1,
+          "receiverSeconds": 5.000466,
+          "receivedBytes": 6250800,
+          "receiverMbps": 10.000347967569422,
+          "retransmissions": null,
+          "jitterMs": 0.03174709297621246,
+          "udpSenderPackets": 5209,
+          "udpSequenceSpan": 5209,
+          "udpGapPackets": 0,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 0.1965,
+            "p95Ms": 0.253
+          },
+          "direction": "a-b",
+          "pass": 1
+        },
+        {
+          "pass": 1,
+          "direction": "b-a",
+          "load": "idle",
+          "icmpIdle": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 0.275,
+            "p95Ms": 0.369
+          }
+        },
+        {
+          "load": "tcp",
+          "streams": 1,
+          "receiverSeconds": 5.001933,
+          "receivedBytes": 833093632,
+          "receiverMbps": 1332.4346919480927,
+          "retransmissions": 0,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 1.88,
+            "p95Ms": 2.28
+          },
+          "direction": "b-a",
+          "pass": 1
+        },
+        {
+          "load": "tcp",
+          "streams": 4,
+          "receiverSeconds": 5.007537,
+          "receivedBytes": 657981440,
+          "receiverMbps": 1051.1857466055667,
+          "retransmissions": 0,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 4.07,
+            "p95Ms": 5.55
+          },
+          "direction": "b-a",
+          "pass": 1
+        },
+        {
+          "load": "udp",
+          "streams": 1,
+          "receiverSeconds": 5.000623,
+          "receivedBytes": 6249600,
+          "receiverMbps": 9.998114234966321,
+          "retransmissions": null,
+          "jitterMs": 0.0443233415777953,
+          "udpSenderPackets": 5208,
+          "udpSequenceSpan": 5208,
+          "udpGapPackets": 0,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 0.2695,
+            "p95Ms": 0.338
+          },
+          "direction": "b-a",
+          "pass": 1
+        },
+        {
+          "pass": 2,
+          "direction": "b-a",
+          "load": "idle",
+          "icmpIdle": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 0.3465,
+            "p95Ms": 0.437
+          }
+        },
+        {
+          "load": "tcp",
+          "streams": 4,
+          "receiverSeconds": 5.004399,
+          "receivedBytes": 770572288,
+          "receiverMbps": 1231.8318950986923,
+          "retransmissions": 0,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 3.395,
+            "p95Ms": 4.37
+          },
+          "direction": "b-a",
+          "pass": 2
+        },
+        {
+          "load": "udp",
+          "streams": 1,
+          "receiverSeconds": 5.000512,
+          "receivedBytes": 6249600,
+          "receiverMbps": 9.998336170376154,
+          "retransmissions": null,
+          "jitterMs": 0.05394682342711737,
+          "udpSenderPackets": 5208,
+          "udpSequenceSpan": 5208,
+          "udpGapPackets": 0,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 0.2075,
+            "p95Ms": 0.245
+          },
+          "direction": "b-a",
+          "pass": 2
+        },
+        {
+          "load": "tcp",
+          "streams": 1,
+          "receiverSeconds": 5.002186,
+          "receivedBytes": 825884672,
+          "receiverMbps": 1320.8380048242907,
+          "retransmissions": 0,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 1.795,
+            "p95Ms": 2.19
+          },
+          "direction": "b-a",
+          "pass": 2
+        },
+        {
+          "pass": 2,
+          "direction": "a-b",
+          "load": "idle",
+          "icmpIdle": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 0.2975,
+            "p95Ms": 0.393
+          }
+        },
+        {
+          "load": "tcp",
+          "streams": 4,
+          "receiverSeconds": 5.003146,
+          "receivedBytes": 840433664,
+          "receiverMbps": 1343.8483130414343,
+          "retransmissions": 0,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 2.98,
+            "p95Ms": 3.23
+          },
+          "direction": "a-b",
+          "pass": 2
+        },
+        {
+          "load": "udp",
+          "streams": 1,
+          "receiverSeconds": 5.000396,
+          "receivedBytes": 6250800,
+          "receiverMbps": 10.00048796135346,
+          "retransmissions": null,
+          "jitterMs": 0.040946774112060255,
+          "udpSenderPackets": 5208,
+          "udpSequenceSpan": 5209,
+          "udpGapPackets": 0,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 0.195,
+            "p95Ms": 0.265
+          },
+          "direction": "a-b",
+          "pass": 2
+        },
+        {
+          "load": "tcp",
+          "streams": 1,
+          "receiverSeconds": 5.002242,
+          "receivedBytes": 850657280,
+          "receiverMbps": 1360.441625974913,
+          "retransmissions": 0,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 1.63,
+            "p95Ms": 1.94
+          },
+          "direction": "a-b",
+          "pass": 2
+        },
+        {
+          "pass": 3,
+          "direction": "a-b",
+          "load": "idle",
+          "icmpIdle": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 0.275,
+            "p95Ms": 0.383
+          }
+        },
+        {
+          "load": "udp",
+          "streams": 1,
+          "receiverSeconds": 4.999865,
+          "receivedBytes": 6249600,
+          "receiverMbps": 9.99962999000973,
+          "retransmissions": null,
+          "jitterMs": 0.02975470163124562,
+          "udpSenderPackets": 5208,
+          "udpSequenceSpan": 5208,
+          "udpGapPackets": 0,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 0.23149999999999998,
+            "p95Ms": 0.303
+          },
+          "direction": "a-b",
+          "pass": 3
+        },
+        {
+          "load": "tcp",
+          "streams": 1,
+          "receiverSeconds": 5.001971,
+          "receivedBytes": 846856192,
+          "receiverMbps": 1354.43598853332,
+          "retransmissions": 0,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 1.685,
+            "p95Ms": 2.05
+          },
+          "direction": "a-b",
+          "pass": 3
+        },
+        {
+          "load": "tcp",
+          "streams": 4,
+          "receiverSeconds": 5.00303,
+          "receivedBytes": 840826880,
+          "receiverMbps": 1344.5082360089787,
+          "retransmissions": 0,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 2.925,
+            "p95Ms": 3.35
+          },
+          "direction": "a-b",
+          "pass": 3
+        },
+        {
+          "pass": 3,
+          "direction": "b-a",
+          "load": "idle",
+          "icmpIdle": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 0.2965,
+            "p95Ms": 0.384
+          }
+        },
+        {
+          "load": "udp",
+          "streams": 1,
+          "receiverSeconds": 5.000611,
+          "receivedBytes": 6250800,
+          "receiverMbps": 10.000057992913266,
+          "retransmissions": null,
+          "jitterMs": 0.04446223563271542,
+          "udpSenderPackets": 5209,
+          "udpSequenceSpan": 5209,
+          "udpGapPackets": 0,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 0.188,
+            "p95Ms": 0.301
+          },
+          "direction": "b-a",
+          "pass": 3
+        },
+        {
+          "load": "tcp",
+          "streams": 1,
+          "receiverSeconds": 5.002273,
+          "receivedBytes": 857866240,
+          "receiverMbps": 1371.962289942992,
+          "retransmissions": 0,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 1.645,
+            "p95Ms": 1.96
+          },
+          "direction": "b-a",
+          "pass": 3
+        },
+        {
+          "load": "tcp",
+          "streams": 4,
+          "receiverSeconds": 5.003334,
+          "receivedBytes": 832962560,
+          "receiverMbps": 1331.8520170750144,
+          "retransmissions": 0,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 3.09,
+            "p95Ms": 3.87
+          },
+          "direction": "b-a",
+          "pass": 3
+        }
+      ]
+    },
+    {
+      "version": "sstpc 1.0.20, pppd 2.5.2, SoftEther 4.41 build 9787",
+      "cleanupObserved": "CA and name verified; PPP and TAP; unique session; deletion and disconnect; PPP gone; reverse denied; cleanup true",
+      "receiptSha256": "3bb0c1538ed510f008d64ca8224f2e5da98c5946328b3494330cffe6fee873a5",
+      "provider": "sstp-softether-4.41",
+      "scope": "LAB_ONLY WSL private reference peers",
+      "iperfSha256": "41862b6f29d72eef193fe947d0f0451e377ea93374b3fe96b4808c64c7f3d4f6",
+      "nominalSeconds": 5,
+      "omitSeconds": 1,
+      "udpPayloadBytes": 1200,
+      "udpOfferedMbps": 10,
+      "deviceMtu": [
+        1350,
+        1500
+      ],
+      "passes": 3,
+      "windows": [
+        {
+          "pass": 1,
+          "direction": "a-b",
+          "load": "idle",
+          "icmpIdle": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 0.617,
+            "p95Ms": 2.18
+          }
+        },
+        {
+          "load": "tcp",
+          "streams": 1,
+          "receiverSeconds": 5.001937,
+          "receivedBytes": 209977344,
+          "receiverMbps": 335.8336484445926,
+          "retransmissions": 0,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 2.9,
+            "p95Ms": 4.71
+          },
+          "direction": "a-b",
+          "pass": 1
+        },
+        {
+          "load": "tcp",
+          "streams": 4,
+          "receiverSeconds": 5.003233,
+          "receivedBytes": 182190080,
+          "receiverMbps": 291.3157632274971,
+          "retransmissions": 51,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 121.5,
+            "p95Ms": 204.0
+          },
+          "direction": "a-b",
+          "pass": 1
+        },
+        {
+          "load": "udp",
+          "streams": 1,
+          "receiverSeconds": 5.046206,
+          "receivedBytes": 6250800,
+          "receiverMbps": 9.909702457648379,
+          "retransmissions": null,
+          "jitterMs": 0.9628748454787576,
+          "udpSenderPackets": 5209,
+          "udpSequenceSpan": 5209,
+          "udpGapPackets": 0,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 1.5750000000000002,
+            "p95Ms": 1.76
+          },
+          "direction": "a-b",
+          "pass": 1
+        },
+        {
+          "pass": 1,
+          "direction": "b-a",
+          "load": "idle",
+          "icmpIdle": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 0.6495,
+            "p95Ms": 0.828
+          }
+        },
+        {
+          "load": "tcp",
+          "streams": 1,
+          "receiverSeconds": 5.053808,
+          "receivedBytes": 451411968,
+          "receiverMbps": 714.5692404618458,
+          "retransmissions": 19,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 8.370000000000001,
+            "p95Ms": 9.57
+          },
+          "direction": "b-a",
+          "pass": 1
+        },
+        {
+          "load": "tcp",
+          "streams": 4,
+          "receiverSeconds": 5.081982,
+          "receivedBytes": 450887680,
+          "receiverMbps": 709.78241166537,
+          "retransmissions": 25,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 28.25,
+            "p95Ms": 31.4
+          },
+          "direction": "b-a",
+          "pass": 1
+        },
+        {
+          "load": "udp",
+          "streams": 1,
+          "receiverSeconds": 5.044082,
+          "receivedBytes": 6306000,
+          "receiverMbps": 10.001423450292837,
+          "retransmissions": null,
+          "jitterMs": 0.07180452134698533,
+          "udpSenderPackets": 5209,
+          "udpSequenceSpan": 5255,
+          "udpGapPackets": 0,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 0.3795,
+            "p95Ms": 1.3
+          },
+          "direction": "b-a",
+          "pass": 1
+        },
+        {
+          "pass": 2,
+          "direction": "b-a",
+          "load": "idle",
+          "icmpIdle": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 0.6025,
+            "p95Ms": 0.717
+          }
+        },
+        {
+          "load": "tcp",
+          "streams": 4,
+          "receiverSeconds": 5.089228,
+          "receivedBytes": 438173696,
+          "receiverMbps": 688.7861121568931,
+          "retransmissions": 27,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 41.55,
+            "p95Ms": 50.9
+          },
+          "direction": "b-a",
+          "pass": 2
+        },
+        {
+          "load": "udp",
+          "streams": 1,
+          "receiverSeconds": 5.000656,
+          "receivedBytes": 6250800,
+          "receiverMbps": 9.99996800419785,
+          "retransmissions": null,
+          "jitterMs": 0.0538458709119231,
+          "udpSenderPackets": 5209,
+          "udpSequenceSpan": 5209,
+          "udpGapPackets": 0,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 0.3995,
+            "p95Ms": 1.26
+          },
+          "direction": "b-a",
+          "pass": 2
+        },
+        {
+          "load": "tcp",
+          "streams": 1,
+          "receiverSeconds": 5.055909,
+          "receivedBytes": 481951744,
+          "receiverMbps": 762.5955989318637,
+          "retransmissions": 19,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 12.649999999999999,
+            "p95Ms": 14.8
+          },
+          "direction": "b-a",
+          "pass": 2
+        },
+        {
+          "pass": 2,
+          "direction": "a-b",
+          "load": "idle",
+          "icmpIdle": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 0.7090000000000001,
+            "p95Ms": 28.7
+          }
+        },
+        {
+          "load": "tcp",
+          "streams": 4,
+          "receiverSeconds": 5.001359,
+          "receivedBytes": 182845440,
+          "receiverMbps": 292.4732097815814,
+          "retransmissions": 111,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 94.55,
+            "p95Ms": 134.0
+          },
+          "direction": "a-b",
+          "pass": 2
+        },
+        {
+          "load": "udp",
+          "streams": 1,
+          "receiverSeconds": 5.042253,
+          "receivedBytes": 6252000,
+          "receiverMbps": 9.919375326862815,
+          "retransmissions": null,
+          "jitterMs": 3.5074237621519,
+          "udpSenderPackets": 5209,
+          "udpSequenceSpan": 5210,
+          "udpGapPackets": 0,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 1.61,
+            "p95Ms": 1.83
+          },
+          "direction": "a-b",
+          "pass": 2
+        },
+        {
+          "load": "tcp",
+          "streams": 1,
+          "receiverSeconds": 5.00176,
+          "receivedBytes": 215351296,
+          "receiverMbps": 344.44083042768943,
+          "retransmissions": 0,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 2.23,
+            "p95Ms": 4.05
+          },
+          "direction": "a-b",
+          "pass": 2
+        },
+        {
+          "pass": 3,
+          "direction": "a-b",
+          "load": "idle",
+          "icmpIdle": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 0.6525000000000001,
+            "p95Ms": 0.861
+          }
+        },
+        {
+          "load": "udp",
+          "streams": 1,
+          "receiverSeconds": 5.041911,
+          "receivedBytes": 6250800,
+          "receiverMbps": 9.918144132254616,
+          "retransmissions": null,
+          "jitterMs": 0.9898976729178663,
+          "udpSenderPackets": 5209,
+          "udpSequenceSpan": 5209,
+          "udpGapPackets": 0,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 1.6349999999999998,
+            "p95Ms": 1.82
+          },
+          "direction": "a-b",
+          "pass": 3
+        },
+        {
+          "load": "tcp",
+          "streams": 1,
+          "receiverSeconds": 5.002025,
+          "receivedBytes": 192544768,
+          "receiverMbps": 307.946910301328,
+          "retransmissions": 0,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 2.145,
+            "p95Ms": 3.2
+          },
+          "direction": "a-b",
+          "pass": 3
+        },
+        {
+          "load": "tcp",
+          "streams": 4,
+          "receiverSeconds": 5.002365,
+          "receivedBytes": 168689664,
+          "receiverMbps": 269.77585841896786,
+          "retransmissions": 708,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 1.955,
+            "p95Ms": 7.28
+          },
+          "direction": "a-b",
+          "pass": 3
+        },
+        {
+          "pass": 3,
+          "direction": "b-a",
+          "load": "idle",
+          "icmpIdle": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 0.6819999999999999,
+            "p95Ms": 0.805
+          }
+        },
+        {
+          "load": "udp",
+          "streams": 1,
+          "receiverSeconds": 5.044269,
+          "receivedBytes": 6306000,
+          "receiverMbps": 10.001052679783731,
+          "retransmissions": null,
+          "jitterMs": 0.03542906281967418,
+          "udpSenderPackets": 5209,
+          "udpSequenceSpan": 5255,
+          "udpGapPackets": 0,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 0.419,
+            "p95Ms": 1.28
+          },
+          "direction": "b-a",
+          "pass": 3
+        },
+        {
+          "load": "tcp",
+          "streams": 1,
+          "receiverSeconds": 5.057717,
+          "receivedBytes": 439615488,
+          "receiverMbps": 695.357985430976,
+          "retransmissions": 15,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 8.225,
+            "p95Ms": 10.6
+          },
+          "direction": "b-a",
+          "pass": 3
+        },
+        {
+          "load": "tcp",
+          "streams": 4,
+          "receiverSeconds": 5.097072,
+          "receivedBytes": 446431232,
+          "receiverMbps": 700.6865620105033,
+          "retransmissions": 1034,
+          "jitterMs": null,
+          "udpSenderPackets": null,
+          "udpSequenceSpan": null,
+          "udpGapPackets": null,
+          "icmpDuringLoad": {
+            "sent": 20,
+            "received": 20,
+            "medianMs": 42.75,
+            "p95Ms": 48.7
+          },
+          "direction": "b-a",
+          "pass": 3
+        }
+      ]
+    }
+  ]
+}

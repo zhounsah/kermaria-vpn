@@ -114,6 +114,17 @@ internal static class ActiveProtocol
             !pins.Contains(endpoint.ServerCertificateSha256, StringComparer.OrdinalIgnoreCase) &&
             pins.Distinct(StringComparer.OrdinalIgnoreCase).Count() == pins.Length;
     }
+    private static bool ValidImportRefusal(string operation, string? error) => error switch
+    {
+        "invalid_profile" or "revocation_required" or "configuration_changed" or
+        "import_unavailable" or "review_expired" or "profile_exists" => true,
+        "endpoint_review_required" or "endpoint_pin_set_review_required" or "http_proxy_review_required" or
+        "http_proxy_conflict" or "wss_review_required" or "password_grant_review_required" =>
+            operation == "ReviewCommercialProfile",
+        "password_grant_key_not_confirmed" => operation == "ImportCommercialProfile",
+        _ => false
+    };
+
     internal static Response Parse(string json, string operation)
     {
         var result = JsonSerializer.Deserialize<Response>(json);
@@ -170,8 +181,7 @@ internal static class ActiveProtocol
                     throw new InvalidDataException("Revue d’import invalide.");
             }
             else if (result.ImportReview is not null || result.Result == "profile_imported" && (operation != "ImportCommercialProfile" || result.ImportError is not null) ||
-                result.Result == "import_refused" && (result.ImportError is not ("invalid_profile" or "revocation_required" or "configuration_changed" or "import_unavailable" or "review_expired" or "profile_exists" or "endpoint_review_required" or "endpoint_pin_set_review_required" or "http_proxy_review_required" or "http_proxy_conflict" or "wss_review_required") ||
-                    (result.ImportError is "endpoint_review_required" or "endpoint_pin_set_review_required" or "http_proxy_review_required" or "http_proxy_conflict" or "wss_review_required") && operation != "ReviewCommercialProfile") ||
+                result.Result == "import_refused" && !ValidImportRefusal(operation, result.ImportError) ||
                 result.Result is not ("profile_imported" or "import_refused")) throw new InvalidDataException("Résultat d’import invalide.");
         }
         else if (result.ImportReview is not null || result.ImportError is not null || result.Result is "import_reviewed" or "profile_imported" or "import_refused")

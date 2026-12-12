@@ -72,6 +72,23 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(len(aggregate(roots)["matrix"]), 4)
         self.assertTrue(all(not cell.get("candidateThroughputRatios") for cell in aggregate(roots)["matrix"]))
 
+    def test_different_peer_output_modes_never_get_a_ratio(self):
+        roots = [self.fixture("Before", 50), self.fixture("After", 75)]
+        run = roots[1] / "run.json"
+        data = json.loads(run.read_text(encoding="utf-8"))
+        data["requestServerOutput"] = False
+        put(run, data)
+        cells = aggregate(roots)["matrix"]
+        self.assertEqual(len(cells), 4)
+        self.assertEqual({cell["requestServerOutput"] for cell in cells}, {True, False})
+        self.assertTrue(all(not cell.get("candidateThroughputRatios") for cell in cells))
+        raw_path = roots[1] / "forward.json"
+        raw = json.loads(raw_path.read_text(encoding="utf-8"))
+        raw["server_output_json"] = {}
+        put(raw_path, raw)
+        with self.assertRaisesRegex(ValueError, "unexpected optional peer output"):
+            aggregate(roots)
+
     def test_four_stages_compare_against_the_real_reference_median(self):
         roots = [self.fixture(stage, rate) for stage, rate in (
             ("Native", 100), ("SoftEther", 90), ("Before", 50), ("After", 75)
@@ -98,6 +115,47 @@ class ComparisonTests(unittest.TestCase):
         data["rows"].extend([dict(row, **{"pass": 2}) for row in data["rows"]])
         put(file, data)
         with self.assertRaisesRegex(ValueError, "Reused raw result"):
+            aggregate([root])
+
+    def test_udp_only_uses_receiver_packet_totals_and_requested_pps(self):
+        root = self.fixture("After", 12)
+        run = root / "run.json"
+        plan = json.loads(run.read_text(encoding="utf-8"))
+        plan.update(tcpStreams=[], directions=["forward"], udpMbps=[16], udpPayloadBytes=1200)
+        put(run, plan)
+        cells = root / "cells.json"
+        row = json.loads(cells.read_text(encoding="utf-8"))["rows"][0]
+        row.update(load="udp", offeredMbps=16, udpPayloadBytes=1200, jitterMs=0.1, lossPercent=25)
+        put(cells, {"rows": [row]})
+        raw_path = root / "forward.json"
+        raw = json.loads(raw_path.read_text(encoding="utf-8"))
+        raw["start"]["test_start"].update(protocol="UDP", target_bitrate=16000000, blksize=1200)
+        # Same shape as the 3.22 client JSON when the omit boundaries differ.
+        raw["end"]["sum_sent"].update(packets=4975)
+        raw["end"]["sum_received"].update(packets=5000, lost_packets=1250, lost_percent=1250 / 4975 * 100,
+                                         jitter_ms=0.1)
+        row["lossPercent"] = raw["end"]["sum_received"]["lost_percent"]
+        put(cells, {"rows": [row]})
+        put(raw_path, raw)
+        measurement = aggregate([root])["matrix"][0]["stages"]["After"]
+        self.assertAlmostEqual(measurement["offeredPacketsPerSecond"], 1666.6666667)
+        self.assertEqual(measurement["udpPayloadDatagramsReceivedTotal"], 3750)
+        self.assertEqual(measurement["udpSenderPacketsTotal"], 4975)
+        self.assertEqual(measurement["udpReceiverSequenceSpanTotal"], 5000)
+        self.assertEqual(measurement["udpReceiverGapPacketsTotal"], 1250)
+        self.assertEqual(measurement["udpReceiverGapPercent"], 25)
+        self.assertAlmostEqual(measurement["lossPercentMedian"], 1250 / 4975 * 100)
+        # The delivered count comes from receive bytes even if it differs from sequence gaps.
+        row["receivedBytes"] -= 1200
+        row["receiverMbps"] = row["receivedBytes"] * 8 / 3e6
+        raw["end"]["sum_received"].update(bytes=row["receivedBytes"], bits_per_second=row["receiverMbps"] * 1e6)
+        put(raw_path, raw)
+        put(cells, {"rows": [row]})
+        observed = aggregate([root])["matrix"][0]["stages"]["After"]
+        self.assertEqual(observed["udpPayloadDatagramsReceivedTotal"], 3749)
+        row["lostPackets"] = 1251
+        put(cells, {"rows": [row]})
+        with self.assertRaisesRegex(ValueError, "inconsistent UDP packet counts"):
             aggregate([root])
 
     def test_failed_series_is_rejected(self):

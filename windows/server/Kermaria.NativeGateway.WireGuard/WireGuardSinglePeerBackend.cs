@@ -12,10 +12,16 @@ namespace Kermaria.NativeGateway.WireGuard;
 public sealed record WireGuardBackendOptions(string LibraryPath, byte[] LibrarySha256, string ServerAddress,
     string ClientPool, ushort ListenPort, string ServerCertificateThumbprint);
 public sealed record WireGuardPeerAssignment(string ClientAddress, ushort InitialClientPort = 51820);
+public sealed record WireGuardPeerObservation(Guid LeaseId, string ClientAddress, string ConfiguredPeerPublicKeySha256,
+    DateTimeOffset ObservedAt, NativeObservation Observation);
 public sealed record WireGuardNativeBinding(Guid LeaseId, string ClientIp, string PeerIp, uint InterfaceIndex,
     ulong InterfaceLuid, Guid InterfaceGuid, string Protocol, string CryptoIdentityKind,
     string ActualCryptoIdentity, DateTimeOffset StageCreatedAt, DateTimeOffset LastHandshake,
-    bool ProtocolCreatedAfterStage);
+    bool ProtocolCreatedAfterStage)
+{
+    public ulong TxBytes { get; init; }
+    public ulong RxBytes { get; init; }
+}
 
 /// <summary>One peer only. The trusted host supplies already authenticated contexts and admission checks.
 /// Native observation does not establish Kerberos, mTLS or a WFP permit.</summary>
@@ -110,15 +116,41 @@ public sealed class WireGuardSinglePeerBackend : IAsyncDisposable
         await gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var current = Current(leaseId); current.Authorization.Check();
-            var observation = await current.Session!.ObserveAsync(ct).ConfigureAwait(false);
-            if (observation.LocalAddress != options.ServerAddress || observation.InterfaceIndex == 0) throw new InvalidDataException("Interface WireGuard incohérente.");
+            var current = Current(leaseId);
+            var observation = await ReadPeerAsync(current, ct).ConfigureAwait(false);
             uint error = ConvertInterfaceIndexToLuid(observation.InterfaceIndex, out ulong luid);
             if (error != 0 || luid == 0) throw new InvalidOperationException("LUID WireGuard indisponible.");
             return new(observation.Negotiated, observation.Negotiated ? "native-observed-requires-control-confirmation" : "awaiting-native", null,
                 current.ClientAddress, options.ServerAddress, luid);
         }
         finally { gate.Release(); }
+    }
+
+    /// <summary>Returns the driver's peer counters. The configured key digest is not a user identity;
+    /// counters and a handshake do not prove application traffic delivery.</summary>
+    public async Task<WireGuardPeerObservation> ObservePeerAsync(Guid leaseId, CancellationToken ct)
+    {
+        await gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var current = Current(leaseId);
+            var observation = await ReadPeerAsync(current, ct).ConfigureAwait(false);
+            return new(current.Context.LeaseId, current.ClientAddress, current.PeerPublicKeySha256,
+                DateTimeOffset.UtcNow, observation);
+        }
+        finally { gate.Release(); }
+    }
+
+    private async Task<NativeObservation> ReadPeerAsync(Lease current, CancellationToken ct)
+    {
+        current.Authorization.Check();
+        var observation = await current.Session!.ObserveAsync(ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        current.Authorization.Check();
+        if (observation.Protocol != NativeProtocolIds.WireGuard || observation.LocalAddress != options.ServerAddress ||
+            observation.InterfaceIndex == 0)
+            throw new InvalidDataException("Observation du pair ou interface WireGuard incohérente.");
+        return observation;
     }
 
     public async Task RenewAsync(NativeBackendContext context, CancellationToken ct)
@@ -145,7 +177,7 @@ public sealed class WireGuardSinglePeerBackend : IAsyncDisposable
         {
             var current = Current(leaseId); current.Authorization.Check();
             if (nativeClientIp != current.ClientAddress) throw new UnauthorizedAccessException("Adresse différente de l'allocation du holder.");
-            var observation = await current.Session!.ObserveAsync(ct).ConfigureAwait(false);
+            var observation = await ReadPeerAsync(current, ct).ConfigureAwait(false);
             if (!observation.Negotiated || observation.Protocol != "wireguard" || observation.LocalAddress != options.ServerAddress ||
                 observation.InterfaceIndex == 0 || observation.LastHandshake is not { } handshake || handshake < current.CreatedAt)
                 throw new InvalidOperationException("Handshake WireGuard postérieur au stage non confirmé.");
@@ -157,7 +189,11 @@ public sealed class WireGuardSinglePeerBackend : IAsyncDisposable
                 throw new InvalidOperationException("Identité de carte WireGuard non corrélée.");
             // Session owns the just-created native adapter handle; this is not an IP-only join.
             return new(current.Context.LeaseId, current.ClientAddress, options.ServerAddress, observation.InterfaceIndex,
-                luid, guid, "wireguard", "wireguard-public-key-sha256", current.PeerPublicKeySha256, current.CreatedAt, handshake, true);
+                luid, guid, "wireguard", "wireguard-public-key-sha256", current.PeerPublicKeySha256, current.CreatedAt, handshake, true)
+            {
+                TxBytes = observation.TxBytes,
+                RxBytes = observation.RxBytes
+            };
         }
         finally { gate.Release(); }
     }
@@ -219,7 +255,7 @@ public sealed class WireGuardSinglePeerBackend : IAsyncDisposable
                 try
                 {
                     if (lease is not { Failure: null } current) continue;
-                    try { current.Authorization.Check(); await current.Session!.ObserveAsync(stop.Token).ConfigureAwait(false); }
+                    try { await ReadPeerAsync(current, stop.Token).ConfigureAwait(false); }
                     catch (Exception e) when (e is not OperationCanceledException)
                     {
                         current.Failure = e.GetType().Name;

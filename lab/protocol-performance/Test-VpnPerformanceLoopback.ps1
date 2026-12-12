@@ -3,7 +3,9 @@
 param(
     [Parameter(Mandatory)][string]$IperfPath,
     [Parameter(Mandatory)][string]$OutputDirectory,
-    [ValidateRange(1,3)][int]$Passes = 1
+    [ValidateRange(1,3)][int]$Passes = 1,
+    [switch]$SkipServerOutput,
+    [switch]$UdpOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -87,6 +89,8 @@ try {
         PingCount = 5
         TcpStreams = @(1)
         UdpMbps = @(10)
+        SkipServerOutput = $SkipServerOutput
+        UdpOnly = $UdpOnly
     }
     $null = & (Join-Path $PSScriptRoot 'Invoke-VpnPerformance.ps1') @options
     if ($job.State -ne 'Running') { Receive-Job $job; throw 'Collector ended early.' }
@@ -106,7 +110,8 @@ if (Get-NetTCPConnection -LocalAddress $address.IPAddressToString -LocalPort $po
 }
 Move-Item -LiteralPath $resources -Destination (Join-Path $run 'resources-Peer.jsonl')
 $measured = Get-Content -LiteralPath (Join-Path $run 'cells.json') -Raw | ConvertFrom-Json
-if ($measured.rows.Count -ne 4 * $Passes -or @($measured.rows | Where-Object { $_.receivedBytes -le 0 }).Count) {
+$cellsPerPass = if ($UdpOnly) { 2 } else { 4 }
+if ($measured.rows.Count -ne $cellsPerPass * $Passes -or @($measured.rows | Where-Object { $_.receivedBytes -le 0 }).Count) {
     throw 'Unexpected loopback cell count or empty delivery.'
 }
 $run

@@ -23,6 +23,8 @@ param(
     [ValidateRange(100,8972)][int]$DfCeiling = 1472,
     [ValidateNotNullOrEmpty()][ValidateSet('forward','reverse')][string[]]$Directions = @('forward','reverse'),
     [switch]$TcpOnly,
+    [switch]$UdpOnly,
+    [switch]$SkipServerOutput,
     [switch]$SkipIcmp
 )
 
@@ -131,7 +133,8 @@ function Invoke-IperfCell([string]$Load, [int]$Pass, [string]$Direction, [int]$D
     $name = "$Load-$Pass-$Direction-p$Streams-b$OfferedMbps"
     Assert-AttestedRoute $initialRoute
     $options = @('-4','-c',$PeerAddress,'-B',$SourceAddress,'-p',"$Port",'-t',"$Duration",
-        '-O',"$OmitSeconds",'-P',"$Streams",'-J','--get-server-output','--connect-timeout','5000')
+        '-O',"$OmitSeconds",'-P',"$Streams",'-J','--connect-timeout','5000')
+    if (-not $SkipServerOutput) { $options += '--get-server-output' }
     if ($Direction -eq 'reverse') { $options += '-R' }
     if ($Load -eq 'udp') {
         $options += @('-u','-b',('{0}M' -f $OfferedMbps),'-l',"$UdpPayloadBytes",'--dont-fragment')
@@ -226,6 +229,10 @@ if (@($Directions | Select-Object -Unique).Count -ne $Directions.Count -or
     ($EnduranceSeconds -gt 0 -and $EnduranceSeconds -lt 30)) {
     throw 'Use unique load settings and an endurance duration of at least 30 seconds.'
 }
+if (($TcpOnly -and $UdpOnly) -or ($UdpOnly -and $EnduranceSeconds -gt 0)) {
+    throw 'UDP-only runs cannot request TCP-only mode or TCP endurance.'
+}
+$activeTcpStreams = @($TcpStreams | Where-Object { -not $UdpOnly })
 $initialRoute = Get-AttestedRoute
 $exe = (Get-Item -LiteralPath $IperfPath).FullName
 $iperfDirectory = Split-Path -LiteralPath $exe
@@ -264,7 +271,8 @@ $manifest = [ordered]@{
     seconds = $Seconds
     omitSeconds = $OmitSeconds
     directions = $Directions
-    tcpStreams = $TcpStreams
+    requestServerOutput = -not $SkipServerOutput
+    tcpStreams = $activeTcpStreams
     udpMbps = @($UdpMbps | Where-Object { -not $TcpOnly })
     udpPayloadBytes = $(if (-not $TcpOnly) { $UdpPayloadBytes } else { $null })
     enduranceSeconds = $EnduranceSeconds
@@ -275,7 +283,7 @@ try {
     $rows = [System.Collections.Generic.List[object]]::new()
     foreach ($pass in 1..$Passes) {
         foreach ($direction in $Directions) {
-            foreach ($streams in $TcpStreams) {
+            foreach ($streams in $activeTcpStreams) {
                 $rows.Add((Invoke-IperfCell 'tcp' $pass $direction $Seconds $streams 0))
             }
             if (-not $TcpOnly) {

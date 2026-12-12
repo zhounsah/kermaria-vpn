@@ -1,19 +1,18 @@
 //! Supervision native Community HOLD, exclusivement banc DEV LAB_ONLY.
 //! L'entrée HOLD reste passive ; l'extension `tunnel` exige un grant LAB séparé.
-#[path = "windows_community_process.rs"]
-mod native;
-#[path = "windows_community_password.rs"]
-mod password;
+use crate::windows_community_management::{authenticate_held, line, prompt};
+#[cfg(test)]
+use crate::windows_community_management::held;
+use crate::windows_community_password::Password;
+use crate::windows_community_process::{self as native, Process};
 
 #[path = "windows_community_tunnel.rs"]
 pub mod tunnel;
 
-use crate::windows_image::{cached_authenticode, check_deadline, read_bounded, PinnedFile};
-use crate::windows_preflight::{prepare_community_held, sha256, CommunityPreflightConfig};
+use crate::windows_image::{check_deadline, PinnedFile};
+use crate::windows_preflight::{prepare_community_held, CommunityPreflightConfig};
 use crate::windows_tcp_observation::observe_peer;
-use native::Process;
-use password::Password;
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::net::{Shutdown, TcpStream};
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -72,107 +71,17 @@ fn digest(text: &str) -> io::Result<[u8; 32]> {
 }
 
 fn pin_dependencies(directory: &Path, deadline: Instant) -> io::Result<Vec<PinnedFile>> {
-    // Pas de DLL injectÃƒÂ©e dans le dossier applicatif, de redirection .local ou
-    // de manifeste externe. Les deux DLL de service non importÃƒÂ©es sont exclues
-    // de la liste exÃƒÂ©cutable ; leurs noms ne sont jamais chargÃƒÂ©s par le banc.
-    for (index, entry) in std::fs::read_dir(directory)?.enumerate() {
-        if index >= 128 {
-            return Err(denied("image directory too large"));
-        }
-        check_deadline(deadline)?;
-        let entry = entry?;
-        let name = entry
-            .file_name()
-            .to_str()
-            .ok_or_else(invalid)?
-            .to_ascii_lowercase();
-        if name.ends_with(".local")
-            || name.ends_with(".manifest")
-            || (name.ends_with(".dll")
-                && !LIBRARIES.iter().any(|(n, _)| *n == name)
-                && !["libopenvpn_plap.dll", "openvpnservmsg.dll"].contains(&name.as_str()))
-        {
-            return Err(denied("unqualified image search directory"));
-        }
-    }
-    let mut pins = Vec::new();
-    for (name, hash) in LIBRARIES {
-        let path = directory.join(name);
-        let mut file = PinnedFile::open(&path, 16 * 1024 * 1024, deadline)?;
-        if sha256(&read_bounded(&mut file, 16 * 1024 * 1024, deadline)?)? != digest(hash)? {
-            return Err(denied("Community dependency pin mismatch"));
-        }
-        if cached_authenticode(&file, &path, deadline)? != 0 {
-            return Err(denied("Community dependency signature unavailable"));
-        }
-        pins.push(file);
-    }
-    Ok(pins)
+    let pins = [
+        digest(LIBRARIES[0].1)?,
+        digest(LIBRARIES[1].1)?,
+        digest(LIBRARIES[2].1)?,
+        digest(LIBRARIES[3].1)?,
+    ];
+    crate::windows_community_package::pin_dependencies(directory, pins, deadline)
 }
 
 /// Lecture sans tampon cachÃƒÂ©, ASCII et taille bornÃƒÂ©s. Le timeout absolu n'est
 /// jamais renouvelÃƒÂ© par un octet lent ; aucune sortie backend brute n'est rendue.
-fn line(stream: &mut TcpStream, deadline: Instant) -> io::Result<String> {
-    let mut bytes = Vec::new();
-    loop {
-        check_deadline(deadline)?;
-        stream.set_read_timeout(Some(deadline.saturating_duration_since(Instant::now())))?;
-        let mut byte = [0];
-        match stream.read(&mut byte) {
-            Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
-            Ok(_) => (),
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-                ) =>
-            {
-                return Err(io::ErrorKind::TimedOut.into())
-            }
-            Err(e) => return Err(e),
-        }
-        if byte[0] == b'\n' {
-            break;
-        }
-        if bytes.len() == 1024 || !(byte[0] == b'\r' || (0x20..=0x7e).contains(&byte[0])) {
-            return Err(invalid());
-        }
-        bytes.push(byte[0]);
-    }
-    if bytes.last() == Some(&b'\r') {
-        bytes.pop();
-    }
-    String::from_utf8(bytes).map_err(|_| invalid())
-}
-
-fn held(text: &str) -> bool {
-    text.strip_prefix(">HOLD:Waiting for hold release")
-        .is_some_and(|suffix| {
-            suffix.is_empty()
-                || suffix.strip_prefix(':').is_some_and(|n| {
-                    !n.is_empty()
-                        && n.len() <= 10
-                        && n.bytes().all(|b| b.is_ascii_digit())
-                        && n.parse::<u32>().is_ok()
-                })
-        })
-}
-
-fn prompt(stream: &mut TcpStream, deadline: Instant) -> io::Result<()> {
-    // Le prompt Community est volontairement sans CRLF (manage.c/man_prompt).
-    // Lire sa taille exacte ÃƒÂ©vite d'attendre un dÃƒÂ©limiteur qui ne viendra pas.
-    for expected in b"ENTER PASSWORD:" {
-        check_deadline(deadline)?;
-        stream.set_read_timeout(Some(deadline.saturating_duration_since(Instant::now())))?;
-        let mut byte = [0];
-        stream.read_exact(&mut byte)?;
-        if byte[0] != *expected {
-            return Err(invalid());
-        }
-    }
-    Ok(())
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     HeldAndStopped,
@@ -188,15 +97,13 @@ fn exchange(
 ) -> io::Result<()> {
     // La mÃƒÂªme socket reste dÃƒÂ©tenue : contrÃƒÂ´le avant tout secret puis aprÃƒÂ¨s
     // authentification et commandes. PID liÃƒÂ© au handle vivant + heure/image.
-    child.modules(Path::new(IMAGE), &native::system_directory()?, LIBRARIES)?;
-    observe_peer(stream, child.pid(), || child.identity(Path::new(IMAGE)))?;
-    prompt(stream, deadline)?;
-    stream.set_write_timeout(Some(
-        deadline
-            .saturating_duration_since(Instant::now())
-            .max(Duration::from_millis(1)),
-    ))?;
     if mode == Mode::WrongPassword {
+        child.modules(Path::new(IMAGE), &native::system_directory()?, LIBRARIES)?;
+        observe_peer(stream, child.pid(), || child.identity(Path::new(IMAGE)))?;
+        prompt(stream, deadline)?;
+        stream.set_write_timeout(Some(
+            deadline.saturating_duration_since(Instant::now()).max(Duration::from_millis(1)),
+        ))?;
         // Community masque ERROR tant que le mot de passe n'est pas validÃ©.
         // Deux nouveaux prompts puis EOF aprÃ¨s trois tentatives prouvent le
         // refus rÃ©el ; un simple silence/timeout n'est jamais un PASS nÃ©gatif.
@@ -214,41 +121,9 @@ fn exchange(
             Ok(_) => Err(invalid()),
         };
     }
-    stream.write_all(secret.bytes())?;
-    let response = line(stream, deadline)?;
-    // OpenVPN a fermÃ© son fichier avant d'ouvrir le canal management.
-    secret.remove()?;
-    if response != "SUCCESS: password is correct" {
-        return Err(denied("management authentication failed"));
-    }
+    authenticate_held(stream, child, Path::new(IMAGE), LIBRARIES, secret, deadline)?;
     eprintln!("LAB_ONLY stage=authenticated");
-    let mut saw_hold = false;
-    for _ in 0..16 {
-        let frame = line(stream, deadline)?;
-        if held(&frame) {
-            saw_hold = true;
-            break;
-        }
-        if !frame.starts_with(">INFO:OpenVPN Management Interface Version ") {
-            return Err(invalid());
-        }
-    }
-    if !saw_hold {
-        return Err(invalid());
-    }
-    child.modules(Path::new(IMAGE), &native::system_directory()?, LIBRARIES)?;
     eprintln!("LAB_ONLY stage=hold_observed");
-    observe_peer(stream, child.pid(), || child.identity(Path::new(IMAGE)))?;
-    // Seules deux commandes de lecture codÃƒÂ©es en dur ; aucune API Write exposÃƒÂ©e.
-    stream.write_all(b"pid\n")?;
-    if line(stream, deadline)? != format!("SUCCESS: pid={}", child.pid()) {
-        return Err(invalid());
-    }
-    stream.write_all(b"hold\n")?;
-    if line(stream, deadline)? != "SUCCESS: hold=1" {
-        return Err(invalid());
-    }
-    observe_peer(stream, child.pid(), || child.identity(Path::new(IMAGE)))?;
     Ok(())
 }
 

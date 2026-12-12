@@ -27,6 +27,8 @@ public sealed class WireGuardTransportFacade(WireGuardSinglePeerBackend backend,
         var stage = await backend.StageAsync(context, assignment, ct).ConfigureAwait(false);
         return new(new(this, context.LeaseId, stage.AssignedClientIp!), stage);
     }
+    public Task<WireGuardPeerObservation> ObservePeerAsync(WireGuardTransportHolder holder, CancellationToken ct)
+    { Check(holder); return backend.ObservePeerAsync(holder.LeaseId, ct); }
     public Task<WireGuardNativeBinding> ObservePendingAsync(WireGuardTransportHolder holder, CancellationToken ct)
     { Check(holder); return backend.ObserveBindingAsync(holder.LeaseId, holder.AssignedClientIp, ct); }
     public Task<WireGuardNativeBinding> ObserveAsync(WireGuardTransportHolder holder, string nativeClientIp, CancellationToken ct)

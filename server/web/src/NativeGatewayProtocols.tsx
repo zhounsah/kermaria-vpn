@@ -8,6 +8,7 @@ const names = {
   ikev2: "IKEv2",
   l2tp_ipsec: "L2TP/IPsec",
   wireguard: "WireGuard",
+  openvpn: "OpenVPN",
 } as const;
 type Protocol = keyof typeof names;
 type Snapshot = { state: "not_configured" | "stopped" | "unavailable" } | {
@@ -15,7 +16,7 @@ type Snapshot = { state: "not_configured" | "stopped" | "unavailable" } | {
 };
 
 function isProtocolSet(value: unknown): value is Protocol[] {
-  return Array.isArray(value) && value.length <= 3 && new Set(value).size === value.length &&
+  return Array.isArray(value) && value.length <= 4 && new Set(value).size === value.length &&
     value.every(item => typeof item === "string" && Object.hasOwn(names, item));
 }
 
@@ -102,7 +103,8 @@ export default function NativeGatewayProtocols({ token, refresh }: { token: stri
         <fieldset disabled={busy || !snapshot.canChange}>
           <legend>{snapshot.recipe ? t("Protocoles du banc de recette", "Test gateway protocols") :
             t("Protocoles autorisés pour les nouvelles connexions", "Protocols allowed for new connections")}</legend>
-          {Object.entries(names).filter(([key]) => !snapshot.recipe || key !== "wireguard").map(([key, label]) => {
+          {Object.entries(names).filter(([key]) => (!snapshot.recipe || key !== "wireguard") &&
+            (key !== "openvpn" || snapshot.provisioned.includes("openvpn"))).map(([key, label]) => {
             const protocol = key as Protocol;
             const provisioned = snapshot.provisioned.includes(protocol);
             return <div key={protocol}><label>

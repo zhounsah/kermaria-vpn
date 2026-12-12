@@ -33,9 +33,20 @@ internal readonly record struct DialNotice(uint State, uint Error);
 internal readonly record struct DialStatus(uint Error, uint State, uint ConnectionError);
 internal readonly record struct DialProjection(uint Error, bool IsPpp, uint Ipv4Error, uint ClientIpv4)
 {
+    // Raw RAS projection observations. None proves the principal, transport, or server TLS identity.
+    internal uint? ServerIpv4 { get; init; }
+    internal uint Ipv6Error { get; init; }
+    internal uint CcpError { get; init; }
+    internal uint ClientAuthenticationProtocol { get; init; }
+    internal uint? ClientAuthenticationData { get; init; }
+    internal uint ServerAuthenticationProtocol { get; init; }
+    internal uint? ServerAuthenticationData { get; init; }
     internal uint EapTypeId { get; init; }
-    internal bool EapAuthenticated { get; init; }
+    internal uint? ServerEapTypeId { get; init; }
+    internal bool ClientUsesEap => ClientAuthenticationProtocol ==
+        (uint)Windows.Win32.NetworkManagement.Rras.RASPPP_PROJECTION_INFO_SERVER_AUTH_PROTOCOL.RASLCPAP_EAP;
     internal bool Multilink { get; init; }
+    public override string ToString() => "DialProjection [masquée]";
 }
 
 // Implementations are a trust boundary, not a collection of claims accepted from a public caller.
@@ -60,6 +71,37 @@ internal abstract class DialAuthorityLease : IDisposable
     internal NativeDialCapability? NativeCapability => null;
     public abstract void Dispose();
     public override string ToString() => "DialAuthorityLease [masquée]";
+}
+
+// Freeze the objects and identifiers used for one attempt. Request and route objects are
+// immutable through their normal API; an authority must replace the lease to change them.
+// This detects observed drift, it does not authenticate the authority or prevent ABA races.
+internal sealed class DialAuthoritySnapshot
+{
+    internal readonly SstpInspectionRequest Request;
+    internal readonly RouteSnapshotRequest Routes;
+    internal readonly Guid SessionId, PolicyId;
+    internal readonly uint EapTypeId;
+
+    private DialAuthoritySnapshot(DialAuthorityLease lease)
+    {
+        Request = lease.Request; Routes = lease.Routes;
+        SessionId = lease.SessionId; PolicyId = lease.PolicyId; EapTypeId = lease.ApprovedEapTypeId;
+    }
+
+    internal static DialAuthoritySnapshot? Capture(DialAuthorityLease lease)
+    {
+        var snapshot = new DialAuthoritySnapshot(lease);
+        return snapshot.SessionId != Guid.Empty && snapshot.PolicyId != Guid.Empty && snapshot.EapTypeId != 0 &&
+            WindowsSstpInspector.ValidRequest(snapshot.Request) && WindowsRouteSnapshotObserver.ValidRequest(snapshot.Routes) &&
+            snapshot.Matches(lease) ? snapshot : null;
+    }
+
+    internal bool Matches(DialAuthorityLease lease) =>
+        ReferenceEquals(Request, lease.Request) && ReferenceEquals(Routes, lease.Routes) &&
+        SessionId == lease.SessionId && PolicyId == lease.PolicyId && EapTypeId == lease.ApprovedEapTypeId;
+
+    public override string ToString() => "DialAuthoritySnapshot [masquée]";
 }
 
 internal interface IRasDialAdapter
@@ -124,6 +166,7 @@ internal sealed partial class SstpDialLifecycle
     private bool used, exclusive, hangupIssued;
     private nint handle;
     private DialAuthorityLease? lease;
+    private DialAuthoritySnapshot? approved;
     private SstpLifecycleResult result = new(SstpLifecyclePhase.Idle, SstpLifecycleReason.None);
     // Root active AND uncertain cycles even if the caller drops its reference. An unmanaged callback
     // pointer is not a managed GC root. No finalizer or automatic retry can safely replace this.
@@ -178,13 +221,12 @@ internal sealed partial class SstpDialLifecycle
                 lease = await authority.AcquireAsync(token);
                 token.ThrowIfCancellationRequested();
                 if (lease is null || !lease.IsCurrent || !lease.OwnsExclusiveConnection ||
-                    lease.SessionId == Guid.Empty || lease.PolicyId == Guid.Empty || lease.ApprovedEapTypeId == 0 ||
-                    !WindowsSstpInspector.ValidRequest(lease.Request) || !WindowsRouteSnapshotObserver.ValidRequest(lease.Routes))
+                    (approved = DialAuthoritySnapshot.Capture(lease)) is null)
                     return Reject(SstpLifecycleReason.AuthorityRejected);
-                if (!evidence.CaptureBaseline(lease) || !lease.IsCurrent)
+                if (!evidence.CaptureBaseline(lease) || !lease.IsCurrent || !approved.Matches(lease))
                     return Reject(SstpLifecycleReason.EvidenceRejected);
                 token.ThrowIfCancellationRequested();
-                if (!lease.IsCurrent || !lease.OwnsExclusiveConnection) return Reject(SstpLifecycleReason.AuthorityRejected);
+                if (!lease.IsCurrent || !lease.OwnsExclusiveConnection || !approved.Matches(lease)) return Reject(SstpLifecycleReason.AuthorityRejected);
                 Set(SstpLifecyclePhase.Dialing, SstpLifecycleReason.None);
                 retained.TryAdd(retentionId, this);
                 startEntered = true;
@@ -202,7 +244,7 @@ internal sealed partial class SstpDialLifecycle
                 while (clock.GetElapsedTime(since) < timing.ConnectTimeout)
                 {
                     token.ThrowIfCancellationRequested();
-                    if (!lease.IsCurrent || !lease.OwnsExclusiveConnection)
+                    if (!lease.IsCurrent || !lease.OwnsExclusiveConnection || !approved.Matches(lease))
                         return await TeardownAsync(SstpLifecycleReason.AuthorityRejected);
                     uint error = CallbackError;
                     if (error != 0) return await TeardownAsync(SstpLifecycleReason.NativeFailure, error);
@@ -214,7 +256,7 @@ internal sealed partial class SstpDialLifecycle
                         Set(SstpLifecyclePhase.Verifying, SstpLifecycleReason.None);
                         var projection = native.Projection(handle);
                         var sample = projection.Error == 0 && projection.IsPpp && projection.Ipv4Error == 0 &&
-                            projection.EapAuthenticated && projection.EapTypeId == lease.ApprovedEapTypeId && !projection.Multilink &&
+                            projection.ClientUsesEap && projection.EapTypeId == approved.EapTypeId && !projection.Multilink &&
                             PrivateIpv4Prefix.IsPrivateCanonical(projection.ClientIpv4, 32)
                             ? evidence.Observe(lease, handle, projection) : null;
                         var after = native.Status(handle);
@@ -222,8 +264,8 @@ internal sealed partial class SstpDialLifecycle
                         token.ThrowIfCancellationRequested();
                         if (clock.GetElapsedTime(since) >= timing.ConnectTimeout)
                             return await TeardownAsync(SstpLifecycleReason.Deadline);
-                        if (!Matches(lease, handle, projection, sample) || after != status || projectionAfter != projection ||
-                            CallbackError != 0 || !lease.IsCurrent || !lease.OwnsExclusiveConnection)
+                        if (!Matches(approved, handle, projection, sample) || after != status || projectionAfter != projection ||
+                            CallbackError != 0 || !lease.IsCurrent || !lease.OwnsExclusiveConnection || !approved.Matches(lease))
                             return await TeardownAsync(SstpLifecycleReason.EvidenceRejected);
                         // Internal fixture-testable candidate only. Still never public Connected.
                         qualifiedProjection = projection;
@@ -251,12 +293,12 @@ internal sealed partial class SstpDialLifecycle
         finally { serial.Release(); }
     }
 
-    private static bool Matches(DialAuthorityLease lease, nint handle, DialProjection projection, SessionRouteEvidence? sample) =>
-        sample is not null && sample.ConnectionHandle == handle && sample.SessionId == lease.SessionId && sample.PolicyId == lease.PolicyId &&
-        sample.InterfaceLuid == lease.Routes.InterfaceLuid && sample.InterfaceIndex == lease.Routes.InterfaceIndex &&
+    private static bool Matches(DialAuthoritySnapshot approved, nint handle, DialProjection projection, SessionRouteEvidence? sample) =>
+        sample is not null && sample.ConnectionHandle == handle && sample.SessionId == approved.SessionId && sample.PolicyId == approved.PolicyId &&
+        sample.InterfaceLuid == approved.Routes.InterfaceLuid && sample.InterfaceIndex == approved.Routes.InterfaceIndex &&
         sample.ClientIpv4 == projection.ClientIpv4 && sample.SstpTransportVerified && sample.BaselineReconciled &&
         sample.Ipv6AndDnsPolicyVerified && sample.Rows is { Length: <= 4096 } &&
-        WindowsRouteSnapshotObserver.Evaluate(lease.Routes, sample.Rows).State == RouteObservationState.ExpectedRoutesObserved;
+        WindowsRouteSnapshotObserver.Evaluate(approved.Routes, sample.Rows).State == RouteObservationState.ExpectedRoutesObserved;
 
     internal async Task<SstpLifecycleResult> StopAsync()
     {
@@ -275,7 +317,7 @@ internal sealed partial class SstpDialLifecycle
     private SstpLifecycleResult Reject(SstpLifecycleReason reason, uint? error = null)
     {
         // No dial handle was acquired. Do not publish Disconnected as an OS observation.
-        try { lease?.Dispose(); lease = null; }
+        try { lease?.Dispose(); lease = null; approved = null; }
         catch (Exception) { return Quarantine(SstpLifecycleReason.TeardownUnconfirmed); }
         retained.TryRemove(retentionId, out _);
         return Set(SstpLifecyclePhase.Rejected, reason, error);
@@ -313,8 +355,9 @@ internal sealed partial class SstpDialLifecycle
                     lock (notices) callbackClosed = true;
                     native.ReleaseAfterTeardown();
                     handle = 0;
-                    if (!evidence.ConfirmRoutesRestored(lease)) return Quarantine(SstpLifecycleReason.TeardownUnconfirmed);
-                    lease.Dispose(); lease = null;
+                    if (approved is null || !approved.Matches(lease) || !evidence.ConfirmRoutesRestored(lease) || !approved.Matches(lease))
+                        return Quarantine(SstpLifecycleReason.TeardownUnconfirmed);
+                    lease.Dispose(); lease = null; approved = null;
                     lifetimeCancellation.Unregister();
                     retained.TryRemove(retentionId, out _);
                     return Set(SstpLifecyclePhase.Stopped, reason, originalError);

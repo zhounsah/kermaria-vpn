@@ -117,12 +117,35 @@ mod windows {
         }
         Ok(file)
     }
+    fn parse_community(config: &Config, args: &[std::ffi::OsString])
+        -> Result<(PathBuf, PathBuf, kvp_server::openvpn_binding::LabPort), Box<dyn std::error::Error>>
+    {
+        if config.mode != Mode::Lab
+            || config.policy_organization != "LAB_ONLY"
+            || config.administration.is_none()
+        {
+            return Err("Community composition requires a controlled LAB_ONLY mTLS server".into());
+        }
+        let [root, anchor, hub, port] = args else { return Err("Community arguments required".into()); };
+        let (root, anchor) = (PathBuf::from(root), PathBuf::from(anchor));
+        if !root.is_absolute() || !anchor.is_absolute() {
+            return Err("absolute Community paths required".into());
+        }
+        let hub = hub.to_str().filter(|h| !h.is_empty() && h.len() <= 64
+            && h.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
+            .ok_or("invalid mTLS hub")?.to_owned();
+        let port = port.to_str().and_then(|p| p.parse::<u32>().ok())
+            .filter(|&p| p > 0).ok_or("invalid mTLS port")?;
+        Ok((root, anchor, kvp_server::openvpn_binding::LabPort { hub, port }))
+    }
     pub async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let args: Vec<_> = std::env::args_os().collect();
-        if args.len() != 3 || (args[1] != "--check-config" && args[1] != "--check-policy" && args[1] != "--run" && args[1] != "--run-service") {
-            return Err("usage: kvp-server-tls-windows --check-config|--check-policy|--run|--run-service CONFIG.json".into());
+        let community = args.len() == 7 && args[1] == "--run-community-lab";
+        if !community && (args.len() != 3 || (args[1] != "--check-config" && args[1] != "--check-policy" && args[1] != "--run" && args[1] != "--run-service")) {
+            return Err("usage: kvp-server-tls-windows --check-config|--check-policy|--run|--run-service CONFIG.json, or --run-community-lab CONFIG.json ROOT ANCHOR HUB PORT".into());
         }
         let config = Config::parse(&std::fs::read(&args[2])?)?;
+        let community_args = community.then(|| parse_community(&config, &args[3..])).transpose()?;
         if args[1] == "--check-config" { println!("configuration syntax valid; no policy, store or network checked"); return Ok(()); }
         if args[1] == "--check-policy" {
             if config.mode != Mode::Active { return Err("read-only qualification policy check requires ACTIVE_CANDIDATE".into()); }
@@ -179,6 +202,7 @@ mod windows {
         let mut management_stop = None;
         let mut management_task = None;
         let mut management_failure = None;
+        let mut community_token = None;
         if let Some(admin) = config.administration {
             let token = |path: &Path| -> Result<String, Box<dyn std::error::Error>> {
                 let bytes = std::fs::read(path)?;
@@ -187,6 +211,7 @@ mod windows {
             };
             let read = token(&admin.read_token_file)?; let write = token(&admin.control_token_file)?;
             if read == write { return Err("management read and write tokens must differ".into()); }
+            if community { community_token = Some(write.clone()); }
             server.enable_control(ControlConfig { organization_id: config.policy_organization.clone(), token: write, journal_path: admin.journal_file })?;
             let endpoint = server.status_service(StatusConfig { organization_id: config.policy_organization.clone(), token: read, port: admin.port })?;
             let listener = endpoint.bind().await?; // existing status service binds loopback only
@@ -205,7 +230,21 @@ mod windows {
             failure_flag.store(true, std::sync::atomic::Ordering::Release);
         };
         let ready = || eprintln!("{{\"event\":\"ready\",\"mode\":\"{}\"}}", if active {"TLS_CNG_ACTIVE_CANDIDATE"} else {"TLS_CNG_LAB_ONLY"});
-        if service {
+        if let Some((root, anchor, target)) = community_args {
+            let composition = server.openvpn_community_lab()?;
+            let token = community_token.ok_or("missing engine control")?;
+            let (finished, completion) = tokio::sync::oneshot::channel();
+            let worker = tokio::task::spawn_blocking(move || {
+                let result = composition.run_when_ready(&root, &anchor, &token, target);
+                let _ = finished.send(());
+                result
+            });
+            run_initialized(server.run(async move { tokio::select! {
+                _ = completion => (),
+                _ = management_watch => (),
+            }}), ready).await?;
+            worker.await??;
+        } else if service {
             use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
             let (send, receive) = tokio::sync::oneshot::channel();
             std::thread::spawn(move || { let _ = send.send(shutdown_requested(&mut std::io::stdin().lock())); });
@@ -271,8 +310,42 @@ mod windows {
             let mut v=config(); v["bind_ip"]="0.0.0.0".into(); assert!(parse(&v).is_err());
             let mut v=config(); v["administration"]=serde_json::json!({"port":443,"read_token_file":"C:\\private\\r","control_token_file":"C:\\private\\w","journal_file":"C:\\private\\j"}); assert!(parse(&v).is_err());
             let mut v=config(); v["allowed_peers"]=serde_json::json!(["10.1.2.4"]); assert!(parse(&v).is_err());
-            let mut v=config(); v["mode"]="ACTIVE_CANDIDATE".into(); assert!(parse(&v).is_err());
-            let mut v=config(); v["mode"]="ACTIVE_CANDIDATE".into(); v["bind_ip"]="10.1.2.3".into(); v["allowed_peers"]=serde_json::json!(["10.1.2.4"]); assert!(parse(&v).is_ok());
+            let mut active = config();
+            active["mode"] = "ACTIVE_CANDIDATE".into();
+            // The common candidate endpoint contract admits operator-selected unicast IPv4,
+            // including the benchmark range. This validates syntax only.
+            assert!(parse(&active).is_ok());
+            let mut link_local_bind = active.clone();
+            link_local_bind["bind_ip"] = "169.254.1.3".into();
+            assert!(parse(&link_local_bind).is_err());
+            let mut link_local_peer = active.clone();
+            link_local_peer["allowed_peers"] = serde_json::json!(["169.254.1.4"]);
+            assert!(parse(&link_local_peer).is_err());
+            active["bind_ip"] = "10.1.2.3".into();
+            active["allowed_peers"] = serde_json::json!(["10.1.2.4"]);
+            assert!(parse(&active).is_ok());
+        }
+        #[test]
+        fn community_requires_explicit_lab_control_and_exact_port() {
+            let args = [r"C:\fixture", r"C:\public-anchor.raw", "hub", "2"].map(std::ffi::OsString::from);
+            let mut v = config();
+            v["policy_organization"] = "LAB_ONLY".into();
+            assert!(parse_community(&parse(&v).unwrap(), &args).is_err());
+            v["administration"] = serde_json::json!({"port":8443,"read_token_file":r"C:\r","control_token_file":r"C:\w","journal_file":r"C:\j"});
+            let parsed = parse(&v).unwrap();
+            let (_, _, target) = parse_community(&parsed, &args).unwrap();
+            assert_eq!(target.hub, "hub");
+            assert_eq!(target.port, 2);
+            let mut bad = args.clone();
+            bad[3] = "0".into();
+            assert!(parse_community(&parsed, &bad).is_err());
+            let mut bad = args.clone();
+            bad[0] = "relative".into();
+            assert!(parse_community(&parsed, &bad).is_err());
+            v["mode"] = "ACTIVE_CANDIDATE".into();
+            v["bind_ip"] = "10.1.2.3".into();
+            v["allowed_peers"] = serde_json::json!(["10.1.2.4"]);
+            assert!(parse_community(&parse(&v).unwrap(), &args).is_err());
         }
         #[test] fn absent_policy_is_rejected_without_store_or_network() {
             assert!(require_file(Path::new(r"C:\this-policy-must-not-exist-kvp\policy.json")).is_err());

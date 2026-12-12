@@ -8,7 +8,11 @@ public static class NativeHostLimits { public const int CandidateGlobalLeases = 
 public sealed record NativeHostCryptoBinding(Guid LeaseId, string ClientIp, string PeerIp, ulong InterfaceLuid,
     Guid InterfaceGuid, string Protocol, string ActualCryptoIdentity, bool Authenticated, bool CreatedAfterStage, DateTimeOffset ObservedAt,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    bool UsesWintun = false);
+    bool UsesWintun = false)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal OpenVpnPeerEvidence? OpenVpnPeer { get; init; }
+}
 public sealed record NativeHostTransportOpen(object Holder, NativeBackendStage Stage);
 /// <summary>Seul un fournisseur natif détenteur des ressources peut implémenter cette frontière ; jamais un corps HTTP.</summary>
 public interface INativeHostTransport : IAsyncDisposable
@@ -20,6 +24,13 @@ public interface INativeHostTransport : IAsyncDisposable
     Task ConfirmAsync(object holder, NativeBackendContext activeContext, NativeHostCryptoBinding binding, CancellationToken token);
     Task RenewAsync(object holder, NativeBackendContext activeContext, NativeHostCryptoBinding binding, CancellationToken token);
     Task CloseAsync(object holder, CancellationToken token);
+}
+// The Community process must remain held at client-auth until the Host
+// has checked the actual bootstrap filter for this exact lease/interface.
+internal interface IOpenVpnBootstrapTransport
+{
+    Task AcknowledgeBootstrapAsync(object holder, NativeHostCryptoBinding proof,
+        Action verifyEffectiveBootstrap, CancellationToken token);
 }
 internal interface IHostAdmission : IDisposable
 {

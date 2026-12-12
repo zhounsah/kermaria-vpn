@@ -36,6 +36,12 @@ def number(value):
     return value
 
 
+def packet_count(value):
+    if type(value) is not int or value < 0:
+        raise ValueError(f"Invalid packet count: {value!r}")
+    return value
+
+
 def expected_cells(manifest):
     directions = manifest.get("directions", ["forward", "reverse"])
     if not isinstance(directions, list) or not directions or any(item not in ("forward", "reverse") for item in directions) or len(set(directions)) != len(directions):
@@ -57,6 +63,9 @@ def validate_cell(root, manifest, row):
     if Path(name).name != name or not name.endswith(".json"):
         raise ValueError("Invalid raw receipt name")
     evidence = read(root / name)
+    if manifest.get("requestServerOutput", True) is False and any(
+            key in evidence for key in ("server_output_json", "server_output_text")):
+        raise ValueError(f"{name}: unexpected optional peer output")
     test = evidence["start"]["test_start"]
     peers = evidence["start"]["connected"]
     if (evidence.get("error") or len(peers) != row["streams"]
@@ -84,6 +93,14 @@ def validate_cell(root, manifest, row):
                 not math.isclose(number(rx["jitter_ms"]), number(row["jitterMs"])) or
                 not math.isclose(number(rx["lost_percent"]), number(row["lossPercent"]))):
             raise ValueError(f"{name}: inconsistent UDP result")
+        packets, lost = packet_count(rx["packets"]), packet_count(rx["lost_packets"])
+        if lost > packets or row.get("packets", packets) != packets or row.get("lostPackets", lost) != lost:
+            raise ValueError(f"{name}: inconsistent UDP packet counts")
+        sender_packets = packet_count(tx["packets"]) if "packets" in tx else None
+        payload_bytes = packet_count(rx["bytes"])
+        delivered, remaining = divmod(payload_bytes, row["udpPayloadBytes"])
+        row.update(packets=packets, lostPackets=lost, senderPackets=sender_packets,
+                   receivedPayloadDatagrams=delivered if remaining == 0 else None)
     elif not number(rx["bytes"]) or tx.get("retransmits") != row["retransmissions"]:
         raise ValueError(f"{name}: inconsistent TCP result")
     # Keep the original iperf CPU measurements. Unavailable fields stay null.
@@ -258,8 +275,13 @@ def load(root):
         raise ValueError("Loopback addresses disagree with the declared stage")
     if not local and manifest["source"] == manifest["peer"]:
         raise ValueError("Identical addresses in a network measurement")
-    if not 1 <= manifest["passes"] <= 10 or not manifest["tcpStreams"]:
+    if (not 1 <= manifest["passes"] <= 10
+            or not (manifest["tcpStreams"] or manifest["udpMbps"])
+            or (manifest["enduranceSeconds"] and not manifest["tcpStreams"])):
         raise ValueError("Missing or invalid load plan")
+    request_server_output = manifest.get("requestServerOutput", True)
+    if type(request_server_output) is not bool:
+        raise ValueError("Invalid peer output mode")
     groups = defaultdict(list)
     rows = read(root / "cells.json")["rows"]
     if len({r["resultFile"] for r in rows}) != len(rows):
@@ -279,6 +301,7 @@ def load(root):
     summary = {
         "scenario": manifest["scenario"], "stage": manifest["stage"], "engine": manifest["engine"],
         "receipt": manifest["receipt"], "adapterIpv4Mtu": manifest["route"]["mtu"],
+        "requestServerOutput": request_server_output,
         "icmp": {key: icmp[key] for key in ("sent", "received", "minMs", "medianMs", "p95Ms",
                  "belowResolution", "dfIpv4PacketBytesEchoed")} if icmp else None,
         "queueDeltas": queue_deltas(root, rows),
@@ -295,6 +318,15 @@ def load(root):
             row[name + "Median"] = median(values) if len(values) == len(members) else None
             if name == "lossPercent":
                 row["lossPercentMax"] = max(values, default=None)
+        if row["load"] == "udp":
+            row["offeredPacketsPerSecond"] = row["offeredMbps"] * 1_000_000 / (row["udpPayloadBytes"] * 8)
+            row["udpReceiverSequenceSpanTotal"] = sum(member["packets"] for member in members)
+            row["udpReceiverGapPacketsTotal"] = sum(member["lostPackets"] for member in members)
+            row["udpReceiverGapPercent"] = 100 * row["udpReceiverGapPacketsTotal"] / row["udpReceiverSequenceSpanTotal"]
+            for field, column in (("senderPackets", "udpSenderPacketsTotal"),
+                                  ("receivedPayloadDatagrams", "udpPayloadDatagramsReceivedTotal")):
+                counts = [member[field] for member in members]
+                row[column] = sum(counts) if all(count is not None for count in counts) else None
         row["resourceWindows"] = [cell_resources(resources, member) for member in members]
         if observed_events is not None:
             row["engineEventWindows"] = [event_counts(observed_events, member) for member in members]
@@ -327,11 +359,11 @@ def aggregate(roots):
         seen.add(identity)
         runs.append(summary)
         for tool, key, row in rows:
-            groups[summary["scenario"], tool, key, row["passes"]][summary["stage"]] = row
+            groups[scenario, tool, key, row["passes"], summary["requestServerOutput"]][stage] = row
     matrix = []
-    for (scenario, tool, key, passes), stages in groups.items():
+    for (scenario, tool, key, passes, request_server_output), stages in groups.items():
         group = {"scenario": scenario, "iperfVersion": tool[0], "iperfSha256": tool[1], "cygwinSha256": tool[2],
-                 **dict(zip(KEYS, key)), "passes": passes, "stages": stages}
+                 **dict(zip(KEYS, key)), "passes": passes, "requestServerOutput": request_server_output, "stages": stages}
         group["missingStages"] = [] if "Loopback" in stages else [stage for stage in STAGES if stage not in stages]
         candidate = stages.get("After")
         if candidate:
@@ -368,9 +400,12 @@ def main():
         if args.csv:
             summaries = {(run["scenario"], run["stage"]): run for run in result["runs"]}
             columns = ("scenario", "stage", "engine", "receipt", "adapterIpv4Mtu", "minMs", "medianMs", "p95Ms",
-                       "belowResolution", "dfIpv4PacketBytesEchoed", "iperfVersion", "passes", *KEYS, "receiverMbpsMedian",
+                       "belowResolution", "dfIpv4PacketBytesEchoed", "iperfVersion", "passes", "requestServerOutput",
+                       *KEYS, "receiverMbpsMedian",
                        "receiverMbpsMin", "receiverMbpsMax", "jitterMsMedian", "lossPercentMedian",
-                       "lossPercentMax", "retransmissionsMedian", "iperfClientCpuPercentMedian",
+                       "lossPercentMax", "offeredPacketsPerSecond", "udpSenderPacketsTotal",
+                       "udpReceiverSequenceSpanTotal", "udpReceiverGapPacketsTotal", "udpReceiverGapPercent",
+                       "udpPayloadDatagramsReceivedTotal", "retransmissionsMedian", "iperfClientCpuPercentMedian",
                        "iperfPeerCpuPercentMedian", "ratioNative", "ratioSoftEther", "ratioBefore", "missingStages")
             with args.csv.open("x", encoding="utf-8", newline="") as target:
                 writer = csv.DictWriter(target, fieldnames=columns, extrasaction="ignore")

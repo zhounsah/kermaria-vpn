@@ -61,6 +61,10 @@ internal sealed class HostCoordinator : IAsyncDisposable
                 return cached;
             }
             NativeBackendReply reply;
+            // A rejected new open must not tear down a holder that was already
+            // present when this request entered the serialized coordinator.
+            Entry? existingBeforeOpen = request.Operation == "open" && entries.TryGetValue(request.LeaseId, out var existing)
+                ? existing : null;
             try
             {
                 reply = request.Operation switch
@@ -78,7 +82,8 @@ internal sealed class HostCoordinator : IAsyncDisposable
             catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException)
             {
                 HostAudit.Log.Resource("request.failure", request.RequestId.ToString("D"), error.HResult);
-                if (request.LeaseId != Guid.Empty && entries.TryGetValue(request.LeaseId, out var entry))
+                if (request.LeaseId != Guid.Empty && entries.TryGetValue(request.LeaseId, out var entry) &&
+                    (request.Operation != "open" || !ReferenceEquals(entry, existingBeforeOpen)))
                 {
                     try { await CloseEntryAsync(entry, CancellationToken.None); }
                     catch { SetFault("transport-cleanup-unconfirmed"); }
@@ -119,9 +124,11 @@ internal sealed class HostCoordinator : IAsyncDisposable
         {
         entry.Stage = opened.Stage with { SecretMaterial = [] };
         ValidateStage(context, opened.Stage);
+        if (context.Protocol == "openvpn")
+            entry.OpenVpnStageSecretSha256 = OpenVpnPeerEvidence.StageSecretDigest(opened.Stage.SecretMaterial);
         ledger.Lease(context.LeaseId, context.ClientId, "staged", context, entry.Stage);
         var proof = await transport.ObserveAsync(entry.Holder, opened.Stage.AssignedClientIp, token);
-        if (proof is not null) { ValidateProof(entry, proof, authenticated: false); entry.Proof = proof; entry.ProofAt = clock.GetTimestamp(); ledger.Lease(context.LeaseId, context.ClientId, "staged", context, entry.Stage, proof); InstallBootstrap(entry); }
+        if (proof is not null) { ValidateProof(entry, proof, authenticated: false); entry.Proof = proof; entry.ProofAt = clock.GetTimestamp(); ledger.Lease(context.LeaseId, context.ClientId, "staged", context, entry.Stage, proof); await InstallBootstrapAsync(entry, token); }
         return new(true, "staged", opened.Stage);
         }
         catch { CryptographicOperations.ZeroMemory(opened.Stage.SecretMaterial); throw; }
@@ -141,6 +148,11 @@ internal sealed class HostCoordinator : IAsyncDisposable
         CloseAdmission(entry);
         entry.Permit = admission.Permit(proof, context, Authorization(entry, true), Lifetime(entry));
         ledger.Lease(context.LeaseId, context.ClientId, "active", context, entry.Stage, entry.Proof);
+        if (context.Protocol == "openvpn")
+        {
+            admission.EnsureLease(entry.Permit);
+            HostAudit.Log.OpenVpnAdmissionObserved(context.LeaseId.ToString("D"), "active");
+        }
         return new(true, "active", ClientIp: proof.ClientIp, PeerIp: proof.PeerIp, InterfaceLuid: proof.InterfaceLuid);
     }
     private async Task<NativeBackendReply> RenewAsync(NativeBackendRequest request, CancellationToken token)
@@ -158,6 +170,11 @@ internal sealed class HostCoordinator : IAsyncDisposable
         entry.Refresh(context, clock); entry.Pending = null; entry.Proof = proof; entry.ProofAt = clock.GetTimestamp();
         entry.Permit = admission.Permit(proof, context, Authorization(entry, true), Lifetime(entry));
         ledger.Lease(context.LeaseId, context.ClientId, "active", context, entry.Stage, entry.Proof);
+        if (context.Protocol == "openvpn")
+        {
+            admission.EnsureLease(entry.Permit);
+            HostAudit.Log.OpenVpnAdmissionObserved(context.LeaseId.ToString("D"), "active");
+        }
         return new(true, "active", ClientIp: proof.ClientIp, PeerIp: proof.PeerIp, InterfaceLuid: proof.InterfaceLuid);
     }
     private async Task<NativeBackendReply> CloseRequestAsync(Guid id, CancellationToken token)
@@ -179,6 +196,8 @@ internal sealed class HostCoordinator : IAsyncDisposable
             try{ledger.Lease(entry.Context.LeaseId,entry.Context.ClientId,"closed");entries.TryRemove(entry.Context.LeaseId,out _);}catch(Exception error){errors.Add(error);}
         }
         if(errors.Count!=0)throw new AggregateException(errors);
+        if (entry.Context.Protocol == "openvpn")
+            HostAudit.Log.OpenVpnAdmissionObserved(entry.Context.LeaseId.ToString("D"), "closed");
     }
     private async Task<NativeBackendReply> PrepareShutdownAsync(CancellationToken token)
     {
@@ -189,12 +208,27 @@ internal sealed class HostCoordinator : IAsyncDisposable
         if(errors.Count!=0)throw new AggregateException(errors);
         return new(true, "prepared-shutdown");
     }
-    private void InstallBootstrap(Entry entry)
+    private async Task InstallBootstrapAsync(Entry entry, CancellationToken token)
     {
         var proof = entry.Proof ?? throw new UnauthorizedAccessException("Aucune liaison crypto native.");
         var lifetime = Lifetime(entry); if (lifetime > TimeSpan.FromSeconds(55)) lifetime = TimeSpan.FromSeconds(55);
         entry.Bootstrap = admission.Bootstrap(proof, Authorization(entry, false), lifetime);
         entry.BootstrapAt = clock.GetTimestamp();
+        if (entry.Context.Protocol == "openvpn")
+        {
+            if (transport is not IOpenVpnBootstrapTransport managed) throw new UnauthorizedAccessException("Bootstrap Community non raccordé.");
+            void VerifyBootstrap()
+            {
+                CheckLive(entry);
+                if (entry.Bootstrap is null) throw new UnauthorizedAccessException("Bootstrap Community perdu.");
+                admission.EnsureLease(entry.Bootstrap);
+                checkInterface(proof.InterfaceLuid, proof.InterfaceGuid);
+            }
+            VerifyBootstrap();
+            await managed.AcknowledgeBootstrapAsync(entry.Holder!, proof, VerifyBootstrap, token);
+            VerifyBootstrap();
+            HostAudit.Log.OpenVpnAdmissionObserved(entry.Context.LeaseId.ToString("D"), "bootstrap");
+        }
     }
     private HostPeerAuthorization Authorization(Entry entry, bool fullGrant) => new(entry.Context.ClientCertificateSha256,
         () => { CheckLive(entry); if (fullGrant && !entry.Active) throw new UnauthorizedAccessException("Confirmation mTLS manquante."); },
@@ -202,6 +236,7 @@ internal sealed class HostCoordinator : IAsyncDisposable
         {
             var proof = entry.Proof ?? throw new UnauthorizedAccessException("Preuve native perdue.");
             if (client.ToString() != proof.ClientIp + "/32" || luid != proof.InterfaceLuid || cert != entry.Context.ClientCertificateSha256 || proof.InterfaceGuid == Guid.Empty || clock.GetElapsedTime(entry.ProofAt) > TimeSpan.FromSeconds(3) || fullGrant && !proof.Authenticated) throw new UnauthorizedAccessException("Liaison principal/source/crypto périmée.");
+            OpenVpnPeerEvidence.Verify(entry.Context, proof, null, entry.Stage?.AssignedClientIp, entry.OpenVpnStageSecretSha256);
             checkInterface(proof.InterfaceLuid, proof.InterfaceGuid);
         });
     private async Task MonitorAsync()
@@ -229,7 +264,7 @@ internal sealed class HostCoordinator : IAsyncDisposable
                             if(newProof)ledger.Lease(entry.Context.LeaseId,entry.Context.ClientId,entry.Active?"active":"staged",entry.Context,entry.Stage,proof);
                             if(entry.Active) { if(entry.Permit is null) throw new UnauthorizedAccessException("Permission active absente."); admission.EnsureLease(entry.Permit); }
                             else if(entry.Bootstrap is not null) { try { admission.EnsureLease(entry.Bootstrap); } catch { Interlocked.Exchange(ref entry.Bootstrap,null)?.Dispose(); } }
-                            if (!entry.Active && (entry.Bootstrap is null || proof.Authenticated && clock.GetElapsedTime(entry.BootstrapAt) > TimeSpan.FromSeconds(40))) { CloseAdmission(entry); InstallBootstrap(entry); }
+                            if (!entry.Active && (entry.Bootstrap is null || proof.Authenticated && clock.GetElapsedTime(entry.BootstrapAt) > TimeSpan.FromSeconds(40))) { CloseAdmission(entry); await InstallBootstrapAsync(entry, stop.Token); }
                         }
                         catch (Exception error) when (error is not OperationCanceledException)
                         {
@@ -262,7 +297,10 @@ internal sealed class HostCoordinator : IAsyncDisposable
     {
         var now = clock.GetUtcNow();
         if (c.LeaseId == Guid.Empty || c.MachineId == Guid.Empty || c.Organization != config.Organization ||
-            c.Hub != config.Hub || !ManagedNativeContract.Id(c.ClientId) || !ManagedNativeContract.Protocol(c.Protocol) ||
+            c.Hub != config.Hub || !ManagedNativeContract.Id(c.ClientId) ||
+            !(ManagedNativeContract.Protocol(c.Protocol) ||
+                c.Protocol == "openvpn" && transport is IOpenVpnBootstrapTransport &&
+                provisionedProtocols.Contains(c.Protocol, StringComparer.Ordinal)) ||
             !ManagedNativeContract.Sid(c.SubjectSid) || !ManagedNativeContract.Hash(c.ClientCertificateSha256) ||
             c.PolicyRevision <= 0 || c.ExpiresAt.Offset != TimeSpan.Zero || c.ExpiresAt <= now || c.ExpiresAt - now > max)
             throw new UnauthorizedAccessException("Contexte Host hors portée.");
@@ -275,11 +313,16 @@ internal sealed class HostCoordinator : IAsyncDisposable
     {
         string gateway = context.Protocol == "wireguard" ? config.WireGuardGatewayIp : config.RasGatewayIp;
         string pool = context.Protocol == "wireguard" ? config.WireGuardPoolPrefix : config.RasPoolPrefix;
-        if (stage.PeerIp != gateway || stage.ClientPool != pool || stage.EndpointPort == 0 || !stage.ServerCertificateThumbprint.Equals(config.ServerCertificateThumbprint, StringComparison.OrdinalIgnoreCase) || stage.SecretMaterial.Length > 8192 || context.Protocol == "wireguard" && stage.AssignedClientIp is null || context.Protocol == "l2tp_ipsec" && string.IsNullOrWhiteSpace(stage.UserName)) throw new InvalidDataException("Stage fournisseur incohérent.");
+        if (stage.PeerIp != gateway || stage.ClientPool != pool || stage.EndpointPort == 0 || !stage.ServerCertificateThumbprint.Equals(config.ServerCertificateThumbprint, StringComparison.OrdinalIgnoreCase) || stage.SecretMaterial.Length > 8192 || context.Protocol is ("wireguard" or "openvpn") && stage.AssignedClientIp is null || context.Protocol == "l2tp_ipsec" && string.IsNullOrWhiteSpace(stage.UserName)) throw new InvalidDataException("Stage fournisseur incohérent.");
+        if (context.Protocol == "openvpn" ?
+            stage.OpenVpnServerCertificateSha256 is not { } pin || !ManagedNativeContract.Hash(pin) :
+            stage.OpenVpnServerCertificateSha256 is not null)
+            throw new InvalidDataException("Empreinte serveur Community incohérente.");
     }
     private void ValidateProof(Entry entry, NativeHostCryptoBinding proof, bool authenticated)
     {
         var c = entry.Context; string gateway = c.Protocol == "wireguard" ? config.WireGuardGatewayIp : config.RasGatewayIp;
+        OpenVpnPeerEvidence.Verify(c, proof, entry.Proof, entry.Stage?.AssignedClientIp, entry.OpenVpnStageSecretSha256);
         if (proof.UsesWintun != (config.WindowsIpsecRegistrationSha256 is not null && c.Protocol is ("l2tp_ipsec" or "ikev2")))
             throw new UnauthorizedAccessException("Native adapter type differs from the selected provider.");
         var pool = Ipv4Prefix.Parse(c.Protocol == "wireguard" ? config.WireGuardPoolPrefix : config.RasPoolPrefix);
@@ -353,6 +396,7 @@ internal sealed class HostCoordinator : IAsyncDisposable
         internal volatile NativeHostCryptoBinding? Proof;
         internal object? Holder;
         internal NativeBackendStage? Stage;
+        internal string? OpenVpnStageSecretSha256;
         internal long Started = clock.GetTimestamp(), ProofAt, BootstrapAt;
         internal TimeSpan Duration = context.ExpiresAt - clock.GetUtcNow();
         internal volatile bool Active, Closing;

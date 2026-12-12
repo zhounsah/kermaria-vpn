@@ -188,17 +188,26 @@ internal sealed class TapWindows6NativeDevice : IAsyncDisposable
             .Where(group => group.Count() == 1).Select(group => group.Single()).ToArray();
     }
 
-    internal static TapWindows6NativeDevice OpenApproved(TapWindows6Binding approved)
+    internal static FileStream PinApprovedDriver()
     {
-        VerifyInstalledBinding(approved);
         string path = Path.Combine(Environment.SystemDirectory, "drivers", "tap0901.sys");
         var driver = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         try
         {
             if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0 ||
-                !CryptographicOperations.FixedTimeEquals(
-                    SHA256.HashData(driver), Convert.FromHexString(ApprovedDriverSha256)))
+                !CryptographicOperations.FixedTimeEquals(SHA256.HashData(driver), Convert.FromHexString(ApprovedDriverSha256)))
                 throw new InvalidDataException("TAP binary hash differs from signed reference.");
+            return driver;
+        }
+        catch { driver.Dispose(); throw; }
+    }
+
+    internal static TapWindows6NativeDevice OpenApproved(TapWindows6Binding approved)
+    {
+        VerifyInstalledBinding(approved);
+        var driver = PinApprovedDriver();
+        try
+        {
             string devicePath = @"\\.\Global\" + approved.InterfaceId.ToString("B").ToUpperInvariant() + ".tap";
             SafeFileHandle handle = CreateFileW(devicePath, GenericReadWrite, 0,
                 IntPtr.Zero, OpenExisting, Overlapped, IntPtr.Zero);

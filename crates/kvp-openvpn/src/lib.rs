@@ -5,7 +5,9 @@ use std::io::{self, BufRead, Read, Write};
 
 pub mod client_auth;
 pub mod provenance;
+pub mod single_peer_admission;
 pub mod state_probe;
+pub mod udp_receive_buffer;
 pub mod version_probe;
 
 #[cfg(feature = "lab-probe")]
@@ -16,6 +18,9 @@ pub mod engine_binding;
 
 #[cfg(target_os = "linux")]
 pub mod supervisor;
+
+#[cfg(windows)]
+pub mod windows_community_package;
 
 #[cfg(windows)]
 pub mod windows_probe;
@@ -34,6 +39,28 @@ mod windows_job;
 
 #[cfg(windows)]
 mod windows_image;
+
+#[cfg(all(windows, feature = "community-runtime"))]
+mod windows_community_management;
+
+#[cfg(all(windows, feature = "community-runtime"))]
+#[path = "windows_tunnel_observation.rs"]
+mod windows_community_observation;
+
+#[cfg(all(windows, feature = "community-runtime"))]
+mod windows_community_password;
+
+#[cfg(all(windows, feature = "community-runtime"))]
+mod windows_community_process;
+
+#[cfg(all(windows, feature = "community-runtime"))]
+pub mod windows_community_server;
+
+#[cfg(all(windows, feature = "community-runtime"))]
+pub mod windows_community_client;
+
+#[cfg(all(windows, feature = "community-worker"))]
+pub mod windows_peer_worker;
 
 #[cfg(all(windows, feature = "lab-probe"))]
 pub mod windows_community_held;
