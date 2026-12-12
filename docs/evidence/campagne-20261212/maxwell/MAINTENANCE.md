@@ -17,3 +17,9 @@ L’installation avec conservation a ensuite rendu 0. Le client 1.0.22 présente
 ## Annulation de la mise à niveau du serveur
 
 **Partiel sur Windows Server 2025, Secure Boot, vTPM et HVCI actifs.** Le harnais ServerMsiCancellation.cs a demandé l’annulation après InstallExecute et InstallFiles pour la mise à niveau 1.0.67 vers 1.0.70. Windows Installer a rendu 1602. La 1.0.67 redevient l’unique version attendue, avec le même SHA-256 de gestion, le service Auto et Running, son API locale neutre et aucun moteur. Le journal signale une erreur ignorée pendant la restauration. Le résultat intégral reste en réserve. Le retour Hyper-V à froid est vérifié séparément. [Reçu de l’annulation serveur](server1070-cancellation.json)
+
+## Windows 11 vierge, démarrage avant session et reprise
+
+Le 12 décembre sur le build 26200, le MSI client 1.0.22 a rendu 0 sur une base vierge, sans opt-in d’accès. Les trois images contrôlées sont signées et leurs SHA-256 correspondent à l’extraction. Au démarrage suivant, les quatre services sont Running/Auto sous LocalSystem en session 0, avant toute ouverture interactive. L’updater est Disabled/Stopped. Aux six contrôles, le client reste Idle, avec zéro profil, zéro autorisation et un refus du profil inconnu. Secure Boot est actif et HVCI inactif. [Reçu du cycle Windows 11](client1022-lifecycle.json)
+
+La réparation retourne 0, son annulation 1602 après InstallInitialize et InstallFiles. Le processus du seul gestionnaire de notification de la fixture est interrompu. SCM consigne l’événement 7031 et le service revient en 11,16 s avec un nouveau PID. Les autres PID sont stables. La désinstallation rend 0 avec retrait du produit, des cinq services et des trois images vérifiées. La réinstallation rend 0 et les états de départ sont de nouveau observés. L’arrêt normal, la filiation d’origine, les trois checkpoints et l’absence de NIC attachée sont confirmés après retour Hyper-V.

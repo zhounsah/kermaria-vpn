@@ -1,0 +1,477 @@
+{
+  "SourceReceiptSha256": "6A8FEDA0FB6EA07A31FCE3D37E444B731B6563CC9A8735EEC22CC24CE0CBD857",
+  "StartedUtc": "2026-12-12T09:46:41.4024783+01:00",
+  "EndedUtc": "2026-12-12T09:54:04.7529739+01:00",
+  "MsiSha256": "A72706461C288C2488DDF0877DFB11605851A4AD3DD84FDDCBD17B8DBDF4EA09",
+  "Preflight": {
+    "BudgetGiB": 16,
+    "Blank": "f5d44964-1b45-4e04-88e2-f4ba887e1286",
+    "Return": "df42a03c-616c-49e7-b6bc-89547fbd2aaf",
+    "NicAttached": 0
+  },
+  "Return": {
+    "State": "Off",
+    "ParentVerified": true,
+    "Checkpoint": "df42a03c-616c-49e7-b6bc-89547fbd2aaf",
+    "Attached": 0,
+    "CheckpointsPreserved": true
+  },
+  "Binaries": [
+    {
+      "Path": "host\\Kermaria.ServiceHost.exe",
+      "SHA256": "C4AE4301597C0CF74438C6645C9831D51AA2C79EEECA67F3C6B3294CFE744DD6",
+      "Authenticode": "Valid"
+    },
+    {
+      "Path": "service\\Kermaria.Agent.exe",
+      "SHA256": "61302049DC4415C8C8F004393EC5FD5EA0D53E991DF347E32A687E20D6AEAB45",
+      "Authenticode": "Valid"
+    },
+    {
+      "Path": "updater\\Kermaria.Update.Service.exe",
+      "SHA256": "272D1A9AD1222A06EFAA62A2FF20676F24E08B963BEB5A694640CB1F4792F62D",
+      "Authenticode": "Valid"
+    }
+  ],
+  "Blank": {
+    "Build": "26200",
+    "ProductAbsent": true,
+    "Hvci": false
+  },
+  "Install": {
+    "Exit": 0,
+    "LogSHA": "DA1D5545630F6CDBC25BDFCC712EECCEE867A1BD6A34E56FC62D38F3B29AF2BE",
+    "Chain": "Online / ExcludeRoot / NoFlag",
+    "AccessOptIn": false
+  },
+  "Repair": {
+    "Exit": 0,
+    "LogSHA": "6C58544ED57879F38C5DF545381A8097AFAE26CACEEC09F845802216BE59948F"
+  },
+  "Rollback": {
+    "Exit": 1602,
+    "Callback": {
+      "ExitCode": 1602,
+      "ActionStartMessages": 25,
+      "ProgressMessages": 2292,
+      "InstallInitializeObserved": true,
+      "InstallFilesObserved": true,
+      "CancellationRequested": true
+    },
+    "LogSHA": "A38C1B26F6385E00929AD474353405A5A44BD5F660CA8F4D7A5EB635B66A5A23"
+  },
+  "Recovery": {
+    "State": "Running",
+    "Service": "KermariaVpnClientTrayManager",
+    "BeforePID": 4224,
+    "AfterPID": 2992,
+    "At": "2026-12-12T09:52:29.7783978+01:00",
+    "Observed": "2026-12-12T09:52:40.9398763+01:00",
+    "Seconds": 11.1614785,
+    "ManualStart": false,
+    "ScmEvents": [
+      {
+        "Id": 7031,
+        "RecordId": 563
+      }
+    ]
+  },
+  "Uninstall": {
+    "Exit": 0,
+    "ProductAbsent": true,
+    "Services": [],
+    "Images": [],
+    "LogSHA": "3AC3EBA213F74F9B40306783577D2AC43A1FD8D181B2C7E6E36A012EE8CE168F"
+  },
+  "Reinstall": {
+    "Exit": 0,
+    "LogSHA": "ECE7F5918E9300D4292F146ACC15AE4A7D47AECB8D57395AAFFB09E26B1C40FE",
+    "AccessOptIn": false
+  },
+  "Phases": [
+    {
+      "Phase": "AfterInstall",
+      "Utc": "2026-12-12T09:49:02.6333399+01:00",
+      "Version": "1.0.22",
+      "Build": "26200",
+      "Boot": "2026-12-12T09:46:52.261355+01:00",
+      "SecureBoot": true,
+      "Hvci": false,
+      "NoInteractiveLogon": null,
+      "ClientAuthorization": "Absent",
+      "VpnConfiguration": "Absent",
+      "Ipc": {
+        "emptyProfiles": true,
+        "unknownProfileDenied": true,
+        "state": "Idle"
+      },
+      "Services": [
+        {
+          "Name": "KermariaVpnClientService",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 892,
+          "Start": "2026-12-12T09:48:41.063429+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientPolicy",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 2580,
+          "Start": "2026-12-12T09:48:34.07933+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientTrayManager",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 3172,
+          "Start": "2026-12-12T09:48:37.551844+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientTunnel",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 3704,
+          "Start": "2026-12-12T09:48:38.305454+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientUpdater",
+          "Mode": "Disabled",
+          "State": "Stopped",
+          "Account": "LocalSystem",
+          "Session": {},
+          "PID": 0,
+          "Start": {}
+        }
+      ]
+    },
+    {
+      "Phase": "PreLogon",
+      "Utc": "2026-12-12T09:50:14.1824878+01:00",
+      "Version": "1.0.22",
+      "Build": "26200",
+      "Boot": "2026-12-12T09:49:19.284624+01:00",
+      "SecureBoot": true,
+      "Hvci": false,
+      "NoInteractiveLogon": true,
+      "ClientAuthorization": "Absent",
+      "VpnConfiguration": "Absent",
+      "Ipc": {
+        "emptyProfiles": true,
+        "unknownProfileDenied": true,
+        "state": "Idle"
+      },
+      "Services": [
+        {
+          "Name": "KermariaVpnClientService",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 3804,
+          "Start": "2026-12-12T09:49:35.621654+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientPolicy",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 2936,
+          "Start": "2026-12-12T09:49:31.0709+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientTrayManager",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 2964,
+          "Start": "2026-12-12T09:49:31.091733+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientTunnel",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 3556,
+          "Start": "2026-12-12T09:49:33.853571+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientUpdater",
+          "Mode": "Disabled",
+          "State": "Stopped",
+          "Account": "LocalSystem",
+          "Session": {},
+          "PID": 0,
+          "Start": {}
+        }
+      ]
+    },
+    {
+      "Phase": "AfterRepair",
+      "Utc": "2026-12-12T09:52:10.7287024+01:00",
+      "Version": "1.0.22",
+      "Build": "26200",
+      "Boot": "2026-12-12T09:49:19.284624+01:00",
+      "SecureBoot": true,
+      "Hvci": false,
+      "NoInteractiveLogon": null,
+      "ClientAuthorization": "Absent",
+      "VpnConfiguration": "Absent",
+      "Ipc": {
+        "emptyProfiles": true,
+        "unknownProfileDenied": true,
+        "state": "Idle"
+      },
+      "Services": [
+        {
+          "Name": "KermariaVpnClientService",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 4272,
+          "Start": "2026-12-12T09:51:54.331995+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientPolicy",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 4860,
+          "Start": "2026-12-12T09:51:45.406079+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientTrayManager",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 4224,
+          "Start": "2026-12-12T09:51:50.712179+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientTunnel",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 1100,
+          "Start": "2026-12-12T09:51:51.415356+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientUpdater",
+          "Mode": "Disabled",
+          "State": "Stopped",
+          "Account": "LocalSystem",
+          "Session": {},
+          "PID": 0,
+          "Start": {}
+        }
+      ]
+    },
+    {
+      "Phase": "AfterRollback",
+      "Utc": "2026-12-12T09:52:28.525681+01:00",
+      "Version": "1.0.22",
+      "Build": "26200",
+      "Boot": "2026-12-12T09:49:19.284624+01:00",
+      "SecureBoot": true,
+      "Hvci": false,
+      "NoInteractiveLogon": null,
+      "ClientAuthorization": "Absent",
+      "VpnConfiguration": "Absent",
+      "Ipc": {
+        "emptyProfiles": true,
+        "unknownProfileDenied": true,
+        "state": "Idle"
+      },
+      "Services": [
+        {
+          "Name": "KermariaVpnClientService",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 4272,
+          "Start": "2026-12-12T09:51:54.331995+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientPolicy",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 4860,
+          "Start": "2026-12-12T09:51:45.406079+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientTrayManager",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 4224,
+          "Start": "2026-12-12T09:51:50.712179+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientTunnel",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 1100,
+          "Start": "2026-12-12T09:51:51.415356+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientUpdater",
+          "Mode": "Disabled",
+          "State": "Stopped",
+          "Account": "LocalSystem",
+          "Session": {},
+          "PID": 0,
+          "Start": {}
+        }
+      ]
+    },
+    {
+      "Phase": "AfterRecovery",
+      "Utc": "2026-12-12T09:52:45.854553+01:00",
+      "Version": "1.0.22",
+      "Build": "26200",
+      "Boot": "2026-12-12T09:49:19.284624+01:00",
+      "SecureBoot": true,
+      "Hvci": false,
+      "NoInteractiveLogon": null,
+      "ClientAuthorization": "Absent",
+      "VpnConfiguration": "Absent",
+      "Ipc": {
+        "emptyProfiles": true,
+        "unknownProfileDenied": true,
+        "state": "Idle"
+      },
+      "Services": [
+        {
+          "Name": "KermariaVpnClientService",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 4272,
+          "Start": "2026-12-12T09:51:54.331995+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientPolicy",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 4860,
+          "Start": "2026-12-12T09:51:45.406079+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientTrayManager",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 2992,
+          "Start": "2026-12-12T09:52:39.894354+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientTunnel",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 1100,
+          "Start": "2026-12-12T09:51:51.415356+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientUpdater",
+          "Mode": "Disabled",
+          "State": "Stopped",
+          "Account": "LocalSystem",
+          "Session": {},
+          "PID": 0,
+          "Start": {}
+        }
+      ]
+    },
+    {
+      "Phase": "AfterReinstall",
+      "Utc": "2026-12-12T09:53:54.355536+01:00",
+      "Version": "1.0.22",
+      "Build": "26200",
+      "Boot": "2026-12-12T09:49:19.284624+01:00",
+      "SecureBoot": true,
+      "Hvci": false,
+      "NoInteractiveLogon": null,
+      "ClientAuthorization": "Absent",
+      "VpnConfiguration": "Absent",
+      "Ipc": {
+        "emptyProfiles": true,
+        "unknownProfileDenied": true,
+        "state": "Idle"
+      },
+      "Services": [
+        {
+          "Name": "KermariaVpnClientService",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 2248,
+          "Start": "2026-12-12T09:53:41.363923+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientPolicy",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 4100,
+          "Start": "2026-12-12T09:53:35.362584+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientTrayManager",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 3148,
+          "Start": "2026-12-12T09:53:38.698099+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientTunnel",
+          "Mode": "Auto",
+          "State": "Running",
+          "Account": "LocalSystem",
+          "Session": 0,
+          "PID": 2204,
+          "Start": "2026-12-12T09:53:39.281207+01:00"
+        },
+        {
+          "Name": "KermariaVpnClientUpdater",
+          "Mode": "Disabled",
+          "State": "Stopped",
+          "Account": "LocalSystem",
+          "Session": {},
+          "PID": 0,
+          "Start": {}
+        }
+      ]
+    }
+  ]
+}
