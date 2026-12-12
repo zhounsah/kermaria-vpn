@@ -44,7 +44,7 @@ internal sealed class PersistentHostAdmission : IHostAdmission
     {
         // An older WireGuard-only installation may still own the two PPP denies.
         // Reattach the complete receipt and verify all filters, never purge them on upgrade.
-        if (HostConfiguration.WireGuardOnly(config) && count == baseline + 2) return true;
+        if (HostConfiguration.WireGuardOnly(config) && HostConfiguration.HasRasPool(config) && count == baseline + 2) return true;
         return count == baseline + (HostConfiguration.UsesRras(config) ? 2 : 0);
     }
 

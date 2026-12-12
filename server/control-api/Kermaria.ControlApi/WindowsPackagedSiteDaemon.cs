@@ -21,6 +21,11 @@ internal sealed class WindowsPackagedSiteDaemon(string dataRoot) : IDisposable
     internal bool Running { get { lock (gate) return IsAlive(instance); } }
     internal string Generation { get { lock (gate) return IsAlive(instance) ? Path.GetFileName(instance!.Socket) : throw new IOException("Local IPsec daemon not running."); } }
 
+    internal bool OwnsPeer(IPAddress peer)
+    {
+        lock (gate) return IsAlive(instance) && instance!.Peer.Equals(peer);
+    }
+
     internal static bool HasListenerConflict(IEnumerable<WindowsUdpEndpointOwner> bindings, IPAddress localAddress, ushort ikePort, ushort natPort) =>
         bindings.Any(binding => (binding.Port == ikePort || binding.Port == natPort) &&
             (binding.Address.Equals(localAddress) || binding.Address.Equals(IPAddress.Any) || binding.Address.Equals(IPAddress.IPv6Any)));

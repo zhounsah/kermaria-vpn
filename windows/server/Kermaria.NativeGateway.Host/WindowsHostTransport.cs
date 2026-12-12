@@ -21,7 +21,8 @@ internal sealed class WindowsHostTransport : INativeHostTransport, IRrasLifecycl
     private readonly WindowsBorrowedNativeNat nat;
     private readonly RrasTransportFacade? ras;
     private RrasTransportFacade Ras => ras ?? throw new UnauthorizedAccessException("Rôle RRAS non provisionné.");
-    private readonly WireGuardSinglePeerBackend wg;
+    private readonly WireGuardSinglePeerBackend? wireGuard;
+    private WireGuardSinglePeerBackend WireGuard => wireGuard ?? throw new UnauthorizedAccessException("WireGuard non provisionné.");
     private readonly ExclusiveProtocolGate? protocolGate;
     private readonly ExclusiveProtocolGateOptions? gateOptions;
     private readonly Action ensureBaseline;
@@ -44,7 +45,9 @@ internal sealed class WindowsHostTransport : INativeHostTransport, IRrasLifecycl
         }
         else if (!HostConfiguration.WireGuardOnly(config))
             throw new InvalidDataException("Le fournisseur IPsec dédié requiert sa propre inscription.");
-        wg=new(new(config.WireGuardLibraryPath,Convert.FromHexString(config.WireGuardLibrarySha256),config.WireGuardGatewayIp,config.WireGuardPoolPrefix,config.WireGuardListenPort,config.ServerCertificateThumbprint),admission,nat);
+        if (HostConfiguration.AllowsProtocol(config, "wireguard"))
+            wireGuard = new(new(config.WireGuardLibraryPath, Convert.FromHexString(config.WireGuardLibrarySha256),
+                config.WireGuardGatewayIp, config.WireGuardPoolPrefix, config.WireGuardListenPort, config.ServerCertificateThumbprint), admission, nat);
     }
     internal static ExclusiveProtocolGateOptions CreateGateOptions(NativeGatewayRuntimeConfig config,
         RrasTransportPlan plan, HostRoleOwnershipFile role) =>
@@ -134,7 +137,7 @@ internal sealed class WindowsHostTransport : INativeHostTransport, IRrasLifecycl
         if(context.Protocol=="wireguard")
         {
             if(holders.Values.Any(h=>h.Protocol=="wireguard"))throw new InvalidOperationException("wireguard-capacity-one-peer");
-            var stage=await wg.StageAsync(context,new(config.WireGuardFirstClientIp),token);
+            var stage=await WireGuard.StageAsync(context,new(config.WireGuardFirstClientIp),token);
             var holder=new Holder(context.LeaseId,context.Protocol,null,stage.AssignedClientIp!,"provisioned-holder:"+Convert.ToHexString(SHA256.HashData(stage.SecretMaterial)),roleReceipt);
             if(!holders.TryAdd(context.LeaseId,holder)){CryptographicOperations.ZeroMemory(stage.SecretMaterial);throw new InvalidOperationException("Holder WireGuard concurrent.");}
             return new(holder,stage);
@@ -150,7 +153,7 @@ internal sealed class WindowsHostTransport : INativeHostTransport, IRrasLifecycl
         if(holder.Protocol=="wireguard")
         {
             if(nativeClientIp is not null&&nativeClientIp!=holder.AssignedClient)throw new UnauthorizedAccessException("Source différente de l'allocation du fournisseur.");
-            var observation=await wg.QueryNativeAsync(holder.Id,token);
+            var observation=await WireGuard.QueryNativeAsync(holder.Id,token);
             if(observation.InterfaceLuid is null or 0||observation.ClientIp!=holder.AssignedClient||observation.PeerIp!=config.WireGuardGatewayIp)throw new UnauthorizedAccessException("Carte créée WireGuard non observée.");
             var guid=HostInterfaceIdentity.ReadGuid(observation.InterfaceLuid.Value);
             if(holder.PreparedGuid!=Guid.Empty&&holder.PreparedGuid!=guid)throw new UnauthorizedAccessException("Carte du holder remplacée.");
@@ -158,7 +161,7 @@ internal sealed class WindowsHostTransport : INativeHostTransport, IRrasLifecycl
             NativeHostCryptoBinding proof;
             if(observation.Success)
             {
-                var actual=await wg.ObserveBindingAsync(holder.Id,holder.AssignedClient!,token);
+                var actual=await WireGuard.ObserveBindingAsync(holder.Id,holder.AssignedClient!,token);
                 if(actual.InterfaceGuid!=guid||actual.InterfaceLuid!=observation.InterfaceLuid||!actual.ProtocolCreatedAfterStage||actual.Protocol!="wireguard")throw new UnauthorizedAccessException("Observation du peer créé différente.");
                 proof=new(holder.Id,actual.ClientIp,actual.PeerIp,actual.InterfaceLuid,actual.InterfaceGuid,actual.Protocol,actual.CryptoIdentityKind+":"+actual.ActualCryptoIdentity,true,true,DateTimeOffset.UtcNow);
             }
@@ -183,7 +186,7 @@ internal sealed class WindowsHostTransport : INativeHostTransport, IRrasLifecycl
     {
         var holder=Own(value);RequireCurrent(holder,binding);
         if(!binding.Authenticated)throw new UnauthorizedAccessException("Crypto non négociée.");
-        if(holder.Protocol=="wireguard")_ = await wg.ConfirmAsync(active,binding.ClientIp,token);
+        if(holder.Protocol=="wireguard")_ = await WireGuard.ConfirmAsync(active,binding.ClientIp,token);
         else
         {
             holder.PendingContext=active;holder.PendingAssociation=Association(holder,active);
@@ -198,7 +201,7 @@ internal sealed class WindowsHostTransport : INativeHostTransport, IRrasLifecycl
         var holder=Own(value);RequireCurrent(holder,binding);
         if(!holder.Active||!binding.Authenticated)throw new UnauthorizedAccessException("Session non confirmée.");
         HostInterfaceIdentity.VerifyOwnedForwarding(binding);
-        if(holder.Protocol=="wireguard")await wg.RenewAsync(active,token);
+        if(holder.Protocol=="wireguard")await WireGuard.RenewAsync(active,token);
         else
         {
             holder.PendingContext=active;holder.PendingAssociation=Association(holder,active);
@@ -212,7 +215,7 @@ internal sealed class WindowsHostTransport : INativeHostTransport, IRrasLifecycl
     public async Task CloseAsync(object value,CancellationToken token)
     {
         var holder=Own(value);
-        if(!holder.NativeClosed){if(holder.Protocol=="wireguard")await wg.StopAsync(holder.Id,token);else await Ras.CloseAsync(holder.Ras!,token);holder.NativeClosed=true;}
+        if(!holder.NativeClosed){if(holder.Protocol=="wireguard")await WireGuard.StopAsync(holder.Id,token);else await Ras.CloseAsync(holder.Ras!,token);holder.NativeClosed=true;}
         if (protocolGate is not null)
         {
             var receipt = holder.RoleReceipt ?? throw new InvalidOperationException("Reçu du rôle manquant.");
@@ -256,7 +259,7 @@ internal sealed class WindowsHostTransport : INativeHostTransport, IRrasLifecycl
     }
     private Holder Own(object value)=>value is Holder h&&holders.TryGetValue(h.Id,out var actual)&&ReferenceEquals(h,actual)?h:throw new UnauthorizedAccessException("Holder transport étranger.");
     private static void RequireCurrent(Holder h,NativeHostCryptoBinding binding){if(h.Last!=binding)throw new UnauthorizedAccessException("Preuve transport non détenue.");HostInterfaceIdentity.Ensure(binding.InterfaceLuid,binding.InterfaceGuid);}
-    public async ValueTask DisposeAsync(){var errors=new List<Exception>();try{await wg.DisposeAsync();}catch(Exception error){errors.Add(error);}try{if (ras is not null) await ras.DisposeAsync();}catch(Exception error){errors.Add(error);}initialized=false;if(errors.Count!=0)throw new AggregateException(errors);}
+    public async ValueTask DisposeAsync(){var errors=new List<Exception>();try{if(wireGuard is not null)await wireGuard.DisposeAsync();}catch(Exception error){errors.Add(error);}try{if (ras is not null) await ras.DisposeAsync();}catch(Exception error){errors.Add(error);}initialized=false;if(errors.Count!=0)throw new AggregateException(errors);}
     private sealed class Holder(Guid id,string protocol,RrasTransportHolder?ras,string?client,string prepared,ExclusiveProtocolReceipt? roleReceipt)
     {
         internal readonly Guid Id=id;internal readonly string Protocol=protocol;internal readonly RrasTransportHolder?Ras=ras;internal readonly string?AssignedClient=client;internal readonly string PreparedIdentity=prepared;

@@ -72,7 +72,40 @@ internal static class SiteTransitGuardTests
             Marshal.FreeHGlobal(provider); Marshal.FreeHGlobal(weight);
         }
         TestRetiredReplacement(binding);
+        if (OperatingSystem.IsWindows()) TestPackagedTransit(binding);
         Console.WriteLine("Site transit ownership fixtures passed. No WFP objects were created.");
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void TestPackagedTransit(WindowsSiteTransitGuard.Intent binding)
+    {
+        var provider = Guid.NewGuid();
+        var route = new WindowsSiteRoute.Intent(1, 1, binding.RemoteSelector, "10.8.2.1", 10000, provider);
+        var proof = new WindowsSiteRoute.Receipt(3, 0, 0, uint.MaxValue, uint.MaxValue, 0, 0, 0, 1);
+        var transit = new WindowsLocalIpsecRuntime.SiteTransit(binding, provider, route, proof);
+        var journal = new WindowsLocalIpsecRuntime.SiteJournal(binding.TunnelId, binding.ConfigurationSha256,
+            "kvp-s2s-" + new string('a', 32), "ike-0123456789.sock", "active", provider);
+        if (transit.RequireActiveRoute(journal, journal.Generation) != new WindowsSiteRoute.IntentionWithReceipt(route, proof))
+            throw new Exception("The verified route was replaced.");
+        MustFail<IOException>(() => transit.RequireActiveRoute(null, journal.Generation));
+        MustFail<IOException>(() => transit.RequireActiveRoute(journal with { Phase = "prepared" }, journal.Generation));
+        MustFail<IOException>(() => transit.RequireActiveRoute(journal with { WfpProvider = null }, journal.Generation));
+        MustFail<IOException>(() => transit.RequireActiveRoute(journal with { WfpProvider = Guid.NewGuid() }, journal.Generation));
+        MustFail<IOException>(() => transit.RequireActiveRoute(journal with { TunnelId = "foreign" }, journal.Generation));
+        MustFail<IOException>(() => transit.RequireActiveRoute(journal with { ConfigurationSha256 = new('b', 64) }, journal.Generation));
+        MustFail<IOException>(() => transit.RequireActiveRoute(journal, "ike-1234567890.sock"));
+        MustFail<IOException>(() => (transit with { RouteProof = null }).RequireActiveRoute(journal, journal.Generation));
+        MustFail<IOException>(() => (transit with { Route = route with { Generation = Guid.NewGuid() } }).RequireActiveRoute(journal, journal.Generation));
+        MustFail<IOException>(() => (transit with { Route = route with { Selector = "10.8.0.0/16" } }).RequireActiveRoute(journal, journal.Generation));
+
+        var peer = System.Net.IPAddress.Parse("192.0.2.2");
+        var gateway = System.Net.IPAddress.Parse("192.0.2.1");
+        if (!WindowsSiteRoute.SelectNextHop(binding.RemoteSelector, peer, System.Net.IPAddress.Any).Equals(peer) ||
+            !WindowsSiteRoute.SelectNextHop(binding.RemoteSelector, peer, gateway).Equals(gateway))
+            throw new Exception("An on-link or routed WAN peer changed the verified next hop.");
+        MustFail<InvalidDataException>(() => WindowsSiteRoute.SelectNextHop("192.0.2.2/32", peer, gateway));
+        MustFail<InvalidDataException>(() => WindowsSiteRoute.SelectNextHop("192.0.2.1/32", peer, gateway));
+        Console.WriteLine("Packaged site transit receipts and WAN next-hop fixtures passed.");
     }
 
     private static void TestRetiredReplacement(WindowsSiteTransitGuard.Intent binding)

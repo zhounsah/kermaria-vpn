@@ -32,24 +32,34 @@ internal static class WindowsSiteRoute
         return row.ForwardingEnabled;
     }
 
-    internal static Intent Plan(string selector, string peer, string interfaceName, IPAddress local, Guid generation)
+    internal static Intent Plan(string selector, IPAddress peer, string interfaceName, IPAddress local, Guid generation)
     {
-        if (generation == Guid.Empty || !IPAddress.TryParse(peer, out var remote) || remote.AddressFamily != AddressFamily.InterNetwork || remote.Equals(local))
-            throw new InvalidDataException("A literal IPv4 peer and route generation are required.");
+        if (generation == Guid.Empty || peer.AddressFamily != AddressFamily.InterNetwork || peer.Equals(local))
+            throw new InvalidDataException("A distinct IPv4 peer and route generation are required.");
         var adapter = NetworkInterface.GetAllNetworkInterfaces().Single(item => item.Name == interfaceName &&
             item.GetIPProperties().UnicastAddresses.Any(address => address.Address.Equals(local)));
-        var properties = adapter.GetIPProperties();
-        var address = properties.UnicastAddresses.Single(item => item.Address.Equals(local));
-        uint mask = address.PrefixLength == 0 ? 0 : uint.MaxValue << (32 - address.PrefixLength);
-        if (mask == 0 || (BinaryPrimitives.ReadUInt32BigEndian(local.GetAddressBytes()) & mask) !=
-            (BinaryPrimitives.ReadUInt32BigEndian(remote.GetAddressBytes()) & mask))
-            throw new InvalidDataException("Site route peer is outside the verified directly connected interface.");
-        uint index = checked((uint)properties.GetIPv4Properties().Index);
+        uint index = checked((uint)adapter.GetIPProperties().GetIPv4Properties().Index);
         Check(ConvertInterfaceIndexToLuid(index, out ulong luid), "Site route interface LUID");
+        var source = SocketAddress.V4(local);
+        var destination = SocketAddress.V4(peer);
+        Check(GetBestRoute2(IntPtr.Zero, index, in source, in destination, 0, out var best, out var actualSource),
+            "Read selected site WAN route");
+        if (best.Luid != luid || best.Index != index || !actualSource.Equals(source) || best.NextHop.Family != 2)
+            throw new IOException("The site WAN route is not bound to the approved address and interface.");
+        var nextHop = SelectNextHop(selector, peer, best.NextHop.Ipv4Address());
         uint metric = 10000u + BinaryPrimitives.ReadUInt16LittleEndian(generation.ToByteArray()) % 16000u;
-        var intent = new Intent(luid, index, selector, remote.ToString(), metric, generation);
+        var intent = new Intent(luid, index, selector, nextHop.ToString(), metric, generation);
         _ = Row(intent);
         return intent;
+    }
+
+    internal static IPAddress SelectNextHop(string selector, IPAddress peer, IPAddress gateway)
+    {
+        var network = IPNetwork.Parse(selector);
+        var nextHop = gateway.Equals(IPAddress.Any) ? peer : gateway;
+        if (network.Contains(peer) || network.Contains(nextHop))
+            throw new InvalidDataException("The protected destination overlaps the WAN peer or next hop.");
+        return nextHop;
     }
 
     internal static void RequireAbsent(Intent intent)
@@ -131,6 +141,7 @@ internal static class WindowsSiteRoute
         [FieldOffset(0)] internal ushort Family;
         [FieldOffset(4)] internal uint Address;
         internal static SocketAddress V4(IPAddress ip) => new() { Family = 2, Address = BinaryPrimitives.ReadUInt32LittleEndian(ip.GetAddressBytes()) };
+        internal readonly IPAddress Ipv4Address() => new(Address);
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 8)]
@@ -151,6 +162,9 @@ internal static class WindowsSiteRoute
 
     [DllImport("iphlpapi.dll", ExactSpelling = true)]
     private static extern uint ConvertInterfaceIndexToLuid(uint interfaceIndex, out ulong luid);
+    [DllImport("iphlpapi.dll", ExactSpelling = true)]
+    private static extern uint GetBestRoute2(IntPtr interfaceLuid, uint interfaceIndex, in SocketAddress source,
+        in SocketAddress destination, uint addressSortOptions, out RouteRow bestRoute, out SocketAddress bestSourceAddress);
     [DllImport("iphlpapi.dll", ExactSpelling = true)] private static extern void InitializeIpForwardEntry(ref RouteRow row);
     [DllImport("iphlpapi.dll", ExactSpelling = true)] private static extern uint GetIpForwardEntry2(ref RouteRow row);
     [DllImport("iphlpapi.dll", ExactSpelling = true)] private static extern uint CreateIpForwardEntry2(ref RouteRow row);

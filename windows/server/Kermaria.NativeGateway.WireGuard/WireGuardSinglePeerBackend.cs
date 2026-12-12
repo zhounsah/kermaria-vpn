@@ -174,7 +174,14 @@ public sealed class WireGuardSinglePeerBackend : IAsyncDisposable
     public async Task StopAsync(Guid leaseId, CancellationToken ct)
     {
         await gate.WaitAsync(ct).ConfigureAwait(false);
-        try { if (lease is null) return; if (lease.Context.LeaseId != leaseId) throw new UnauthorizedAccessException("Bail WireGuard différent."); await lease.Session!.DisposeAsync().ConfigureAwait(false); lease = null; }
+        try
+        {
+            if (lease is not { } current) return;
+            if (current.Context.LeaseId != leaseId) throw new UnauthorizedAccessException("Bail WireGuard différent.");
+            current.Failure ??= "teardown-requested";
+            await current.Session!.DisposeAsync().ConfigureAwait(false);
+            lease = null;
+        }
         finally { gate.Release(); }
     }
     private Lease Current(Guid id) => lease is { } value && value.Context.LeaseId == id && value.Failure is null

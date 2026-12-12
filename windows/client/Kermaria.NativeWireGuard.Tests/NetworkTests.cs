@@ -54,6 +54,24 @@ static class NetworkTests
         try { lease.Dispose(); throw new Exception("changed route accepted"); }
         catch (AggregateException) { }
         Check(!fake.Events.Contains("route-") && !fake.Events.Contains("address-"), "modified route rollback");
+        try { lease.Dispose(); throw new Exception("rollback retry falsely confirmed"); }
+        catch (AggregateException) { }
+        fake.ChangedRoute = false;
+        lease.Dispose();
+        lease.Dispose();
+        Check(fake.Events.Count(x => x == "route-") == 2 && fake.Events.Count(x => x == "address-") == 1,
+            "rollback retry did not retain the owned resources");
+
+        fake = new Fake { FailDeleteMetric = 2 };
+        lease = N.ConfigureCore(7, local, 32, routes, new Permit(), fake);
+        try { lease.Dispose(); throw new Exception("partially removed routes falsely confirmed"); }
+        catch (AggregateException) { }
+        Check(fake.DeletedMetrics.SequenceEqual(new uint[] { 1 }) && !fake.Events.Contains("address-"), "partial route cleanup");
+        fake.FailDeleteMetric = 0;
+        lease.Dispose();
+        Check(fake.DeletedMetrics.SequenceEqual(new uint[] { 1, 2 }) && fake.Events[^1] == "address-",
+            "retry must resume only the outstanding route and address");
+
         var a = new N.AddressRow { Luid = 1, Index = 7, CreationTime = 42, PrefixLength = 32 };
         var changedAddress = a; changedAddress.CreationTime++;
         Check(!N.SameAddress(a, changedAddress), "recreated address accepted");
@@ -70,6 +88,8 @@ static class NetworkTests
         internal int FailAtRoute;
         internal bool ChangedIdentity;
         internal bool ChangedRoute;
+        internal uint FailDeleteMetric;
+        internal readonly List<uint> DeletedMetrics = [];
         internal readonly List<string> Events = [];
         public N.InterfaceIdentity Interface(uint index) => new(index, ChangedIdentity ? 99UL : 1UL, id, 53, false, "Kermaria VPN " + id.ToString("N"));
         public N.AddressRow CreateAddress(N.InterfaceIdentity identity, IPAddress address, byte prefix)
@@ -77,10 +97,14 @@ static class NetworkTests
         public N.RouteRow CreateRoute(N.InterfaceIdentity identity, WireGuardAllowedIp route)
         {
             if (++routeCount == FailAtRoute) throw new InvalidOperationException("collision");
-            Events.Add("route+"); return new N.RouteRow { Luid = identity.Luid, Index = identity.Index };
+            Events.Add("route+"); return new N.RouteRow { Luid = identity.Luid, Index = identity.Index, Metric = (uint)routeCount };
         }
         public void DeleteOwnedAddress(N.AddressRow row) => Events.Add("address-");
         public void DeleteOwnedRoute(N.RouteRow row)
-        { if (ChangedRoute) throw new InvalidOperationException("route modified"); Events.Add("route-"); }
+        {
+            if (ChangedRoute || row.Metric == FailDeleteMetric) throw new InvalidOperationException("route modified");
+            DeletedMetrics.Add(row.Metric);
+            Events.Add("route-");
+        }
     }
 }

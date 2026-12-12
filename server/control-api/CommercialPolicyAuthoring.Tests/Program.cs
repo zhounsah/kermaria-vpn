@@ -12,6 +12,21 @@ if (args is ["--site-interface-forwarding", var indexText, var expectedText])
     return;
 }
 
+if (args is ["--site-route-readonly"])
+{
+    if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+    var local = System.Net.IPAddress.Loopback;
+    var peer = System.Net.IPAddress.Parse("127.0.0.2");
+    var loopback = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().Single(item =>
+        item.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback &&
+        item.GetIPProperties().UnicastAddresses.Any(address => address.Address.Equals(local)));
+    var plan = WindowsSiteRoute.Plan("10.99.0.0/24", peer, loopback.Name, local, Guid.NewGuid());
+    if (plan.Index != loopback.GetIPProperties().GetIPv4Properties().Index || plan.Luid == 0 || plan.NextHop != peer.ToString())
+        throw new InvalidOperationException("The read-only loopback WAN route was not confirmed.");
+    Console.WriteLine("PASS GetBestRoute2 on Windows loopback. No route was written.");
+    return;
+}
+
 if (args.Contains("--site-transit-guard", StringComparer.Ordinal))
 {
     SiteTransitGuardTests.Run();

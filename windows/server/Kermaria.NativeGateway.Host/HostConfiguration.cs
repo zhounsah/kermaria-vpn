@@ -16,7 +16,29 @@ internal static class HostConfiguration
         HostStateSecurity.PrivatePath(path, false);
         var config = StrictJson.Read<NativeGatewayRuntimeConfig>(File.ReadAllBytes(path)); Validate(config); return config;
     }
-    internal static NativePolicyPlan Plan(NativeGatewayRuntimeConfig c) => new([Ipv4Prefix.Parse(c.RasPoolPrefix), Ipv4Prefix.Parse(c.WireGuardPoolPrefix)], c.ExistingReservations.Select(Ipv4Prefix.Parse), [Ipv4Prefix.Parse(c.RasGatewayIp + "/32"), Ipv4Prefix.Parse(c.WireGuardGatewayIp + "/32")]);
+    internal static NativePolicyPlan Plan(NativeGatewayRuntimeConfig c)
+    {
+        var pools = ConfiguredPools(c).ToArray();
+        return new(pools.Select(p => Ipv4Prefix.Parse(p.Prefix)), c.ExistingReservations.Select(Ipv4Prefix.Parse),
+            pools.Select(p => Ipv4Prefix.Parse(p.Gateway + "/32")));
+    }
+
+    internal static bool HasRasPool(NativeGatewayRuntimeConfig c) =>
+        c.RasPoolPrefix != "" || c.RasGatewayIp != "" || c.RasFirstClientIp != "" || c.RasLastClientIp != "";
+
+    private static bool HasWireGuardSettings(NativeGatewayRuntimeConfig c) =>
+        c.WireGuardPoolPrefix != "" || c.WireGuardGatewayIp != "" || c.WireGuardFirstClientIp != "" || c.WireGuardLastClientIp != "" ||
+        c.WireGuardListenPort != 0 || c.WireGuardLibraryPath != "" || c.WireGuardLibrarySha256 != "" ||
+        c.WireGuardToolPath != "" || c.WireGuardToolSha256 != "";
+
+    private static IEnumerable<(string Prefix, string Gateway, string First, string Last)> ConfiguredPools(NativeGatewayRuntimeConfig c)
+    {
+        // Preserve the baseline for existing configurations that explicitly reserve both pools.
+        if (!WireGuardOnly(c) || HasRasPool(c))
+            yield return (c.RasPoolPrefix, c.RasGatewayIp, c.RasFirstClientIp, c.RasLastClientIp);
+        if (AllowsProtocol(c, "wireguard") || HasWireGuardSettings(c))
+            yield return (c.WireGuardPoolPrefix, c.WireGuardGatewayIp, c.WireGuardFirstClientIp, c.WireGuardLastClientIp);
+    }
     // A Web selection on a mixed host does not change the provisioned transport.
     internal static bool WireGuardOnly(NativeGatewayRuntimeConfig config) =>
         config.WindowsIpsecRegistrationSha256 is null && config.EnabledProtocols is ["wireguard"];
@@ -44,14 +66,30 @@ internal static class HostConfiguration
              !WindowsIpsecRegistration.PrivateIpv4(c.PhysicalAddress) ||
              c.EnabledProtocols is not (["l2tp_ipsec"] or ["ikev2"])))
             throw new InvalidDataException("Le fournisseur IPsec Windows exige une interface privée et un protocole dédié.");
-        if (c.Schema != Schema || c.Mode != ManagedNativeContract.Mode || c.ServerMachineId == Guid.Empty || !ManagedNativeContract.Id(c.Organization) || !ManagedNativeContract.Id(c.Hub) || Uri.CheckHostName(c.ServerName) != UriHostNameType.Dns || c.ControlPort == 0 || c.WireGuardListenPort == 0 || !ManagedNativeContract.Hash(c.WireGuardLibrarySha256) || (c.WireGuardToolPath.Length == 0 ? c.WireGuardToolSha256.Length != 0 : !ManagedNativeContract.Hash(c.WireGuardToolSha256)) || c.ServerCertificateThumbprint is not { Length: 40 } || !c.ServerCertificateThumbprint.All(Uri.IsHexDigit) || c.PipeName is not { Length: > 0 and <= 128 } || c.PipeName.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('-' or '_')) || string.IsNullOrWhiteSpace(c.BorrowedNatName) || c.ExistingReservations is not { Length: > 0 and <= 128 }) throw new InvalidDataException("Configuration Host native invalide.");
+        if (c.Schema != Schema || c.Mode != ManagedNativeContract.Mode || c.ServerMachineId == Guid.Empty || !ManagedNativeContract.Id(c.Organization) || !ManagedNativeContract.Id(c.Hub) || Uri.CheckHostName(c.ServerName) != UriHostNameType.Dns || c.ControlPort == 0 || c.ServerCertificateThumbprint is not { Length: 40 } || !c.ServerCertificateThumbprint.All(Uri.IsHexDigit) || c.PipeName is not { Length: > 0 and <= 128 } || c.PipeName.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('-' or '_')) || string.IsNullOrWhiteSpace(c.BorrowedNatName) || c.ExistingReservations is not { Length: > 0 and <= 128 }) throw new InvalidDataException("Configuration Host native invalide.");
         _ = ManagedNativeContract.Address(c.PhysicalAddress);
-        _ = Plan(c);
+        if (!Path.IsPathFullyQualified(c.StateRoot)) throw new InvalidDataException("Chemin de données absolu requis.");
+        if (AllowsProtocol(c, "wireguard") || HasWireGuardSettings(c))
+        {
+            bool validTool = c.WireGuardToolPath == "" ? c.WireGuardToolSha256 == "" :
+                !string.IsNullOrEmpty(c.WireGuardToolPath) && Path.IsPathFullyQualified(c.WireGuardToolPath) &&
+                ManagedNativeContract.Hash(c.WireGuardToolSha256);
+            if (c.WireGuardListenPort == 0 || string.IsNullOrEmpty(c.WireGuardLibraryPath) ||
+                !Path.IsPathFullyQualified(c.WireGuardLibraryPath) || !ManagedNativeContract.Hash(c.WireGuardLibrarySha256) || !validTool)
+                throw new InvalidDataException("Configuration WireGuard incomplète ou invalide.");
+        }
         var nat = NetworkGrantVerifier.Prefix(c.BorrowedNatPrefix);
-        foreach (var pool in new[] { c.RasPoolPrefix, c.WireGuardPoolPrefix }) { var p = NetworkGrantVerifier.Prefix(pool); if (!nat.Contains(p.BaseAddress) || nat.PrefixLength > p.PrefixLength) throw new InvalidDataException("Sous-bloc hors NAT emprunté."); }
-        ValidateRange(c.RasPoolPrefix, c.RasGatewayIp, c.RasFirstClientIp, c.RasLastClientIp);
-        ValidateRange(c.WireGuardPoolPrefix, c.WireGuardGatewayIp, c.WireGuardFirstClientIp, c.WireGuardLastClientIp);
-        if (!Path.IsPathFullyQualified(c.StateRoot) || !Path.IsPathFullyQualified(c.WireGuardLibraryPath) || c.WireGuardToolPath.Length != 0 && !Path.IsPathFullyQualified(c.WireGuardToolPath)) throw new InvalidDataException("Chemins absolus requis.");
+        foreach (var pool in ConfiguredPools(c))
+        {
+            if (string.IsNullOrEmpty(pool.Prefix) || string.IsNullOrEmpty(pool.Gateway) ||
+                string.IsNullOrEmpty(pool.First) || string.IsNullOrEmpty(pool.Last))
+                throw new InvalidDataException("Bloc d'adresses natif incomplet.");
+            var prefix = NetworkGrantVerifier.Prefix(pool.Prefix);
+            if (!nat.Contains(prefix.BaseAddress) || nat.PrefixLength > prefix.PrefixLength)
+                throw new InvalidDataException("Sous-bloc hors NAT emprunté.");
+            ValidateRange(pool.Prefix, pool.Gateway, pool.First, pool.Last);
+        }
+        _ = Plan(c);
     }
     private static void ValidateRange(string prefix, string gateway, string first, string last)
     {

@@ -51,7 +51,16 @@ Check(gateOptions.PrivateStateRoot == cfg.StateRoot && gateOptions.OwnershipId =
     gateOptions.MaxNativeLeases == 1, "reçu du rôle exclusif lié au répertoire privé de la passerelle");
 var wireGuardOnly = cfg with { EnabledProtocols = ["wireguard"] };
 HostConfiguration.Validate(wireGuardOnly);
-await using (var dedicated = new WindowsHostTransport(wireGuardOnly, _ => { }, _ => { }, () => { }))
+var minimalWireGuard = wireGuardOnly with { RasPoolPrefix = "", RasGatewayIp = "", RasFirstClientIp = "", RasLastClientIp = "" };
+HostConfiguration.Validate(minimalWireGuard);
+Check(HostConfiguration.Plan(minimalWireGuard).Pools.SequenceEqual([Ipv4Prefix.Parse(cfg.WireGuardPoolPrefix)]) &&
+    HostConfiguration.Plan(minimalWireGuard).Baseline.Count == 3, "la baseline WireGuard seule ne nécessite aucun pool RAS");
+Check(HostConfiguration.Plan(wireGuardOnly).Pools.Count == 2, "le pool RAS explicite d'une configuration existante reste couvert");
+Reject(() => HostConfiguration.Validate(minimalWireGuard with { RasGatewayIp = cfg.RasGatewayIp }),
+    "un bloc RAS incomplet reste refusé");
+Reject(() => HostConfiguration.Validate(minimalWireGuard with { EnabledProtocols = ["ikev2", "wireguard"] }),
+    "un fournisseur RAS activé exige son bloc d'adresses");
+await using (var dedicated = new WindowsHostTransport(minimalWireGuard, _ => { }, _ => { }, () => { }))
 {
     var dial = Fixture.Context(new FixtureClock(), Guid.NewGuid());
     dedicated.ValidateOpenContext(dial);
@@ -86,6 +95,19 @@ var windowsIpsec = cfg with { PhysicalAddress = "192.168.55.10", EnabledProtocol
 HostConfiguration.Validate(windowsIpsec);
 HostConfiguration.Validate(windowsIpsec with { EnabledProtocols = ["ikev2"] });
 Check(true, "fournisseur IKEv2 Windows dédié autorisé par la configuration privée");
+var minimalIpsec = windowsIpsec with
+{
+    WireGuardPoolPrefix = "", WireGuardGatewayIp = "", WireGuardFirstClientIp = "", WireGuardLastClientIp = "",
+    WireGuardListenPort = 0, WireGuardLibraryPath = "", WireGuardLibrarySha256 = ""
+};
+HostConfiguration.Validate(minimalIpsec);
+HostConfiguration.Validate(minimalIpsec with { EnabledProtocols = ["ikev2"] });
+Check(HostConfiguration.Plan(minimalIpsec).Pools.SequenceEqual([Ipv4Prefix.Parse(cfg.RasPoolPrefix)]) &&
+    HostConfiguration.Plan(minimalIpsec).Baseline.Count == 3, "IPsec dédié prépare sa baseline sans WireGuard");
+Reject(() => HostConfiguration.Validate(minimalIpsec with { WireGuardListenPort = cfg.WireGuardListenPort }),
+    "configuration WireGuard partielle refusée");
+Reject(() => HostConfiguration.Validate(minimalIpsec with { EnabledProtocols = null, WindowsIpsecRegistrationSha256 = null }),
+    "le format historique exige toujours le fournisseur WireGuard complet");
 Reject(() => HostConfiguration.Validate(windowsIpsec with { EnabledProtocols = ["l2tp_ipsec", "ikev2"] }), "partage du fournisseur IPsec dédié refusé");
 Reject(() => HostConfiguration.Validate(windowsIpsec with { PhysicalAddress = "203.0.113.1" }), "fournisseur IPsec Windows limité à une adresse privée");
 var controllerProof = new WindowsIpsecToolReply("established", 1, 2, 3, 4);
@@ -133,6 +155,13 @@ WindowsIpsecDaemonScope.UdpBinding[] ikeSockets = [new(privateEndpoint, 500, 27)
 Check(WindowsIpsecDaemonScope.HasExclusiveIkeListeners(ikeSockets, 27, privateEndpoint, 500, 4500), "deux écoutes IKE de la passerelle sur l'adresse approuvée");
 Check(!WindowsIpsecDaemonScope.HasExclusiveIkeListeners([ikeSockets[0], new(System.Net.IPAddress.IPv6Any, 4500, 27)], 27, privateEndpoint, 500, 4500), "écoute IKE globale refusée");
 Check(!WindowsIpsecDaemonScope.HasExclusiveIkeListeners([..ikeSockets, new(privateEndpoint, 6400, 27)], 27, privateEndpoint, 500, 4500), "écoute UDP inattendue du fournisseur refusée");
+foreach (var overlapping in new[] { privateEndpoint, privateEndpoint.MapToIPv6(),
+    System.Net.IPAddress.Any, System.Net.IPAddress.IPv6Any })
+    Check(!WindowsIpsecDaemonScope.HasExclusiveIkeListeners([..ikeSockets, new(overlapping, 4500, 28)],
+        27, privateEndpoint, 500, 4500), "écoute IKE concurrente sur adresse commune refusée");
+Check(WindowsIpsecDaemonScope.HasExclusiveIkeListeners(
+    [..ikeSockets, new(System.Net.IPAddress.Parse("192.0.2.15"), 4500, 28), new(privateEndpoint, 123, 28)],
+    27, privateEndpoint, 500, 4500), "écoutes isolées sur autre adresse ou autre port conservées");
 Reject(()=>HostConfiguration.Validate(cfg with{RasPoolPrefix="10.244.25.0/25"}),"recouvrement legacy refusé");
 Reject(()=>HostConfiguration.Validate(cfg with{ControlPort=0}),"port de contrôle nul refusé");
 HostConfiguration.Validate(cfg with { ControlPort = 24443 });
