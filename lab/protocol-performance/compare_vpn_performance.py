@@ -37,7 +37,10 @@ def number(value):
 
 
 def expected_cells(manifest):
-    for direction in ("forward", "reverse"):
+    directions = manifest.get("directions", ["forward", "reverse"])
+    if not isinstance(directions, list) or not directions or any(item not in ("forward", "reverse") for item in directions) or len(set(directions)) != len(directions):
+        raise ValueError("invalid run directions")
+    for direction in directions:
         repeat = range(1, manifest["passes"] + 1)
         for streams in manifest["tcpStreams"]:
             yield ("tcp", direction, manifest["seconds"], manifest["omitSeconds"], streams, None, None), set(repeat)

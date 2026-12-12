@@ -21,6 +21,7 @@ param(
     [ValidateRange(0,1800)][int]$EnduranceSeconds = 0,
     [ValidateRange(3,100)][int]$PingCount = 20,
     [ValidateRange(100,8972)][int]$DfCeiling = 1472,
+    [ValidateNotNullOrEmpty()][ValidateSet('forward','reverse')][string[]]$Directions = @('forward','reverse'),
     [switch]$TcpOnly,
     [switch]$SkipIcmp
 )
@@ -218,7 +219,9 @@ if (($Stage -eq 'Loopback' -and (-not $loopbackSource -or -not $loopbackPeer)) -
     $Engine -match 'QUIC') {
     throw 'The stage and addresses or engine are incompatible.'
 }
-if (@($TcpStreams | Select-Object -Unique).Count -ne $TcpStreams.Count -or
+$Directions = @($Directions | ForEach-Object { $_.ToLowerInvariant() })
+if (@($Directions | Select-Object -Unique).Count -ne $Directions.Count -or
+    @($TcpStreams | Select-Object -Unique).Count -ne $TcpStreams.Count -or
     @($UdpMbps | Select-Object -Unique).Count -ne $UdpMbps.Count -or
     ($EnduranceSeconds -gt 0 -and $EnduranceSeconds -lt 30)) {
     throw 'Use unique load settings and an endurance duration of at least 30 seconds.'
@@ -260,6 +263,7 @@ $manifest = [ordered]@{
     passes = $Passes
     seconds = $Seconds
     omitSeconds = $OmitSeconds
+    directions = $Directions
     tcpStreams = $TcpStreams
     udpMbps = @($UdpMbps | Where-Object { -not $TcpOnly })
     udpPayloadBytes = $(if (-not $TcpOnly) { $UdpPayloadBytes } else { $null })
@@ -270,7 +274,7 @@ try {
     if (-not $SkipIcmp) { Write-JsonFile (Measure-Icmp) 'icmp.json' }
     $rows = [System.Collections.Generic.List[object]]::new()
     foreach ($pass in 1..$Passes) {
-        foreach ($direction in 'forward','reverse') {
+        foreach ($direction in $Directions) {
             foreach ($streams in $TcpStreams) {
                 $rows.Add((Invoke-IperfCell 'tcp' $pass $direction $Seconds $streams 0))
             }
@@ -283,7 +287,7 @@ try {
         Write-JsonFile @{rows=@($rows.ToArray())} 'cells.json'
     }
     if ($EnduranceSeconds -gt 0) {
-        foreach ($direction in 'forward','reverse') {
+        foreach ($direction in $Directions) {
             $rows.Add((Invoke-IperfCell 'endurance' 1 $direction $EnduranceSeconds $TcpStreams[-1] 0))
             Write-JsonFile @{rows=@($rows.ToArray())} 'cells.json'
         }
