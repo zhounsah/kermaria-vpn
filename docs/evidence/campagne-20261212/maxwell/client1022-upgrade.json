@@ -1,0 +1,136 @@
+{
+  "SourceReceiptSha256": "54AAC0B4D321297E6AF7E15512D3307D28441D86811125D58FF55DF96DEB41FB",
+  "StartedUtc": "2026-12-12T09:41:43.7262142+01:00",
+  "EndedUtc": "2026-12-12T09:45:32.6576711+01:00",
+  "Sha256": "A72706461C288C2488DDF0877DFB11605851A4AD3DD84FDDCBD17B8DBDF4EA09",
+  "Preflight": {
+    "BudgetGiB": 20,
+    "Fixture": "ddc2e53b-f35c-4d4e-8977-2450ce8f4026",
+    "Return": "df42a03c-616c-49e7-b6bc-89547fbd2aaf",
+    "NicAttached": 0
+  },
+  "Return": {
+    "State": "Off",
+    "ParentVerified": true,
+    "Checkpoint": "df42a03c-616c-49e7-b6bc-89547fbd2aaf",
+    "Attached": 0,
+    "CheckpointsPreserved": true
+  },
+  "Baseline": "1.0.20",
+  "Cancellation": {
+    "Callback": {
+      "ExitCode": 1602,
+      "ActionStartMessages": 47,
+      "ProgressMessages": 6048,
+      "InstallInitializeObserved": true,
+      "InstallFilesObserved": true,
+      "CancellationRequested": true
+    },
+    "LogSHA": "0B983AD104B2F5C5475821FA9A3AFAD28EB2A22E61F51077B44D41ECE0450E42"
+  },
+  "ExactReturn": true,
+  "Install": {
+    "Exit": 0,
+    "LogSHA": "CBAE5D200645E4F4F0A9657746792317FCFD8CB0CB061BF751302DEFEA588586",
+    "Config": "KEEP",
+    "AccessOptIn": false
+  },
+  "Version": "1.0.22",
+  "ProductCode": "03c59473-b143-470b-b45f-fd8a39579212",
+  "Images": [
+    {
+      "Path": "host\\Kermaria.ServiceHost.exe",
+      "SHA": "C4AE4301597C0CF74438C6645C9831D51AA2C79EEECA67F3C6B3294CFE744DD6"
+    },
+    {
+      "Path": "service\\Kermaria.Agent.exe",
+      "SHA": "61302049DC4415C8C8F004393EC5FD5EA0D53E991DF347E32A687E20D6AEAB45"
+    },
+    {
+      "Path": "updater\\Kermaria.Update.Service.exe",
+      "SHA": "272D1A9AD1222A06EFAA62A2FF20676F24E08B963BEB5A694640CB1F4792F62D"
+    }
+  ],
+  "Services": [
+    {
+      "Name": "KermariaVpnClientService",
+      "Mode": "Auto",
+      "State": "Running",
+      "Account": "LocalSystem",
+      "Dependencies": [
+        "KermariaVpnClientPolicy",
+        "KermariaVpnClientTrayManager",
+        "KermariaVpnClientTunnel"
+      ]
+    },
+    {
+      "Name": "KermariaVpnClientPolicy",
+      "Mode": "Auto",
+      "State": "Running",
+      "Account": "LocalSystem",
+      "Dependencies": []
+    },
+    {
+      "Name": "KermariaVpnClientTrayManager",
+      "Mode": "Auto",
+      "State": "Running",
+      "Account": "LocalSystem",
+      "Dependencies": []
+    },
+    {
+      "Name": "KermariaVpnClientTunnel",
+      "Mode": "Auto",
+      "State": "Running",
+      "Account": "LocalSystem",
+      "Dependencies": [
+        "KermariaVpnClientPolicy"
+      ]
+    },
+    {
+      "Name": "KermariaVpnClientUpdater",
+      "Mode": "Disabled",
+      "State": "Stopped",
+      "Account": "LocalSystem",
+      "Dependencies": []
+    }
+  ],
+  "Ipc": {
+    "State": "Idle",
+    "Profiles": [
+      "msi-migration-l2",
+      "msi-migration-l3"
+    ]
+  },
+  "PreservedFiles": [
+    {
+      "File": "client-access.json",
+      "SHA": "1029870F81FAECBA92CFE4EEE4210BF97DF55ED02D2DB4FFB398204D627425B4",
+      "Dacl": "D:P(A;;FA;;;SY)(A;;FA;;;BA)"
+    },
+    {
+      "File": "imported-profiles\\msi-migration-l2.json",
+      "SHA": "8D59AA87B0BB2E64BC4BE5998E6956D3C76AE91B8116A4B1A50E1302E6D6211B",
+      "Dacl": "D:(A;ID;FA;;;SY)(A;ID;FA;;;BA)"
+    },
+    {
+      "File": "imported-profiles\\msi-migration-l3.json",
+      "SHA": "0817523428075CA8A264B785055549787221036BD441ABD262A2C98761DDDC8C",
+      "Dacl": "D:(A;ID;FA;;;SY)(A;ID;FA;;;BA)"
+    },
+    {
+      "File": "profile-import-audit.jsonl",
+      "SHA": "88A1668CB92D65324394B3C8EFA7853863F806180FD69AE43FE7206D40731EFD",
+      "Dacl": "D:(A;ID;FA;;;SY)(A;ID;FA;;;BA)"
+    },
+    {
+      "File": "profile-trust\\msi-migration-l2\\candidate-trust.json",
+      "SHA": "C5D277D735533C28B4B09FB0065AA9D3D5780C391E51EEA81F38BD1135059EB5",
+      "Dacl": "D:(A;ID;FA;;;SY)(A;ID;FA;;;BA)"
+    },
+    {
+      "File": "profile-trust\\msi-migration-l3\\candidate-trust.json",
+      "SHA": "C5D277D735533C28B4B09FB0065AA9D3D5780C391E51EEA81F38BD1135059EB5",
+      "Dacl": "D:(A;ID;FA;;;SY)(A;ID;FA;;;BA)"
+    }
+  ]
+}

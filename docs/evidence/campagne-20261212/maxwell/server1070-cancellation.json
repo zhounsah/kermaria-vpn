@@ -1,0 +1,59 @@
+{
+  "Role": "Server",
+  "Version": "1.0.70",
+  "MsiSha256": "4422BFE0C57FBD8425FF8ACCCC2BE9BB4AA0EC3696453DC17AA087553F99D7D5",
+  "StartedUtc": "2026-12-12T09:39:29.2665198+01:00",
+  "Pass": false,
+  "ProjectedMaximumGiB": 16,
+  "Isolation": {
+    "Build": "26100",
+    "Hvci": true,
+    "SecureBoot": true,
+    "Vtpm": true
+  },
+  "Cancellation": {
+    "At": "2026-12-12T09:41:49.6259044+01:00",
+    "Pass": false,
+    "BaselineBefore": "D6778C9A46C1B50DDAE5922ABA44D80359F4DB2E27499D5F4AD9298CC3999D2C",
+    "Invocation": [
+      {
+        "Guest": "KVP-MSI-FRESH",
+        "MsiSha256": "4422BFE0C57FBD8425FF8ACCCC2BE9BB4AA0EC3696453DC17AA087553F99D7D5",
+        "Installer": {
+          "ExitCode": 1602,
+          "ActionStartMessages": 52,
+          "ProgressMessages": 12799,
+          "InstallExecuteObserved": true,
+          "InstallFilesObserved": true,
+          "CancellationRequested": true
+        },
+        "BaselineVersionAfter": "1.0.67",
+        "ManagementAfter": "Running",
+        "BaselineRegistrationAndServiceRestored": true
+      }
+    ],
+    "Log": {
+      "SHA256": "5064F2D200A2A81A737E65EC0C2682C872E11B5E2FCEF050D859F4A9159F6086",
+      "Bytes": 1552684
+    },
+    "RollbackSteps": [
+      5938
+    ],
+    "SkippedRollbacks": 1,
+    "BaselineAfter": "1.0.67",
+    "CandidateRegistered": false,
+    "ApiAfter": "D6778C9A46C1B50DDAE5922ABA44D80359F4DB2E27499D5F4AD9298CC3999D2C",
+    "Management": {
+      "State": "Running",
+      "Account": "LocalSystem",
+      "PID": 884,
+      "StartMode": "Auto"
+    },
+    "NeutralApi": true,
+    "EnginePresent": false
+  },
+  "FailedPhase": "verify-upgrade-rollback",
+  "Error": "Native rollback observation incomplete",
+  "Restored": true,
+  "FinishedUtc": "2026-12-12T09:43:42.410017+01:00"
+}

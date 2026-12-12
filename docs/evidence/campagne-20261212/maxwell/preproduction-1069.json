@@ -1,0 +1,173 @@
+{
+  "Delivery": [
+    {
+      "Version": "1.0.70",
+      "Role": "Server",
+      "At": "2026-12-12T09:39:16.1938506+01:00",
+      "Path": "Releases/Serveur/1.0.70/Recette-interne/Kermaria-VPN-Server-1.0.70-x64.msi",
+      "MsiSha256": "4422BFE0C57FBD8425FF8ACCCC2BE9BB4AA0EC3696453DC17AA087553F99D7D5",
+      "Signature": "Valid",
+      "Source": "c26f64a29806fdd916e0f9ade4377f9f70f6462b",
+      "Extracted": 2396,
+      "ProvenanceSha256": "4C69B49E5AA6557D09EC27B8589C7481F32EF7F2720A53095DF2564D49A6F672",
+      "ReceiptSha256": "73CA45FBA7CFDA91800D4DF0F6AC8236F8D4C09A50296CC4499CDD1F09E0E82F"
+    },
+    {
+      "Version": "1.0.22",
+      "Role": "Client",
+      "At": "2026-12-12T09:39:17.3937071+01:00",
+      "Path": "Releases/Client/1.0.22/Recette-interne/Kermaria-VPN-Client-1.0.22-x64.msi",
+      "MsiSha256": "A72706461C288C2488DDF0877DFB11605851A4AD3DD84FDDCBD17B8DBDF4EA09",
+      "Signature": "Valid",
+      "Source": "c26f64a29806fdd916e0f9ade4377f9f70f6462b",
+      "Extracted": 1118,
+      "ProvenanceSha256": "D05505E0EA0E8724859ABAB50E62051152BADDA7D411BD1FEEDE089178FB3398",
+      "ReceiptSha256": "B46C95CF83E701EBD1083BDDFC5AB3671CF6DDD953FE6DAA1D18A0C730B54C22"
+    }
+  ],
+  "Preproduction": {
+    "At": "2026-12-12T09:42:07.147687+01:00",
+    "Version": "1.0.69",
+    "Product": "{1975F6E8-C206-4370-9125-2F6F25C7BB5F}",
+    "Services": [
+      {
+        "Name": "KermariaVpnCrlHomeBzh",
+        "State": "Running",
+        "StartMode": "Auto",
+        "ProcessId": 4892
+      },
+      {
+        "Name": "KermariaVpnServerEngine",
+        "State": "Running",
+        "StartMode": "Manual",
+        "ProcessId": 6704
+      },
+      {
+        "Name": "KermariaVpnServerManagement",
+        "State": "Running",
+        "StartMode": "Auto",
+        "ProcessId": 8520
+      },
+      {
+        "Name": "KermariaVpnSiteToSiteManagement",
+        "State": "Running",
+        "StartMode": "Auto",
+        "ProcessId": 3084
+      },
+      {
+        "Name": "RemoteAccess",
+        "State": "Running",
+        "StartMode": "Auto",
+        "ProcessId": 2260
+      },
+      {
+        "Name": "SstpSvc",
+        "State": "Running",
+        "StartMode": "Manual",
+        "ProcessId": 1276
+      }
+    ],
+    "Images": [
+      {
+        "File": "kvp-server-production.exe",
+        "ProcessId": 7900,
+        "ParentProcessId": 6704,
+        "Sha256": "7981FB8ED8238274E53F5D4660EF272F47F593244192166A1BA34EEA3EBFD34C",
+        "Signature": "Valid",
+        "Version": null
+      },
+      {
+        "File": "Kermaria.ServerProduction.Host.exe",
+        "ProcessId": 6704,
+        "ParentProcessId": 844,
+        "Sha256": "00ADF9F568CA1E60A2CAD6D0B9C7FB67F9B6657BBD9DD55AD8C059AF7234174B",
+        "Signature": "Valid",
+        "Version": "1.0.69+530140f74e8589ca600a194d0e819c16b10cb474"
+      },
+      {
+        "File": "Kermaria.ControlApi.exe",
+        "ProcessId": 8520,
+        "ParentProcessId": 844,
+        "Sha256": "A84A7FD79F705B41B82ED2330F041E1C4FB59E5621F47077A4B66BD721DA0282",
+        "Signature": "Valid",
+        "Version": "1.0.69+530140f74e8589ca600a194d0e819c16b10cb474"
+      }
+    ],
+    "Receipt": {
+      "revision": 6,
+      "policySha256": "cea7ddaa2a8d149c5c34076ac57347714b8018b75d47c39a84c2010ca78d369d",
+      "outcome": "applied"
+    },
+    "Admitted": {
+      "policyRevision": "6",
+      "policySha256": "cea7ddaa2a8d149c5c34076ac57347714b8018b75d47c39a84c2010ca78d369d",
+      "admissionLoopRunning": true,
+      "controlHealthy": true,
+      "policyTimeValid": true,
+      "listenerBound": true,
+      "policyExpiresAtUnix": "1797525332"
+    },
+    "PublicStatusSessions": 0,
+    "Bridges": [
+      {
+        "state": "open",
+        "portId": 140808696,
+        "vlanId": 61,
+        "counters": {
+          "policyRevision": "6",
+          "capturedFrames": "148036",
+          "injectedFrames": "0",
+          "oversizedCaptureRejections": "0",
+          "ingressRateLimitRejections": "0"
+        }
+      }
+    ],
+    "NpcapLoaded": [
+      "wpcap.dll",
+      "packet.dll"
+    ],
+    "Established": 0,
+    "RasCode": 0,
+    "RasNonEmptyLines": 0,
+    "HvciRunning": false
+  },
+  "TLS": {
+    "From": "Operator",
+    "To": "SRV-25",
+    "Version": "1.0.69",
+    "EngineSha256": "7981FB8ED8238274E53F5D4660EF272F47F593244192166A1BA34EEA3EBFD34C",
+    "EnginePid": 7900,
+    "Transport": [
+      {
+        "At": "2026-12-12T09:53:36.1389858+01:00",
+        "Port": 18443,
+        "Protocol": "Tls13",
+        "ALPN": "kermaria/4",
+        "CertificateSha256": "EDB4799B4929A48E5025A153C6489046A7416D9918EEB72FFDD4FA43EE368899",
+        "Cipher": "TLS_AES_256_GCM_SHA384",
+        "CheckedRevocation": true,
+        "VpnAdmissionExercised": false
+      },
+      {
+        "At": "2026-12-12T09:53:36.2284261+01:00",
+        "Port": 2026,
+        "Protocol": "Tls13",
+        "ALPN": "kermaria/4",
+        "CertificateSha256": "EDB4799B4929A48E5025A153C6489046A7416D9918EEB72FFDD4FA43EE368899",
+        "Cipher": "TLS_AES_256_GCM_SHA384",
+        "CheckedRevocation": true,
+        "VpnAdmissionExercised": false
+      }
+    ]
+  },
+  "Staged": {
+    "At": "2026-12-12T09:44:04.6645538+01:00",
+    "Target": "KERMARIA-SRV-25",
+    "Version": "1.0.70",
+    "Bytes": 326705152,
+    "SHA256": "4422BFE0C57FBD8425FF8ACCCC2BE9BB4AA0EC3696453DC17AA087553F99D7D5",
+    "Signature": "Valid",
+    "Chain": "Online / ExcludeRoot / NoFlag",
+    "AclProtected": true
+  }
+}
