@@ -33,6 +33,42 @@ pub(crate) struct AccessChannel;
 const ACCESS_MAX_REQUEST: usize = 49_152;
 #[cfg(any(windows, test))]
 const ACCESS_FLAG: u32 = 0x8000_0000;
+#[cfg(windows)]
+const PASSWORD_GRANT_FLAG: u32 = 0x4000_0000;
+
+#[cfg(windows)]
+async fn open_verified_grant_pipe<T>(
+    verification: impl std::future::Future<Output = Result<T, ()>>,
+    limit: std::time::Duration,
+) -> Result<T, &'static str> {
+    tokio::time::timeout(limit, verification)
+        .await.map_err(|_| "verified_pipe_timeout")?
+        .map_err(|_| "verified_pipe_unavailable")
+}
+
+#[cfg(windows)]
+async fn exchange_password_grant(
+    pipe: &mut (impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin),
+    request: &[u8],
+    limit: std::time::Duration,
+) -> Result<Vec<u8>, &'static str> {
+    use kvp_transport_quic::directory_tls::MAX_NETWORK_GRANT_ENVELOPE;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    if request.is_empty() || request.len() > MAX_NETWORK_GRANT_ENVELOPE {
+        return Err("request_invalid");
+    }
+    tokio::time::timeout(limit, async {
+        pipe.write_all(&(PASSWORD_GRANT_FLAG | request.len() as u32).to_be_bytes()).await.map_err(|_| "exchange_failed")?;
+        pipe.write_all(request).await.map_err(|_| "exchange_failed")?;
+        pipe.flush().await.map_err(|_| "exchange_failed")?;
+        let size = pipe.read_u32().await.map_err(|_| "exchange_failed")? as usize;
+        if size == 0 { return Err("broker_refused"); }
+        if size > MAX_NETWORK_GRANT_ENVELOPE { return Err("response_invalid"); }
+        let mut envelope = vec![0; size];
+        pipe.read_exact(&mut envelope).await.map_err(|_| "exchange_failed")?;
+        Ok(envelope)
+    }).await.map_err(|_| "exchange_timeout")?
+}
 
 #[cfg(any(windows, test))]
 #[derive(Deserialize)]
@@ -250,11 +286,8 @@ impl Broker {
 
     #[cfg(windows)]
     pub(crate) async fn issue_password_grant(&self, request: &crate::password_network_grant::Request) -> Result<Vec<u8>, &'static str> {
-        use kvp_transport_quic::directory_tls::MAX_NETWORK_GRANT_ENVELOPE;
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
         #[cfg(test)]
         if let Some(sign) = &self.fixture_grant_signer { return sign(request).map_err(|_| "broker_refused"); }
-        const FLAG: u32 = 0x4000_0000;
         #[derive(serde::Serialize)]
         struct Payload<'a> {
             token: &'a str,
@@ -264,26 +297,13 @@ impl Broker {
         // The channel is verified using the service identity, signed image
         // and token ACLs. Bound this separately from the request wire exchange,
         // as for the directory authorization recheck channel.
-        let mut channel = tokio::time::timeout(std::time::Duration::from_secs(8), self.open_access_channel())
-            .await.map_err(|_| "verified_pipe_timeout")?
-            .map_err(|_| "verified_pipe_unavailable")?;
-        tokio::time::timeout(std::time::Duration::from_secs(2), async {
-            let mut body = Secret(Vec::new());
-            serde_json::to_writer(&mut body.0, &Payload {
-                token: std::str::from_utf8(&channel.token.0).map_err(|_| "request_invalid")?,
-                session: request,
-            }).map_err(|_| "request_invalid")?;
-            if body.0.is_empty() || body.0.len() > MAX_NETWORK_GRANT_ENVELOPE { return Err("request_invalid"); }
-            channel.pipe.write_all(&(FLAG | body.0.len() as u32).to_be_bytes()).await.map_err(|_| "exchange_failed")?;
-            channel.pipe.write_all(&body.0).await.map_err(|_| "exchange_failed")?;
-            channel.pipe.flush().await.map_err(|_| "exchange_failed")?;
-            let size = channel.pipe.read_u32().await.map_err(|_| "exchange_failed")? as usize;
-            if size == 0 { return Err("broker_refused"); }
-            if size > MAX_NETWORK_GRANT_ENVELOPE { return Err("response_invalid"); }
-            let mut envelope = vec![0; size];
-            channel.pipe.read_exact(&mut envelope).await.map_err(|_| "exchange_failed")?;
-            Ok(envelope)
-        }).await.map_err(|_| "exchange_timeout")?
+        let mut channel = open_verified_grant_pipe(self.open_access_channel(), std::time::Duration::from_secs(8)).await?;
+        let mut body = Secret(Vec::new());
+        serde_json::to_writer(&mut body.0, &Payload {
+            token: std::str::from_utf8(&channel.token.0).map_err(|_| "request_invalid")?,
+            session: request,
+        }).map_err(|_| "request_invalid")?;
+        exchange_password_grant(&mut channel.pipe, &body.0, std::time::Duration::from_secs(2)).await
     }
 
     #[cfg(not(windows))]
@@ -908,6 +928,58 @@ foreach($r in $a.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn password_grant_pipe_separates_verification_delay_and_wire_deadline() {
+        use ring::rand::{SecureRandom, SystemRandom};
+        use std::time::Duration;
+        use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::windows::named_pipe::{ClientOptions, ServerOptions}};
+
+        let mut nonce = [0; 8];
+        SystemRandom::new().fill(&mut nonce).unwrap();
+        let name = format!(r"\\.\pipe\kvp-grant-fixture-{}-{:x}", std::process::id(), u64::from_ne_bytes(nonce));
+        let mut server = ServerOptions::new().first_pipe_instance(true).create(&name).unwrap();
+        let reply = tokio::spawn(async move {
+            server.connect().await.unwrap();
+            let header = server.read_u32().await.unwrap();
+            assert_eq!(header, PASSWORD_GRANT_FLAG | 7);
+            let mut input = [0; 7];
+            server.read_exact(&mut input).await.unwrap();
+            assert_eq!(&input, b"fixture");
+            server.write_u32(5).await.unwrap();
+            server.write_all(b"grant").await.unwrap();
+            server.flush().await.unwrap();
+        });
+
+        // The seam delays a local fixture peer before handing its pipe to the
+        // exchange. Production still calls open_access_channel to authenticate.
+        let after_verification = || async {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            ClientOptions::new().open(&name).map_err(|_| ())
+        };
+        let former = tokio::time::timeout(Duration::from_millis(40), async {
+            let mut pipe = after_verification().await.map_err(|_| "fixture_open_failed")?;
+            exchange_password_grant(&mut pipe, b"fixture", Duration::from_secs(2)).await
+        }).await;
+        assert!(former.is_err(), "the combined budget must expire before the exchange");
+        let mut pipe = open_verified_grant_pipe(after_verification(), Duration::from_secs(2)).await.unwrap();
+        assert_eq!(exchange_password_grant(&mut pipe, b"fixture", Duration::from_secs(2)).await.unwrap(), b"grant");
+        tokio::time::timeout(Duration::from_secs(2), reply).await.unwrap().unwrap();
+
+        let (mut client, mut broker) = tokio::io::duplex(64);
+        let refusal = tokio::spawn(async move {
+            assert_eq!(broker.read_u32().await.unwrap(), PASSWORD_GRANT_FLAG | 7);
+            let mut data = [0; 7];
+            broker.read_exact(&mut data).await.unwrap();
+            broker.write_u32(0).await.unwrap();
+        });
+        assert_eq!(exchange_password_grant(&mut client, b"fixture", Duration::from_secs(2)).await, Err("broker_refused"));
+        refusal.await.unwrap();
+        let (mut client, _silent) = tokio::io::duplex(64);
+        assert_eq!(exchange_password_grant(&mut client, b"fixture", Duration::from_millis(40)).await, Err("exchange_timeout"));
+    }
+
     fn check(hub: &str, subject: &str, layer: u8) -> LocalAccessCheck {
         LocalAccessCheck { hub_id: hub.into(), subject_id: subject.into(), layer, required_group_sid: None, session_epoch: None }
     }
