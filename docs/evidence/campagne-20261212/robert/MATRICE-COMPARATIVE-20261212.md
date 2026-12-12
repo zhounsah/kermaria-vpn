@@ -1,6 +1,6 @@
 # Matrice de performance du 12 décembre 2026
 
-Pour la recette du lundi 14, le trajet **TLS/TCP L3 direct, routes signées seules**, est éprouvé sur serveur 1.0.75 et client Wintun 1.0.27 pour l’intégrité et la restitution. Le serveur classique 1.0.76 fournit en plus un A/B/A natif du budget signé à 16 Mbit/s UDP offerts. Le TCP à un flux a sa série de référence sur 1.0.74 et 1.0.26. La cellule **TLS/TCP L2 Npcap/DHCP** sur 1.0.73/1.0.25 exerce le pont et présente une asymétrie TCP persistante. [Matrice CSV de 187 cellules](matrice-performance-20261212.csv)
+Pour la recette du lundi 14, le trajet **TLS/TCP L3 direct, routes signées seules**, est éprouvé sur serveur 1.0.75 et client Wintun 1.0.27 pour l’intégrité et la restitution. Le serveur classique 1.0.76 fournit en plus un A/B/A natif du budget signé à 16 Mbit/s UDP offerts. Le TCP à un flux a sa série de référence sur 1.0.74 et 1.0.26. La cellule **TLS/TCP L2 Npcap/DHCP** sur 1.0.73/1.0.25 exerce le pont et présente une asymétrie TCP persistante. [Matrice CSV de 191 cellules](matrice-performance-20261212.csv)
 
 ## Windows installé, mesures natives de Maxwell
 
@@ -51,11 +51,27 @@ Le gain B par rapport à A1 est de **6,466 Mbit/s** en TAP → Wintun et **6,373
 
 Sur A1, les deltas de refus de quota des hubs sont de 40 312 côté Wintun et 40 394 côté TAP. Sur B, les deux deltas sont à zéro. La relecture différée d’A2, sur le même PID, la même r7 et les mêmes deux sockets, donne 40 660 côté Wintun et 40 458 côté TAP. Ces compteurs de phase englobent les deux fenêtres et leur préparation. Le reçu B ne mesure pas les files des ports de destination. Les pertes résiduelles de B restent sans attribution à une file. La série qualifie **l’UDP offert à 16 Mbit/s** de cette cellule Windows et ne fournit aucune mesure TCP soutenue supplémentaire. [Reçu A/B/A](../maxwell/p0-modes/wintun-routed-budget-1076-aba.json)
 
+**Lecture des pertes résiduelles de B.** Wintun → TAP déclare 461 trous sur une étendue de 100 003 datagrammes. Le bilan `(100 003 − 461) × 1 200` correspond exactement aux 119 450 400 octets reçus, soit 553 200 octets de charge manquants dans ce bilan. Dans l’autre sens, les 3 trous correspondent à 3 600 octets sur la même base. Le CPU moyen relevé pour iperf côté émetteur/récepteur est de 2,021 / 2,023 % dans le premier sens et de 1,513 / 1,665 % dans l’autre. Ce relevé porte sur iperf. Les intervalles TX/RX, le CPU du moteur et les deltas par file de destination manquent pour localiser les trous. Le switch compte une livraison avant sa mise en file. Les deux hubs ont zéro refus de quota et zéro `dropped` sur l’encadrement de B. Les cinq événements de file pleine observés précédemment sur un transfert d’intégrité 1.0.75 appartiennent à une autre fenêtre. [Reçu A/B/A](../maxwell/p0-modes/wintun-routed-budget-1076-aba.json) · [Contrôle 1.0.75](../maxwell/p0-modes/wintun-1075-1027-native.json)
+
+### RTT Windows avant charge
+
+| Trajet | Sens | Réponses | p50 / p95 |
+| --- | --- | ---: | --- |
+| TLS/TCP L2 TAP↔TAP 1.0.71 / 1.0.23 | A → B | 20/20 | 1 / 3 ms |
+| TLS/TCP L2 TAP↔TAP 1.0.71 / 1.0.23 | B → A | 20/20 | 1 / 4 ms |
+| TLS/TCP L3 1.0.74 / Wintun 1.0.26 | TAP → Wintun | 8/8 | 1 / 3 ms |
+| TLS/TCP L3 1.0.74 / Wintun 1.0.26 | Wintun → TAP | 8/8 | 1 / 2 ms |
+| Speed8 sans tunnel | B → A | 20/20 | p50 et p95 sous 1 ms |
+
+Les deux lignes TAP↔TAP sont recalculées sur les RTT individuels. Le p50 est la médiane des réponses et le p95 prend le 19ᵉ rang sur 20. Les deux lignes Wintun reprennent les quantiles attestés en r5. Chacune correspond à un seul train d’échos avant les trois charges. Le CSV les compte donc une fois par sens. Sur Speed8, 19 réponses sur 20 sont sous la résolution de 1 ms et le zéro exporté est un codage du harnais. Les colonnes numériques de percentile restent vides sur cette ligne. Les adresses de mesure, l’interface et le préfixe du témoin Speed8 diffèrent du trajet TAP. [RTT individuels TAP↔TAP](tap-1071-rtt-avant-charge.json) · [Wintun r5](../maxwell/p0-modes/wintun-long-r5.json) · [Speed8](../maxwell/native-speed8.json)
+
 ## WireGuard et SSTP de référence sous charge
 
 Les références locales montrent une hausse de latence sous TCP P4 sans hausse du débit médian. L’écart est modéré pour WireGuard noyau et plus dispersé pour SSTP SoftEther. Les deux fournisseurs de référence ont été rejoués dans des namespaces Linux privés. [48 fenêtres WireGuard/SSTP expurgées](references-wg-sstp-20261212.json)
 
-Trois répétitions par sens. Chaque charge mesure 5 s après 1 s omise. Les deux émetteurs initient leur propre flux. Dans chaque charge, 20 sondes ICMP partent après le premier intervalle iperf mesuré. Le lot ICMP se termine avant la réception du résultat de fin iperf. Une mesure ICMP au repos précède la série du même sens et du même passage. Les trois passages font tourner l’ordre des charges et alternent l’ordre des orientations. Le p95 ci-dessous est la médiane des trois p95, avec la plage entre passages pour P4. Les deux fixtures ont chacune rendu les 480 réponses ICMP.
+Trois répétitions par sens. Chaque charge mesure 5 s après 1 s omise. Les deux émetteurs initient leur propre flux. Dans chaque charge, 20 sondes ICMP partent après le premier intervalle iperf mesuré. Le lot ICMP se termine avant la réception du résultat de fin iperf. Une mesure ICMP au repos précède la série du même sens et du même passage. Les trois passages font tourner l’ordre des charges et alternent l’ordre des orientations. Le p95 ci-dessous est la médiane des trois p95 calculés chacun sur 20 réponses, avec la plage entre passages pour P4. Les deux fixtures ont chacune rendu les 480 réponses ICMP.
+
+Sur le trajet apparié WireGuard noyau A → B sous TCP P1, le reçu conserve les couples p50 / p95 **1,745 / 2,26 ms**, **1,630 / 1,94 ms** et **1,685 / 2,05 ms**, sur 20 réponses par passage. Les statistiques agrégées du CSV sont les médianes de ces trois quantiles. Un calcul groupé sur les 60 réponses demanderait les RTT individuels. Les séries Windows existantes donnent des RTT avant charge et des gigues UDP. Un classement de la latence sous charge entre protocoles sur Windows demande des cellules appariées avec échos individuels pendant chaque charge.
 
 | Référence et sens | TCP P1, médiane Mbit/s | TCP P4, médiane et plage Mbit/s | p95 repos / P1, ms | p95 P4, médiane et plage ms |
 | --- | ---: | ---: | ---: | ---: |
