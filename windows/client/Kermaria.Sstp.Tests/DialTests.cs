@@ -307,6 +307,7 @@ internal static partial class Program
         });
         Test("dial-projection-layout-fixture-validation", ProjectionFixtures);
         Test("dial-projection-native-buffer-and-errors", ProjectionReaderFixtures);
+        Test("dial-eap-identity-buffer-bounded-and-zeroed", EapIdentityFixtures);
         Test("dial-server-auth-and-ipv6-drift-stops-candidate", () =>
         {
             foreach (int kind in Enumerable.Range(0, 5))
