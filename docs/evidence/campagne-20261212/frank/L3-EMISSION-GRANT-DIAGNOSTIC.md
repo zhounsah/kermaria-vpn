@@ -26,3 +26,20 @@ Le premier essai du client TAP 1.0.25 a atteint `Connected` avec une socket TLS 
 Le reçu `fresh-1074-client-Wintun.json` relève un import réussi, une demande acceptée et le Wintun Up à 17 h 14 min 56 s Paris. L’adresse de fixture a été observée Preferred à 17 h 15 min 03 s alors que la session était `Connecting`. À 17 h 15 min 09 s, le client est `Faulted` (`engine_failure`), sans adaptateur ni adresse observés et sans socket établie. La demande OFF revient `Idle`. L’adresse transitoire situe le parcours au moins à l’étape de configuration IPv4. Elle ne confirme pas la sélection de la meilleure route directe, les routes signées, le DNS ni le trafic. Le reçu n’attribue pas la cause du défaut.
 
 Le relevé après faute r2 compte zéro route ou règle DNS de fixture résiduelle. L’essai distinct r3 avec routes seules atteint `Faulted` (`configuration_or_evidence_invalid`) avant toute adresse Wintun observée. La tentative revient `Idle` avec zéro socket. Le relevé suivant confirme un journal DNS protégé écrit pendant r2 et toujours présent après r3. Si le grant r3 a été émis et vérifié, ce journal verrouille le parcours avant Wintun même pour un grant sans DNS. [Constat du journal et reproduction CIM](L3-NRPT-FIXTURES.md)
+
+
+## Transit r3 avec le client signé 1.0.26
+
+12 décembre, 18 h 00 à 18 h 04 Paris. Le moteur signé 1.0.74 provient de `aa2273c1`. Le MSI client signé 1.0.26 provient de `28410102`. Le reçu d’installation client `client-1026-diagnostic-install.json` donne code MSI 0, 1 118 fichiers vérifiés et journal de la 1.0.25 préservé à la mise à niveau. Le SHA-256 du paquet local concorde avec le reçu signé de vérification.
+
+`fresh-1074-route-only-wintun-1026.json` confirme la réutilisation du profil approuvé, une connexion effective, une IPv4 Preferred, la route signée et une socket TLS. À 18 h 05 Paris, `fresh-1074-1026-r3-before-r4.json` observe la session toujours connectée et le journal protégé absent. Le produit a libéré ce journal au parcours normal. Le profil de la révision 3 porte seulement les routes de fixture. Aucune règle DNS attendue ou observée dans cette cellule.
+
+`fresh-1074-route-only-data-1026.json` atteste deux échanges TCP indépendants entre le vrai TAP et Wintun. Dans chaque sens, 1 048 576 octets sont reçus et l’empreinte correspond à l’émission. Le contrôle ne trouve pas de route vers la destination hors préfixe de cette cellule. Le harnais restitue ses règles de test et sa route dédiée.
+
+La révision suivante invalide la session Wintun active de r3 avec le témoin TAP conservé. Après fermeture, `fresh-1074-cli-off-1026-R3Closed.json` confirme OFF accepté à 18 h 10 Paris, client `Idle`, zéro socket extérieure, aucune adresse, route ou règle DNS de fixture et aucun journal protégé résiduel. Cette commande intervient après la fermeture provoquée par la révision. [Continuité du témoin et retrait](L3-PUBLICATION-SANS-COUPURE-L2.md)
+
+## Rejeu r5 et OFF depuis la session active
+
+Le 12 décembre, 18 h 18 à 18 h 26 Paris, le profil routes seules r5 est admis sur Wintun en TLS direct. La route privée est observée avec l’adresse Preferred. Le reçu `wintun-long-R5Direct.json` confirme les deux sens et la restitution des objets du harnais. Les deux récepteurs de test sont arrêtés et leurs règles supprimées.
+
+Le reçu `fresh-1074-cli-off-1026-R5Long.json` confirme, avant OFF, `Connected`, une adresse IPv4 de fixture, les deux routes de fixture et une socket. Après OFF accepté, le client est `Idle` avec zéro adresse, route, règle NRPT, journal et socket du circuit. Le GO de recette est borné aux routes seules sur le couple signé 1.0.74/1.0.26 et au vrai TAP attribué. L’expiration au repos reste couverte sur fixtures. Le DNS natif observe le refus de sécurité. Aucun GO production.
