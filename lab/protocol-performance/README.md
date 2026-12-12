@@ -87,3 +87,29 @@ $local = & .\lab\protocol-performance\Test-VpnPerformanceLoopback.ps1 -IperfPath
 python -B .\lab\protocol-performance\compare_vpn_performance.py $local --output $localJson --csv $localCsv
 python -B -m unittest discover -s lab/protocol-performance -v
 ```
+
+## Profils de coût dans le code produit
+
+Les deux fixtures locales rejouent les chemins compilés du dépôt courant. Pour le commutateur, choisir un dossier temporaire propre et un terminal avec la chaîne Rust. La première commande construit uniquement la bibliothèque du commutateur. Le compilateur de la fixture réutilise cette bibliothèque.
+
+```powershell
+cargo build --offline --locked --release -j 1 -p kvp-switch --lib --target-dir $bench
+if ($LASTEXITCODE) { throw 'kvp-switch build failed' }
+$switch = Join-Path $bench 'release/libkvp_switch.rlib'
+$profile = Join-Path $bench 'profile_switch.exe'
+rustc --edition=2021 -D warnings -O --extern "kvp_switch=$switch" lab/protocol-performance/profile_switch.rs -o $profile
+if ($LASTEXITCODE) { throw 'Profiler build failed' }
+& $profile | Set-Content -LiteralPath (Join-Path $bench 'switch.csv') -Encoding utf8
+if ($LASTEXITCODE) { throw 'Switch fixture failed' }
+```
+
+Le test vérifie les limites d’admission 1 000 et 1 200, le premier refus et la fenêtre suivante dans les deux sens. La mesure de coût garde un temps logique fixe pour les quotas et utilise un chronomètre indépendant. Les tailles de table et les nombres de ports varient. Chaque mesure vérifie le nombre de livraisons, le port cible et la longueur. La capacité de file du produit reste celle de sa configuration.
+
+La fixture TAP utilise une nouvelle session PowerShell 7.4+ et compile en mémoire le transport de trames .NET réel. Un flux mémoire synchronisé représente la frontière d’E/S. Le profil mesure les allocations du thread actif sur cinq passages après échauffement. Chaque lecture et chaque écriture exige les deux contrôles d’autorisation attendus.
+
+```powershell
+# Dans une nouvelle session pwsh
+& .\lab\protocol-performance\Measure-TapFrameCost.ps1 | ConvertTo-Json | Set-Content -LiteralPath $tapJson -Encoding utf8
+```
+
+Ces profils isolent les coûts de traitement local. La mesure du débit VPN utilise le lanceur et le pair sur le trajet effectivement configuré.
