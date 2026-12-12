@@ -1,0 +1,312 @@
+{
+  "scope": "Windows loopback only, iperf3 Speed8, no VPN",
+  "toolCommit": "82888acfd6cc88805b05ac7fc1f4cc9771cf16a1",
+  "analysisCommit": "752b8b836fb6d9c8c997f3ec932945b68f347d7f",
+  "iperfSha256": "BCAFBA4AFF825FA94685B6B3D049F8B1338C69E6DC1D06E6A00AC046191E4999",
+  "cygwinSha256": "D66788FCE4EF1CE787FC1A83F2DD1E063E58BBF0D48AD93164EE195A983C035E",
+  "icmp": {
+    "sent": 5,
+    "received": 5,
+    "minMs": 0,
+    "medianMs": 0,
+    "p95Ms": 0,
+    "belowResolution": 5,
+    "dfIpv4PacketBytesEchoed": 1500
+  },
+  "integrated": [
+    {
+      "load": "tcp",
+      "direction": "forward",
+      "seconds": 3,
+      "omitSeconds": 1,
+      "streams": 1,
+      "offeredMbps": null,
+      "udpPayloadBytes": null,
+      "iperfVersion": "iperf 3.22 (cJSON 1.7.15)",
+      "passes": 3,
+      "receiverMbpsMedian": 12497.158775040656,
+      "receiverMbpsMin": 12048.861713421025,
+      "receiverMbpsMax": 15990.29153259621,
+      "jitterMsMedian": null,
+      "lossPercentMedian": null,
+      "lossPercentMax": null,
+      "retransmissionsMedian": null,
+      "iperfClientCpuPercentMedian": 38.79720233200228,
+      "iperfPeerCpuPercentMedian": 19.89732779137415,
+      "resourceSampleCounts": [
+        3,
+        3,
+        4
+      ],
+      "iperfProcessCpuCorePercent": [
+        19.533,
+        21.864,
+        22.92
+      ],
+      "iperfProcessWorkingSetMaxBytes": [
+        12476416,
+        12673024,
+        12460032
+      ],
+      "iperfProcessPrivateMaxBytes": [
+        7426048,
+        7491584,
+        7069696
+      ]
+    },
+    {
+      "load": "udp",
+      "direction": "forward",
+      "seconds": 3,
+      "omitSeconds": 1,
+      "streams": 1,
+      "offeredMbps": 10,
+      "udpPayloadBytes": 1200,
+      "iperfVersion": "iperf 3.22 (cJSON 1.7.15)",
+      "passes": 3,
+      "receiverMbpsMedian": 9.99998670073053,
+      "receiverMbpsMin": 9.99764507721353,
+      "receiverMbpsMax": 10.003447928466622,
+      "jitterMsMedian": 0.0282340418487402,
+      "lossPercentMedian": 0,
+      "lossPercentMax": 0,
+      "retransmissionsMedian": null,
+      "iperfClientCpuPercentMedian": 7.401629355310607,
+      "iperfPeerCpuPercentMedian": 1.1724762448828896,
+      "resourceSampleCounts": [
+        3,
+        3,
+        3
+      ],
+      "iperfProcessCpuCorePercent": [
+        2.344,
+        1.563,
+        0.0
+      ],
+      "iperfProcessWorkingSetMaxBytes": [
+        12517376,
+        12550144,
+        12337152
+      ],
+      "iperfProcessPrivateMaxBytes": [
+        7491584,
+        7499776,
+        7069696
+      ]
+    },
+    {
+      "load": "tcp",
+      "direction": "reverse",
+      "seconds": 3,
+      "omitSeconds": 1,
+      "streams": 1,
+      "offeredMbps": null,
+      "udpPayloadBytes": null,
+      "iperfVersion": "iperf 3.22 (cJSON 1.7.15)",
+      "passes": 3,
+      "receiverMbpsMedian": 12251.613656949407,
+      "receiverMbpsMin": 11680.938684532148,
+      "receiverMbpsMax": 13371.692618254134,
+      "jitterMsMedian": null,
+      "lossPercentMedian": null,
+      "lossPercentMax": null,
+      "retransmissionsMedian": null,
+      "iperfClientCpuPercentMedian": 19.85690075884753,
+      "iperfPeerCpuPercentMedian": 39.75976521284944,
+      "resourceSampleCounts": [
+        3,
+        3,
+        3
+      ],
+      "iperfProcessCpuCorePercent": [
+        48.413,
+        42.951,
+        33.605
+      ],
+      "iperfProcessWorkingSetMaxBytes": [
+        12660736,
+        12451840,
+        12476416
+      ],
+      "iperfProcessPrivateMaxBytes": [
+        7491584,
+        7065600,
+        7135232
+      ]
+    },
+    {
+      "load": "udp",
+      "direction": "reverse",
+      "seconds": 3,
+      "omitSeconds": 1,
+      "streams": 1,
+      "offeredMbps": 10,
+      "udpPayloadBytes": 1200,
+      "iperfVersion": "iperf 3.22 (cJSON 1.7.15)",
+      "passes": 3,
+      "receiverMbpsMedian": 9.99927338613394,
+      "receiverMbpsMin": 9.995857057484242,
+      "receiverMbpsMax": 10.002737415806125,
+      "jitterMsMedian": 0.031267372158380366,
+      "lossPercentMedian": 0,
+      "lossPercentMax": 0,
+      "retransmissionsMedian": null,
+      "iperfClientCpuPercentMedian": 1.1712622094740162,
+      "iperfPeerCpuPercentMedian": 6.26376280951972,
+      "resourceSampleCounts": [
+        3,
+        3,
+        3
+      ],
+      "iperfProcessCpuCorePercent": [
+        6.251,
+        3.905,
+        7.809
+      ],
+      "iperfProcessWorkingSetMaxBytes": [
+        12537856,
+        12324864,
+        12349440
+      ],
+      "iperfProcessPrivateMaxBytes": [
+        7491584,
+        7065600,
+        7135232
+      ]
+    }
+  ],
+  "multiStreamSmoke": [
+    {
+      "protocol": "TCP",
+      "reverse": false,
+      "streams": 1,
+      "duration": 3,
+      "omit": 1,
+      "targetBitrate": 0,
+      "receivedBytes": 4723048448,
+      "receivedSeconds": 3.002904,
+      "receiverMbps": 12582.616,
+      "jitterMs": null,
+      "lossPercent": null
+    },
+    {
+      "protocol": "TCP",
+      "reverse": false,
+      "streams": 4,
+      "duration": 3,
+      "omit": 1,
+      "targetBitrate": 0,
+      "receivedBytes": 30436229120,
+      "receivedSeconds": 3.000871,
+      "receiverMbps": 81139.72,
+      "jitterMs": null,
+      "lossPercent": null
+    },
+    {
+      "protocol": "TCP",
+      "reverse": true,
+      "streams": 1,
+      "duration": 3,
+      "omit": 1,
+      "targetBitrate": 0,
+      "receivedBytes": 4764598272,
+      "receivedSeconds": 2.999811,
+      "receiverMbps": 12706.396,
+      "jitterMs": null,
+      "lossPercent": null
+    },
+    {
+      "protocol": "TCP",
+      "reverse": true,
+      "streams": 4,
+      "duration": 3,
+      "omit": 1,
+      "targetBitrate": 0,
+      "receivedBytes": 32248299520,
+      "receivedSeconds": 3.000435,
+      "receiverMbps": 85982.998,
+      "jitterMs": null,
+      "lossPercent": null
+    },
+    {
+      "protocol": "UDP",
+      "reverse": false,
+      "streams": 1,
+      "duration": 3,
+      "omit": 1,
+      "targetBitrate": 10000000,
+      "receivedBytes": 3759600,
+      "receivedSeconds": 3.008525,
+      "receiverMbps": 9.997,
+      "jitterMs": 0.03867600456697578,
+      "lossPercent": 0
+    },
+    {
+      "protocol": "UDP",
+      "reverse": false,
+      "streams": 1,
+      "duration": 3,
+      "omit": 1,
+      "targetBitrate": 50000000,
+      "receivedBytes": 18813600,
+      "receivedSeconds": 3.010314,
+      "receiverMbps": 49.998,
+      "jitterMs": 0.022876760162635755,
+      "lossPercent": 0
+    },
+    {
+      "protocol": "UDP",
+      "reverse": true,
+      "streams": 1,
+      "duration": 3,
+      "omit": 1,
+      "targetBitrate": 10000000,
+      "receivedBytes": 3750000,
+      "receivedSeconds": 3.000362,
+      "receiverMbps": 9.999,
+      "jitterMs": 0.025483979046426707,
+      "lossPercent": 0
+    },
+    {
+      "protocol": "UDP",
+      "reverse": true,
+      "streams": 1,
+      "duration": 3,
+      "omit": 1,
+      "targetBitrate": 50000000,
+      "receivedBytes": 18745200,
+      "receivedSeconds": 3.000334,
+      "receiverMbps": 49.982,
+      "jitterMs": 0.025964502927904018,
+      "lossPercent": 0
+    }
+  ],
+  "earlyEnduranceRawReceiver": [
+    {
+      "protocol": "TCP",
+      "reverse": false,
+      "streams": 4,
+      "duration": 30,
+      "omit": 1,
+      "targetBitrate": 0,
+      "receivedBytes": 282594246656,
+      "receivedSeconds": 30.000214,
+      "receiverMbps": 75357.928,
+      "jitterMs": null,
+      "lossPercent": null
+    },
+    {
+      "protocol": "TCP",
+      "reverse": true,
+      "streams": 4,
+      "duration": 30,
+      "omit": 1,
+      "targetBitrate": 0,
+      "receivedBytes": 289926938624,
+      "receivedSeconds": 30.000806,
+      "receiverMbps": 77311.773,
+      "jitterMs": null,
+      "lossPercent": null
+    }
+  ]
+}
