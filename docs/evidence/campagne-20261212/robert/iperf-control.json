@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "scope": "Windows loopback TCP",
+  "streams": 4,
+  "cases": [
+    {
+      "requestServerOutput": false,
+      "delaySeconds": 0,
+      "peerControlBytes": 731,
+      "peerStreamBytes": 4718592,
+      "peerOutputIncluded": false,
+      "prefixBytes": 731,
+      "clientExitCode": 0,
+      "clientResultError": false,
+      "clientReceiverBytes": 4718592,
+      "shortRead": null,
+      "prefixToClientExitSeconds": 0.008
+    },
+    {
+      "requestServerOutput": true,
+      "delaySeconds": 0,
+      "peerControlBytes": 5509,
+      "peerStreamBytes": 4718592,
+      "peerOutputIncluded": true,
+      "prefixBytes": 5509,
+      "clientExitCode": 0,
+      "clientResultError": false,
+      "clientReceiverBytes": 4718592,
+      "shortRead": null,
+      "prefixToClientExitSeconds": 0.008
+    },
+    {
+      "requestServerOutput": true,
+      "delaySeconds": 0.25,
+      "peerControlBytes": 5534,
+      "peerStreamBytes": 4718592,
+      "peerOutputIncluded": true,
+      "prefixBytes": 1460,
+      "clientExitCode": 0,
+      "clientResultError": false,
+      "clientReceiverBytes": 4718592,
+      "shortRead": null,
+      "prefixToClientExitSeconds": 0.266
+    },
+    {
+      "requestServerOutput": true,
+      "delaySeconds": 12,
+      "peerControlBytes": 5538,
+      "peerStreamBytes": 4718592,
+      "peerOutputIncluded": true,
+      "prefixBytes": 1460,
+      "clientExitCode": 1,
+      "clientResultError": true,
+      "clientReceiverBytes": null,
+      "shortRead": {
+        "expectedBytes": 5538,
+        "receivedBytes": 1460,
+        "errno": 0
+      },
+      "prefixToClientExitSeconds": 12.028
+    },
+    {
+      "requestServerOutput": false,
+      "delaySeconds": 12,
+      "peerControlBytes": 696,
+      "peerStreamBytes": 4718592,
+      "peerOutputIncluded": false,
+      "prefixBytes": 695,
+      "clientExitCode": 1,
+      "clientResultError": true,
+      "clientReceiverBytes": null,
+      "shortRead": {
+        "expectedBytes": 696,
+        "receivedBytes": 695,
+        "errno": 0
+      },
+      "prefixToClientExitSeconds": 12.009
+    }
+  ]
+}

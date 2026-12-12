@@ -72,6 +72,23 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(len(aggregate(roots)["matrix"]), 4)
         self.assertTrue(all(not cell.get("candidateThroughputRatios") for cell in aggregate(roots)["matrix"]))
 
+    def test_different_peer_output_modes_never_get_a_ratio(self):
+        roots = [self.fixture("Before", 50), self.fixture("After", 75)]
+        run = roots[1] / "run.json"
+        data = json.loads(run.read_text(encoding="utf-8"))
+        data["requestServerOutput"] = False
+        put(run, data)
+        cells = aggregate(roots)["matrix"]
+        self.assertEqual(len(cells), 4)
+        self.assertEqual({cell["requestServerOutput"] for cell in cells}, {True, False})
+        self.assertTrue(all(not cell.get("candidateThroughputRatios") for cell in cells))
+        raw_path = roots[1] / "forward.json"
+        raw = json.loads(raw_path.read_text(encoding="utf-8"))
+        raw["server_output_json"] = {}
+        put(raw_path, raw)
+        with self.assertRaisesRegex(ValueError, "unexpected optional peer output"):
+            aggregate(roots)
+
     def test_four_stages_compare_against_the_real_reference_median(self):
         roots = [self.fixture(stage, rate) for stage, rate in (
             ("Native", 100), ("SoftEther", 90), ("Before", 50), ("After", 75)

@@ -23,6 +23,7 @@ param(
     [ValidateRange(100,8972)][int]$DfCeiling = 1472,
     [ValidateNotNullOrEmpty()][ValidateSet('forward','reverse')][string[]]$Directions = @('forward','reverse'),
     [switch]$TcpOnly,
+    [switch]$SkipServerOutput,
     [switch]$SkipIcmp
 )
 
@@ -131,7 +132,8 @@ function Invoke-IperfCell([string]$Load, [int]$Pass, [string]$Direction, [int]$D
     $name = "$Load-$Pass-$Direction-p$Streams-b$OfferedMbps"
     Assert-AttestedRoute $initialRoute
     $options = @('-4','-c',$PeerAddress,'-B',$SourceAddress,'-p',"$Port",'-t',"$Duration",
-        '-O',"$OmitSeconds",'-P',"$Streams",'-J','--get-server-output','--connect-timeout','5000')
+        '-O',"$OmitSeconds",'-P',"$Streams",'-J','--connect-timeout','5000')
+    if (-not $SkipServerOutput) { $options += '--get-server-output' }
     if ($Direction -eq 'reverse') { $options += '-R' }
     if ($Load -eq 'udp') {
         $options += @('-u','-b',('{0}M' -f $OfferedMbps),'-l',"$UdpPayloadBytes",'--dont-fragment')
@@ -264,6 +266,7 @@ $manifest = [ordered]@{
     seconds = $Seconds
     omitSeconds = $OmitSeconds
     directions = $Directions
+    requestServerOutput = -not $SkipServerOutput
     tcpStreams = $TcpStreams
     udpMbps = @($UdpMbps | Where-Object { -not $TcpOnly })
     udpPayloadBytes = $(if (-not $TcpOnly) { $UdpPayloadBytes } else { $null })
