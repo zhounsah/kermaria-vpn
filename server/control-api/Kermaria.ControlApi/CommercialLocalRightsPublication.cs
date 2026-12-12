@@ -6,6 +6,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Kermaria.Configuration;
 
 public static partial class CommercialPolicyAuthoringApi
@@ -19,7 +20,10 @@ public static partial class CommercialPolicyAuthoringApi
         ulong? AclConfigurationRevision = null, CommercialBridgePolicy.Request? Bridge = null, string? ExpectedPolicySha256 = null,
         string? ManagedAttachmentRevision = null, string? RevokeLocalSubjectId = null, GroupRightsSelection? Group = null,
         PeerQuotaSelection? PeerQuota = null);
-    internal sealed record PeerQuotaSelection(uint FromPort, uint ToPort, uint? MaxFramesPerSecond, string Authorization);
+    internal sealed record PeerQuotaSelection(
+        [property:JsonNumberHandling(JsonNumberHandling.Strict)] uint FromPort,
+        [property:JsonNumberHandling(JsonNumberHandling.Strict)] uint ToPort,
+        [property:JsonNumberHandling(JsonNumberHandling.Strict)] uint? MaxFramesPerSecond, string Authorization);
     sealed record GroupRightsSelection(string GroupId, GroupAccountDelta[] Accounts);
     sealed record GroupAccountDelta(string SubjectId, string[] PreviousModes, string[] NextModes);
     sealed record LocalRightsConfirmation(string ConfirmationSha256, bool ApplyToEngine = false, bool StartWhenStopped = false,

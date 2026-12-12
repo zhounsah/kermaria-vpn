@@ -281,6 +281,25 @@ static void RunPeerQuotaChecks()
         PeerUnicastQuotas:[Q(hub,1,3),Q(other,1,2)]);
     var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
     var inputType = typeof(PolicyAuthoring).GetNestedType("PeerQuotaSelection", System.Reflection.BindingFlags.NonPublic)!;
+    var currentType = typeof(PolicyAuthoring).GetNestedType("LocalRightsCurrentSelection", System.Reflection.BindingFlags.NonPublic)!;
+    var inputJson = new JsonSerializerOptions(JsonSerializerDefaults.Web) {
+        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+        RespectRequiredConstructorParameters = true
+    };
+    var request = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(new { organizationId=org, hubId=hub, accountRevision="1",
+        expectedPolicySha256=new string('a',64), peerQuota=new { fromPort=1, toPort=2, maxFramesPerSecond=1200, authorization="rule" } }))!.AsObject();
+    if (JsonSerializer.Deserialize(request.ToJsonString(), currentType, inputJson) is null) throw new InvalidOperationException("Valid quota request was not read");
+    foreach (var invalid in new[] { "\"1200\"", "1.5", "-1", "true" })
+    {
+        var malformed = request.DeepClone(); malformed["peerQuota"]!["maxFramesPerSecond"] = System.Text.Json.Nodes.JsonNode.Parse(invalid);
+        try { _ = JsonSerializer.Deserialize(malformed.ToJsonString(), currentType, inputJson); throw new InvalidOperationException("Malformed quota request was accepted"); }
+        catch (JsonException) { }
+    }
+    var missing = request.DeepClone(); missing["peerQuota"]!.AsObject().Remove("maxFramesPerSecond");
+    try { _ = JsonSerializer.Deserialize(missing.ToJsonString(), currentType, inputJson); throw new InvalidOperationException("Missing quota value was accepted"); }
+    catch (JsonException) { }
+    var clear = request.DeepClone(); clear["peerQuota"]!["maxFramesPerSecond"] = null;
+    if (JsonSerializer.Deserialize(clear.ToJsonString(), currentType, inputJson) is null) throw new InvalidOperationException("Explicit removal was not read");
     var prepare = typeof(PolicyAuthoring).GetMethod("PreparePeerQuota", flags)!;
     object Input(uint from, uint to, uint? limit, string authorization) => Activator.CreateInstance(inputType, [from,to,limit,authorization])!;
     PolicyAuthoring.Policy Apply(PolicyAuthoring.Policy source, uint from, uint to, uint? limit, string authorization) =>
