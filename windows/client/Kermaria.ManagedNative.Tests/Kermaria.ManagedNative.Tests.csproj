@@ -3,5 +3,6 @@
   <ItemGroup>
     <ProjectReference Include="../Kermaria.Agent/Kermaria.Agent.csproj" />
     <Compile Include="../Kermaria.Agent/ManagedNativeTests.cs" Link="Program.cs" />
+    <Compile Include="../../../lab/native-protocols/OpenVpnProvisioningInputs.cs" Link="OpenVpnProvisioningInputs.cs" />
   </ItemGroup>
 </Project>
