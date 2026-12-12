@@ -2814,6 +2814,11 @@ mod generation_tests {
                 dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 2, [2;16],
                     bridge_quota_frame([2,0,0,0,0,2], [2,0,0,0,0,1]), 1002, "tls_tcp");
                 assert!(receivers.get_mut(&1).unwrap().try_recv().is_err());
+                dispatch_frame(&mut state, AuditMode::Commercial, "org", "hub", 1, [1;16], frame.clone(), 2002, "tls_tcp");
+                let queued = receivers.get_mut(&2).unwrap().try_recv().unwrap();
+                state.sessions.get_mut(&("org".into(),"hub".into(),1)).unwrap().generation = [8;16];
+                assert!(matches!(queued.source_send_decision(&state, "org", false), Ok(false)));
+                assert!(queued.source_send_decision(&state, "org", true).is_err());
             }
         }
     }
