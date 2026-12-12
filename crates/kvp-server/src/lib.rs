@@ -40,6 +40,7 @@ pub mod policy_authority_lab;
 pub mod openvpn_binding;
 mod provider_authority;
 pub mod provider_runtime;
+mod rate_limit_audit;
 mod router;
 mod status;
 #[cfg(any(test, feature = "lab-tools"))]
@@ -178,6 +179,7 @@ pub(crate) struct State {
     bridge_senders: BTreeMap<Key, mpsc::Sender<ethernet_bridge::Frame>>,
     bridge_counters: BTreeMap<Key, ethernet_bridge::Counters>,
     delivery_rejections: BTreeMap<Key, DeliveryRejections>,
+    rate_limit_audit: rate_limit_audit::RateLimitAudit,
     certificate_authority_sha256: Option<String>,
     pub(crate) start: Instant,
     pub(crate) epoch: u64,
@@ -313,36 +315,20 @@ impl AuditMode {
         }
     }
 }
-fn event_record(mode: AuditMode, name: &str, org: &str, hub: &str, port: u32) -> serde_json::Value {
-    let timestamp_unix_ms = SystemTime::now()
+fn event_unix_ms() -> Option<u64> {
+    SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
-        .map(|duration| duration.as_millis().min(u128::from(u64::MAX)) as u64);
+        .map(|duration| duration.as_millis().min(u128::from(u64::MAX)) as u64)
+}
+
+fn event_record(mode: AuditMode, name: &str, org: &str, hub: &str, port: u32) -> serde_json::Value {
+    let timestamp_unix_ms = event_unix_ms();
     serde_json::json!({"event":name,"organization_id":org,"hub_id":hub,"port_id":port,"mode":mode.label(),"timestamp_unix_ms":timestamp_unix_ms})
 }
 
 fn event(mode: AuditMode, name: &str, org: &str, hub: &str, port: u32) {
     eprintln!("{}", event_record(mode, name, org, hub, port));
-}
-
-fn rate_limited_frame_record(
-    mode: AuditMode,
-    org: &str,
-    hub: &str,
-    port: u32,
-    hub_count: u64,
-    revision: u64,
-) -> Option<serde_json::Value> {
-    if matches!(mode, AuditMode::Commercial) && !hub_count.is_power_of_two() {
-        return None;
-    }
-    let mut record = event_record(mode, "frame_refused", org, hub, port);
-    if matches!(mode, AuditMode::Commercial) {
-        record["reason"] = "rate_limited".into();
-        record["hub_rate_limited_count"] = hub_count.to_string().into();
-        record["policy_revision"] = revision.to_string().into();
-    }
-    Some(record)
 }
 
 // Opt-in only: digests can still identify repeated traffic. The bound applies to
@@ -979,6 +965,7 @@ impl Server {
                 bridge_senders: BTreeMap::new(),
                 bridge_counters: BTreeMap::new(),
                 delivery_rejections: BTreeMap::new(),
+                rate_limit_audit: Default::default(),
                 certificate_authority_sha256: None,
                 policy: verified.policy().clone(), policy_document: verified.document().to_vec(),
                 policy_signature: verified.signature().to_vec(), verified_policy: Some(verified),
@@ -1210,6 +1197,7 @@ impl Server {
                 bridge_senders: BTreeMap::new(),
                 bridge_counters: BTreeMap::new(),
                 delivery_rejections: BTreeMap::new(),
+                rate_limit_audit: Default::default(),
                 certificate_authority_sha256: None,
                 epoch: 0,
                 policy: verified.policy().clone(),
@@ -1419,6 +1407,7 @@ impl Server {
         // both the verified source and active policy may resolve an omitted ID.
         let policy_organization = scoped_directory_organization(
             policy_organization, &source.organization, &self.policy.policy().organization_id);
+        rate_limit_audit::start(&self.state, &observed.live);
         ethernet_bridge::start(&self.state, &observed.live);
         let mut pending = tokio::task::JoinSet::new();
         for _ in 0..PENDING_ADMISSIONS_PER_ENDPOINT {
@@ -1672,6 +1661,7 @@ impl Server {
         // both the verified source and active policy may resolve an omitted ID.
         let policy_organization = scoped_directory_organization(
             policy_organization, &source.organization, &self.policy.policy().organization_id);
+        rate_limit_audit::start(&self.state, &observed.live);
         ethernet_bridge::start(&self.state, &observed.live);
         let mut pending = tokio::task::JoinSet::new();
         for _ in 0..PENDING_ADMISSIONS_PER_ENDPOINT {
@@ -1835,6 +1825,7 @@ impl Server {
         let _listener_guard = CommercialListenerGuard(observed.live.clone());
         let Some(mut source) = self.source.take() else { return; };
         self.state.lock().expect("state lock").certificate_authority_sha256 = Some(endpoint.authority_sha256().to_owned());
+        rate_limit_audit::start(&self.state, &observed.live);
         ethernet_bridge::start(&self.state, &observed.live);
         let mut pending = tokio::task::JoinSet::new();
         for _ in 0..PENDING_ADMISSIONS_PER_ENDPOINT {
@@ -2661,7 +2652,7 @@ fn dispatch_frame(
             None
         };
         let result = shared.fabric.hub_mut(org, org, &hub).map(|h| {
-            let result = if bridge_key.is_some() {
+            if bridge_key.is_some() {
                 h.forward_bridge(port, &frame, now, |target| {
                     sessions.get(&(org.to_owned(), hub.clone(), target)).is_some_and(|session|
                         session.is_admitted_now() && !matches!(&session.identity,
@@ -2681,23 +2672,20 @@ fn dispatch_frame(
                 })
             } else {
                 h.forward(port, &frame, now)
-            };
-            let quota_refusals = matches!(&result, Err(kvp_switch::Error::RateLimited))
-                .then(|| h.stats().rate_limited);
-            (result, quota_refusals)
+            }
         });
         let deliveries = match result {
-            Ok((Ok(v), _)) => v,
-            Ok((Err(_), Some(hub_count))) => {
+            Ok(Ok(v)) => v,
+            Ok(Err(kvp_switch::Error::RateLimited)) => {
                 if let Some(counters) = bridge_key.and_then(|key| shared.bridge_counters.get_mut(key)) {
                     counters.ingress_rate_limit_rejections = counters.ingress_rate_limit_rejections.saturating_add(1);
                 }
-                // The exact counter remains visible on the hub. Bound repeated
-                // stderr work while dispatch holds the lock shared by all sessions.
-                if let Some(record) = rate_limited_frame_record(
-                    audit_mode, org, &hub, port, hub_count, shared.policy.revision,
-                ) {
-                    eprintln!("{record}");
+                if matches!(audit_mode, AuditMode::Commercial) {
+                    shared.rate_limit_audit.record(
+                        shared.policy.revision, (org.to_owned(), hub, port), event_unix_ms(),
+                    );
+                } else {
+                    event(audit_mode, "frame_refused", org, &hub, port);
                 }
                 continue;
             }
@@ -2870,21 +2858,56 @@ mod generation_tests {
     use super::*;
 
     #[test]
-    fn commercial_quota_audit_samples_cumulative_hub_refusals() {
-        let samples: Vec<_> = (1..=40_394)
-            .filter_map(|count| rate_limited_frame_record(AuditMode::Commercial, "org", "hub", 7, count, 5))
-            .collect();
-        assert_eq!(samples.len(), 16);
-        assert_eq!(samples[0]["hub_rate_limited_count"], "1");
-        let last = samples.last().unwrap();
-        assert_eq!(last["hub_rate_limited_count"], "32768");
-        assert_eq!(last["policy_revision"], "5");
-        assert_eq!(last["port_id"], 7);
-        assert_eq!(last["event"], "frame_refused");
-        assert_eq!(last["reason"], "rate_limited");
-        let lab = rate_limited_frame_record(AuditMode::Lab, "org", "hub", 7, 3, 5).unwrap();
-        assert_eq!(lab["event"], "frame_refused");
-        assert!(lab.get("hub_rate_limited_count").is_none());
+    fn stalled_rate_audit_writer_preserves_other_ports_and_new_revisions() {
+        let server = Server::new_commercial(signed_bridge_quota_policy(None).unwrap()).unwrap();
+        let key = |port| ("org".into(), "hub".into(), port);
+        {
+            let mut state = server.state.lock().unwrap();
+            for now in 1..=40_394 {
+                state.rate_limit_audit.record(5, key(7), Some(now));
+            }
+        }
+        let (entered, observed) = std::sync::mpsc::channel();
+        let (resume, paused) = std::sync::mpsc::channel();
+        let state = server.state.clone();
+        let writer = std::thread::spawn(move || {
+            let mut samples = Vec::new();
+            rate_limit_audit::report(&state, |record| {
+                entered.send(()).unwrap();
+                paused.recv_timeout(Duration::from_secs(5)).unwrap();
+                samples.push(record);
+            });
+            samples
+        });
+        observed.recv_timeout(Duration::from_secs(5)).unwrap();
+        {
+            // While the sink is blocked, dispatch can still acquire the engine
+            // lock and record first refusals on another port and revision.
+            let mut state = server.state.try_lock().expect("audit writes must release the engine lock");
+            state.rate_limit_audit.record(5, key(8), Some(41_000));
+            state.rate_limit_audit.record(6, key(7), Some(42_000));
+            let current: Vec<_> = state.rate_limit_audit.ports_for(6, "org", "hub").collect();
+            assert_eq!(current.len(), 1);
+            assert_eq!(current[0].0, 7);
+            assert_eq!(current[0].1.refused, 1);
+        }
+        resume.send(()).unwrap();
+        let first = writer.join().unwrap();
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0]["reason"], "rate_limited");
+        assert_eq!(first[0]["port_id"], 7);
+        assert_eq!(first[0]["window_refused_count"], "40394");
+        assert_eq!(first[0]["first_refusal_unix_ms"], 1);
+        assert_eq!(first[0]["last_refusal_unix_ms"], 40_394);
+        let mut next = Vec::new();
+        rate_limit_audit::report(&server.state, |record| next.push(record));
+        assert_eq!(next.len(), 2);
+        assert_eq!(next[0]["port_id"], 8);
+        assert_eq!(next[0]["policy_revision"], "5");
+        assert_eq!(next[1]["port_id"], 7);
+        assert_eq!(next[1]["policy_revision"], "6");
+        assert!(next.iter().all(|record| record["window_refused_count"] == "1"
+            && record["port_rate_limited_count"] == "1"));
     }
 
     #[test]

@@ -59,6 +59,17 @@ struct HubStatus {
     id: String,
     ports: Vec<PortStatus>,
     counters: HubCounters,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    rate_limited_ingress_ports: Vec<IngressRateLimitStatus>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct IngressRateLimitStatus {
+    port_id: u32,
+    policy_revision: String,
+    refused_frames: String,
+    last_refusal_unix_ms: Option<u64>,
 }
 
 // Chaînes décimales : aucune perte de précision JavaScript pour les compteurs u64.
@@ -1658,10 +1669,20 @@ async fn status(
                 rate_limited: stats.rate_limited.to_string(),
                 mac_flaps: stats.mac_flaps.to_string(),
             };
+            let rate_limited_ingress_ports = engine.rate_limit_audit
+                .ports_for(engine.policy.revision, &source.organization_id, &id)
+                .map(|(port_id, count)| IngressRateLimitStatus {
+                    port_id,
+                    policy_revision: engine.policy.revision.to_string(),
+                    refused_frames: count.refused.to_string(),
+                    last_refusal_unix_ms: count.last_unix_ms,
+                })
+                .collect();
             Ok(HubStatus {
                 id,
                 ports,
                 counters,
+                rate_limited_ingress_ports,
             })
         })
         .collect::<Result<Vec<_>, StatusCode>>()?;
@@ -2447,6 +2468,8 @@ mod tests {
                 oversized_capture_rejections: u64::MAX,
                 ingress_rate_limit_rejections: 7,
             });
+            state.rate_limit_audit.record(1, ("org-a".into(), "hub-a".into(), 1), Some(10));
+            state.rate_limit_audit.record(1, ("org-a".into(), "hub-a".into(), 1), Some(20));
             state.commercial_listener.clone().unwrap()
         };
         let token = "a".repeat(32);
@@ -2466,6 +2489,9 @@ mod tests {
         assert_eq!(value["hubs"][0]["ports"][0]["deliveryQueue"], serde_json::json!({
             "policyRevision":"1", "full":"0", "closed":"0"
         }));
+        assert_eq!(value["hubs"][0]["rateLimitedIngressPorts"], serde_json::json!([{
+            "portId":1, "policyRevision":"1", "refusedFrames":"2", "lastRefusalUnixMs":20
+        }]));
         assert_eq!(value["bridges"][0]["counters"], serde_json::json!({
             "policyRevision":"1", "capturedFrames":"8", "injectedFrames":"3",
             "oversizedCaptureRejections":"18446744073709551615", "ingressRateLimitRejections":"7",
@@ -3970,6 +3996,7 @@ mod tests {
             bridge_senders: BTreeMap::new(),
             bridge_counters: BTreeMap::new(),
             delivery_rejections: BTreeMap::new(),
+            rate_limit_audit: Default::default(),
             certificate_authority_sha256: None,
             provider_runs: BTreeMap::new(),
             listeners: None,
