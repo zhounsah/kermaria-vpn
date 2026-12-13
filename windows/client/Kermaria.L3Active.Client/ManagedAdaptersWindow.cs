@@ -2,7 +2,6 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
-using System.Windows.Media;
 using Kermaria.ServiceProtocol;
 
 namespace Kermaria.L3Active.Client;
@@ -48,8 +47,8 @@ internal sealed class ManagedAdaptersWindow : Window
         MinWidth = 680;
         MinHeight = 350;
         FontFamily = owner.FontFamily;
-        Foreground = owner.Foreground;
-        Background = Brushes.White;
+        SetResourceReference(BackgroundProperty, "ApplicationBackgroundBrush");
+        SetResourceReference(ForegroundProperty, "TextFillColorPrimaryBrush");
 
         var layout = new DockPanel { Margin = new Thickness(24) };
         Content = layout;
@@ -76,7 +75,6 @@ internal sealed class ManagedAdaptersWindow : Window
                    "Pour en ajouter un, l'administrateur doit autoriser sa création et son attribution à ce poste. " +
                    "Ce client n'installe pas de carte non autorisée.",
             TextWrapping = TextWrapping.Wrap,
-            Foreground = Brushes.DarkSlateGray,
             Margin = new Thickness(0, 0, 0, 14)
         };
         DockPanel.SetDock(managementHint, Dock.Top);
@@ -117,9 +115,10 @@ internal sealed class ManagedAdaptersWindow : Window
                 Height = 300,
                 MinWidth = 450,
                 MinHeight = 280,
-                FontFamily = FontFamily,
-                Background = Brushes.White
+                FontFamily = FontFamily
             };
+            dialog.SetResourceReference(BackgroundProperty, "ApplicationBackgroundBrush");
+            dialog.SetResourceReference(ForegroundProperty, "TextFillColorPrimaryBrush");
             var fields = new StackPanel { Margin = new Thickness(22) };
             dialog.Content = fields;
             fields.Children.Add(new TextBlock

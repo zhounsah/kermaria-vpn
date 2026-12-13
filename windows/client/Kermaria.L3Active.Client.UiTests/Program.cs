@@ -24,6 +24,12 @@ internal static class UiContractTests
     {
         System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        if (args is ["--ethernet-theme", "Light" or "Dark" or "HC"])
+        {
+            try { DirectEthernetUiTests.CheckTheme(app, args[1]); return 0; }
+            catch (Exception error) { Console.Error.WriteLine(error.Message); return 1; }
+            finally { app.Shutdown(); }
+        }
         if (args is ["--import-proxy-contract"])
         {
             try { CommercialImportUiTests.RunProxy(); return 0; }

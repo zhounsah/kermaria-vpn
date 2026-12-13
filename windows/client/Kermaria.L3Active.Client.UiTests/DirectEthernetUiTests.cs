@@ -1,12 +1,87 @@
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Kermaria.L3Active.Client;
 using Kermaria.ServiceProtocol;
 
 internal static class DirectEthernetUiTests
 {
+    internal static void CheckTheme(Application app, string theme)
+    {
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri($"pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.{theme}.xaml")
+        });
+        var dialog = new DirectEthernetWindow((_, _) =>
+            Task.FromResult(new Response(1, "ACTIVE_CANDIDATE", "Idle", "accepted", null, EthernetAdapters: [])))
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual, Left = -16000, Top = -16000,
+            ShowInTaskbar = false, ShowActivated = false
+        };
+        try
+        {
+            dialog.Show();
+            dialog.UpdateLayout();
+            var root = (DockPanel)dialog.Content;
+            var panel = (StackPanel)root.Children.OfType<ScrollViewer>().Single().Content;
+            var form = panel.Children.OfType<StackPanel>().First();
+            static double Luminance(Brush brush)
+            {
+                var c = ((SolidColorBrush)brush).Color;
+                return 0.2126 * c.ScR + 0.7152 * c.ScG + 0.0722 * c.ScB;
+            }
+            var background = Luminance(dialog.Background);
+            if (dialog.Background is not SolidColorBrush { Color.A: 255 })
+                throw new Exception("Le fond du formulaire doit être opaque.");
+            void Check(Brush ink, string field)
+            {
+                var alpha = ((SolidColorBrush)ink).Color.ScA;
+                var text = alpha * Luminance(ink) + (1 - alpha) * background;
+                double ratio = (Math.Max(text, background) + .05) / (Math.Min(text, background) + .05);
+                if (ratio < 4.5) throw new Exception($"{theme} {field} contrast {ratio:F2}");
+            }
+            Check(form.Children.OfType<TextBlock>().First().Foreground, "label");
+            Check(panel.Children.OfType<TextBlock>().First().Foreground, "heading");
+            Check(form.Children.OfType<TextBox>().First().Foreground, "input");
+            Check(form.Children.OfType<CheckBox>().First().Foreground, "checkbox");
+            Check(((Panel)root.Children[0]).Children.OfType<Button>().First().Foreground, "button");
+            if (Environment.GetEnvironmentVariable("KVP_UI_PREVIEW_DIR") is { Length: > 0 } directory)
+            {
+                var image = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                    (int)Math.Ceiling(root.ActualWidth), (int)Math.Ceiling(root.ActualHeight),
+                    96, 96, PixelFormats.Pbgra32);
+                var drawing = new DrawingVisual();
+                using (var context = drawing.RenderOpen())
+                {
+                    var bounds = new Rect(root.RenderSize);
+                    context.DrawRectangle(dialog.Background, null, bounds);
+                    context.DrawRectangle(new VisualBrush(root), null, bounds);
+                }
+                image.Render(drawing);
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+                using var output = System.IO.File.Create(System.IO.Path.Combine(directory, $"ethernet-{theme}.png"));
+                encoder.Save(output);
+            }
+            dialog.Width = dialog.MinWidth;
+            dialog.Height = dialog.MinHeight;
+            var actions = (Panel)root.Children[0];
+            // A saved connection with a fallback exposes the extra offline action.
+            actions.Children.OfType<Button>().Single(b => Equals(b.Content, "Utiliser les identités enregistrées")).Visibility = Visibility.Visible;
+            dialog.UpdateLayout();
+            foreach (var button in actions.Children.OfType<Button>().Where(b => b.IsVisible))
+            {
+                var end = button.TranslatePoint(new Point(button.ActualWidth, button.ActualHeight), root);
+                if (button.ActualWidth <= 0 || end.X > root.ActualWidth + 1 || end.Y > root.ActualHeight + 1)
+                    throw new Exception($"Bouton hors cadre en mode {theme}");
+            }
+            Console.WriteLine($"PASS Ethernet {theme} background={dialog.Background}");
+        }
+        finally { dialog.Close(); }
+    }
+
     internal static void Run(Window owner)
     {
         var card = new EthernetAdapter(Guid.NewGuid(), 12, "LAB_ONLY", "tap");
