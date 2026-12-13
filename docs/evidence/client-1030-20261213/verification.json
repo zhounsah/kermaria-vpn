@@ -1,0 +1,141 @@
+{
+  "Version": "1.0.30",
+  "Source": "46074a93d937bef3788ffeddb0cc118810a22511",
+  "Sha256": "BC97D772EF099A4A6F6DA57BC7DF1B4131A44F7C6E4590BC7AFABE8D1EBC5F4A",
+  "Signature": "Valid",
+  "Bytes": 181088256,
+  "Files": 1118,
+  "SignedImages": [
+    {
+      "id": "Id2e0dae4e9c7a2efb2b7273ead2181",
+      "path": "Kermaria.L3Active.Client.dll",
+      "sha256": "65A40B09F7B5F44B038A5A26B6E20C08A01185506AB8A8475CF9356B3CC87C76"
+    },
+    {
+      "id": "I8e468051bccaebe5ab8e29bbb376bf",
+      "path": "Kermaria.L3Active.Client.exe",
+      "sha256": "004859075D1CBDB4C65B4BD8CC557EC07FF3462A11AD220D1E5040D8953DE2A9"
+    },
+    {
+      "id": "Ie1123122d7c1c0201b8ce8eb463f10",
+      "path": "Kermaria.ManagedAdapters.dll",
+      "sha256": "1788480350344C3FD0864F97B19153920D3E971AC2DF2AFA973BA8DA0388350F"
+    },
+    {
+      "id": "I9f9750e88971f003f290197d5da8fa",
+      "path": "Kermaria.ServiceProtocol.dll",
+      "sha256": "EC143D5BD0F4358153079FB60F566554B57AA808272F5FE0A98F26F33EC80154"
+    },
+    {
+      "id": "HostExe",
+      "path": "host/Kermaria.ServiceHost.exe",
+      "sha256": "65794529A284433D6AADF7FAA129EB4045B78AB3F69AABF684D927BCB8E0FC16"
+    },
+    {
+      "id": "I1399bee112d85e4bd08c992bdfcb41",
+      "path": "service/Kermaria.Agent.dll",
+      "sha256": "01AE2FA03912C102666E42A1105872A0FC8222D7F02CF25D5F6F3DE5474D48D5"
+    }
+  ],
+  "MaintenanceSha256": "AC987384DADFDACA7FB2423B30E95B9916DDDE046E913E52BA05F9DEA56923FB",
+  "WpfSignedClient": "PASS",
+  "Installed": false,
+  "InstallerConditionChecks": {
+    "msiSha256": "BC97D772EF099A4A6F6DA57BC7DF1B4131A44F7C6E4590BC7AFABE8D1EBC5F4A",
+    "stage": "MsiEvaluateCondition, simulated UILevel and Installed",
+    "checks": [
+      "fresh",
+      "silent",
+      "basic",
+      "reduced",
+      "maintenance",
+      "managed",
+      "opt-out",
+      "explicit",
+      "opt-in",
+      "unchecked",
+      "disabled",
+      "uninstall"
+    ],
+    "ui": "UILevel = 5 AND NOT Installed AND UserSID AND NOT KERMARIA_ENABLE_CLIENT_ACCESS AND NOT KERMARIA_EXISTING_CLIENT_DATA",
+    "grant": "NOT Installed AND KERMARIA_ENABLE_CLIENT_ACCESS = 1",
+    "installed": false
+  },
+  "Chain": "Online / ExcludeRoot / NoFlag",
+  "Themes": [
+    "Dark",
+    "Light",
+    "HC"
+  ],
+  "LocalAccessUiChecks": 9,
+  "UiChecks": 30,
+  "ImportChecks": 20,
+  "InstallOrVpnTested": false,
+  "UpgradeFromPreviousVersionTested": false,
+  "Services": [
+    {
+      "Name": "KermariaVpnClientService",
+      "StartType": "2",
+      "Dependencies": "KermariaVpnClientPolicy[~]KermariaVpnClientTrayManager[~]KermariaVpnClientTunnel[~][~]",
+      "StartName": "LocalSystem"
+    },
+    {
+      "Name": "KermariaVpnClientPolicy",
+      "StartType": "2",
+      "Dependencies": "",
+      "StartName": "LocalSystem"
+    },
+    {
+      "Name": "KermariaVpnClientTrayManager",
+      "StartType": "2",
+      "Dependencies": "",
+      "StartName": "LocalSystem"
+    },
+    {
+      "Name": "KermariaVpnClientTunnel",
+      "StartType": "2",
+      "Dependencies": "KermariaVpnClientPolicy[~][~]",
+      "StartName": "LocalSystem"
+    },
+    {
+      "Name": "KermariaVpnClientUpdater",
+      "StartType": "4",
+      "Dependencies": "",
+      "StartName": "LocalSystem"
+    }
+  ],
+  "Recovery": [
+    {
+      "ServiceName": "KermariaVpnClientService",
+      "FirstFailureActionType": "restart",
+      "SecondFailureActionType": "restart",
+      "ThirdFailureActionType": "none",
+      "ResetPeriodInDays": "1",
+      "RestartServiceDelayInSeconds": "10"
+    },
+    {
+      "ServiceName": "KermariaVpnClientPolicy",
+      "FirstFailureActionType": "restart",
+      "SecondFailureActionType": "restart",
+      "ThirdFailureActionType": "none",
+      "ResetPeriodInDays": "1",
+      "RestartServiceDelayInSeconds": "10"
+    },
+    {
+      "ServiceName": "KermariaVpnClientTrayManager",
+      "FirstFailureActionType": "restart",
+      "SecondFailureActionType": "restart",
+      "ThirdFailureActionType": "none",
+      "ResetPeriodInDays": "1",
+      "RestartServiceDelayInSeconds": "10"
+    },
+    {
+      "ServiceName": "KermariaVpnClientTunnel",
+      "FirstFailureActionType": "restart",
+      "SecondFailureActionType": "restart",
+      "ThirdFailureActionType": "none",
+      "ResetPeriodInDays": "1",
+      "RestartServiceDelayInSeconds": "10"
+    }
+  ]
+}

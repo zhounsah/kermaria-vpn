@@ -1,5 +1,11 @@
 # État du projet — 13 décembre 2026
 
+## Client 1.0.30 signé pour la recette interne
+
+Le MSI x64 issu de `46074a93` intègre le correctif graphique `e35bb364` et la correction du contrôle local Windows. L’assistant complet présélectionne le compte qui le lance lorsque les données locales sont absentes, sans modifier la politique déjà en place. La récupération exige l’accord d’un administrateur et s’appuie sur le propriétaire du processus client d’origine. Les droits VPN restent soumis à l’admission.
+
+Signature et chaîne contrôlées en ligne, 1 118 fichiers vérifiés, 12 cas de conditions MSI évalués et contrôles WPF exécutés sur la bibliothèque signée extraite. La version installée sur le poste de développement reste la 1.0.29. La validation de bout en bout de la 1.0.30, y compris UAC et mise à niveau, reste ouverte. [Reçu](../evidence/client-1030-20261213/verification.json)
+
 ## Affichage du formulaire Ethernet · 13 décembre 2026
 
 Le fond blanc imposé par la fenêtre de connexion directe masquait les contrôles du thème sombre dans le client 1.0.29. Le correctif `e35bb364` emploie les ressources Fluent du fond et du texte, y compris dans les dialogues d’adaptateurs. Le test WPF `--ethernet-theme` passe avec les dictionnaires Dark, Light et HC et vérifie aussi le positionnement des actions à la taille minimale. Les tests de parcours WPF passent sur données simulées. La 1.0.29 installée reste inchangée.
@@ -8,7 +14,7 @@ Le fond blanc imposé par la fenêtre de connexion directe masquait les contrôl
 
 Le 13 décembre à 00 h 42, après désinstallation de la 1.0.20 et retrait des données machine, Windows Installer a installé la 1.0.29. Les quatre services automatiques étaient actifs. En session ordinaire, les commandes `status`, `profiles`, `adapters` et `diagnostics` ont renvoyé le code 4 pour accès local refusé. L’interface affichait « Service indisponible ». Le choix effectué dans l’assistant MSI est inconnu.
 
-La création locale d’une autorisation protégée liée au poste et au compte de l’application a rétabli les quatre commandes à 00 h 55, code 0 sans élévation, avec les mêmes PID de services. La fenêtre déjà ouverte affiche « Déconnecté » et signale qu’aucun profil n’est disponible. Aucun tunnel n’a été ouvert. Le MSI distribué reste inchangé. **OPS-MSI-03 est bloquant avant la prochaine diffusion du client.**
+La création locale d’une autorisation protégée liée au poste et au compte de l’application a rétabli les quatre commandes à 00 h 55, code 0 sans élévation, avec les mêmes PID de services. La fenêtre déjà ouverte affiche « Déconnecté » et signale qu’aucun profil n’est disponible. Aucun tunnel n’a été ouvert. Le MSI distribué reste inchangé. **OPS-MSI-03 reste à qualifier sur installation réelle avant diffusion générale.**
 
 ## Recette manuelle · serveur 1.0.79 et client 1.0.29
 

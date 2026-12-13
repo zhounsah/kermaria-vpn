@@ -176,7 +176,7 @@
     <section class="snapshot" aria-labelledby="titre">
       <div class="intro">
         <div><h1 id="titre">Tableau d’avancement</h1><p>Recette du lundi 14 décembre après-midi. Résultats Windows du 12 décembre, sur des instances et des trajets de laboratoire identifiés.</p></div>
-        <div class="release"><strong>Serveur 1.0.79 · client 1.0.29</strong><p>MSI x64 signés pour la recette interne. Le trafic de ce couple reste à vérifier. Préproduction en 1.0.69/r6. <strong>NO-GO production.</strong></p></div>
+        <div class="release"><strong>Serveur 1.0.79 · client 1.0.30</strong><p>MSI x64 signés pour la recette interne. Le trafic de ce couple reste à vérifier. Installation en préproduction à confirmer. <strong>NO-GO production.</strong></p></div>
       </div>
       <dl class="metrics">
         <div class="metric"><dt>Validé dans le périmètre</dt><dd>4</dd></div>
@@ -198,7 +198,7 @@
     </section>
     <section class="work" id="campagne-20261212-maxwell" aria-labelledby="campagne-1212-titre">
       <h2 id="campagne-1212-titre">Recette Windows · scénarios et limites</h2>
-      <p id="client-acces-p0"><strong>P0 · Client Windows 1.0.29 · 13 décembre 2026.</strong> Corriger l’accès local avant la prochaine diffusion du MSI client. Après installation vierge, les quatre services fonctionnaient mais le compte Windows ne pouvait pas les interroger. L’interface indiquait « Service indisponible ». L’autorisation ciblée a rétabli l’accès sur le poste testé. Le correctif produit reste ouvert.</p>
+      <p id="client-acces-p0"><strong>P0 · Client Windows 1.0.30 signé · 13 décembre 2026.</strong> Le MSI propose par défaut l’accès du compte Windows en installation interactive sans données existantes. Le client distingue le refus local du service indisponible et propose une récupération sous contrôle administrateur. Les parcours réels d’installation, d’élévation et de mise à niveau restent à vérifier.</p>
       <p id="paire-standard"><strong>Couple à installer manuellement.</strong> Le serveur 1.0.79 écarte le port local réservé au moteur lors de la sélection dynamique du port de gestion. Le test de collision a réussi sur la bibliothèque signée livrée. L’installation de ce serveur et les transferts avec le client 1.0.29 restent à observer.</p>
       <p><strong>Mise à niveau du laboratoire.</strong> Sur le couple précédent 1.0.78/1.0.29, les 2 396 fichiers serveur et les 1 118 fichiers client installés ont été vérifiés. La gestion occupait le port du moteur. Après redémarrage de la gestion, le moteur a appliqué la révision 5 sans modification de la politique. Le lanceur a engagé la restitution avant ON. Les quatre invités ont retrouvé leurs points d’origine.</p>
       <section class="routed" aria-labelledby="titre-udp-l3">
@@ -304,8 +304,8 @@
           <tr id="client-msi" data-domain="Livraison" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>MSI client Windows</strong><small>Livraison · Recette interne · 13 déc. 2026</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Après installation vierge de la 1.0.29, les quatre commandes locales ont renvoyé le code 4. Après autorisation du seul utilisateur concerné, elles passent sans élévation ni redémarrage. L’interface indique « Déconnecté » et signale l’absence de profil. <a class="source" href="#client-acces-p0">Incident du 13 décembre</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span><strong>P0 avant diffusion</strong> Vérifier l’autorisation du compte utilisateur dès l’installation, distinguer accès refusé et service arrêté, puis tester le rétablissement sous contrôle administrateur. Rejouer les profils administrés, le démarrage avant session et le cycle complet.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>MSI 1.0.30 signé et 1 118 fichiers contrôlés. Les 12 essais de conditions MSI et les 9 contrôles WPF de diagnostic local passent hors installation. La 1.0.29 avait présenté un refus local après installation vierge. <a class="source" href="#client-acces-p0">Suivi du correctif</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span><strong>P0 avant diffusion générale</strong> Installer en compte standard, vérifier l’autorisation avec un autre administrateur UAC, la conservation en mise à niveau et le refus d’un autre compte. Tester la récupération et le démarrage avant session.</td>
           </tr>
           <tr id="desinstallation" data-domain="Livraison" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Désinstallation, mise à niveau et retour arrière</strong><small>Livraison · OPS-01 · 10 déc. 2026</small></th>
@@ -472,8 +472,8 @@
           <tr id="windows-client" data-domain="Client Windows" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Modes simple, avancé et administré</strong><small>Client Windows · UX-02 · MAN-01</small></th>
             <td role="cell"><span class="badge partiel">Partiel</span></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le formulaire Ethernet de la 1.0.29 devenait illisible en thème sombre. Le correctif <code>e35bb364</code> passe les contrôles WPF de contraste et de largeur minimale. Le MSI installé reste inchangé. DEV 1.0.19 sur clone Windows : ON graphique accepté le 5 décembre, TAP actif, bail DHCP et génération moteur observés. OFF et restitution documentés le 4. Les six groupes de tests passent sur une archive du commit exact de la 1.0.20. Le client installé sur RDC-07 accepte les commandes d’état, de profils et d’inventaire en jeton Windows standard et refuse le mauvais nom TLS. <a class="source" href="#rdc07-client-1020">Reçu d’installation</a></td>
-            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Vérifier le formulaire Ethernet et les fenêtres des adaptateurs après installation du prochain MSI, en thèmes clair, sombre et contrasté. Valider un client installé en compte standard, la distribution GPO/MDM et le démarrage avant ouverture de session.</td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Dernière preuve</span>Le formulaire Ethernet de la 1.0.29 devenait illisible en thème sombre. Le correctif <code>e35bb364</code> passe les contrôles WPF de contraste et de largeur minimale. Le rendu a également été vérifié sur la bibliothèque signée extraite du MSI 1.0.30. DEV 1.0.19 sur clone Windows : ON graphique accepté le 5 décembre, TAP actif, bail DHCP et génération moteur observés. OFF et restitution documentés le 4. Les six groupes de tests passent sur une archive du commit exact de la 1.0.20. Le client installé sur RDC-07 accepte les commandes d’état, de profils et d’inventaire en jeton Windows standard et refuse le mauvais nom TLS. <a class="source" href="#rdc07-client-1020">Reçu d’installation</a></td>
+            <td role="cell"><span class="mobile-label" aria-hidden="true">Reste à faire</span>Vérifier le formulaire Ethernet et les fenêtres des adaptateurs après installation de la 1.0.30, en thèmes clair, sombre et contrasté. Valider un client installé en compte standard, la distribution GPO/MDM et le démarrage avant ouverture de session.</td>
           </tr>
           <tr id="alwayson" data-domain="Client Windows" data-status="partiel" role="row">
             <th scope="row" role="rowheader"><strong>Adaptateurs gérés, enrôlement et Always On</strong><small>Client Windows · G4 · réglages par machine</small></th>

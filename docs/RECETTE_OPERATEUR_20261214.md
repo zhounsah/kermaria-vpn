@@ -7,11 +7,18 @@ Cette fiche s’applique à un serveur choisi par l’administrateur et à un ou
 | Paquet x64 | Source | SHA-256 du MSI |
 | --- | --- | --- |
 | Serveur 1.0.79 | `e65ed782` | `B1CA636EB518568BF06A8965D17751565BA55ACCE39DD05EE8F1C057469B0BE1` |
-| Client 1.0.29 | `93eb69d7` | `70BC9BF9684A2479BDD2A03B5CCA1FE5BE66700C3B10C1CCF844287D1CF55BF7` |
+| Client 1.0.30 | `46074a93` | `BC97D772EF099A4A6F6DA57BC7DF1B4131A44F7C6E4590BC7AFABE8D1EBC5F4A` |
 
-Les fichiers sont disponibles sous `Releases/Serveur/1.0.79/Recette-interne` et `Releases/Client/1.0.29/Recette-interne`. Vérifier chaque signature Authenticode et comparer les empreintes avant installation. Utiliser un environnement de recette autorisé qui permet le retour à l’état initial. Sur une installation peuplée, vérifier la sauvegarde et le retour possible avant la mise à niveau, puis choisir la conservation des données. Le retour par simple réinstallation d’une version antérieure est bloqué.
+Les fichiers sont disponibles sous `Releases/Serveur/1.0.79/Recette-interne` et `Releases/Client/1.0.30/Recette-interne`. Vérifier chaque signature Authenticode et comparer les empreintes avant installation. Utiliser un environnement de recette autorisé qui permet le retour à l’état initial. Sur une installation peuplée, vérifier la sauvegarde et le retour possible avant la mise à niveau, puis choisir la conservation des données. Le retour par simple réinstallation d’une version antérieure est bloqué.
 
 Le serveur 1.0.79 corrige la collision constatée sur 1.0.78 entre la gestion locale et le port de statut du moteur. La correction est vérifiée sur la bibliothèque signée. L’installation et le trafic de ce nouveau couple constituent l’essai à réaliser. Vérifier la gestion puis, si l’administrateur a installé le moteur, sa politique effective. Si le service signale 1067 et le journal 10048, suspendre ON et identifier les propriétaires des écoutes locales. Conserver les ports configurés et les protections. Les résultats des autres versions sont délimités ci-dessous.
+
+### Vérifier l’accès Windows du client 1.0.30
+
+1. Fermer le client depuis la zone de notification. Pour une mise à niveau, choisir **Conserver la configuration actuelle**. Une autorisation Windows existante est conservée.
+2. Sur un poste sans données client, lancer l’assistant interactif depuis le compte Windows prévu. Vérifier le compte affiché et conserver la case d’autorisation cochée. Un déploiement silencieux ne présélectionne aucun utilisateur.
+3. Ouvrir le client sans élévation. Sans profil, vérifier l’état « Déconnecté ». Si l’accès local est refusé, utiliser **Rétablir mon accès Windows** et faire confirmer le compte par un administrateur. L’assistant de récupération ne remplace pas une politique existante. En cas de refus persistant, faire vérifier la politique locale.
+4. Vérifier les commandes de lecture ci-dessous et la lisibilité du formulaire Ethernet en thèmes clair et sombre. Une autorisation de contrôle local ne vaut pas droit d’accès au VPN.
 
 ### Vérifier le port de gestion avant ON
 
