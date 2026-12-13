@@ -56,7 +56,17 @@ class AuthoringTests(unittest.TestCase):
   self.assertEqual(search.get('Name'),'CurrentBuildNumber')
   self.assertEqual(search.get('Type'),'raw')
   self.assertEqual(search.get('Bitness'),'always64')
- def test_empty_install_starts_neutral_services_without_assigning_access(self):
+ def test_local_access_default_is_interactive_only(self):
+  pkg=ET.parse(BASE/'Package.wxs').getroot().find('w:Package',NS)
+  prop=pkg.find("w:Property[@Id='KERMARIA_ENABLE_CLIENT_ACCESS']",NS)
+  self.assertIsNone(prop.get('Value'))
+  self.assertEqual(prop.get('Secure'),'yes')
+  action=pkg.find("w:SetProperty[@Action='DefaultInteractiveClientAccess']",NS)
+  self.assertEqual((action.get('Sequence'),action.get('After'),action.get('Value')),('ui','AppSearch','1'))
+  self.assertEqual(action.get('Condition'),'UILevel = 5 AND NOT Installed AND UserSID AND NOT KERMARIA_ENABLE_CLIENT_ACCESS AND NOT KERMARIA_EXISTING_CLIENT_DATA')
+  for name in ('AuthorizeInstallerClientAccess','RollbackInstallerClientAccess','CommitInstallerClientAccess'):
+   self.assertTrue(pkg.find(f"w:CustomAction[@Id='{name}']",NS).get('ExeCommand').endswith(' [UserSID]'))
+ def test_empty_install_starts_neutral_services_without_assigning_vpn_rights(self):
   pkg=ET.parse(BASE/'Package.wxs').getroot().find('w:Package',NS)
   text=ET.tostring(pkg,encoding='unicode')
   for forbidden in ('KVPRECEIPT','MissingProductionReceipt','ProductionGuardBinary','ProductionGuardCheck','--configure-recovery'):

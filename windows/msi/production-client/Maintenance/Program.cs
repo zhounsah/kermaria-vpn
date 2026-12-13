@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
-using System.Management;
-using System.Security.AccessControl;
+using static ClientAccessFile;
 using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
@@ -209,18 +208,9 @@ internal static class ClientMsiMaintenance
             }
             if (AttributesIfPresent(journal) is not null)
                 throw new InvalidDataException("A previous client authorization operation requires recovery.");
-            byte[] contents = JsonSerializer.SerializeToUtf8Bytes(new
-            {
-                schema = "kermaria-client-control-v1", machineUuid = ReadMachineUuid(), allowedUserSids = new[] { sid.Value }
-            });
+            byte[] contents = ForAccount(sid);
             WritePrivateFile(journal, contents);
-            string temporary = authorization + "." + Guid.NewGuid().ToString("N") + ".pending";
-            try
-            {
-                WritePrivateFile(temporary, contents);
-                File.Move(temporary, authorization);
-            }
-            finally { if (File.Exists(temporary)) File.Delete(temporary); }
+            PublishNew(authorization, contents);
             return;
         }
         if (AttributesIfPresent(journal) is not { } backup) return;
@@ -239,25 +229,6 @@ internal static class ClientMsiMaintenance
             File.Delete(authorization);
         }
         File.Delete(journal);
-    }
-
-    private static Guid ReadMachineUuid()
-    {
-        using var query = new ManagementObjectSearcher("SELECT UUID FROM Win32_ComputerSystemProduct");
-        using var products = query.Get();
-        var ids = products.Cast<ManagementObject>().Select(product =>
-            Guid.TryParse(product["UUID"] as string, out var id) ? id : Guid.Empty).Take(2).ToArray();
-        if (ids.Length != 1 || ids[0] == Guid.Empty)
-            throw new InvalidDataException("The machine identity could not be determined.");
-        return ids[0];
-    }
-
-    private static void WritePrivateFile(string path, byte[] contents)
-    {
-        using var stream = new FileInfo(path).Create(FileMode.CreateNew, FileSystemRights.FullControl, FileShare.None,
-            4096, FileOptions.WriteThrough, StorageSecurity.CreateMachineCredentialSecurity());
-        stream.Write(contents);
-        stream.Flush(flushToDisk: true);
     }
 
     private static IEnumerable<string> ConfigurationEntries(string root)

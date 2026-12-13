@@ -18,6 +18,11 @@
     <Property Id="KERMARIA_REUSE_DATA" Secure="yes" />
     <Property Id="KERMARIA_CLIENT_CONFIG" Secure="yes" />
     <Property Id="KERMARIA_ENABLE_CLIENT_ACCESS" Secure="yes" />
+    <!-- UI only: never infer a user for a silent deployment. A checkbox cleared by
+         the user stays cleared on Back. The deferred action uses MSI UserSID. -->
+    <SetProperty Id="KERMARIA_ENABLE_CLIENT_ACCESS" Action="DefaultInteractiveClientAccess"
+                 Sequence="ui" After="AppSearch" Value="1"
+                 Condition="UILevel = 5 AND NOT Installed AND UserSID AND NOT KERMARIA_ENABLE_CLIENT_ACCESS AND NOT KERMARIA_EXISTING_CLIENT_DATA" />
     <Property Id="KERMARIA_EXISTING_CLIENT_DATA" Secure="yes"><DirectorySearch Id="ExistingClientDataDirectory" Path="[CommonAppDataFolder]KermariaVPN\Client\" Depth="0" AssignToProperty="yes" /></Property>
     <Launch Condition="Installed OR NOT RollbackDisabled OR NOT (WIX_UPGRADE_DETECTED OR KERMARIA_EXISTING_CLIENT_DATA OR KERMARIA_CLIENT_CONFIG = &quot;RESET&quot; OR KERMARIA_ENABLE_CLIENT_ACCESS = 1)" Message="La mise à jour, la réinitialisation des profils et le rétablissement de l’accès nécessitent le retour arrière de Windows Installer." />
     <SetProperty Id="INSTALLFOLDER" Action="InitializeClientInstallFolder" Value="[ProgramFiles64Folder]Kermaria VPN\Client\" Before="AppSearch" Sequence="both" Condition="NOT INSTALLFOLDER" />

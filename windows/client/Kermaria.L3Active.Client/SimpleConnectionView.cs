@@ -20,6 +20,7 @@ internal sealed partial class ActiveWindow
     readonly TextBlock simpleState = new() { FontSize = 28, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
     readonly TextBlock simpleDuration = new() { FontSize = 14, TextAlignment = TextAlignment.Center };
     readonly TextBlock simpleMessage = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+    readonly Button repairAccess = new() { Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
     readonly Button simpleToggle = new() { MinHeight = 46, FontSize = 16, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Stretch };
     readonly Button advancedLink = new() { Padding = new Thickness(10, 5, 10, 5), HorizontalAlignment = HorizontalAlignment.Center };
     readonly Border stateDot = new() { Width = 9, Height = 9, CornerRadius = new CornerRadius(5), Margin = new Thickness(0, 0, 0, 10) };
@@ -116,6 +117,10 @@ internal sealed partial class ActiveWindow
         simpleMessage.Margin = new Thickness(0, 12, 0, 0);
         AutomationProperties.SetLiveSetting(simpleMessage, AutomationLiveSetting.Polite);
         card.Children.Add(simpleMessage);
+        repairAccess.Content = ClientLanguage.Text("Rétablir mon accès Windows", "Restore my Windows access");
+        AutomationProperties.SetAutomationId(repairAccess, "RestoreLocalAccess");
+        repairAccess.Click += async (_, _) => await RestoreLocalAccess();
+        card.Children.Add(repairAccess);
 
         advancedLink.Content = ClientLanguage.Text("Mode avancé", "Advanced mode");
         AutomationProperties.SetAutomationId(advancedLink, "OpenAdvanced");
@@ -190,8 +195,9 @@ internal sealed partial class ActiveWindow
     void UpdatePresentation()
     {
         string state = authenticationPrompt ? ClientLanguage.Text("Authentification", "Authentication")
-            : currentState == "Unavailable" ? ClientLanguage.Text("Service indisponible", "Service unavailable")
-            : ActiveProtocol.StateLabel(currentState);
+            : DisplayState;
+        repairAccess.Visibility = accessDenied ? Visibility.Visible : Visibility.Collapsed;
+        repairAccess.IsEnabled = accessDenied && !busy;
         UpdateTray(state);
         if (advancedMode) return;
 

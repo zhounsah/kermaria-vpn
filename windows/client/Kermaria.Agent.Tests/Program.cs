@@ -1,5 +1,10 @@
 using System.Net;
 using Kermaria.Agent;
+if (args is ["--client-control-access"])
+{
+    ClientControlAccessTests.Run();
+    return;
+}
 if (args.Contains("--transport-loopback-benchmark"))
 {
     await TransportLoopbackBenchmark.RunAsync();

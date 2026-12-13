@@ -140,6 +140,11 @@ try:
     assert all(custom[action][2] == f'{command} [ProductCode] "[UserSID]"'
                for action, command in (('StageClientConfigurationReset', 'reset'), ('RestoreClientConfiguration', 'restore'), ('CommitClientConfigurationReset', 'commit')))
     assert custom['AuthorizeInstallerClientAccess'][2] == 'authorize [ProductCode] [UserSID]'
+    default = 'DefaultInteractiveClientAccess'
+    assert default not in actions and ui['AppSearch'] < ui[default] < ui['WelcomeDlg']
+    assert custom[default] == (51, 'KERMARIA_ENABLE_CLIENT_ACCESS', '1')
+    assert [default, 'UILevel = 5 AND NOT Installed AND UserSID AND NOT KERMARIA_ENABLE_CLIENT_ACCESS AND NOT KERMARIA_EXISTING_CLIENT_DATA'] in rows('SELECT `Action`, `Condition` FROM `InstallUISequence`', 2)
+    assert not rows("SELECT `Value` FROM `Property` WHERE `Property`='KERMARIA_ENABLE_CLIENT_ACCESS'", 1)
     assert not any('ProductionGuard' in action or 'MissingProductionReceipt' in action for action in custom)
     assert 'ConfigureKermariaRecovery' not in custom
     assert custom['Wix4ExecServiceConfig_X64'][0] & 0xC00 == 0xC00

@@ -13,9 +13,9 @@
         <Control Id="Title" Type="Text" X="15" Y="6" Width="320" Height="15" Transparent="yes" NoPrefix="yes" Text="Installation de Kermaria VPN" />
         <Control Id="Description" Type="Text" X="25" Y="23" Width="330" Height="15" Transparent="yes" NoPrefix="yes" Text="Client Windows" />
         <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
-        <Control Id="Body" Type="Text" X="24" Y="65" Width="320" Height="109" NoPrefix="yes" Text="Cet assistant installe le client Kermaria VPN.&#13;&#10;&#13;&#10;Pour Ethernet (L2), choisissez une interface TAP-Windows6 signée et installée séparément. Le mode IP (L3) utilise Wintun.&#13;&#10;&#13;&#10;Les services locaux démarrent automatiquement. L’option ci-dessous rétablit, si nécessaire, l’autorisation du compte Windows qui lance ce MSI." />
+        <Control Id="Body" Type="Text" X="24" Y="58" Width="320" Height="112" NoPrefix="yes" Text="Le mode Ethernet (L2) nécessite une carte TAP-Windows6 signée, installée séparément. Le mode IP (L3) utilise Wintun.&#13;&#10;&#13;&#10;Les services démarrent automatiquement. Pour utiliser le client sans élévation, laissez la case cochée. Si une politique d’accès existe déjà, elle sera conservée. Cette option ne donne aucun droit de connexion au VPN." />
         <Control Id="EnableClientAccess" Type="CheckBox" Property="KERMARIA_ENABLE_CLIENT_ACCESS" CheckBoxValue="1"
-                 X="24" Y="179" Width="320" Height="40" Text="Rétablir mon accès Windows si nécessaire" />
+                 X="24" Y="174" Width="320" Height="46" Text="Autoriser le compte Windows [LogonUser] à utiliser le client sur ce poste si aucune autorisation locale n’existe" />
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
         <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="&amp;Précédent" />
         <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="&amp;Suivant" />

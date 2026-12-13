@@ -9,6 +9,8 @@
     <Compile Remove="artifacts/**/*.cs" />
     <Compile Remove="L3QualificationRouting.cs;L3QualificationTests.cs;L3QualificationIdentityTests.cs" />
     <ProjectReference Include="../Kermaria.Agent/Kermaria.Agent.csproj" />
+    <Compile Include="../../msi/production-client/Maintenance/ClientAccessFile.cs" Link="ClientAccessFile.cs" />
+    <Compile Include="../../../shared/Kermaria.Configuration/StorageSecurity.cs" Link="StorageSecurity.cs" />
     <Compile Include="../Kermaria.Client/PilotControlClient.cs" Link="PilotControlClient.cs" />
     <Compile Include="../Kermaria.L3Active.Client/ActiveProtocol.cs" Link="ActiveProtocol.cs" />
     <Compile Include="../Kermaria.L3Active.Client/ClientLanguage.cs" Link="ClientLanguage.cs" />

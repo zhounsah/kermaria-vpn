@@ -47,6 +47,30 @@ internal static class UiContractTests
             Set(window, "busy", true);
             window.Show();
             Get<DispatcherTimer>(window, "timer").Stop();
+            if (args is ["--local-access"])
+            {
+                Set(window, "busy", false);
+                Invoke(window, "Unavailable", new UnauthorizedAccessException());
+                Invoke(window, "Render");
+                Check(Get<TextBlock>(window, "simpleState").Text == "Accès local refusé");
+                Check(Get<Button>(window, "repairAccess").IsVisible && Get<Button>(window, "repairAccess").IsEnabled);
+                Check(!Get<Button>(window, "simpleToggle").IsEnabled);
+                Check(ActiveWindow.IsAccessDenied(new System.ComponentModel.Win32Exception(5)));
+                Check(!ActiveWindow.IsAccessDenied(new OperationCanceledException()));
+                Invoke(window, "Unavailable", new System.IO.IOException());
+                Invoke(window, "Render");
+                Check(Get<TextBlock>(window, "simpleState").Text == "Service indisponible");
+                Check(!Get<Button>(window, "repairAccess").IsVisible);
+                Set(window, "info", info);
+                Set(window, "currentState", "Idle");
+                Get<ConnectionSelection>(window, "connection").Refresh(info);
+                Check(Get<ConnectionSelection>(window, "connection").Selected is null);
+                Get<ConnectionSelection>(window, "connection").Choose(info, profile.Id);
+                Invoke(window, "Render");
+                Check(Get<Button>(window, "simpleToggle").IsEnabled);
+                Console.WriteLine($"PASS : {checks} contrôles WPF, refus local, indisponibilité, rétablissement et sélection explicite.");
+                return 0;
+            }
             Set(window, "info", info); Set(window, "currentState", "Idle");
             Get<ConnectionSelection>(window, "connection").Refresh(info);
             Set(window, "selectedLayer", 2);

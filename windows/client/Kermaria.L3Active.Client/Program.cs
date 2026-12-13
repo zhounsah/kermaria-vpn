@@ -1,4 +1,3 @@
-using System.IO;
 using System.IO.Pipes;
 using System.Management;
 using System.Runtime.InteropServices;
@@ -198,14 +197,14 @@ internal sealed partial class ActiveWindow : Window
             };
             navigation.Children.Add(nav);
         }
-        status.Text = "●  " + (currentState == "Unavailable" ? ClientText.Text("Service indisponible", "Service unavailable") : ActiveProtocol.StateLabel(currentState));
+        status.Text = "●  " + DisplayState;
         status.Foreground = currentState == "Connected" ? Accent : Muted; content.Children.Clear();
         if (page == "Connexion") Connection(); else if (page == "Enrôlement / Identité") Identity(); else if (page == "Mises à jour") Updates(); else Diagnostics();
     }
     void Connection()
     {
         Heading("Connexion", "Choisissez votre connexion VPN, puis connectez-vous avec votre compte ou votre certificat.");
-        var summary = AddCard(currentState == "Unavailable" ? "Service indisponible" : ActiveProtocol.StateLabel(currentState),
+        var summary = AddCard(DisplayState,
             currentState == "Connected" ? "État communiqué par le service VPN." : "Le serveur, le hub et le protocole sont fournis par le profil de connexion.");
 
         var available = ConnectionSelection.Choices(info);
@@ -359,7 +358,7 @@ internal sealed partial class ActiveWindow : Window
     void Diagnostics()
     {
         Heading("Paramètres et diagnostic", "Consultez les informations remontées par le service local.");
-        var diag = AddCard("État du service"); Row(diag, "Connexion", currentState == "Unavailable" ? "Service indisponible" : ActiveProtocol.StateLabel(currentState)); Row(diag, "Poste", Value(info?.DeviceName)); Row(diag, "Version du produit", Value(info?.ProductVersion));
+        var diag = AddCard("État du service"); Row(diag, "Connexion", DisplayState); Row(diag, "Poste", Value(info?.DeviceName)); Row(diag, "Version du produit", Value(info?.ProductVersion));
         Row(diag,"Transport utilisé",TransportLabel);
         var services=AddCard("Services Windows","L’état du service, la réponse IPC et le trafic VPN sont des observations distinctes.");
         if(info?.ServicesHealth is {} health) {
@@ -486,7 +485,7 @@ internal sealed partial class ActiveWindow : Window
             if (response.ConnectedAt is { } started) connectedAt = started;
             if (response.Result != "accepted") message = ActiveProtocol.ResultLabel(response.Result);
         }
-        catch (Exception e) when (IsServiceError(e)) { Unavailable(); }
+        catch (Exception e) when (IsServiceError(e)) { Unavailable(e); }
         finally { if (protectedPassword is not null) CryptographicOperations.ZeroMemory(protectedPassword); authenticationPrompt = false; busy = false; Render(); }
         await Refresh();
     }
@@ -503,8 +502,21 @@ internal sealed partial class ActiveWindow : Window
         catch (Exception e) when (IsServiceError(e)) { ethernetAdapters = []; ethernetInventoryUnavailable = true; selectedEthernetAdapter = null; message = "Inventaire Ethernet indisponible. Actualisez les cartes pour réessayer."; }
         finally { busy = false; Render(); }
     }
-    static bool IsServiceError(Exception e) => e is IOException or UnauthorizedAccessException or OperationCanceledException or JsonException or InvalidDataException or System.ComponentModel.Win32Exception or ManagementException or System.Runtime.InteropServices.COMException or FormatException or OverflowException;
-    void Unavailable() { managedInventory=null; actualTransport=null; currentState = "Unavailable"; info = null; connectedAt = null; connection.Invalidate(); ethernetAdapters = null; ethernetInventoryUnavailable = false; selectedEthernetAdapter = null; message = ServiceUnavailableMessage; }
+    static bool IsServiceError(Exception e) => e is System.Security.SecurityException or IOException or UnauthorizedAccessException or OperationCanceledException or JsonException or InvalidDataException or System.ComponentModel.Win32Exception or ManagementException or System.Runtime.InteropServices.COMException or FormatException or OverflowException;
+    void Unavailable(Exception error)
+    {
+        accessDenied = IsAccessDenied(error);
+        managedInventory = null;
+        actualTransport = null;
+        currentState = "Unavailable";
+        info = null;
+        connectedAt = null;
+        connection.Invalidate();
+        ethernetAdapters = null;
+        ethernetInventoryUnavailable = false;
+        selectedEthernetAdapter = null;
+        message = accessDenied ? AccessDeniedMessage : ServiceUnavailableMessage;
+    }
     async Task Refresh()
     {
         if (busy) return; busy = true;
@@ -514,6 +526,7 @@ internal sealed partial class ActiveWindow : Window
                 () => ActivePipe.Send("ClientInfo"),
                 async () => { using var heartbeat = new CancellationTokenSource(TimeSpan.FromSeconds(2)); await LocalServicePipe.Call(ServiceNames.Tray, ServiceNames.TrayPipe, "Heartbeat", null, heartbeat.Token); lastHeartbeat = DateTimeOffset.UtcNow; },
                 DateTimeOffset.UtcNow-lastHeartbeat>TimeSpan.FromSeconds(15), IsServiceError);
+            accessDenied = false;
             info = response.Info;
             currentState = info?.DetailedState ?? response.State;
             actualTransport = response.Transport;
@@ -523,7 +536,7 @@ internal sealed partial class ActiveWindow : Window
             RefreshSavedConnections();
             selectedLayer = ConnectionSelection.LayerFor(connection.Selected, selectedLayer);
             if (response.Result == "policy_unavailable") message = ActiveProtocol.ResultLabel(response.Result);
-            else if (message == ServiceUnavailableMessage || message == ActiveProtocol.ResultLabel("policy_unavailable")) message = "";
+            else if (message == ServiceUnavailableMessage || message == AccessDeniedMessage || message == ActiveProtocol.ResultLabel("policy_unavailable")) message = "";
             if (response.Result == "accepted" && currentState == "Faulted" && selectedSavedConnection is null && connection.Selected is { } selected)
             {
                 // SessionStatus is owner-scoped. A second state/profile check
@@ -541,7 +554,7 @@ internal sealed partial class ActiveWindow : Window
             }
             else if (message == ActiveProtocol.StaleProfileMessageForDisplay()) message = "";
         }
-        catch (Exception e) when (IsServiceError(e)) { Unavailable(); }
+        catch (Exception e) when (IsServiceError(e)) { Unavailable(e); }
         finally { busy = false; Render(); }
         if (currentState is "Idle" or "Faulted" && ConnectionSelection.CanChooseLayer(connection.Selected) && selectedLayer == 2 && ethernetAdapters is null)
             await DiscoverEthernet();
@@ -549,6 +562,11 @@ internal sealed partial class ActiveWindow : Window
 }
 internal static class Program {
     [STAThread] static void Main() {
+        if (Environment.GetCommandLineArgs().Skip(1).ToArray() is ["--restore-local-access", var processId])
+        {
+            Environment.ExitCode = LocalAccessRepair.Run(processId);
+            return;
+        }
         if (Environment.GetCommandLineArgs().Skip(1).SequenceEqual(new[] { "--import-profile" }))
         {
             using var operatorIdentity = WindowsIdentity.GetCurrent();
