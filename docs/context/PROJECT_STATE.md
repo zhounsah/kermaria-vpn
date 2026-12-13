@@ -1,5 +1,9 @@
 # État du projet — 13 décembre 2026
 
+## Affichage du formulaire Ethernet · 13 décembre 2026
+
+Le fond blanc imposé par la fenêtre de connexion directe masquait les contrôles du thème sombre dans le client 1.0.29. Le correctif `e35bb364` emploie les ressources Fluent du fond et du texte, y compris dans les dialogues d’adaptateurs. Le test WPF `--ethernet-theme` passe avec les dictionnaires Dark, Light et HC et vérifie aussi le positionnement des actions à la taille minimale. Les tests de parcours WPF passent sur données simulées. La 1.0.29 installée reste inchangée.
+
 ## Accès local du client 1.0.29 après installation vierge
 
 Le 13 décembre à 00 h 42, après désinstallation de la 1.0.20 et retrait des données machine, Windows Installer a installé la 1.0.29. Les quatre services automatiques étaient actifs. En session ordinaire, les commandes `status`, `profiles`, `adapters` et `diagnostics` ont renvoyé le code 4 pour accès local refusé. L’interface affichait « Service indisponible ». Le choix effectué dans l’assistant MSI est inconnu.

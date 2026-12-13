@@ -1,5 +1,7 @@
 # Plan de mise en conformité
 
+**UX-02 · 13 décembre.** Avant diffusion du prochain MSI client, vérifier sur Windows en thèmes clair, sombre et contrasté la lisibilité des champs Ethernet, des empreintes à approuver et des dialogues de gestion des cartes. Vérifier les actions à taille minimale avec un serveur de secours. Les tests de rendu sur sources sont acquis.
+
 **P0 · 13 décembre 2026 · OPS-MSI-03.** Avant diffusion du prochain MSI client, corriger la gestion de l’accès local après installation vierge et le diagnostic graphique. Identifier le compte utilisateur prévu même si un autre administrateur valide l’élévation. Préserver les autorisations existantes, les installations administrées, les opérations réservées aux administrateurs et le refus du transit sans droits. La correction locale du poste de recette ne modifie pas le MSI 1.0.29.
 
 **P0 · 12 décembre, candidats et mesures.** Le serveur 1.0.79, source `e65ed782`, écarte le port de statut du moteur pendant l’allocation dynamique du port local de gestion. La sélection conserve la socket retenue. La collision forcée et le maintien du port explicite ont été contrôlés sur la bibliothèque signée du MSI. Le client 1.0.29 reste celui de `93eb69d7`. Les deux paquets ont passé les contrôles de signature, de chaîne et de contenu. Restent à établir l’installation de la 1.0.79 et le trafic du couple. [Empreintes et vérifications](../evidence/campagne-20261212/candidats-1079-1029.json)
